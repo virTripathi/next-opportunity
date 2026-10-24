@@ -3,13 +3,19 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from './../src/app.module';
 
+import { RankingProvider } from '../src/ranking/contracts/ranking-provider';
+import { BaselineRanker } from '../src/ranking/baseline.ranker';
+
 describe('Next-Opportunity (e2e)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(RankingProvider)
+      .useClass(BaselineRanker)
+      .compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
@@ -53,6 +59,23 @@ describe('Next-Opportunity (e2e)', () => {
 
     it('should return 404 for non-existent job ID', async () => {
       await request(app.getHttpServer()).get('/search/jobs/non-existent-id').expect(404);
+    });
+
+    it('should inspect ranking queue status and trigger batch processing', async () => {
+      const statusRes = await request(app.getHttpServer())
+        .get('/search/ranking/status')
+        .expect(200);
+
+      expect(statusRes.body).toHaveProperty('pending');
+      expect(statusRes.body).toHaveProperty('inFlight');
+      expect(statusRes.body).toHaveProperty('deadLetter');
+
+      const processRes = await request(app.getHttpServer())
+        .post('/search/ranking/process')
+        .expect(200);
+
+      expect(processRes.body).toHaveProperty('status', 'ok');
+      expect(typeof processRes.body.processed).toBe('number');
     });
   });
 });

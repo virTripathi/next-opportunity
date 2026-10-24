@@ -1,25 +1,29 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/configuration';
+import { JobsModule } from '../jobs/jobs.module';
+import { PreferencesModule } from '../preferences/preferences.module';
 import { RankingService } from './ranking.service';
 import { RankingProvider } from './contracts/ranking-provider';
 import { BaselineRanker } from './baseline.ranker';
 import { ModelRanker } from './model.ranker';
 import { LlmHarness } from './harness/llm-harness.interface';
 import { CustomLlmHarness } from './harness/custom-llm.harness';
+import { RankingQueue } from './queue/ranking-queue.interface';
+import { InternalRankingQueue } from './queue/internal-ranking.queue';
+import { RankingWorkerService } from './queue/ranking-worker.service';
 
 /**
  * RankingModule.
  *
- * Configures the active RankingProvider based on RANKING_PROVIDER:
- * - 'baseline': Uses deterministic BaselineRanker (no external calls)
- * - 'gemini': Uses ModelRanker with Google Gemini
- * - 'ollama': Uses ModelRanker with local Ollama
- *
- * LlmHarness is abstracted so that CustomLlmHarness can be swapped with
- * alternative harnesses (such as Vercel AI SDK) without altering ModelRanker.
+ * Configures the active RankingProvider and RankingQueue:
+ * - RankingProvider: BaselineRanker | ModelRanker (Gemini / Ollama)
+ * - LlmHarness: CustomLlmHarness (can be swapped with Vercel AI SDK)
+ * - RankingQueue: InternalRankingQueue (can be swapped with Redis / BullMQ)
+ * - RankingWorkerService: Background consumer processing unranked jobs every minute with retries
  */
 @Module({
+  imports: [JobsModule, PreferencesModule],
   providers: [
     BaselineRanker,
     CustomLlmHarness,
@@ -44,7 +48,21 @@ import { CustomLlmHarness } from './harness/custom-llm.harness';
       },
       inject: [ConfigService, BaselineRanker, ModelRanker],
     },
+    InternalRankingQueue,
+    {
+      provide: RankingQueue,
+      useClass: InternalRankingQueue,
+    },
+    RankingWorkerService,
   ],
-  exports: [RankingService, RankingProvider, BaselineRanker, ModelRanker, LlmHarness],
+  exports: [
+    RankingService,
+    RankingProvider,
+    BaselineRanker,
+    ModelRanker,
+    LlmHarness,
+    RankingQueue,
+    RankingWorkerService,
+  ],
 })
 export class RankingModule {}

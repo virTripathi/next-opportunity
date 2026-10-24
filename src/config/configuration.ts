@@ -46,6 +46,13 @@ export const AppConfigSchema = z
     RANKING_FALLBACK_TO_BASELINE: z.coerce.boolean().default(true),
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
 
+    // Background ranking queue & worker
+    QUEUE_DRIVER: z.enum(['internal', 'redis']).default('internal'),
+    RANKING_WORKER_ENABLED: z.coerce.boolean().default(true),
+    RANKING_WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).default(60000),
+    RANKING_WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(50).default(5),
+    RANKING_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(3),
+
     // Gemini
     GEMINI_API_KEY: z.string().optional(),
     GEMINI_MODEL: z.string().default('gemini-2.0-flash'),

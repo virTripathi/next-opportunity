@@ -14,6 +14,9 @@ import { SearchService } from './search.service';
 import { JobsService } from '../jobs/jobs.service';
 import { NotFoundError } from '../common/errors';
 
+import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
+import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
+
 /**
  * SearchController — HTTP entry point for triggering and inspecting searches.
  *
@@ -26,6 +29,8 @@ export class SearchController {
   constructor(
     private readonly searchService: SearchService,
     private readonly jobsService: JobsService,
+    private readonly rankingQueue: RankingQueue,
+    private readonly rankingWorkerService: RankingWorkerService,
   ) {}
 
   /**
@@ -78,5 +83,28 @@ export class SearchController {
       }
       throw err;
     }
+  }
+
+  /**
+   * GET /search/ranking/status
+   * Returns current background ranking queue status.
+   */
+  @Get('ranking/status')
+  async getRankingStatus() {
+    return this.rankingQueue.getStatus();
+  }
+
+  /**
+   * POST /search/ranking/process
+   * Manually triggers the worker to process a batch of unranked jobs.
+   */
+  @Post('ranking/process')
+  @HttpCode(HttpStatus.OK)
+  async processRankingBatch() {
+    const processed = await this.rankingWorkerService.processNextBatch();
+    return {
+      status: 'ok',
+      processed,
+    };
   }
 }

@@ -174,6 +174,49 @@ export abstract class LlmHarness {
 
 ---
 
+## Background Ranking Queue & Worker
+
+To prevent LLM latency and rate limits from blocking job ingestion, ranking is processed asynchronously through a background queue:
+
+```
+ Ingestion (SearchService)
+           │ (enqueues new job IDs)
+           ▼
+     RankingQueue ◄─────────────────────────┐
+(internal / swappable to Redis/BullMQ)      │ (backfills unranked jobs)
+           │                                │
+           ▼ (dequeues ready tasks)         │
+     RankingWorker ─────────────────────────┘
+  (runs every 60s)
+           │
+           ├─ 1. Reads Job & Preferences from DB
+           ├─ 2. Calls RankingService (Gemini/Ollama/Baseline)
+           ├─ 3. Writes score to JobScore table in DB
+           └─ 4. On failure: Retries with exponential backoff
+```
+
+### Queue Configuration & Features
+
+```env
+# Queue driver: internal (in-process with retries) | redis (future)
+QUEUE_DRIVER=internal
+
+# Worker interval & batching
+RANKING_WORKER_ENABLED=true
+RANKING_WORKER_INTERVAL_MS=60000
+RANKING_WORKER_BATCH_SIZE=5
+RANKING_MAX_RETRIES=3
+```
+
+- **Database Isolation**: The database is strictly the persistent store of records (`Job` and `JobScore`). The `RankingQueue` interface handles scheduling, retry state, and backoff.
+- **Swappable Architecture**: By implementing `RankingQueue`, the in-process queue can be substituted with Redis, BullMQ, or RabbitMQ without touching the domain ranker or database repository.
+- **Exponential Backoff**: Transient LLM failures or rate-limits back off dynamically (`1s * 2^attempt`) up to `RANKING_MAX_RETRIES`, before routing to dead-letter tracking.
+- **Queue Endpoints**:
+  - `GET /search/ranking/status`: Inspect pending, in-flight, and dead-letter queue metrics.
+  - `POST /search/ranking/process`: Trigger a batch run on-demand.
+
+---
+
 ## Adding a New Job Source Connector
 
 1. Create a class implementing `JobSourceConnector` in `src/job-sources/connectors/`:

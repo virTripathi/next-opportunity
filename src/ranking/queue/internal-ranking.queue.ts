@@ -1,0 +1,121 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AppConfig } from '../../config/configuration';
+import { QueueStatus, RankingQueue, RankingTask } from './ranking-queue.interface';
+
+/**
+ * InternalRankingQueue — in-memory queue implementation with exponential backoff retries.
+ *
+ * Implements the RankingQueue interface so it can be swapped with Redis/BullMQ/SQS
+ * in the future with zero changes to the consumer/worker logic.
+ */
+@Injectable()
+export class InternalRankingQueue implements RankingQueue {
+  private readonly logger = new Logger(InternalRankingQueue.name);
+
+  private readonly pendingTasks: RankingTask[] = [];
+  private readonly inFlightTasks = new Map<string, RankingTask>();
+  private readonly deadLetterTasks: RankingTask[] = [];
+  private readonly queuedJobIds = new Set<string>();
+
+  private taskCounter = 0;
+
+  constructor(private readonly configService: ConfigService<AppConfig, true>) {}
+
+  private get maxRetries(): number {
+    return this.configService.get('RANKING_MAX_RETRIES', { infer: true });
+  }
+
+  isQueued(jobId: string): boolean {
+    return this.queuedJobIds.has(jobId);
+  }
+
+  async enqueue(jobId: string, preferencesId?: string): Promise<void> {
+    if (this.queuedJobIds.has(jobId)) {
+      this.logger.debug(`Job "${jobId}" is already queued or processing; skipping enqueue.`);
+      return;
+    }
+
+    const task: RankingTask = {
+      id: `task_${++this.taskCounter}_${Date.now()}`,
+      jobId,
+      preferencesId,
+      attempt: 0,
+      maxRetries: this.maxRetries,
+      createdAt: new Date(),
+      nextRunAt: new Date(),
+    };
+
+    this.pendingTasks.push(task);
+    this.queuedJobIds.add(jobId);
+    this.logger.debug(`Enqueued ranking task ${task.id} for job "${jobId}"`);
+  }
+
+  async enqueueBatch(jobIds: string[], preferencesId?: string): Promise<void> {
+    for (const jobId of jobIds) {
+      await this.enqueue(jobId, preferencesId);
+    }
+  }
+
+  async dequeue(batchSize: number): Promise<RankingTask[]> {
+    const now = Date.now();
+    const readyTasks: RankingTask[] = [];
+
+    // Filter tasks whose nextRunAt has passed
+    let i = 0;
+    while (i < this.pendingTasks.length && readyTasks.length < batchSize) {
+      const task = this.pendingTasks[i];
+      if (task.nextRunAt.getTime() <= now) {
+        this.pendingTasks.splice(i, 1);
+        this.inFlightTasks.set(task.id, task);
+        readyTasks.push(task);
+      } else {
+        i++;
+      }
+    }
+
+    return readyTasks;
+  }
+
+  async retry(task: RankingTask, error: Error): Promise<void> {
+    this.inFlightTasks.delete(task.id);
+    const nextAttempt = task.attempt + 1;
+
+    if (nextAttempt <= task.maxRetries) {
+      // Exponential backoff: base 1000ms * 2^(attempt) => 2s, 4s, 8s...
+      const backoffMs = Math.min(60000, 1000 * Math.pow(2, nextAttempt));
+      const nextRunAt = new Date(Date.now() + backoffMs);
+
+      const retriedTask: RankingTask = {
+        ...task,
+        attempt: nextAttempt,
+        nextRunAt,
+      };
+
+      this.pendingTasks.push(retriedTask);
+      this.logger.warn(
+        `Ranking task ${task.id} (job "${task.jobId}") failed (attempt ${nextAttempt}/${task.maxRetries}): ${error.message}. Retrying in ${backoffMs}ms.`,
+      );
+    } else {
+      this.deadLetterTasks.push(task);
+      this.queuedJobIds.delete(task.jobId);
+      this.logger.error(
+        `Ranking task ${task.id} (job "${task.jobId}") failed permanently after ${task.maxRetries} retries: ${error.message}. Moved to dead-letter queue.`,
+      );
+    }
+  }
+
+  async complete(task: RankingTask): Promise<void> {
+    this.inFlightTasks.delete(task.id);
+    this.queuedJobIds.delete(task.jobId);
+    this.logger.debug(`Ranking task ${task.id} (job "${task.jobId}") completed successfully.`);
+  }
+
+  async getStatus(): Promise<QueueStatus> {
+    return {
+      pending: this.pendingTasks.length,
+      inFlight: this.inFlightTasks.size,
+      deadLetter: this.deadLetterTasks.length,
+    };
+  }
+}

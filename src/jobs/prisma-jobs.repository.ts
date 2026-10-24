@@ -3,6 +3,7 @@ import { PrismaService } from '../storage/prisma.service';
 import { JobRepository, FindJobsOptions } from './jobs.repository';
 import { NormalizedJob, JobRecord } from '../common/types';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
+import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**
  * Prisma-backed implementation of JobRepository.
@@ -62,6 +63,32 @@ export class PrismaJobRepository implements JobRepository {
       orderBy: { firstSeenAt: 'desc' },
     });
     return rows.map(toJobRecord);
+  }
+
+  async findUnranked(limit: number): Promise<JobRecord[]> {
+    const rows = await this.prisma.job.findMany({
+      where: {
+        scores: {
+          none: {},
+        },
+      },
+      take: Math.min(limit, 100),
+      orderBy: { firstSeenAt: 'desc' },
+    });
+    return rows.map(toJobRecord);
+  }
+
+  async saveScore(jobId: string, result: RankingResult): Promise<void> {
+    await this.prisma.jobScore.create({
+      data: {
+        jobId,
+        score: result.score,
+        explanation: result.explanation,
+        matchedSkills: JSON.stringify(result.matchedSkills),
+        missingSkills: JSON.stringify(result.missingSkills),
+        rankingVersion: result.rankingVersion,
+      },
+    });
   }
 
   async count(): Promise<number> {

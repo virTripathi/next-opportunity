@@ -1,4 +1,5 @@
 import { NormalizedJob, JobRecord } from '../common/types';
+import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**
  * Contract for the jobs persistence layer.
@@ -13,6 +14,10 @@ export abstract class JobRepository {
   abstract findById(id: string): Promise<JobRecord | null>;
 
   abstract findAll(options?: FindJobsOptions): Promise<JobRecord[]>;
+
+  abstract findUnranked(limit: number): Promise<JobRecord[]>;
+
+  abstract saveScore(jobId: string, result: RankingResult): Promise<void>;
 
   abstract count(): Promise<number>;
 }

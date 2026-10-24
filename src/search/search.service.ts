@@ -17,6 +17,8 @@ import { ConnectorError } from '../common/errors';
  * - Search run status and per-source counts are persisted in the same transaction
  * - No connector-specific implementation details leak into this service
  */
+import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
+
 @Injectable()
 export class SearchService {
   private readonly logger = new Logger(SearchService.name);
@@ -27,6 +29,7 @@ export class SearchService {
     private readonly jobSourceRegistry: JobSourceRegistry,
     private readonly jobRepository: JobRepository,
     private readonly preferencesRepository: PreferencesRepository,
+    private readonly rankingQueue: RankingQueue,
   ) {}
 
   /**
@@ -89,9 +92,10 @@ export class SearchService {
         this.logger.debug(`Connector "${connector.sourceId}" returned ${discovered} job(s)`);
 
         for (const job of jobs) {
-          const { isNew } = await this.jobRepository.upsertJob(job);
+          const { record, isNew } = await this.jobRepository.upsertJob(job);
           if (isNew) {
             newJobs++;
+            await this.rankingQueue.enqueue(record.id, preferences.id);
           } else {
             duplicates++;
           }
