@@ -6,9 +6,24 @@ import { AppLogger } from './common/logger/app-logger';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
+  });
+
+  // OWASP A05: Security headers via helmet
+  app.use(helmet());
+  app.use(cookieParser());
+
+  // OWASP A05: Controlled CORS
+  app.enableCors({
+    origin: true, // Allow requesting origins or configure frontend domain
+    credentials: true, // Allow cookies
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-trace-id'],
   });
 
   const configService = app.get(ConfigService<AppConfig, true>);

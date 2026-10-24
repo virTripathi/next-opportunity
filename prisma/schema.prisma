@@ -12,11 +12,69 @@ datasource db {
 }
 
 // ---------------------------------------------------------------------------
+// Authentication & User Accounts (OWASP A01 / A07 Hardening)
+// ---------------------------------------------------------------------------
+
+model User {
+  id                String         @id @default(uuid())
+  email             String         @unique
+  passwordHash      String?        // Nullable for OAuth-only users (Argon2id)
+  role              String         @default("user") // "user" | "admin"
+  isActive          Boolean        @default(true)
+  emailVerified     Boolean        @default(false)
+
+  // Security & Audit
+  failedLoginCount  Int            @default(0)
+  lockedUntil       DateTime?
+  lastLoginAt       DateTime?
+  lastLoginIp       String?
+  passwordChangedAt DateTime       @default(now())
+
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  // Relationships
+  profile           UserProfile?
+  refreshTokens     RefreshToken[]
+  authSessions      AuthSession[]
+}
+
+model RefreshToken {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique // SHA-256 hash of opaque token
+  familyId    String    // Chain identifier for reuse detection
+  isRevoked   Boolean   @default(false)
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  userAgent   String?
+  ipAddress   String?
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model AuthSession {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ipAddress   String?
+  userAgent   String?
+  lastSeenAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
 // Candidate Profile & Personality
 // ---------------------------------------------------------------------------
 
 model UserProfile {
-  id                    String   @id @default(cuid())
+  id                    String   @id @default(uuid())
+  userId                String?  @unique
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   name                  String
   email                 String?
   headline              String?  // e.g. "Senior Backend Engineer | Distributed Systems"
@@ -56,7 +114,7 @@ model UserProfile {
 // ---------------------------------------------------------------------------
 
 model UserStorageAccount {
-  id                    String      @id @default(cuid())
+  id                    String      @id @default(uuid())
   userId                String
   user                  UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -81,7 +139,7 @@ model UserStorageAccount {
 // ---------------------------------------------------------------------------
 
 model UserDocument {
-  id                String      @id @default(cuid())
+  id                String      @id @default(uuid())
   userId            String
   user              UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -119,7 +177,7 @@ model UserDocument {
 // ---------------------------------------------------------------------------
 
 model UserExperience {
-  id              String      @id @default(cuid())
+  id              String      @id @default(uuid())
   userId          String
   user            UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -154,7 +212,7 @@ model UserExperience {
 // ---------------------------------------------------------------------------
 
 model SearchPreferences {
-  id                String       @id @default(cuid())
+  id                String       @id @default(uuid())
   userId            String?
   user              UserProfile? @relation(fields: [userId], references: [id], onDelete: SetNull)
   name              String       @default("default")
@@ -181,7 +239,7 @@ model SearchPreferences {
 // ---------------------------------------------------------------------------
 
 model Job {
-  id               String            @id @default(cuid())
+  id               String            @id @default(uuid())
   sourceId         String            // Identifier of the connector (e.g. "fixture")
   sourceJobId      String?           // Source-specific job ID, when available
   deduplicationKey String            @unique // Stable key for deduplication
@@ -211,7 +269,7 @@ model Job {
 // ---------------------------------------------------------------------------
 
 model SearchRun {
-  id              String            @id @default(cuid())
+  id              String            @id @default(uuid())
   preferencesId   String
   preferences     SearchPreferences @relation(fields: [preferencesId], references: [id])
   status          String            @default("pending") // pending|running|completed|partial|failed
@@ -231,7 +289,7 @@ model SearchRun {
 }
 
 model SourceRunResult {
-  id           String    @id @default(cuid())
+  id           String    @id @default(uuid())
   searchRunId  String
   searchRun    SearchRun @relation(fields: [searchRunId], references: [id])
   sourceId     String
@@ -256,7 +314,7 @@ model SourceRunResult {
 // ---------------------------------------------------------------------------
 
 model JobScore {
-  id             String   @id @default(cuid())
+  id             String   @id @default(uuid())
   jobId          String
   job            Job      @relation(fields: [jobId], references: [id])
   score          Float    // 0.0 – 1.0

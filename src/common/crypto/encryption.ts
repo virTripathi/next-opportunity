@@ -2,22 +2,25 @@ import * as crypto from 'node:crypto';
 
 /**
  * AES-256-GCM symmetric encryption for protecting OAuth refresh tokens and credentials at rest.
- * Uses a 32-byte key (derived via SHA-256 from secret) with random 12-byte IV and 16-byte auth tag.
+ * Uses a 32-byte key derived via scrypt KDF with a random 12-byte IV and 16-byte auth tag.
+ *
+ * OWASP A02: Cryptographic Failures mitigation.
  */
 export class EncryptionUtil {
   private static readonly ALGORITHM = 'aes-256-gcm';
   private static readonly IV_LENGTH = 12; // 96 bits for GCM
   private static readonly AUTH_TAG_LENGTH = 16; // 128 bits
+  private static readonly SCRYPT_SALT = 'next-opportunity-crypto-salt-v1';
 
   /**
-   * Derives a deterministic 32-byte key from the provided secret string.
+   * Derives a deterministic 32-byte key from the secret using scrypt (recommended by OWASP).
    */
   private static deriveKey(secret: string): Buffer {
-    return crypto.createHash('sha256').update(secret).digest();
+    return crypto.scryptSync(secret, this.SCRYPT_SALT, 32);
   }
 
   /**
-   * Encrypts plaintext string into a combined hex string containing: iv + authTag + ciphertext.
+   * Encrypts plaintext string into a combined hex string: [IV (12B)] + [AuthTag (16B)] + [Ciphertext].
    */
   static encrypt(plaintext: string, secret: string): string {
     const key = this.deriveKey(secret);
@@ -34,10 +37,9 @@ export class EncryptionUtil {
   }
 
   /**
-   * Decrypts combined hex string using the secret. Throws if data has been tampered with.
+   * Decrypts combined hex string using the secret. Throws on invalid secret or tampered data.
    */
   static decrypt(encryptedHex: string, secret: string): string {
-    const key = this.deriveKey(secret);
     const buffer = Buffer.from(encryptedHex, 'hex');
 
     if (buffer.length < this.IV_LENGTH + this.AUTH_TAG_LENGTH) {
@@ -48,12 +50,25 @@ export class EncryptionUtil {
     const authTag = buffer.subarray(this.IV_LENGTH, this.IV_LENGTH + this.AUTH_TAG_LENGTH);
     const ciphertext = buffer.subarray(this.IV_LENGTH + this.AUTH_TAG_LENGTH);
 
+    const key = this.deriveKey(secret);
     const decipher = crypto.createDecipheriv(this.ALGORITHM, key, iv, {
       authTagLength: this.AUTH_TAG_LENGTH,
     });
     decipher.setAuthTag(authTag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+  }
 
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    return decrypted.toString('utf8');
+  /**
+   * Computes a SHA-256 hash (hex) for fast, opaque token lookups without storing plaintext tokens.
+   */
+  static hashToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+
+  /**
+   * Generates a cryptographically secure random token (e.g. for refresh tokens or OAuth state).
+   */
+  static generateSecureToken(bytes = 32): string {
+    return crypto.randomBytes(bytes).toString('hex');
   }
 }

@@ -13,9 +13,9 @@ import {
 import { SearchService } from './search.service';
 import { JobsService } from '../jobs/jobs.service';
 import { NotFoundError } from '../common/errors';
-
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
+import { Roles } from '../auth/decorators/auth.decorators';
 
 /**
  * SearchController — HTTP entry point for triggering and inspecting searches.
@@ -97,7 +97,9 @@ export class SearchController {
   /**
    * POST /search/ranking/process
    * Manually triggers the worker to process a batch of unranked jobs.
+   * Restricted to admin users to prevent resource exhaustion / DoS (OWASP A04).
    */
+  @Roles('admin')
   @Post('ranking/process')
   @HttpCode(HttpStatus.OK)
   async processRankingBatch() {

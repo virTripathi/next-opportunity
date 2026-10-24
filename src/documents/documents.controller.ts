@@ -25,6 +25,8 @@ import {
   SaveStorageAccountSchema,
   UploadDocumentSchema,
 } from './dto/documents.dto';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequireResourceOwnership } from '../auth/decorators/auth.decorators';
 
 export interface UploadedFileObject {
   fieldname: string;
@@ -44,10 +46,9 @@ export class DocumentsController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  async createDocument(@Body() body: CreateDocumentDto, @Query('userId') userId?: string) {
+  async createDocument(@Body() body: CreateDocumentDto, @CurrentUser('id') userId: string) {
     const validated = CreateDocumentSchema.parse(body);
-    const resolvedUserId = userId || 'default-user';
-    return this.documentsService.createDocument(resolvedUserId, validated);
+    return this.documentsService.createDocument(userId, validated);
   }
 
   @Post('upload')
@@ -56,12 +57,11 @@ export class DocumentsController {
   async uploadFile(
     @UploadedFile() file: UploadedFileObject,
     @Body() body: Record<string, unknown>,
-    @Query('userId') userId?: string,
+    @CurrentUser('id') userId: string,
   ) {
     if (!file) {
       throw new BadRequestException('A file is required in multipart field "file"');
     }
-    const resolvedUserId = userId || 'default-user';
     const parsed = UploadDocumentSchema.parse({
       title: body.title || file.originalname,
       type: body.type,
@@ -69,7 +69,7 @@ export class DocumentsController {
       isPrimary: body.isPrimary === 'true' || body.isPrimary === true,
       storageProvider: body.storageProvider,
     });
-    return this.documentsService.uploadDocument(resolvedUserId, parsed, {
+    return this.documentsService.uploadDocument(userId, parsed, {
       name: file.originalname,
       buffer: file.buffer,
       mimeType: file.mimetype || 'application/octet-stream',
@@ -92,23 +92,21 @@ export class DocumentsController {
   @Get('google/callback')
   async handleGoogleCallback(
     @Query('code') code: string,
-    @Query('userId') userId?: string,
+    @CurrentUser('id') userId: string,
     @Query('redirectUri') redirectUri?: string,
   ) {
     if (!code) {
-      throw new Error('Authorization code is required in Google OAuth callback');
+      throw new BadRequestException('Authorization code is required in Google OAuth callback');
     }
-    const resolvedUserId = userId || 'default-user';
-    return this.documentsService.handleGoogleOAuthCallback(resolvedUserId, code, redirectUri);
+    return this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
   }
 
   @Get()
-  async listDocuments(@Query('userId') userId?: string, @Query('type') type?: string) {
-    // Default to 'default-user' if single-user mode
-    const resolvedUserId = userId || 'default-user';
-    return this.documentsService.listDocuments(resolvedUserId, type);
+  async listDocuments(@CurrentUser('id') userId: string, @Query('type') type?: string) {
+    return this.documentsService.listDocuments(userId, type);
   }
 
+  @RequireResourceOwnership('document')
   @Get(':id')
   async getDocument(@Param('id') id: string) {
     return this.documentsService.getDocumentById(id);
@@ -116,23 +114,25 @@ export class DocumentsController {
 
   @Post('link-drive')
   @HttpCode(HttpStatus.CREATED)
-  async linkDriveDocument(@Body() body: LinkDriveDocumentDto, @Query('userId') userId?: string) {
+  async linkDriveDocument(@Body() body: LinkDriveDocumentDto, @CurrentUser('id') userId: string) {
     const validated = LinkDriveDocumentSchema.parse(body);
-    const resolvedUserId = userId || 'default-user';
-    return this.documentsService.linkDriveDocument(resolvedUserId, validated);
+    return this.documentsService.linkDriveDocument(userId, validated);
   }
 
+  @RequireResourceOwnership('document')
   @Post('sync/:id')
   @HttpCode(HttpStatus.OK)
   async syncDocument(@Param('id') id: string) {
     return this.documentsService.syncDocument(id);
   }
 
+  @RequireResourceOwnership('document')
   @Patch(':id/primary')
   async setPrimary(@Param('id') id: string) {
     return this.documentsService.setPrimaryDocument(id);
   }
 
+  @RequireResourceOwnership('document')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteDocument(
@@ -145,15 +145,13 @@ export class DocumentsController {
 
   @Post('storage-accounts')
   @HttpCode(HttpStatus.CREATED)
-  async saveStorageAccount(@Body() body: SaveStorageAccountDto, @Query('userId') userId?: string) {
+  async saveStorageAccount(@Body() body: SaveStorageAccountDto, @CurrentUser('id') userId: string) {
     const validated = SaveStorageAccountSchema.parse(body);
-    const resolvedUserId = userId || 'default-user';
-    return this.documentsService.saveStorageAccount(resolvedUserId, validated);
+    return this.documentsService.saveStorageAccount(userId, validated);
   }
 
   @Get('storage-accounts')
-  async listStorageAccounts(@Query('userId') userId?: string) {
-    const resolvedUserId = userId || 'default-user';
-    return this.documentsService.listStorageAccounts(resolvedUserId);
+  async listStorageAccounts(@CurrentUser('id') userId: string) {
+    return this.documentsService.listStorageAccounts(userId);
   }
 }

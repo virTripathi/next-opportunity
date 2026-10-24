@@ -2,6 +2,8 @@ import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus';
 import { PrismaService } from '../storage/prisma.service';
 
+import { Public } from '../auth/decorators/auth.decorators';
+
 /**
  * HealthController — minimal diagnostic endpoint.
  *
@@ -18,6 +20,7 @@ export class HealthController {
     private readonly prisma: PrismaService,
   ) {}
 
+  @Public()
   @Get()
   @HealthCheck()
   check() {

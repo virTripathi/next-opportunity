@@ -17,6 +17,11 @@ export const AppConfigSchema = z
     LOG_FILE_PATH: z.string().default('logs/app.log.json'),
     ENCRYPTION_KEY: z.string().default('local-dev-fallback-key-32chars-min!'),
 
+    // Authentication (JWT & Security)
+    JWT_SECRET: z.string().default('dev-jwt-secret-min-32-chars-long-security-key!'),
+    JWT_ACCESS_EXPIRATION: z.string().default('15m'),
+    REFRESH_TOKEN_EXPIRATION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+
     // Storage & Google Drive
     DEFAULT_STORAGE_PROVIDER: z.enum(['google_drive', 'local']).default('google_drive'),
     GOOGLE_CLIENT_ID: z.string().optional(),

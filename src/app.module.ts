@@ -11,6 +11,12 @@ import { HealthModule } from './health/health.module';
 import { ProfileModule } from './profile/profile.module';
 import { DocumentsModule } from './documents/documents.module';
 import { TraceMiddleware } from './common/middleware/trace.middleware';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { RolesGuard } from './auth/guards/roles.guard';
+import { ResourceOwnershipGuard } from './auth/guards/resource-ownership.guard';
 
 @Module({
   imports: [
@@ -20,6 +26,13 @@ import { TraceMiddleware } from './common/middleware/trace.middleware';
       load: [configuration],
       // Validate at startup via our Zod schema inside configuration()
     }),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 120, // 120 req / minute baseline
+      },
+    ]),
+    AuthModule,
     StorageModule,
     PreferencesModule,
     JobsModule,
@@ -29,6 +42,20 @@ import { TraceMiddleware } from './common/middleware/trace.middleware';
     HealthModule,
     ProfileModule,
     DocumentsModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: ResourceOwnershipGuard,
+    },
   ],
 })
 export class AppModule implements NestModule {

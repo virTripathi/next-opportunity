@@ -1,0 +1,274 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import * as argon2 from 'argon2';
+import { PrismaService } from '../storage/prisma.service';
+import { EncryptionUtil } from '../common/crypto/encryption';
+import { AppConfig } from '../config/configuration';
+import { AuthResponse, JwtPayload, LoginDto, RegisterDto } from './dto/auth.dto';
+
+@Injectable()
+export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+  private readonly refreshExpirationDays: number;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService<AppConfig, true>,
+  ) {
+    this.refreshExpirationDays = this.configService.get('REFRESH_TOKEN_EXPIRATION_DAYS', {
+      infer: true,
+    });
+  }
+
+  /**
+   * Registers a new user with Argon2id password hashing and auto-creates their UserProfile.
+   */
+  async register(
+    dto: RegisterDto,
+    meta?: { ip?: string; userAgent?: string },
+  ): Promise<AuthResponse> {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+    });
+
+    if (existing) {
+      throw new ConflictException('A user with this email address already exists');
+    }
+
+    // Argon2id hash (OWASP recommended memory-hard configuration)
+    const passwordHash = await argon2.hash(dto.password, {
+      type: argon2.argon2id,
+      memoryCost: 2 ** 16, // 64 MB
+      timeCost: 3,
+      parallelism: 1,
+    });
+
+    const user = await this.prisma.user.create({
+      data: {
+        email: dto.email,
+        passwordHash,
+        role: 'user',
+        profile: {
+          create: {
+            name: dto.name,
+            email: dto.email,
+          },
+        },
+      },
+      include: {
+        profile: true,
+      },
+    });
+
+    this.logger.log(`New user registered: ${user.email} (${user.id})`);
+
+    const tokens = await this.generateTokenFamily(user.id, user.email, user.role, meta);
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        name: user.profile?.name,
+      },
+    };
+  }
+
+  /**
+   * Authenticates user, checks account lock status, resets counters on success.
+   */
+  async login(dto: LoginDto, meta?: { ip?: string; userAgent?: string }): Promise<AuthResponse> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+      include: { profile: true },
+    });
+
+    if (!user || !user.passwordHash) {
+      // Dummy verify to prevent timing side-channel attacks (OWASP A07)
+      await argon2.verify(
+        '$argon2id$v=19$m=65536,t=3,p=1$fakehashfakehashfakehashfakehashfakehash$fakehashfakehashfakehashfakehash',
+        dto.password,
+      );
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Account lockout verification
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      throw new UnauthorizedException(
+        'Account temporarily locked due to failed attempts. Please try again later.',
+      );
+    }
+
+    const isValidPassword = await argon2.verify(user.passwordHash, dto.password);
+    if (!isValidPassword) {
+      const failedCount = user.failedLoginCount + 1;
+      const lockedUntil = failedCount >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null;
+
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginCount: failedCount,
+          lockedUntil,
+        },
+      });
+
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Reset failed login counter and record last login
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginCount: 0,
+        lockedUntil: null,
+        lastLoginAt: new Date(),
+        lastLoginIp: meta?.ip,
+      },
+    });
+
+    const tokens = await this.generateTokenFamily(user.id, user.email, user.role, meta);
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        name: user.profile?.name,
+      },
+    };
+  }
+
+  /**
+   * Refreshes access token with Single-Use Refresh Token Rotation and Reuse Detection.
+   */
+  async refreshTokens(
+    rawRefreshToken: string,
+    meta?: { ip?: string; userAgent?: string },
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    if (!rawRefreshToken) {
+      throw new BadRequestException('Refresh token is required');
+    }
+
+    const tokenHash = EncryptionUtil.hashToken(rawRefreshToken);
+    const storedToken = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+
+    if (!storedToken) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    // Token Reuse Detection: If an already revoked token is used, invalidate the entire chain
+    if (storedToken.isRevoked) {
+      this.logger.warn(
+        `Security Alert: Refresh token reuse detected for user ${storedToken.userId}! Revoking token family ${storedToken.familyId}`,
+      );
+      await this.prisma.refreshToken.updateMany({
+        where: { familyId: storedToken.familyId },
+        data: { isRevoked: true },
+      });
+      throw new UnauthorizedException(
+        'Security violation: token reuse detected. Please log in again.',
+      );
+    }
+
+    if (storedToken.expiresAt < new Date()) {
+      throw new UnauthorizedException('Refresh token has expired');
+    }
+
+    // Invalidate the consumed refresh token
+    await this.prisma.refreshToken.update({
+      where: { id: storedToken.id },
+      data: { isRevoked: true },
+    });
+
+    // Generate new Access Token + new Rotated Refresh Token in same family
+    const payload: JwtPayload = {
+      sub: storedToken.user.id,
+      email: storedToken.user.email,
+      role: storedToken.user.role,
+    };
+    const accessToken = this.jwtService.sign(payload);
+
+    const newRawRefreshToken = EncryptionUtil.generateSecureToken(32);
+    const newTokenHash = EncryptionUtil.hashToken(newRawRefreshToken);
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + this.refreshExpirationDays);
+
+    await this.prisma.refreshToken.create({
+      data: {
+        userId: storedToken.user.id,
+        tokenHash: newTokenHash,
+        familyId: storedToken.familyId,
+        expiresAt,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+      },
+    });
+
+    return {
+      accessToken,
+      refreshToken: newRawRefreshToken,
+    };
+  }
+
+  /**
+   * Revokes a refresh token on logout.
+   */
+  async logout(rawRefreshToken?: string): Promise<void> {
+    if (!rawRefreshToken) return;
+
+    const tokenHash = EncryptionUtil.hashToken(rawRefreshToken);
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash },
+      data: { isRevoked: true },
+    });
+  }
+
+  /**
+   * Generates a initial token family (Access token + single-use Refresh token).
+   */
+  private async generateTokenFamily(
+    userId: string,
+    email: string,
+    role: string,
+    meta?: { ip?: string; userAgent?: string },
+  ) {
+    const payload: JwtPayload = { sub: userId, email, role };
+    const accessToken = this.jwtService.sign(payload);
+
+    const rawRefreshToken = EncryptionUtil.generateSecureToken(32);
+    const tokenHash = EncryptionUtil.hashToken(rawRefreshToken);
+    const familyId = EncryptionUtil.generateSecureToken(16);
+
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + this.refreshExpirationDays);
+
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash,
+        familyId,
+        expiresAt,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+      },
+    });
+
+    return {
+      accessToken,
+      refreshToken: rawRefreshToken,
+    };
+  }
+}
