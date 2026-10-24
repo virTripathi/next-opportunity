@@ -4,7 +4,6 @@ import { DocumentsService } from './documents.service';
 import { DocumentsController } from './documents.controller';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
-import { S3StorageProvider } from './storage/s3.storage-provider';
 import { LocalStorageProvider } from './storage/local.storage-provider';
 
 @Module({
@@ -14,7 +13,6 @@ import { LocalStorageProvider } from './storage/local.storage-provider';
     DocumentsService,
     StorageProviderRegistry,
     GoogleDriveStorageProvider,
-    S3StorageProvider,
     LocalStorageProvider,
   ],
   exports: [DocumentsService, StorageProviderRegistry],

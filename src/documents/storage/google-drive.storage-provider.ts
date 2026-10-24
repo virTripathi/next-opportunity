@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AppConfig } from '../../config/configuration';
 import {
   StorageFileDescriptor,
   StorageProvider,
@@ -8,8 +10,6 @@ import {
 export interface GoogleDriveCredentials {
   accessToken: string;
   refreshToken?: string;
-  clientId?: string;
-  clientSecret?: string;
   tokenExpiry?: string | Date;
   appFolderId?: string;
 }
@@ -23,8 +23,110 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   readonly providerName = 'google_drive';
   private readonly logger = new Logger(GoogleDriveStorageProvider.name);
 
+  constructor(private readonly configService: ConfigService<AppConfig, true>) {}
+
   /**
-   * Resolves a valid access token, automatically refreshing if expired and refresh credentials exist.
+   * Generates Google OAuth 2.0 consent URL with offline access and drive.file scope.
+   */
+  getAuthorizationUrl(redirectUri?: string): string {
+    const clientId = this.configService.get('GOOGLE_CLIENT_ID', { infer: true });
+    if (!clientId) {
+      throw new BadRequestException(
+        'Google Drive OAuth is not configured. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your .env file.',
+      );
+    }
+
+    const redirect =
+      redirectUri ?? this.configService.get('GOOGLE_REDIRECT_URI', { infer: true }) ?? '';
+    const scopes = [
+      'https://www.googleapis.com/auth/drive.file',
+      'https://www.googleapis.com/auth/userinfo.email',
+    ].join(' ');
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirect,
+      response_type: 'code',
+      scope: scopes,
+      access_type: 'offline',
+      prompt: 'consent',
+    });
+
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  }
+
+  /**
+   * Exchanges authorization code returned by Google OAuth for tokens and user email.
+   */
+  async exchangeAuthCode(
+    code: string,
+    redirectUri?: string,
+  ): Promise<{
+    accessToken: string;
+    refreshToken?: string;
+    tokenExpiry: Date;
+    email: string;
+    appFolderId: string;
+  }> {
+    const clientId = this.configService.get('GOOGLE_CLIENT_ID', { infer: true });
+    const clientSecret = this.configService.get('GOOGLE_CLIENT_SECRET', { infer: true });
+    const redirect =
+      redirectUri ?? this.configService.get('GOOGLE_REDIRECT_URI', { infer: true }) ?? '';
+
+    if (!clientId || !clientSecret) {
+      throw new Error(
+        'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured in environment variables',
+      );
+    }
+
+    // 1. Exchange code for access & refresh tokens
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirect,
+        grant_type: 'authorization_code',
+      }).toString(),
+    });
+
+    if (!tokenRes.ok) {
+      const err = await tokenRes.text();
+      throw new Error(`Google OAuth code exchange failed (${tokenRes.status}): ${err}`);
+    }
+
+    const tokenData = (await tokenRes.json()) as {
+      access_token: string;
+      refresh_token?: string;
+      expires_in: number;
+    };
+
+    // 2. Fetch authenticated user email
+    const userRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const userData = userRes.ok
+      ? ((await userRes.json()) as { email?: string })
+      : { email: undefined };
+
+    const email = userData.email || 'connected-user@gmail.com';
+
+    // 3. Create or find dedicated "NextOpportunity" app folder
+    const appFolderId = await this.getOrCreateAppFolder(tokenData.access_token);
+
+    return {
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token,
+      tokenExpiry: new Date(Date.now() + tokenData.expires_in * 1000),
+      email,
+      appFolderId,
+    };
+  }
+
+  /**
+   * Resolves a valid access token, automatically refreshing if expired.
    */
   private async getValidAccessToken(creds?: Record<string, unknown>): Promise<string> {
     const credentials = creds as GoogleDriveCredentials | undefined;
@@ -35,13 +137,9 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     const isExpired =
       credentials.tokenExpiry && new Date(credentials.tokenExpiry).getTime() < Date.now() + 60000;
 
-    if (isExpired && credentials.refreshToken && credentials.clientId && credentials.clientSecret) {
+    if (isExpired && credentials.refreshToken) {
       this.logger.log('Access token expired. Refreshing Google OAuth token...');
-      const refreshed = await this.refreshAccessToken(
-        credentials.refreshToken,
-        credentials.clientId,
-        credentials.clientSecret,
-      );
+      const refreshed = await this.refreshAccessToken(credentials.refreshToken);
       credentials.accessToken = refreshed.access_token;
       credentials.tokenExpiry = new Date(Date.now() + refreshed.expires_in * 1000);
     }
@@ -50,13 +148,18 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   }
 
   /**
-   * Refreshes an expired Google OAuth access token.
+   * Refreshes an expired Google OAuth access token using app client credentials from config.
    */
   async refreshAccessToken(
     refreshToken: string,
-    clientId: string,
-    clientSecret: string,
   ): Promise<{ access_token: string; expires_in: number }> {
+    const clientId = this.configService.get('GOOGLE_CLIENT_ID', { infer: true });
+    const clientSecret = this.configService.get('GOOGLE_CLIENT_SECRET', { infer: true });
+
+    if (!clientId || !clientSecret) {
+      throw new Error('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required to refresh tokens');
+    }
+
     const res = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -80,7 +183,6 @@ export class GoogleDriveStorageProvider implements StorageProvider {
    * Finds or creates a dedicated "NextOpportunity" application folder on the user's Drive.
    */
   async getOrCreateAppFolder(accessToken: string, folderName = 'NextOpportunity'): Promise<string> {
-    // 1. Search for existing folder
     const query = encodeURIComponent(
       `mimeType = 'application/vnd.google-apps.folder' and name = '${folderName}' and trashed = false`,
     );
@@ -98,7 +200,6 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       }
     }
 
-    // 2. Create if not found
     const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
       method: 'POST',
       headers: {
@@ -211,7 +312,6 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   ): Promise<string> {
     const token = await this.getValidAccessToken(credentials);
 
-    // If it's a native Google Doc, export cleanly as plain text
     if (mimeType === 'application/vnd.google-apps.document') {
       const exportRes = await fetch(
         `https://www.googleapis.com/drive/v3/files/${storageKey}/export?mimeType=text/plain`,
@@ -225,23 +325,17 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       return exportRes.text();
     }
 
-    // For uploaded text/markdown files, fetch content
     if (mimeType.includes('text') || mimeType.includes('markdown')) {
       const buffer = await this.download(storageKey, credentials);
       return buffer.toString('utf8');
     }
 
-    // For PDFs, fetch binary and extract text
     const buffer = await this.download(storageKey, credentials);
     return this.extractFromPdfBuffer(buffer);
   }
 
-  /**
-   * Lightweight text extraction from binary PDF buffer.
-   */
   private extractFromPdfBuffer(buffer: Buffer): string {
     const textContent = buffer.toString('binary');
-    // Extract text streams between parentheses in Tj and TJ operators
     const textChunks: string[] = [];
     const tjRegex = /\((.*?)\)\s*Tj/g;
     let match: RegExpExecArray | null;
@@ -254,7 +348,6 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       return textChunks.join(' ').replace(/\\([()\\])/g, '$1');
     }
 
-    // Fallback: sanitized printable ascii text
     return buffer
       .toString('utf8')
       .replace(/[^\x20-\x7E\n\r\t]/g, ' ')

@@ -52,7 +52,7 @@ model UserProfile {
 
 // ---------------------------------------------------------------------------
 // Pluggable Storage Accounts & Credentials (Encrypted at rest)
-// Supports Google Drive, AWS S3, Cloudflare R2, MinIO, Local
+// Supports Google Drive, Local (future: managed cloud storage)
 // ---------------------------------------------------------------------------
 
 model UserStorageAccount {
@@ -60,13 +60,12 @@ model UserStorageAccount {
   userId                String
   user                  UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  provider              String      // "google_drive" | "s3" | "local"
-  accountIdentifier     String      // Google account email or S3 Bucket/Account alias
+  provider              String      // "google_drive" | "local"
+  accountIdentifier     String      // Google account email or local alias
   isDefault             Boolean     @default(true)
 
   // AES-256-GCM encrypted JSON payload
   // For Google: { accessToken, refreshToken, tokenExpiry, scope, appFolderId }
-  // For S3: { bucket, region, accessKeyId, secretAccessKey, endpoint }
   credentialsEncrypted  String
 
   createdAt             DateTime    @default(now())
@@ -78,7 +77,7 @@ model UserStorageAccount {
 
 // ---------------------------------------------------------------------------
 // Candidate Documents (CVs, Cover Letter Drafts, Portfolios)
-// Provider-agnostic storage pointers (Google Drive, S3, Local)
+// Linked to Google Drive or Local Storage
 // ---------------------------------------------------------------------------
 
 model UserDocument {
@@ -92,17 +91,17 @@ model UserDocument {
   targetRole        String?     // Optional specialization tag
   isPrimary         Boolean     @default(false) // Primary active CV or default cover letter
 
-  // Storage pointers (compatible with Google Drive, S3, Local)
-  storageProvider   String      @default("google_drive") // "google_drive" | "s3" | "local"
-  storageKey        String      // Google Drive fileId, S3 objectKey, or local relative path
-  storageLocation   String?     // Google Drive folderId, S3 bucket name
+  // Storage pointers (compatible with Google Drive, Local)
+  storageProvider   String      @default("google_drive") // "google_drive" | "local"
+  storageKey        String      // Google Drive fileId or local relative path
+  storageLocation   String?     // Google Drive folderId or local directory
   fileName          String      // Original filename (e.g. "Staff_Resume_2026.pdf")
   mimeType          String      // "application/pdf" | "application/vnd.google-apps.document" | "text/plain"
   fileSize          Int?
   fileHash          String?     // MD5 or SHA-256 checksum
 
-  webViewUrl        String?     // Direct Drive URL or S3 presigned URL
-  storageMetadata   String      @default("{}") // JSON: provider-specific extras (e.g. Drive revision, S3 eTag)
+  webViewUrl        String?     // Direct Drive URL or local file URL
+  storageMetadata   String      @default("{}") // JSON: provider-specific extras (e.g. Drive revision)
 
   // Extracted plain text / markdown for local LLM ranking & prompt injection
   extractedText     String?

@@ -18,7 +18,7 @@ export const AppConfigSchema = z
     ENCRYPTION_KEY: z.string().default('local-dev-fallback-key-32chars-min!'),
 
     // Storage & Google Drive
-    DEFAULT_STORAGE_PROVIDER: z.enum(['google_drive', 's3', 'local']).default('google_drive'),
+    DEFAULT_STORAGE_PROVIDER: z.enum(['google_drive', 'local']).default('google_drive'),
     GOOGLE_CLIENT_ID: z.string().optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     GOOGLE_REDIRECT_URI: z.string().default('http://127.0.0.1:3000/documents/google/callback'),

@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppConfig } from './config/configuration';
 import { AppLogger } from './common/logger/app-logger';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -21,6 +22,7 @@ async function bootstrap() {
   const appLogger = new AppLogger('Bootstrap', { timestamp: true });
   app.useLogger(appLogger);
   app.useGlobalInterceptors(new LoggingInterceptor());
+  app.useGlobalFilters(new GlobalExceptionFilter());
 
   // Restrict to loopback by default for local-only operation
   await app.listen(port, host);

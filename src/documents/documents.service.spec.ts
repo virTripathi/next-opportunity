@@ -4,12 +4,12 @@ import { DocumentsService } from './documents.service';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
-import { S3StorageProvider } from './storage/s3.storage-provider';
 import { LocalStorageProvider } from './storage/local.storage-provider';
 
 describe('DocumentsService', () => {
   let service: DocumentsService;
   let localProvider: LocalStorageProvider;
+  let module: TestingModule;
 
   const mockPrisma = {
     userDocument: {
@@ -26,6 +26,11 @@ describe('DocumentsService', () => {
       upsert: jest.fn(),
       updateMany: jest.fn(),
     },
+    userProfile: {
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
   };
 
   const mockConfig = {
@@ -39,12 +44,11 @@ describe('DocumentsService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         DocumentsService,
         StorageProviderRegistry,
         GoogleDriveStorageProvider,
-        S3StorageProvider,
         LocalStorageProvider,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: ConfigService, useValue: mockConfig },
@@ -108,6 +112,49 @@ describe('DocumentsService', () => {
         }),
       );
     });
+
+    it('should create document from text content and delegate to upload', async () => {
+      jest.spyOn(service, 'uploadDocument').mockResolvedValue({
+        id: 'doc-created-1',
+        userId: 'user-1',
+        type: 'cover_letter_draft',
+        title: 'Tech Lead Cover Letter',
+        isPrimary: false,
+        storageProvider: 'google_drive',
+        storageKey: 'drive-file-new-1',
+        fileName: 'tech_lead_cover_letter.md',
+        mimeType: 'text/markdown',
+        extractedText: '# Cover letter body',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        targetRole: 'Tech Lead',
+        storageLocation: null,
+        fileSize: 100,
+        fileHash: null,
+        webViewUrl: null,
+        storageMetadata: '{}',
+        lastSyncedAt: new Date(),
+      });
+
+      const res = await service.createDocument('user-1', {
+        type: 'cover_letter_draft',
+        title: 'Tech Lead Cover Letter',
+        content: '# Cover letter body',
+      });
+
+      expect(res.id).toBe('doc-created-1');
+      expect(service.uploadDocument).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({
+          type: 'cover_letter_draft',
+          title: 'Tech Lead Cover Letter',
+        }),
+        expect.objectContaining({
+          name: 'tech_lead_cover_letter.md',
+          mimeType: 'text/markdown',
+        }),
+      );
+    });
   });
 
   describe('linkDriveDocument', () => {
@@ -168,6 +215,31 @@ describe('DocumentsService', () => {
           }),
         }),
       );
+    });
+
+    it('should exchange Google auth code and automatically save storage account', async () => {
+      const googleProvider = module.get<GoogleDriveStorageProvider>(GoogleDriveStorageProvider);
+      jest.spyOn(googleProvider, 'exchangeAuthCode').mockResolvedValue({
+        accessToken: 'ya29.exchanged-token',
+        refreshToken: '1//refresh-token',
+        tokenExpiry: new Date(Date.now() + 3600000),
+        email: 'virat@gmail.com',
+        appFolderId: 'folder-next-opp-123',
+      });
+
+      mockPrisma.userStorageAccount.upsert.mockResolvedValue({
+        id: 'acc-google-1',
+        userId: 'user-1',
+        provider: 'google_drive',
+        accountIdentifier: 'virat@gmail.com',
+        isDefault: true,
+      });
+
+      const res = await service.handleGoogleOAuthCallback('user-1', 'auth-code-12345');
+
+      expect(res.status).toBe('success');
+      expect(res.account.accountIdentifier).toBe('virat@gmail.com');
+      expect(mockPrisma.userStorageAccount.upsert).toHaveBeenCalled();
     });
   });
 });

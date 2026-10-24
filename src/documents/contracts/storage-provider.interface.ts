@@ -1,13 +1,13 @@
 export interface StorageFileDescriptor {
-  storageProvider: 'google_drive' | 's3' | 'local';
-  storageKey: string; // Drive fileId, S3 objectKey, or local path
-  storageLocation?: string; // Drive parent folderId, S3 bucket name
+  storageProvider: 'google_drive' | 'local';
+  storageKey: string; // Drive fileId or local path
+  storageLocation?: string; // Drive parent folderId or local dir
   fileName: string;
   mimeType: string;
   fileSize?: number;
   fileHash?: string; // MD5 or SHA256 checksum
   webViewUrl?: string; // Direct link or presigned URL
-  storageMetadata?: Record<string, unknown>; // Extra metadata (e.g. S3 eTag, Drive rev)
+  storageMetadata?: Record<string, unknown>; // Extra metadata (e.g. Drive rev, file checksum)
 }
 
 export interface UploadFileInput {

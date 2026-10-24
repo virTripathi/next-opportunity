@@ -5,6 +5,7 @@ import { AppModule } from './../src/app.module';
 
 import { RankingProvider } from '../src/ranking/contracts/ranking-provider';
 import { BaselineRanker } from '../src/ranking/baseline.ranker';
+import { GlobalExceptionFilter } from '../src/common/filters/global-exception.filter';
 
 describe('Next-Opportunity (e2e)', () => {
   let app: INestApplication;
@@ -18,6 +19,7 @@ describe('Next-Opportunity (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalFilters(new GlobalExceptionFilter());
     await app.init();
   });
 
@@ -87,6 +89,39 @@ describe('Next-Opportunity (e2e)', () => {
 
       expect(processRes.body).toHaveProperty('status', 'ok');
       expect(typeof processRes.body.processed).toBe('number');
+    });
+  });
+
+  describe('/documents/storage-accounts (POST validation)', () => {
+    it('should return 400 Bad Request with structured issues for invalid provider discriminator', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/documents/storage-accounts')
+        .send({ provider: 's33' })
+        .expect(400);
+
+      expect(res.body).toHaveProperty('statusCode', 400);
+      expect(res.body).toHaveProperty('error', 'Bad Request');
+      expect(res.body).toHaveProperty('message', 'Validation failed');
+      expect(Array.isArray(res.body.issues)).toBe(true);
+      expect(res.body.issues).toEqual(
+        expect.arrayContaining([expect.objectContaining({ path: 'provider' })]),
+      );
+      expect(res.headers).toHaveProperty('x-trace-id');
+    });
+
+    it('should enforce provider-specific required fields via discriminated union', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/documents/storage-accounts')
+        .send({
+          provider: 'google_drive',
+          accountIdentifier: 'user@gmail.com',
+          credentials: {},
+        })
+        .expect(400);
+
+      expect(res.body.issues).toEqual(
+        expect.arrayContaining([expect.objectContaining({ path: 'credentials.accessToken' })]),
+      );
     });
   });
 });

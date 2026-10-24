@@ -2,9 +2,12 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
+import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AppConfig } from '../config/configuration';
 import {
+  CreateDocumentInput,
+  CreateDocumentSchema,
   LinkDriveDocumentDto,
   SaveStorageAccountDto,
   UploadDocumentDto,
@@ -48,8 +51,30 @@ export class DocumentsService {
     return doc;
   }
 
+  private async ensureUserProfile(userId: string, email?: string) {
+    const existing = await this.prisma.userProfile.findUnique({ where: { id: userId } });
+    if (!existing) {
+      await this.prisma.userProfile.create({
+        data: {
+          id: userId,
+          name: 'Candidate',
+          headline: 'Software Engineer',
+          email: email || null,
+          targetWorkTypes: JSON.stringify(['full_time', 'b2b']),
+          targetWorkModes: JSON.stringify(['remote']),
+          targetSeniority: JSON.stringify(['senior']),
+        },
+      });
+    } else if (email && !existing.email) {
+      await this.prisma.userProfile.update({
+        where: { id: userId },
+        data: { email },
+      });
+    }
+  }
+
   /**
-   * Uploads a document via the active storage provider (Google Drive, S3, or Local)
+   * Uploads a document via the active storage provider (Google Drive or Local)
    * and saves the document record with pre-extracted text.
    */
   async uploadDocument(
@@ -57,6 +82,7 @@ export class DocumentsService {
     input: UploadDocumentDto,
     file: { name: string; buffer: Buffer; mimeType: string },
   ) {
+    await this.ensureUserProfile(userId);
     const defaultProvider =
       this.configService.get('DEFAULT_STORAGE_PROVIDER', { infer: true }) ?? 'google_drive';
     const providerName = input.storageProvider ?? defaultProvider;
@@ -113,9 +139,51 @@ export class DocumentsService {
   }
 
   /**
+   * Creates a new document from textual content or base64 file data,
+   * uploads it to the active storage provider (e.g. Google Drive), extracts text, and links it in DB.
+   */
+  async createDocument(userId: string, rawInput: CreateDocumentInput) {
+    const input = CreateDocumentSchema.parse(rawInput);
+    let buffer: Buffer;
+    let fileName = input.fileName;
+    const mimeType = input.mimeType || 'text/markdown';
+
+    if (input.fileBase64) {
+      buffer = Buffer.from(input.fileBase64, 'base64');
+      if (!fileName) {
+        fileName = `${input.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.bin`;
+      }
+    } else {
+      buffer = Buffer.from(input.content ?? '', 'utf-8');
+      if (!fileName) {
+        const ext =
+          mimeType === 'text/plain' ? '.txt' : mimeType === 'application/pdf' ? '.pdf' : '.md';
+        fileName = `${input.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}${ext}`;
+      }
+    }
+
+    return this.uploadDocument(
+      userId,
+      {
+        type: input.type,
+        title: input.title,
+        targetRole: input.targetRole,
+        isPrimary: input.isPrimary,
+        storageProvider: input.storageProvider,
+      },
+      {
+        name: fileName,
+        buffer,
+        mimeType,
+      },
+    );
+  }
+
+  /**
    * Links an existing document from the user's Google Drive (e.g. chosen via Google Drive Picker).
    */
   async linkDriveDocument(userId: string, input: LinkDriveDocumentDto) {
+    await this.ensureUserProfile(userId);
     const provider = this.storageRegistry.get('google_drive');
     const creds = await this.getDecryptedCredentials(userId, 'google_drive');
 
@@ -154,7 +222,7 @@ export class DocumentsService {
   }
 
   /**
-   * Re-syncs latest text from Google Drive or S3 for an existing document.
+   * Re-syncs latest text from Google Drive or Local storage for an existing document.
    */
   async syncDocument(id: string) {
     const doc = await this.getDocumentById(id);
@@ -204,10 +272,49 @@ export class DocumentsService {
   }
 
   // ---------------------------------------------------------------------------
+  // Google OAuth Flow
+  // ---------------------------------------------------------------------------
+
+  async getGoogleAuthUrl(redirectUri?: string): Promise<string> {
+    const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
+    return googleProvider.getAuthorizationUrl(redirectUri);
+  }
+
+  async handleGoogleOAuthCallback(userId: string, code: string, redirectUri?: string) {
+    const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
+    const authResult = await googleProvider.exchangeAuthCode(code, redirectUri);
+
+    await this.ensureUserProfile(userId, authResult.email);
+
+    const account = await this.saveStorageAccount(userId, {
+      provider: 'google_drive',
+      accountIdentifier: authResult.email,
+      isDefault: true,
+      credentials: {
+        accessToken: authResult.accessToken,
+        refreshToken: authResult.refreshToken,
+        tokenExpiry: authResult.tokenExpiry,
+        appFolderId: authResult.appFolderId,
+      },
+    });
+
+    return {
+      status: 'success',
+      message: `Google Drive account "${authResult.email}" successfully connected! App folder "NextOpportunity" initialized.`,
+      account,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
   // Storage Accounts & Credentials
   // ---------------------------------------------------------------------------
 
   async saveStorageAccount(userId: string, input: SaveStorageAccountDto) {
+    await this.ensureUserProfile(
+      userId,
+      input.provider === 'google_drive' ? input.accountIdentifier : undefined,
+    );
+
     const encrypted = EncryptionUtil.encrypt(JSON.stringify(input.credentials), this.encryptionKey);
 
     if (input.isDefault) {
