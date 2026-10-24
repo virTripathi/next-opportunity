@@ -3,6 +3,7 @@ import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/
 import { PrismaService } from '../storage/prisma.service';
 
 import { Public } from '../auth/decorators/auth.decorators';
+import { BypassResponseEnvelope } from '../common/decorators/response.decorator';
 
 /**
  * HealthController — minimal diagnostic endpoint.
@@ -12,6 +13,7 @@ import { Public } from '../auth/decorators/auth.decorators';
  * SECURITY: This endpoint does not expose configuration, secrets,
  * filesystem paths, or internal error details.
  */
+@BypassResponseEnvelope()
 @Controller('health')
 export class HealthController {
   constructor(

@@ -45,10 +45,13 @@ describe('GlobalExceptionFilter', () => {
     expect(mockStatus).toHaveBeenCalledWith(HttpStatus.BAD_REQUEST);
     expect(mockJson).toHaveBeenCalledWith(
       expect.objectContaining({
+        success: false,
         statusCode: 400,
+        data: null,
         error: 'Bad Request',
         message: 'Validation failed',
         traceId: 'req-test-trace',
+        timestamp: expect.any(String),
         issues: expect.arrayContaining([
           expect.objectContaining({
             path: 'provider',
@@ -71,9 +74,12 @@ describe('GlobalExceptionFilter', () => {
     expect(mockStatus).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
     expect(mockJson).toHaveBeenCalledWith(
       expect.objectContaining({
+        success: false,
         statusCode: 404,
+        data: null,
         error: 'Not Found',
         message: 'Job with id "123" not found',
+        timestamp: expect.any(String),
       }),
     );
   });
@@ -86,8 +92,11 @@ describe('GlobalExceptionFilter', () => {
     expect(mockStatus).toHaveBeenCalledWith(HttpStatus.FORBIDDEN);
     expect(mockJson).toHaveBeenCalledWith(
       expect.objectContaining({
+        success: false,
         statusCode: 403,
+        data: null,
         message: 'Forbidden resource',
+        timestamp: expect.any(String),
       }),
     );
   });
@@ -100,9 +109,12 @@ describe('GlobalExceptionFilter', () => {
     expect(mockStatus).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
     expect(mockJson).toHaveBeenCalledWith(
       expect.objectContaining({
+        success: false,
         statusCode: 500,
+        data: null,
         error: 'Internal Server Error',
         message: 'An unexpected internal error occurred',
+        timestamp: expect.any(String),
       }),
     );
   });

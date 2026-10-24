@@ -11,12 +11,13 @@ import { HealthModule } from './health/health.module';
 import { ProfileModule } from './profile/profile.module';
 import { DocumentsModule } from './documents/documents.module';
 import { TraceMiddleware } from './common/middleware/trace.middleware';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { ResourceOwnershipGuard } from './auth/guards/resource-ownership.guard';
+import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 
 @Module({
   imports: [
@@ -44,6 +45,10 @@ import { ResourceOwnershipGuard } from './auth/guards/resource-ownership.guard';
     DocumentsModule,
   ],
   providers: [
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: TransformResponseInterceptor,
+    },
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
