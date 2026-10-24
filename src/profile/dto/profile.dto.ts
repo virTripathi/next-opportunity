@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 
 export const WorkTypeEnum = z.enum(['full_time', 'b2b', 'part_time']);
 export const WorkModeEnum = z.enum(['remote', 'hybrid', 'onsite']);
@@ -9,6 +10,21 @@ export const SkillItemSchema = z.object({
   years: z.number().nonnegative().optional(),
   level: z.enum(['beginner', 'intermediate', 'advanced', 'expert']).optional(),
 });
+
+export class SkillItemDto {
+  @ApiProperty({ example: 'TypeScript', description: 'Skill or technology name' })
+  name!: string;
+
+  @ApiPropertyOptional({ example: 5, description: 'Years of professional experience with skill' })
+  years?: number;
+
+  @ApiPropertyOptional({
+    example: 'advanced',
+    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
+    description: 'Self-assessed proficiency level',
+  })
+  level?: 'beginner' | 'intermediate' | 'advanced' | 'expert';
+}
 
 export const UpsertProfileSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -35,7 +51,117 @@ export const UpsertProfileSchema = z.object({
   excludedKeywords: z.array(z.string()).default([]),
 });
 
-export type UpsertProfileDto = z.infer<typeof UpsertProfileSchema>;
+export class UpsertProfileDto {
+  @ApiProperty({ example: 'Jane Doe', description: 'Full candidate name' })
+  name!: string;
+
+  @ApiPropertyOptional({ example: 'jane.doe@example.com', description: 'Contact email' })
+  email?: string;
+
+  @ApiPropertyOptional({
+    example: 'Senior Backend Engineer | Distributed Systems',
+    description: 'Professional headline',
+  })
+  headline?: string;
+
+  @ApiPropertyOptional({
+    example:
+      'Passionate engineer specialized in scalable event-driven architectures and TypeScript/Go.',
+    description: 'Personal narrative or voice preference',
+  })
+  bio?: string;
+
+  @ApiPropertyOptional({
+    example: false,
+    default: false,
+    description: 'Whether candidate is open to relocating',
+  })
+  openToRelocation?: boolean;
+
+  @ApiPropertyOptional({
+    example: ['Berlin', 'London'],
+    type: [String],
+    default: [],
+    description: 'Target relocation cities/countries',
+  })
+  relocationLocations?: string[];
+
+  @ApiPropertyOptional({
+    example: false,
+    default: false,
+    description: 'Requires visa sponsorship in target location',
+  })
+  needsVisaSponsorship?: boolean;
+
+  @ApiPropertyOptional({ example: 'German', description: 'Citizenship status' })
+  citizenship?: string;
+
+  @ApiPropertyOptional({
+    example: ['full_time', 'b2b'],
+    enum: ['full_time', 'b2b', 'part_time'],
+    isArray: true,
+    default: ['full_time'],
+    description: 'Target employment formats',
+  })
+  targetWorkTypes?: ('full_time' | 'b2b' | 'part_time')[];
+
+  @ApiPropertyOptional({
+    example: ['remote', 'hybrid'],
+    enum: ['remote', 'hybrid', 'onsite'],
+    isArray: true,
+    default: ['remote'],
+    description: 'Target work modes',
+  })
+  targetWorkModes?: ('remote' | 'hybrid' | 'onsite')[];
+
+  @ApiPropertyOptional({
+    example: ['senior', 'lead'],
+    enum: ['entry', 'mid', 'senior', 'lead'],
+    isArray: true,
+    default: ['senior'],
+    description: 'Target seniority levels',
+  })
+  targetSeniority?: ('entry' | 'mid' | 'senior' | 'lead')[];
+
+  @ApiPropertyOptional({
+    example: ['Remote US', 'Berlin'],
+    type: [String],
+    default: [],
+    description: 'Target locations for job search',
+  })
+  targetLocations?: string[];
+
+  @ApiPropertyOptional({
+    example: ['Senior Software Engineer', 'Staff Backend Engineer'],
+    type: [String],
+    default: [],
+    description: 'Target role titles',
+  })
+  targetTitles?: string[];
+
+  @ApiPropertyOptional({
+    type: [SkillItemDto],
+    default: [],
+    description: 'Core skills and proficiency ratings',
+  })
+  skills?: SkillItemDto[];
+
+  @ApiPropertyOptional({
+    example: ['BadCorp', 'SpamCompany'],
+    type: [String],
+    default: [],
+    description: 'Companies to automatically reject',
+  })
+  excludedCompanies?: string[];
+
+  @ApiPropertyOptional({
+    example: ['crypto', 'gambling'],
+    type: [String],
+    default: [],
+    description: 'Keywords to filter out from job descriptions',
+  })
+  excludedKeywords?: string[];
+}
 
 export const CreateExperienceSchema = z.object({
   type: z.enum(['job', 'project', 'contract', 'open_source']).default('job'),
@@ -54,7 +180,216 @@ export const CreateExperienceSchema = z.object({
   displayOrder: z.number().int().default(0),
 });
 
-export type CreateExperienceDto = z.infer<typeof CreateExperienceSchema>;
+export class CreateExperienceDto {
+  @ApiPropertyOptional({
+    example: 'job',
+    enum: ['job', 'project', 'contract', 'open_source'],
+    default: 'job',
+    description: 'Experience classification',
+  })
+  type?: 'job' | 'project' | 'contract' | 'open_source';
+
+  @ApiProperty({ example: 'Senior Backend Engineer', description: 'Job title or project name' })
+  title!: string;
+
+  @ApiPropertyOptional({ example: 'TechFlow Systems', description: 'Company or organization' })
+  company?: string;
+
+  @ApiPropertyOptional({ example: 'Berlin, Germany', description: 'Location' })
+  location?: string;
+
+  @ApiPropertyOptional({
+    example: 'remote',
+    enum: ['remote', 'hybrid', 'onsite'],
+    description: 'Work mode',
+  })
+  workMode?: 'remote' | 'hybrid' | 'onsite';
+
+  @ApiPropertyOptional({
+    example: 'full_time',
+    enum: ['full_time', 'b2b', 'part_time'],
+    description: 'Employment arrangement',
+  })
+  employmentType?: 'full_time' | 'b2b' | 'part_time';
+
+  @ApiPropertyOptional({
+    example: '2022-03-01T00:00:00.000Z',
+    description: 'Start date in ISO format',
+  })
+  startDate?: string | Date;
+
+  @ApiPropertyOptional({
+    example: '2024-05-31T00:00:00.000Z',
+    nullable: true,
+    description: 'End date in ISO format (null if current)',
+  })
+  endDate?: string | Date | null;
+
+  @ApiPropertyOptional({
+    example: false,
+    default: false,
+    description: 'Whether this is the current active role',
+  })
+  isCurrent?: boolean;
+
+  @ApiPropertyOptional({
+    example:
+      'Architected high-throughput ingestion pipelines handling 50k events/sec with 99.99% availability.',
+    description: 'Summary of duties and accomplishments',
+  })
+  summary?: string;
+
+  @ApiPropertyOptional({
+    example: ['TypeScript', 'Node.js', 'PostgreSQL', 'Redis'],
+    type: [String],
+    default: [],
+    description: 'Skills and technologies used',
+  })
+  skills?: string[];
+
+  @ApiPropertyOptional({
+    example: 'Spearheaded team migration to NestJS and Prisma; reduced deployment latency by 40%.',
+    description: 'Anecdotes and metrics for AI cover letter generation',
+  })
+  notes?: string;
+
+  @ApiPropertyOptional({
+    example: 'https://github.com/janedoe/pipeline-core',
+    description: 'Project or live link',
+  })
+  projectUrl?: string;
+
+  @ApiPropertyOptional({ example: 0, default: 0, description: 'Display ordering priority' })
+  displayOrder?: number;
+}
 
 export const UpdateExperienceSchema = CreateExperienceSchema.partial();
-export type UpdateExperienceDto = z.infer<typeof UpdateExperienceSchema>;
+
+export class UpdateExperienceDto extends PartialType(CreateExperienceDto) {}
+
+export class ExperienceResponseDto {
+  @ApiProperty({
+    example: 'exp_550e8400-e29b-41d4-a716-446655440000',
+    description: 'Experience record unique ID',
+  })
+  id!: string;
+
+  @ApiProperty({
+    example: 'usr_8c22ab88-6677-44aa-99aa-123456789abc',
+    description: 'Candidate User ID',
+  })
+  userId!: string;
+
+  @ApiProperty({ example: 'job', enum: ['job', 'project', 'contract', 'open_source'] })
+  type!: string;
+
+  @ApiProperty({ example: 'Senior Backend Engineer' })
+  title!: string;
+
+  @ApiPropertyOptional({ example: 'TechFlow Systems', nullable: true })
+  company?: string | null;
+
+  @ApiPropertyOptional({ example: 'Berlin, Germany', nullable: true })
+  location?: string | null;
+
+  @ApiPropertyOptional({ example: 'remote', nullable: true })
+  workMode?: string | null;
+
+  @ApiPropertyOptional({ example: 'full_time', nullable: true })
+  employmentType?: string | null;
+
+  @ApiPropertyOptional({ example: '2022-03-01T00:00:00.000Z', nullable: true })
+  startDate?: Date | null;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  endDate?: Date | null;
+
+  @ApiProperty({ example: true })
+  isCurrent!: boolean;
+
+  @ApiPropertyOptional({
+    example: 'Architected high-throughput ingestion pipelines.',
+    nullable: true,
+  })
+  summary?: string | null;
+
+  @ApiProperty({ example: ['TypeScript', 'Node.js', 'PostgreSQL'], type: [String] })
+  skills!: string[];
+
+  @ApiPropertyOptional({ example: 'Spearheaded team migration to NestJS.', nullable: true })
+  notes?: string | null;
+
+  @ApiPropertyOptional({ example: 'https://github.com/janedoe/pipeline-core', nullable: true })
+  projectUrl?: string | null;
+
+  @ApiProperty({ example: 0 })
+  displayOrder!: number;
+
+  @ApiProperty({ example: '2026-10-24T18:00:00.000Z' })
+  createdAt!: Date;
+
+  @ApiProperty({ example: '2026-10-24T18:00:00.000Z' })
+  updatedAt!: Date;
+}
+
+export class ProfileResponseDto {
+  @ApiProperty({ example: 'usr_8c22ab88-6677-44aa-99aa-123456789abc' })
+  id!: string;
+
+  @ApiProperty({ example: 'Jane Doe' })
+  name!: string;
+
+  @ApiPropertyOptional({ example: 'jane.doe@example.com', nullable: true })
+  email?: string | null;
+
+  @ApiPropertyOptional({ example: 'Senior Backend Engineer', nullable: true })
+  headline?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Passionate engineer specialized in scalable systems.',
+    nullable: true,
+  })
+  bio?: string | null;
+
+  @ApiProperty({ example: false })
+  openToRelocation!: boolean;
+
+  @ApiProperty({ example: ['Berlin'], type: [String] })
+  relocationLocations!: string[];
+
+  @ApiProperty({ example: false })
+  needsVisaSponsorship!: boolean;
+
+  @ApiPropertyOptional({ example: 'German', nullable: true })
+  citizenship?: string | null;
+
+  @ApiProperty({ example: ['full_time', 'b2b'], type: [String] })
+  targetWorkTypes!: string[];
+
+  @ApiProperty({ example: ['remote'], type: [String] })
+  targetWorkModes!: string[];
+
+  @ApiProperty({ example: ['senior'], type: [String] })
+  targetSeniority!: string[];
+
+  @ApiProperty({ example: ['Remote US'], type: [String] })
+  targetLocations!: string[];
+
+  @ApiProperty({ example: ['Senior Software Engineer'], type: [String] })
+  targetTitles!: string[];
+
+  @ApiProperty({ type: [SkillItemDto] })
+  skills!: SkillItemDto[];
+
+  @ApiProperty({ example: [], type: [String] })
+  excludedCompanies!: string[];
+
+  @ApiProperty({ example: ['crypto'], type: [String] })
+  excludedKeywords!: string[];
+
+  @ApiProperty({ example: '2026-10-24T18:00:00.000Z' })
+  createdAt!: Date;
+
+  @ApiProperty({ example: '2026-10-24T18:00:00.000Z' })
+  updatedAt!: Date;
+}

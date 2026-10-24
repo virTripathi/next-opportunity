@@ -5,6 +5,7 @@ import { AppConfig } from './config/configuration';
 import { AppLogger } from './common/logger/app-logger';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import { setupSwagger } from './config/swagger.config';
 
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -14,8 +15,19 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
-  // OWASP A05: Security headers via helmet
-  app.use(helmet());
+  // OWASP A05: Security headers via helmet (configured to permit Swagger UI inline assets)
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: [`'self'`],
+          styleSrc: [`'self'`, `'unsafe-inline'`],
+          imgSrc: [`'self'`, 'data:', 'validator.swagger.io'],
+          scriptSrc: [`'self'`, `'unsafe-inline'`, `https:`],
+        },
+      },
+    }),
+  );
   app.use(cookieParser());
 
   // OWASP A05: Controlled CORS
@@ -39,10 +51,15 @@ async function bootstrap() {
   app.useGlobalInterceptors(new LoggingInterceptor());
   app.useGlobalFilters(new GlobalExceptionFilter());
 
+  // Initialize Swagger UI and OpenAPI JSON endpoints
+  setupSwagger(app);
+
   // Restrict to loopback by default for local-only operation
   await app.listen(port, host);
 
   appLogger.log(`Next-Opportunity API listening on http://${host}:${port}`);
+  appLogger.log(`API Documentation available at: http://${host}:${port}/docs`);
+  appLogger.log(`OpenAPI JSON specification at: http://${host}:${port}/docs-json`);
   appLogger.log(`Environment: ${configService.get('NODE_ENV', { infer: true })}`);
   appLogger.log(`Log level: ${logLevel}`);
   appLogger.log(`Structured logs: ${logFilePath}`);

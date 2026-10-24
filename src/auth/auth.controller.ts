@@ -1,7 +1,10 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import {
+  AuthMessageDto,
+  AuthResponseDto,
   LoginDto,
   LoginDtoSchema,
   RefreshTokenDto,
@@ -11,6 +14,10 @@ import {
 } from './dto/auth.dto';
 import { Public } from './decorators/auth.decorators';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
+import {
+  ApiStandardErrorResponse,
+  ApiStandardResponse,
+} from '../common/swagger/api-response.decorator';
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -19,6 +26,7 @@ const COOKIE_OPTIONS = {
   path: '/',
 };
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -28,6 +36,28 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // OWASP A07: 5 attempts per min
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Register a new user',
+    description:
+      'Creates a new candidate account, sets HttpOnly session cookies, and returns the authentication payload.',
+  })
+  @ApiBody({ type: RegisterDto })
+  @ApiStandardResponse({
+    status: HttpStatus.CREATED,
+    description: 'Account registered and authenticated successfully',
+    type: AuthResponseDto,
+  })
+  @ApiStandardErrorResponse(
+    HttpStatus.BAD_REQUEST,
+    'Validation error (invalid email or weak password)',
+    'BAD_REQUEST',
+  )
+  @ApiStandardErrorResponse(HttpStatus.CONFLICT, 'Email address already in use', 'CONFLICT')
+  @ApiStandardErrorResponse(
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Rate limit exceeded (5 requests/min)',
+    'TOO_MANY_REQUESTS',
+  )
   async register(
     @Body() body: RegisterDto,
     @Req() req: Request,
@@ -57,6 +87,27 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // OWASP A07: Brute-force protection
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Authenticate with email and password',
+    description:
+      'Verifies credentials, issues fresh access and refresh tokens, sets HttpOnly cookies, and returns user info.',
+  })
+  @ApiBody({ type: LoginDto })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'User authenticated successfully',
+    type: AuthResponseDto,
+  })
+  @ApiStandardErrorResponse(
+    HttpStatus.UNAUTHORIZED,
+    'Invalid email or password credentials',
+    'UNAUTHORIZED',
+  )
+  @ApiStandardErrorResponse(
+    HttpStatus.TOO_MANY_REQUESTS,
+    'Rate limit exceeded (5 requests/min)',
+    'TOO_MANY_REQUESTS',
+  )
   async login(
     @Body() body: LoginDto,
     @Req() req: Request,
@@ -84,6 +135,22 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Refresh access token',
+    description:
+      'Exchanges a valid refresh token (from body or HttpOnly cookie) for a new access token and rotated refresh token.',
+  })
+  @ApiBody({ type: RefreshTokenDto, required: false })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Tokens rotated and refreshed successfully',
+    type: AuthResponseDto,
+  })
+  @ApiStandardErrorResponse(
+    HttpStatus.UNAUTHORIZED,
+    'Invalid, expired, or revoked refresh token',
+    'UNAUTHORIZED',
+  )
   async refresh(
     @Body() body: RefreshTokenDto,
     @Req() req: Request,
@@ -110,6 +177,17 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Log out user session',
+    description:
+      'Revokes the active refresh token family and clears the HttpOnly authentication cookies.',
+  })
+  @ApiBody({ type: RefreshTokenDto, required: false })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Logged out successfully',
+    type: AuthMessageDto,
+  })
   async logout(
     @Body() body: RefreshTokenDto,
     @Req() req: Request,

@@ -108,6 +108,28 @@ npm run format:check
 npm run lint:check
 ```
 
+## API Documentation & Postman Collection
+
+Interactive OpenAPI (Swagger) documentation is fully integrated across all modules with standardized response envelopes.
+
+### Interactive Swagger UI & OpenAPI Specification
+- **Swagger UI**: Visit `http://localhost:3000/docs` (or `/api/docs`) in your browser to interactively test endpoints, view request bodies, schemas, and authorization requirements.
+- **OpenAPI JSON Spec**: Access `http://localhost:3000/docs-json` (or `/swagger.json`) directly for raw OpenAPI 3.0 specification.
+
+### Exporting for Postman & Insomnia
+Generate an up-to-date OpenAPI JSON collection offline at any time without running the server:
+```bash
+npm run swagger:export
+```
+This generates:
+- `docs/swagger.json`
+- `swagger.json`
+
+#### Importing into Postman:
+1. Open **Postman** and click **Import** (top left).
+2. Choose **File** and select `swagger.json` (or paste the URL `http://localhost:3000/docs-json`).
+3. Postman automatically creates a collection organized by tags (`Auth`, `Profile`, `Documents`, `Search & Ranking`, `Health`) with sample bodies, query parameters, and Bearer Token authentication variables.
+
 ---
 
 ## API Reference

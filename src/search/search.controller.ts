@@ -10,18 +10,33 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { SearchService } from './search.service';
 import { JobsService } from '../jobs/jobs.service';
 import { NotFoundError } from '../common/errors';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
 import { Roles } from '../auth/decorators/auth.decorators';
+import {
+  JobRecordDto,
+  RankingProcessResultDto,
+  RankingQueueStatusDto,
+  RunSearchDto,
+  SearchRunRecordDto,
+  SearchRunSummaryDto,
+} from './dto/search.dto';
+import {
+  ApiStandardErrorResponse,
+  ApiStandardResponse,
+} from '../common/swagger/api-response.decorator';
 
 /**
  * SearchController — HTTP entry point for triggering and inspecting searches.
  *
  * Bound to /search. The application listens on loopback by default.
  */
+@ApiTags('Search & Ranking')
+@ApiBearerAuth('bearerAuth')
 @Controller('search')
 export class SearchController {
   private readonly logger = new Logger(SearchController.name);
@@ -40,7 +55,19 @@ export class SearchController {
    */
   @Post('run')
   @HttpCode(HttpStatus.OK)
-  async runSearch(@Body() body: { preferencesId?: string } = {}) {
+  @ApiOperation({
+    summary: 'Trigger job search run',
+    description:
+      'Orchestrates ingestion across all enabled job connectors, normalizes jobs, deduplicates them, and enqueues newly discovered jobs for AI scoring.',
+  })
+  @ApiBody({ type: RunSearchDto, required: false })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Search run execution summary',
+    type: SearchRunSummaryDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async runSearch(@Body() body: RunSearchDto = {}) {
     this.logger.log('Search run requested');
     return this.searchService.runSearch(body.preferencesId);
   }
@@ -50,6 +77,25 @@ export class SearchController {
    * Returns recent search run records (newest first).
    */
   @Get('runs')
+  @ApiOperation({
+    summary: 'List recent search runs',
+    description:
+      'Retrieves historical job search runs, their execution statuses, and metric counters.',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    example: 10,
+    description: 'Maximum runs to fetch (default: 10, max: 50)',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'List of search run records',
+    type: SearchRunRecordDto,
+    isArray: true,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async getRecentRuns(@Query('limit') limit?: string) {
     const parsedLimit = limit ? parseInt(limit, 10) : 10;
     return this.searchService.getRecentRuns(isNaN(parsedLimit) ? 10 : parsedLimit);
@@ -60,6 +106,31 @@ export class SearchController {
    * Returns persisted jobs (newest first, max 50 per page).
    */
   @Get('jobs')
+  @ApiOperation({
+    summary: 'List persisted jobs',
+    description: 'Returns canonical deduplicated jobs with optional pagination.',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    example: 50,
+    description: 'Number of jobs to return (default: 50)',
+  })
+  @ApiQuery({
+    name: 'offset',
+    required: false,
+    type: Number,
+    example: 0,
+    description: 'Offset position for pagination (default: 0)',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'List of jobs',
+    type: JobRecordDto,
+    isArray: true,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async getJobs(@Query('limit') limit?: string, @Query('offset') offset?: string) {
     const parsedLimit = limit ? parseInt(limit, 10) : 50;
     const parsedOffset = offset ? parseInt(offset, 10) : 0;
@@ -74,6 +145,18 @@ export class SearchController {
    * Returns a single persisted job by ID.
    */
   @Get('jobs/:id')
+  @ApiOperation({
+    summary: 'Get job by ID',
+    description: 'Retrieves a single persisted job by its unique identifier.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Job details',
+    type: JobRecordDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
   async getJobById(@Param('id') id: string) {
     try {
       return await this.jobsService.findById(id);
@@ -90,6 +173,17 @@ export class SearchController {
    * Returns current background ranking queue status.
    */
   @Get('ranking/status')
+  @ApiOperation({
+    summary: 'Get AI ranking queue status',
+    description:
+      'Returns active statistics on pending jobs, in-flight model rankings, and dead-letter tasks.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Queue metrics',
+    type: RankingQueueStatusDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async getRankingStatus() {
     return this.rankingQueue.getStatus();
   }
@@ -102,6 +196,18 @@ export class SearchController {
   @Roles('admin')
   @Post('ranking/process')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Process batch of unranked jobs (Admin only)',
+    description:
+      'Manually triggers background LLM scoring worker to rank the next batch of unranked jobs against candidate profile.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Batch execution result',
+    type: RankingProcessResultDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.FORBIDDEN, 'Admin privileges required', 'FORBIDDEN')
   async processRankingBatch() {
     const processed = await this.rankingWorkerService.processNextBatch();
     return {

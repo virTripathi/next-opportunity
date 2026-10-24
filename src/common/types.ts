@@ -128,4 +128,3 @@ export interface ApiErrorResponse extends BaseApiResponse {
  * Single unified API response contract adhering to discriminated union on `success`.
  */
 export type ApiResponse<T = unknown> = ApiSuccessResponse<T> | ApiErrorResponse;
-

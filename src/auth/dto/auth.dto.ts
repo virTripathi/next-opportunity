@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export const RegisterDtoSchema = z.object({
   email: z.string().email('Invalid email address').max(255).toLowerCase().trim(),
@@ -11,30 +12,100 @@ export const RegisterDtoSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100).trim(),
 });
 
-export type RegisterDto = z.infer<typeof RegisterDtoSchema>;
+export class RegisterDto {
+  @ApiProperty({
+    example: 'candidate@example.com',
+    description: 'Unique email address of the user',
+    maxLength: 255,
+  })
+  email!: string;
+
+  @ApiProperty({
+    example: 'StrongPass123!',
+    description: 'Password (min 8 chars, at least 1 uppercase letter and 1 digit)',
+    minLength: 8,
+    maxLength: 128,
+  })
+  password!: string;
+
+  @ApiProperty({
+    example: 'Jane Doe',
+    description: 'Full name of the candidate',
+    maxLength: 100,
+  })
+  name!: string;
+}
 
 export const LoginDtoSchema = z.object({
   email: z.string().email('Invalid email address').toLowerCase().trim(),
   password: z.string().min(1, 'Password is required'),
 });
 
-export type LoginDto = z.infer<typeof LoginDtoSchema>;
+export class LoginDto {
+  @ApiProperty({
+    example: 'candidate@example.com',
+    description: 'Registered user email address',
+  })
+  email!: string;
+
+  @ApiProperty({
+    example: 'StrongPass123!',
+    description: 'User password',
+  })
+  password!: string;
+}
 
 export const RefreshTokenDtoSchema = z.object({
   refreshToken: z.string().min(1, 'Refresh token is required').optional(),
 });
 
-export type RefreshTokenDto = z.infer<typeof RefreshTokenDtoSchema>;
-
-export interface AuthResponse {
-  accessToken: string;
+export class RefreshTokenDto {
+  @ApiPropertyOptional({
+    example: '4f9b8c0e2a3d4f5g6h7i8j9k...',
+    description: 'Optional refresh token if not provided in HttpOnly cookie',
+  })
   refreshToken?: string;
-  user: {
-    id: string;
-    email: string;
-    role: string;
-    name?: string;
-  };
+}
+
+export class UserSummaryDto {
+  @ApiProperty({
+    example: 'usr_8c22ab88-6677-44aa-99aa-123456789abc',
+    description: 'User unique identifier',
+  })
+  id!: string;
+
+  @ApiProperty({ example: 'candidate@example.com', description: 'User email' })
+  email!: string;
+
+  @ApiProperty({ example: 'user', enum: ['user', 'admin'], description: 'Role assigned to user' })
+  role!: string;
+
+  @ApiPropertyOptional({ example: 'Jane Doe', description: 'Display name' })
+  name?: string;
+}
+
+export class AuthResponseDto {
+  @ApiProperty({
+    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+    description: 'Signed JWT access token (15-min expiry)',
+  })
+  accessToken!: string;
+
+  @ApiPropertyOptional({
+    example: '4f9b8c0e2a3d4f5g6h7i8j9k...',
+    description: 'Opaque refresh token (also set in HttpOnly cookie)',
+  })
+  refreshToken?: string;
+
+  @ApiProperty({ type: UserSummaryDto, description: 'Authenticated user profile' })
+  user!: UserSummaryDto;
+}
+
+export type AuthResponse = AuthResponseDto;
+
+export class AuthMessageDto {
+  @ApiProperty({ example: 'Logged out successfully', description: 'Operation status message' })
+  message!: string;
 }
 
 export interface JwtPayload {

@@ -68,7 +68,11 @@ export class TransformResponseInterceptor implements NestInterceptor {
           const obj = data as Record<string, unknown>;
 
           // Single message object, e.g. { message: 'Logged out successfully' }
-          if ('message' in obj && typeof obj.message === 'string' && Object.keys(obj).length === 1) {
+          if (
+            'message' in obj &&
+            typeof obj.message === 'string' &&
+            Object.keys(obj).length === 1
+          ) {
             const envelope: ApiSuccessResponse<null> = {
               success: true,
               statusCode,

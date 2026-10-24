@@ -1,5 +1,4 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
-import { JwtPayload } from '../dto/auth.dto';
 
 export interface AuthenticatedUser {
   id: string;
