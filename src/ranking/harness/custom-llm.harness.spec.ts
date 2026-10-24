@@ -1,0 +1,199 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { z } from 'zod';
+import { CustomLlmHarness } from './custom-llm.harness';
+
+describe('CustomLlmHarness', () => {
+  let harness: CustomLlmHarness;
+  let mockConfig: Record<string, unknown>;
+  const originalFetch = global.fetch;
+
+  beforeEach(async () => {
+    mockConfig = {
+      RANKING_PROVIDER: 'gemini',
+      GEMINI_API_KEY: 'test-secret-gemini-key',
+      GEMINI_MODEL: 'gemini-2.0-flash',
+      OLLAMA_BASE_URL: 'http://localhost:11434',
+      OLLAMA_MODEL: 'llama3.2',
+      LLM_TIMEOUT_MS: 5000,
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        CustomLlmHarness,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: jest.fn((key: string) => mockConfig[key]),
+          },
+        },
+      ],
+    }).compile();
+
+    harness = module.get<CustomLlmHarness>(CustomLlmHarness);
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  const testSchema = z.object({
+    score: z.number(),
+    explanation: z.string(),
+  });
+
+  describe('Gemini integration', () => {
+    it('should correctly format request and parse structured JSON from Gemini', async () => {
+      let interceptedUrl = '';
+      let interceptedBody: { generationConfig: { responseMimeType: string } } | undefined;
+
+      global.fetch = jest.fn().mockImplementation(async (url: string, init: RequestInit) => {
+        interceptedUrl = url;
+        interceptedBody = JSON.parse(init.body as string);
+
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        score: 0.88,
+                        explanation: 'Strong skill alignment.',
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      });
+
+      const result = await harness.generateStructured({
+        systemPrompt: 'System test',
+        userPrompt: 'User test',
+        schema: testSchema,
+      });
+
+      expect(interceptedUrl).toContain('gemini-2.0-flash:generateContent');
+      expect(interceptedUrl).toContain('key=test-secret-gemini-key');
+      expect(interceptedBody).toBeDefined();
+      expect(interceptedBody?.generationConfig.responseMimeType).toBe('application/json');
+      expect(result).toEqual({
+        score: 0.88,
+        explanation: 'Strong skill alignment.',
+      });
+    });
+
+    it('should sanitize API key from error messages if Gemini call fails', async () => {
+      global.fetch = jest.fn().mockImplementation(async () => ({
+        ok: false,
+        status: 400,
+        text: async () => 'Error with key test-secret-gemini-key: invalid argument',
+      }));
+
+      await expect(
+        harness.generateStructured({
+          systemPrompt: 'Sys',
+          userPrompt: 'User',
+          schema: testSchema,
+        }),
+      ).rejects.toThrowError(/\[REDACTED_API_KEY\]/);
+    });
+  });
+
+  describe('Ollama integration', () => {
+    beforeEach(() => {
+      mockConfig.RANKING_PROVIDER = 'ollama';
+    });
+
+    it('should correctly format request and parse structured JSON from Ollama', async () => {
+      let interceptedUrl = '';
+      let interceptedBody: { model: string; format: string } | undefined;
+
+      global.fetch = jest.fn().mockImplementation(async (url: string, init: RequestInit) => {
+        interceptedUrl = url;
+        interceptedBody = JSON.parse(init.body as string);
+
+        return {
+          ok: true,
+          json: async () => ({
+            message: {
+              content: JSON.stringify({
+                score: 0.75,
+                explanation: 'Local model matched skills.',
+              }),
+            },
+          }),
+        };
+      });
+
+      const result = await harness.generateStructured({
+        systemPrompt: 'Ollama system',
+        userPrompt: 'Ollama user',
+        schema: testSchema,
+      });
+
+      expect(interceptedUrl).toBe('http://localhost:11434/api/chat');
+      expect(interceptedBody).toBeDefined();
+      expect(interceptedBody?.model).toBe('llama3.2');
+      expect(interceptedBody?.format).toBe('json');
+      expect(result).toEqual({
+        score: 0.75,
+        explanation: 'Local model matched skills.',
+      });
+    });
+  });
+
+  describe('Schema validation', () => {
+    it('should reject malformed JSON returned by LLM', async () => {
+      global.fetch = jest.fn().mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'NOT VALID JSON' }],
+              },
+            },
+          ],
+        }),
+      }));
+
+      await expect(
+        harness.generateStructured({
+          systemPrompt: 'Sys',
+          userPrompt: 'User',
+          schema: testSchema,
+        }),
+      ).rejects.toThrow(/Failed to parse LLM JSON output/);
+    });
+
+    it('should reject output that fails Zod schema validation', async () => {
+      global.fetch = jest.fn().mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: JSON.stringify({ wrongField: 123 }) }],
+              },
+            },
+          ],
+        }),
+      }));
+
+      await expect(
+        harness.generateStructured({
+          systemPrompt: 'Sys',
+          userPrompt: 'User',
+          schema: testSchema,
+        }),
+      ).rejects.toThrow(/LLM output did not conform to schema/);
+    });
+  });
+});

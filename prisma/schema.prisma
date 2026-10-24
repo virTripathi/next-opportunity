@@ -1,0 +1,129 @@
+// Prisma schema for Next-Opportunity
+// Run `pnpm db:generate` after changes.
+// Run `pnpm db:migrate` to apply migrations in development.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Search preferences
+// ---------------------------------------------------------------------------
+
+model SearchPreferences {
+  id        String   @id @default(cuid())
+  name      String   @default("default")
+
+  // Stored as JSON strings (SQLite has no native JSON column; we serialize/deserialize in the repository)
+  targetTitles    String @default("[]") // JSON: string[]
+  skills          String @default("[]") // JSON: string[]
+  locations       String @default("[]") // JSON: string[]
+  workModes       String @default("[]") // JSON: WorkMode[] ("remote"|"hybrid"|"onsite"|"any")
+  seniority       String @default("[]") // JSON: Seniority[] ("entry"|"mid"|"senior"|"lead"|"any")
+  excludedCompanies String @default("[]") // JSON: string[]
+  excludedKeywords  String @default("[]") // JSON: string[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  searchRuns SearchRun[]
+}
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+
+model Job {
+  id             String   @id @default(cuid())
+  sourceId       String   // Identifier of the connector (e.g. "fixture")
+  sourceJobId    String?  // Source-specific job ID, when available
+  deduplicationKey String @unique // Stable key for deduplication
+  canonicalUrl   String   // Canonical job URL
+  company        String
+  title          String
+  description    String?  // Available description text (may be truncated)
+  location       String?
+  workMode       String?  // "remote" | "hybrid" | "onsite" | null
+  employmentType String?  // "full_time" | "part_time" | "contract" | "internship" | null
+  seniority      String?  // "entry" | "mid" | "senior" | "lead" | null
+  postedAt       DateTime? // Original posting date from source
+  firstSeenAt    DateTime @default(now())
+  lastSeenAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  scores      JobScore[]
+  sourceResults SourceRunResult[]
+
+  @@index([sourceId, sourceJobId])
+  @@index([deduplicationKey])
+}
+
+// ---------------------------------------------------------------------------
+// Search runs
+// ---------------------------------------------------------------------------
+
+model SearchRun {
+  id              String   @id @default(cuid())
+  preferencesId   String
+  preferences     SearchPreferences @relation(fields: [preferencesId], references: [id])
+  status          String   @default("pending") // pending|running|completed|partial|failed
+  startedAt       DateTime @default(now())
+  completedAt     DateTime?
+  totalDiscovered Int      @default(0)
+  totalNew        Int      @default(0)
+  totalDuplicate  Int      @default(0)
+  totalFailed     Int      @default(0) // Sources that errored
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sourceResults SourceRunResult[]
+
+  @@index([preferencesId])
+  @@index([status])
+}
+
+model SourceRunResult {
+  id           String   @id @default(cuid())
+  searchRunId  String
+  searchRun    SearchRun @relation(fields: [searchRunId], references: [id])
+  sourceId     String
+  status       String   @default("pending") // pending|running|completed|failed
+  discovered   Int      @default(0)
+  newJobs      Int      @default(0)
+  duplicates   Int      @default(0)
+  errorMessage String?  // Sanitized error message; never stack traces or secrets
+  startedAt    DateTime @default(now())
+  completedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  jobs Job[]
+
+  @@index([searchRunId])
+  @@index([sourceId])
+}
+
+// ---------------------------------------------------------------------------
+// Job scores
+// ---------------------------------------------------------------------------
+
+model JobScore {
+  id             String   @id @default(cuid())
+  jobId          String
+  job            Job      @relation(fields: [jobId], references: [id])
+  score          Float    // 0.0 – 1.0
+  explanation    String
+  matchedSkills  String   @default("[]") // JSON: string[]
+  missingSkills  String   @default("[]") // JSON: string[]
+  rankingVersion String   // e.g. "baseline-1.0"
+  scoredAt       DateTime @default(now())
+
+  @@index([jobId])
+  @@index([score])
+}

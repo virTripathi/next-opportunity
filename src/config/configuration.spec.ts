@@ -1,0 +1,143 @@
+import { configuration, AppConfigSchema } from '../config/configuration';
+
+describe('Configuration', () => {
+  const validEnv = {
+    NODE_ENV: 'development',
+    HOST: '127.0.0.1',
+    PORT: '3000',
+    LOG_LEVEL: 'log',
+    DATABASE_URL: 'file:./data/test.db',
+    ENABLED_JOB_SOURCES: 'fixture',
+    MAX_CONCURRENT_SOURCES: '3',
+    SOURCE_REQUEST_TIMEOUT_MS: '15000',
+    SOURCE_MAX_RESPONSE_BYTES: '5242880',
+    RANKING_PROVIDER: 'baseline',
+  };
+
+  describe('AppConfigSchema', () => {
+    it('should parse valid environment variables', () => {
+      const result = AppConfigSchema.safeParse(validEnv);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.PORT).toBe(3000);
+        expect(result.data.NODE_ENV).toBe('development');
+        expect(result.data.ENABLED_JOB_SOURCES).toEqual(['fixture']);
+        expect(result.data.RANKING_PROVIDER).toBe('baseline');
+      }
+    });
+
+    it('should apply defaults for missing optional fields', () => {
+      const minimalEnv = { DATABASE_URL: 'file:./test.db' };
+      const result = AppConfigSchema.safeParse(minimalEnv);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.HOST).toBe('127.0.0.1');
+        expect(result.data.PORT).toBe(3000);
+        expect(result.data.NODE_ENV).toBe('development');
+        expect(result.data.RANKING_PROVIDER).toBe('baseline');
+      }
+    });
+
+    it('should reject missing DATABASE_URL', () => {
+      const { DATABASE_URL: _, ...rest } = validEnv;
+      const result = AppConfigSchema.safeParse(rest);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        const paths = result.error.issues.map((i) => i.path.join('.'));
+        expect(paths).toContain('DATABASE_URL');
+      }
+    });
+
+    it('should reject non-file DATABASE_URL', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        DATABASE_URL: 'postgresql://user:pass@host/db',
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('should reject invalid NODE_ENV', () => {
+      const result = AppConfigSchema.safeParse({ ...validEnv, NODE_ENV: 'staging' });
+      expect(result.success).toBe(false);
+    });
+
+    it('should reject out-of-range PORT', () => {
+      const result = AppConfigSchema.safeParse({ ...validEnv, PORT: '99999' });
+      expect(result.success).toBe(false);
+    });
+
+    it('should reject invalid RANKING_PROVIDER', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        RANKING_PROVIDER: 'unknown-provider',
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('should reject gemini RANKING_PROVIDER when GEMINI_API_KEY is missing', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        RANKING_PROVIDER: 'gemini',
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0].path).toContain('GEMINI_API_KEY');
+      }
+    });
+
+    it('should accept gemini RANKING_PROVIDER when GEMINI_API_KEY is present', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        RANKING_PROVIDER: 'gemini',
+        GEMINI_API_KEY: 'test-api-key',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.GEMINI_MODEL).toBe('gemini-2.0-flash');
+      }
+    });
+
+    it('should accept ollama RANKING_PROVIDER with default model and url', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        RANKING_PROVIDER: 'ollama',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.OLLAMA_MODEL).toBe('llama3.2');
+        expect(result.data.OLLAMA_BASE_URL).toBe('http://127.0.0.1:11434');
+      }
+    });
+
+    it('should parse comma-separated ENABLED_JOB_SOURCES', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        ENABLED_JOB_SOURCES: 'fixture, other-source',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.ENABLED_JOB_SOURCES).toEqual(['fixture', 'other-source']);
+      }
+    });
+  });
+
+  describe('configuration()', () => {
+    const originalEnv = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...originalEnv };
+    });
+
+    it('should throw with descriptive message on invalid config', () => {
+      process.env = { DATABASE_URL: 'postgresql://invalid' };
+      expect(() => configuration()).toThrow('Configuration validation failed');
+    });
+
+    it('should return typed config object on valid env', () => {
+      process.env = { ...validEnv };
+      const config = configuration();
+      expect(config.PORT).toBe(3000);
+      expect(config.DATABASE_URL).toBe('file:./data/test.db');
+    });
+  });
+});

@@ -1,0 +1,132 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { ModelRanker } from './model.ranker';
+import { BaselineRanker } from './baseline.ranker';
+import { LlmHarness } from './harness/llm-harness.interface';
+import { NormalizedJob } from '../common/types';
+import { StoredPreferences } from '../preferences/preferences.repository';
+
+describe('ModelRanker', () => {
+  let modelRanker: ModelRanker;
+  let mockHarness: jest.Mocked<LlmHarness>;
+  let mockBaselineRanker: jest.Mocked<BaselineRanker>;
+  let mockConfig: Record<string, unknown>;
+
+  const mockJob: NormalizedJob = {
+    sourceId: 'fixture',
+    sourceJobId: '101',
+    canonicalUrl: 'https://example.com/job/101',
+    company: 'NextGen Tech',
+    title: 'Senior Backend Engineer',
+    description: 'Looking for TypeScript, Node.js, and NestJS experience.',
+    location: 'Remote',
+    workMode: 'remote',
+    employmentType: 'full_time',
+    seniority: 'senior',
+    postedAt: new Date(),
+  };
+
+  const mockPreferences: StoredPreferences = {
+    id: 'pref-1',
+    name: 'default',
+    targetTitles: ['Backend Engineer'],
+    skills: ['TypeScript', 'Node.js', 'NestJS'],
+    locations: ['Remote'],
+    workModes: ['remote'],
+    seniority: ['senior'],
+    excludedCompanies: [],
+    excludedKeywords: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  beforeEach(async () => {
+    mockConfig = {
+      RANKING_FALLBACK_TO_BASELINE: true,
+    };
+
+    mockHarness = {
+      providerName: 'gemini',
+      modelName: 'gemini-2.0-flash',
+      generateStructured: jest.fn(),
+    } as unknown as jest.Mocked<LlmHarness>;
+
+    mockBaselineRanker = {
+      rank: jest.fn().mockResolvedValue({
+        score: 0.65,
+        explanation: 'Baseline score',
+        matchedSkills: ['typescript'],
+        missingSkills: [],
+        rankingVersion: 'baseline-1.0',
+      }),
+    } as unknown as jest.Mocked<BaselineRanker>;
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ModelRanker,
+        { provide: LlmHarness, useValue: mockHarness },
+        { provide: BaselineRanker, useValue: mockBaselineRanker },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: jest.fn((key: string) => mockConfig[key]),
+          },
+        },
+      ],
+    }).compile();
+
+    modelRanker = module.get<ModelRanker>(ModelRanker);
+  });
+
+  it('should return model ranking result on successful completion', async () => {
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      score: 0.92,
+      explanation: 'Exceptional match with candidate backend skills.',
+      matchedSkills: ['TypeScript', 'Node.js', 'NestJS'],
+      missingSkills: [],
+    });
+
+    const result = await modelRanker.rank(mockJob, mockPreferences);
+
+    expect(result.score).toBe(0.92);
+    expect(result.explanation).toBe('Exceptional match with candidate backend skills.');
+    expect(result.matchedSkills).toEqual(['TypeScript', 'Node.js', 'NestJS']);
+    expect(result.rankingVersion).toBe('gemini-gemini-2.0-flash');
+  });
+
+  it('should clamp scores that exceed boundaries [0.0, 1.0]', async () => {
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      score: 1.5,
+      explanation: 'Exceeded range score',
+      matchedSkills: [],
+      missingSkills: [],
+    });
+
+    const result = await modelRanker.rank(mockJob, mockPreferences);
+    expect(result.score).toBe(1.0);
+  });
+
+  it('should gracefully fall back to BaselineRanker when model call fails and fallback is enabled', async () => {
+    mockHarness.generateStructured.mockRejectedValueOnce(
+      new Error('Gemini API 429: Resource Exhausted'),
+    );
+
+    const result = await modelRanker.rank(mockJob, mockPreferences);
+
+    expect(mockBaselineRanker.rank).toHaveBeenCalledWith(mockJob, mockPreferences);
+    expect(result.score).toBe(0.65);
+    expect(result.explanation).toContain('[Fallback: Gemini API 429: Resource Exhausted]');
+    expect(result.rankingVersion).toBe('baseline-1.0-fallback');
+  });
+
+  it('should rethrow error when model call fails and fallback is disabled', async () => {
+    mockConfig.RANKING_FALLBACK_TO_BASELINE = false;
+
+    mockHarness.generateStructured.mockRejectedValueOnce(new Error('Connection refused to Ollama'));
+
+    await expect(modelRanker.rank(mockJob, mockPreferences)).rejects.toThrow(
+      'Connection refused to Ollama',
+    );
+    expect(mockBaselineRanker.rank).not.toHaveBeenCalled();
+  });
+});

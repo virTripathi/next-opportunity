@@ -1,0 +1,88 @@
+import { z } from 'zod';
+
+const RankingProviderSchema = z.enum(['baseline', 'gemini', 'ollama', 'openai', 'anthropic']);
+const LlmHarnessSchema = z.enum(['custom', 'vercel']);
+
+/**
+ * Environment variable schema. Validated at application startup via @nestjs/config.
+ * Fails fast with descriptive errors if required variables are missing or invalid.
+ */
+export const AppConfigSchema = z
+  .object({
+    // Application
+    NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    HOST: z.string().ip().default('127.0.0.1'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('log'),
+
+    // Database
+    DATABASE_URL: z
+      .string()
+      .min(1, 'DATABASE_URL is required')
+      .startsWith('file:', 'DATABASE_URL must be a SQLite file path (file:...)'),
+
+    // Job sources
+    ENABLED_JOB_SOURCES: z
+      .string()
+      .default('fixture')
+      .transform((val) =>
+        val
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+    MAX_CONCURRENT_SOURCES: z.coerce.number().int().min(1).max(20).default(3),
+    SOURCE_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
+    SOURCE_MAX_RESPONSE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1024)
+      .max(50 * 1024 * 1024)
+      .default(5 * 1024 * 1024),
+
+    // Ranking provider & harness
+    RANKING_PROVIDER: RankingProviderSchema.default('baseline'),
+    LLM_HARNESS: LlmHarnessSchema.default('custom'),
+    RANKING_FALLBACK_TO_BASELINE: z.coerce.boolean().default(true),
+    LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+
+    // Gemini
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().default('gemini-2.0-flash'),
+
+    // Ollama (local)
+    OLLAMA_BASE_URL: z.string().default('http://127.0.0.1:11434'),
+    OLLAMA_MODEL: z.string().default('llama3.2'),
+
+    // Optional legacy credentials
+    OPENAI_API_KEY: z.string().optional(),
+    ANTHROPIC_API_KEY: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.RANKING_PROVIDER === 'gemini' && !data.GEMINI_API_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['GEMINI_API_KEY'],
+        message: 'GEMINI_API_KEY is required when RANKING_PROVIDER is "gemini"',
+      });
+    }
+  });
+
+export type AppConfig = z.infer<typeof AppConfigSchema>;
+
+/**
+ * Factory function consumed by @nestjs/config ConfigModule.
+ * Returns the validated, typed configuration object.
+ */
+export function configuration(): AppConfig {
+  const result = AppConfigSchema.safeParse(process.env);
+
+  if (!result.success) {
+    const formatted = result.error.issues
+      .map((i) => `  [${i.path.join('.')}] ${i.message}`)
+      .join('\n');
+    throw new Error(`Configuration validation failed:\n${formatted}`);
+  }
+
+  return result.data;
+}

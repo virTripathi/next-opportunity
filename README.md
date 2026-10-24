@@ -1,0 +1,211 @@
+# Next-Opportunity
+
+**Next-Opportunity** is an open-source, local-first job-discovery and job-ranking application built with **NestJS**, **TypeScript**, **Prisma**, and **SQLite**.
+
+Designed for individual job seekers, it aggregates opportunities across configurable sources, normalizes and deduplicates listings, and scores them locally against user preferences without leaking personal data to third parties.
+
+---
+
+## Architectural Highlights
+
+- **Local-First & Privacy-Preserving**: Runs locally, storing preference data, search run history, and discovered jobs in SQLite (`next-opportunity.db`).
+- **Modular Boundaries**: Clear separation across decoupled domain modules:
+  - `ConfigModule`: Validated environment configuration via Zod (`AppConfigSchema`).
+  - `StorageModule`: Prisma client and SQLite lifecycle management (`PrismaService`).
+  - `PreferencesModule`: User search criteria and target role preferences.
+  - `JobsModule`: Job normalization, deduplication key derivation, and repository persistence.
+  - `JobSourcesModule`: Extensible connector registry with multi-provider dependency injection and built-in `FixtureConnector`.
+  - `RankingModule`: Deterministic, explainable baseline scoring provider (`BaselineRanker`) with pluggable AI provider interfaces.
+  - `SearchModule`: Search orchestration handling partial connector failures and aggregating run metrics.
+  - `HealthModule`: Diagnostic liveness/readiness probes via `@nestjs/terminus`.
+- **Deduplication Engine**: Multi-tier deterministic hashing supporting connector-specific IDs, normalized canonical URLs, and normalized company + title signatures.
+- **Fail-Safe Connector Isolation**: Connector failures are isolated per-source and recorded in search run history without terminating other connectors.
+
+---
+
+## Prerequisites
+
+- **Node.js**: `>= 22.0.0` (Node 24 recommended)
+- **NVM** (optional, recommended)
+- **npm** or **pnpm**
+
+---
+
+## Quickstart
+
+### 1. Set Up Environment & Install Dependencies
+
+```bash
+# Switch to Node 24 if using nvm
+nvm use 24
+
+# Install dependencies
+npm install
+```
+
+### 2. Configure Environment
+
+Copy `.env.example` to `.env`:
+
+```bash
+cp .env.example .env
+```
+
+Default `.env` configuration:
+
+```env
+NODE_ENV=development
+HOST=127.0.0.1
+PORT=3000
+LOG_LEVEL=log
+DATABASE_URL="file:./data/next-opportunity.db"
+ENABLED_JOB_SOURCES=fixture
+MAX_CONCURRENT_SOURCES=3
+SOURCE_REQUEST_TIMEOUT_MS=15000
+SOURCE_MAX_RESPONSE_BYTES=5242880
+RANKING_PROVIDER=baseline
+```
+
+### 3. Initialize the Database
+
+Run Prisma migrations to generate the client and apply schema changes:
+
+```bash
+npx prisma migrate dev
+```
+
+### 4. Start the Application
+
+```bash
+# Development mode with hot-reload
+npm run start:dev
+
+# Production build and run
+npm run build
+npm run start:prod
+```
+
+The application binds to loopback (`127.0.0.1:3000`) by default for security.
+
+---
+
+## Verification & Testing
+
+```bash
+# Unit tests
+npm test
+
+# End-to-end API tests
+npm run test:e2e
+
+# TypeScript typechecking
+npm run typecheck
+
+# Code formatting check
+npm run format:check
+
+# ESLint analysis
+npm run lint:check
+```
+
+---
+
+## API Reference
+
+### Health Diagnostics
+
+- **`GET /health`**
+  - Returns overall application health and Prisma SQLite connectivity status.
+
+### Job Search Orchestration
+
+- **`POST /search/run`**
+  - Triggers a search run across all enabled connectors using active preferences.
+  - Body: `{ "preferencesId"?: string }` (optional)
+  - Returns: Search run summary including `totalDiscovered`, `totalNew`, `totalDuplicate`, and `totalFailed`.
+- **`GET /search/runs?limit=10`**
+  - Retrieves recent search run executions.
+- **`GET /search/jobs?limit=50&offset=0`**
+  - Lists normalized and scored job records.
+- **`GET /search/jobs/:id`**
+  - Fetches a single job with source metadata and ranking breakdown.
+
+---
+
+## Model Ranking & LLM Harness
+
+Next-Opportunity supports multiple ranking strategies decoupled behind the `RankingProvider` and `LlmHarness` interfaces:
+
+1. **`baseline` (Default)**: Deterministic, explainable rule-based scoring (no external calls or API keys required).
+2. **`gemini` (Cloud)**: Google Gemini API integration with structured JSON enforcement (`gemini-2.0-flash` by default).
+3. **`ollama` (Local-first)**: Local LLM orchestration via Ollama's REST API (`llama3.2` by default) with `format: "json"`.
+
+### Configuration in `.env`
+
+```env
+# Choose provider: baseline | gemini | ollama
+RANKING_PROVIDER=gemini
+
+# LLM Harness adapter: custom (zero external dependencies) | vercel
+LLM_HARNESS=custom
+
+# Gracefully fall back to BaselineRanker if the LLM request fails or is rate-limited
+RANKING_FALLBACK_TO_BASELINE=true
+
+# Google Gemini Settings (when RANKING_PROVIDER=gemini)
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-2.0-flash
+
+# Ollama Settings (when RANKING_PROVIDER=ollama)
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=llama3.2
+```
+
+### Architecture: Swappable Harness
+
+The `ModelRanker` only interacts with the `LlmHarness` interface:
+```typescript
+export abstract class LlmHarness {
+  abstract generateStructured<T>(request: LlmCompletionRequest<T>): Promise<T>;
+}
+```
+- **`CustomLlmHarness`**: Implemented using Node 24's native `fetch` with raw payloads for Gemini (`responseMimeType: "application/json"`) and Ollama (`format: "json"`), requiring **zero extra npm dependencies**.
+- Can be replaced or extended with a Vercel AI SDK adapter (`VercelAiSdkHarness`) at any time without changing domain ranking logic.
+
+---
+
+## Adding a New Job Source Connector
+
+1. Create a class implementing `JobSourceConnector` in `src/job-sources/connectors/`:
+   ```typescript
+   import { Injectable } from '@nestjs/common';
+   import { JobSourceConnector, NormalizedJob } from '../contracts/job-source-connector';
+   import { StoredPreferences } from '../../preferences/preferences.repository';
+
+   @Injectable()
+   export class GreenhouseConnector implements JobSourceConnector {
+     readonly sourceId = 'greenhouse';
+     readonly displayName = 'Greenhouse Job Board';
+
+     async fetchJobs(preferences: StoredPreferences): Promise<NormalizedJob[]> {
+       // Fetch and normalize jobs...
+     }
+   }
+   ```
+2. Register the connector in `src/job-sources/job-sources.module.ts`:
+   ```typescript
+   {
+     provide: CONNECTOR_PROVIDERS,
+     useClass: GreenhouseConnector,
+   }
+   ```
+3. Enable the connector in your `.env`:
+   ```env
+   ENABLED_JOB_SOURCES=fixture,greenhouse
+   ```
+
+---
+
+## License
+
+MIT
