@@ -19,7 +19,13 @@ export function buildRankingSystemPrompt(): string {
     '- 0.00 - 0.39: Weak or poor match; substantial skill gap or conflicting constraints.',
     '',
     'Output requirements:',
-    'You must respond ONLY with a valid JSON object matching the requested schema.',
+    'You must respond ONLY with a valid JSON object matching the following structure:',
+    '{',
+    '  "score": <float between 0.0 and 1.0>,',
+    '  "explanation": "<concise explanation string explaining the scoring>",',
+    '  "matchedSkills": ["<skill1>", "<skill2>"],',
+    '  "missingSkills": ["<skill3>"]',
+    '}',
     'Do not wrap in markdown tags or include conversational commentary.',
   ].join('\n');
 }

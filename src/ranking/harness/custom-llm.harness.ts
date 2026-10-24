@@ -77,12 +77,24 @@ export class CustomLlmHarness implements LlmHarness {
       generationConfig: {
         temperature: request.temperature ?? 0.2,
         responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            score: { type: 'NUMBER', description: 'Relevance score between 0.0 and 1.0' },
+            explanation: { type: 'STRING', description: 'Brief explanation for the score' },
+            matchedSkills: { type: 'ARRAY', items: { type: 'STRING' } },
+            missingSkills: { type: 'ARRAY', items: { type: 'STRING' } },
+          },
+          required: ['score', 'explanation', 'matchedSkills', 'missingSkills'],
+        },
       },
     };
 
     let responseText: string;
     const startMs = Date.now();
-    this.logger.log(`--> [Gemini] Calling models/${model}:generateContent`);
+    this.logger.log(
+      `--> [Gemini] Calling models/${model}:generateContent with payload: ${JSON.stringify(payload)}`,
+    );
 
     try {
       const response = await fetch(endpoint, {
@@ -104,8 +116,6 @@ export class CustomLlmHarness implements LlmHarness {
         );
       }
 
-      this.logger.log(`<-- [Gemini] HTTP 200 OK (${duration}ms)`);
-
       const json = (await response.json()) as {
         candidates?: Array<{
           content?: {
@@ -118,6 +128,8 @@ export class CustomLlmHarness implements LlmHarness {
       if (!rawText) {
         throw new Error('Gemini API response did not contain text content in candidates');
       }
+
+      this.logger.log(`<-- [Gemini] HTTP 200 OK (${duration}ms): ${rawText}`);
       responseText = rawText;
     } catch (err: unknown) {
       const duration = Date.now() - startMs;
@@ -210,6 +222,33 @@ export class CustomLlmHarness implements LlmHarness {
         .replace(/```$/, '')
         .trim();
       parsed = JSON.parse(sanitizedJson);
+
+      // Handle common LLM wrapper objects (e.g. { evaluation: { score, explanation } })
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        !('score' in parsed) &&
+        ('evaluation' in parsed || 'result' in parsed || 'ranking' in parsed)
+      ) {
+        const wrapper =
+          (parsed as Record<string, unknown>).evaluation ??
+          (parsed as Record<string, unknown>).result ??
+          (parsed as Record<string, unknown>).ranking;
+        if (wrapper && typeof wrapper === 'object') {
+          parsed = wrapper;
+        }
+      }
+
+      // Handle common synonym field names (e.g. justification -> explanation)
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        !('explanation' in parsed) &&
+        ('justification' in parsed || 'reason' in parsed || 'summary' in parsed)
+      ) {
+        const obj = parsed as Record<string, unknown>;
+        obj.explanation = obj.justification ?? obj.reason ?? obj.summary;
+      }
     } catch (parseErr: unknown) {
       const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
       throw new Error(
