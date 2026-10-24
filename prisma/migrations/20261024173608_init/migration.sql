@@ -45,7 +45,6 @@ CREATE TABLE "UserProfile" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "userId" TEXT,
     "name" TEXT NOT NULL,
-    "email" TEXT,
     "headline" TEXT,
     "bio" TEXT,
     "openToRelocation" BOOLEAN NOT NULL DEFAULT false,
@@ -200,13 +199,16 @@ CREATE TABLE "SourceRunResult" (
 CREATE TABLE "JobScore" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "jobId" TEXT NOT NULL,
+    "userId" TEXT,
+    "coarseScore" REAL,
     "score" REAL NOT NULL,
     "explanation" TEXT NOT NULL,
     "matchedSkills" TEXT NOT NULL DEFAULT '[]',
     "missingSkills" TEXT NOT NULL DEFAULT '[]',
     "rankingVersion" TEXT NOT NULL,
     "scoredAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "JobScore_jobId_fkey" FOREIGN KEY ("jobId") REFERENCES "Job" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+    CONSTRAINT "JobScore_jobId_fkey" FOREIGN KEY ("jobId") REFERENCES "Job" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "JobScore_userId_fkey" FOREIGN KEY ("userId") REFERENCES "UserProfile" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -278,10 +280,17 @@ CREATE INDEX "SourceRunResult_sourceId_idx" ON "SourceRunResult"("sourceId");
 CREATE INDEX "JobScore_jobId_idx" ON "JobScore"("jobId");
 
 -- CreateIndex
+CREATE INDEX "JobScore_userId_score_idx" ON "JobScore"("userId", "score");
+
+-- CreateIndex
 CREATE INDEX "JobScore_score_idx" ON "JobScore"("score");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "JobScore_jobId_userId_rankingVersion_key" ON "JobScore"("jobId", "userId", "rankingVersion");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "_JobToSourceRunResult_AB_unique" ON "_JobToSourceRunResult"("A", "B");
 
 -- CreateIndex
 CREATE INDEX "_JobToSourceRunResult_B_index" ON "_JobToSourceRunResult"("B");
+

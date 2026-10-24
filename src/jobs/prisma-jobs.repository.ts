@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../storage/prisma.service';
-import { JobRepository, FindJobsOptions } from './jobs.repository';
-import { NormalizedJob, JobRecord } from '../common/types';
+import { JobRepository, FindJobsOptions, FindRankedJobsOptions } from './jobs.repository';
+import { NormalizedJob, JobRecord, RankedJobRecord } from '../common/types';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 
@@ -78,10 +78,17 @@ export class PrismaJobRepository implements JobRepository {
     return rows.map(toJobRecord);
   }
 
-  async saveScore(jobId: string, result: RankingResult): Promise<void> {
+  async saveScore(
+    jobId: string,
+    result: RankingResult,
+    userId?: string,
+    coarseScore?: number,
+  ): Promise<void> {
     await this.prisma.jobScore.create({
       data: {
         jobId,
+        userId: userId ?? null,
+        coarseScore: coarseScore ?? null,
         score: result.score,
         explanation: result.explanation,
         matchedSkills: JSON.stringify(result.matchedSkills),
@@ -89,6 +96,56 @@ export class PrismaJobRepository implements JobRepository {
         rankingVersion: result.rankingVersion,
       },
     });
+  }
+
+  async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobRecord[]> {
+    const { userId, minScore, limit = 50, offset = 0 } = options;
+
+    let profileId: string | undefined = undefined;
+    if (userId) {
+      const profile = await this.prisma.userProfile.findFirst({
+        where: { OR: [{ id: userId }, { userId }] },
+        select: { id: true },
+      });
+      if (profile) {
+        profileId = profile.id;
+      }
+    }
+
+    const rows = await this.prisma.jobScore.findMany({
+      where: {
+        ...(userId
+          ? {
+              OR: [
+                { userId },
+                ...(profileId && profileId !== userId ? [{ userId: profileId }] : []),
+                { userId: null },
+              ],
+            }
+          : {}),
+        ...(minScore !== undefined ? { score: { gte: minScore } } : {}),
+      },
+      include: {
+        job: true,
+      },
+      orderBy: { score: 'desc' },
+      take: Math.min(limit, 100),
+      skip: offset,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      jobId: row.jobId,
+      userId: row.userId,
+      score: row.score,
+      coarseScore: row.coarseScore,
+      explanation: row.explanation,
+      matchedSkills: JSON.parse(row.matchedSkills || '[]'),
+      missingSkills: JSON.parse(row.missingSkills || '[]'),
+      rankingVersion: row.rankingVersion,
+      scoredAt: row.scoredAt,
+      job: toJobRecord(row.job),
+    }));
   }
 
   async count(): Promise<number> {

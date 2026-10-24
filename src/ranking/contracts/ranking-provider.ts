@@ -17,6 +17,14 @@ export interface RankingResult {
   rankingVersion: string;
 }
 
+export interface CandidateRankingContext {
+  userId?: string;
+  headline?: string | null;
+  bio?: string | null;
+  cvText?: string | null;
+  experienceNotes?: string[] | null;
+}
+
 /**
  * Contract for ranking providers.
  * Implementations must:
@@ -26,5 +34,9 @@ export interface RankingResult {
  * - Not treat scores as probabilities of getting hired
  */
 export abstract class RankingProvider {
-  abstract rank(job: NormalizedJob, preferences: StoredPreferences): Promise<RankingResult>;
+  abstract rank(
+    job: NormalizedJob,
+    preferences: StoredPreferences,
+    candidateContext?: CandidateRankingContext,
+  ): Promise<RankingResult>;
 }

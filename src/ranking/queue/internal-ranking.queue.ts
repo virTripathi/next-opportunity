@@ -31,7 +31,13 @@ export class InternalRankingQueue implements RankingQueue {
     return this.queuedJobIds.has(jobId);
   }
 
-  async enqueue(jobId: string, preferencesId?: string, traceId?: string): Promise<void> {
+  async enqueue(
+    jobId: string,
+    preferencesId?: string,
+    traceId?: string,
+    userId?: string,
+    coarseScore?: number,
+  ): Promise<void> {
     if (this.queuedJobIds.has(jobId)) {
       this.logger.debug(`Job "${jobId}" is already queued or processing; skipping enqueue.`);
       return;
@@ -43,7 +49,9 @@ export class InternalRankingQueue implements RankingQueue {
     const task: RankingTask = {
       id: `task_${++this.taskCounter}_${Date.now()}`,
       jobId,
+      userId,
       preferencesId,
+      coarseScore,
       traceId: effectiveTraceId,
       attempt: 0,
       maxRetries: this.maxRetries,
@@ -58,9 +66,14 @@ export class InternalRankingQueue implements RankingQueue {
     );
   }
 
-  async enqueueBatch(jobIds: string[], preferencesId?: string, traceId?: string): Promise<void> {
+  async enqueueBatch(
+    jobIds: string[],
+    preferencesId?: string,
+    traceId?: string,
+    userId?: string,
+  ): Promise<void> {
     for (const jobId of jobIds) {
-      await this.enqueue(jobId, preferencesId, traceId);
+      await this.enqueue(jobId, preferencesId, traceId, userId);
     }
   }
 

@@ -59,7 +59,6 @@ export class AuthService {
         profile: {
           create: {
             name: dto.name,
-            email: dto.email,
           },
         },
       },

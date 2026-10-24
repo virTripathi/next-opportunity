@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { RankingProvider, RankingResult } from './contracts/ranking-provider';
+import {
+  CandidateRankingContext,
+  RankingProvider,
+  RankingResult,
+} from './contracts/ranking-provider';
 import { NormalizedJob } from '../common/types';
 import { StoredPreferences } from '../preferences/preferences.repository';
 import { RankingValidationError } from '../common/errors';
@@ -10,8 +14,12 @@ export class RankingService {
 
   constructor(private readonly rankingProvider: RankingProvider) {}
 
-  async rankJob(job: NormalizedJob, preferences: StoredPreferences): Promise<RankingResult> {
-    const result = await this.rankingProvider.rank(job, preferences);
+  async rankJob(
+    job: NormalizedJob,
+    preferences: StoredPreferences,
+    candidateContext?: CandidateRankingContext,
+  ): Promise<RankingResult> {
+    const result = await this.rankingProvider.rank(job, preferences, candidateContext);
     this.validateResult(result);
     return result;
   }

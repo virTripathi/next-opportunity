@@ -48,3 +48,6 @@ Thumbs.db
 # Test artifacts
 test-db/
 *.test.db
+
+# Internal planning and discussions
+docs/internal/

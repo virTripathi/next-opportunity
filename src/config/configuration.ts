@@ -16,6 +16,7 @@ export const AppConfigSchema = z
     LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('log'),
     LOG_FILE_PATH: z.string().default('logs/app.log.json'),
     ENCRYPTION_KEY: z.string().default('local-dev-fallback-key-32chars-min!'),
+    APP_EDITION: z.enum(['community', 'pro']).default('community'),
 
     // Authentication (JWT & Security)
     JWT_SECRET: z.string().default('dev-jwt-secret-min-32-chars-long-security-key!'),
@@ -58,6 +59,14 @@ export const AppConfigSchema = z
     LLM_HARNESS: LlmHarnessSchema.default('custom'),
     RANKING_FALLBACK_TO_BASELINE: z.coerce.boolean().default(true),
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+
+    // Ranking Funnel Weights & Thresholds (Stage 2 Coarse Matcher)
+    RANKING_WEIGHT_SKILLS: z.coerce.number().min(0).max(1).default(0.45),
+    RANKING_WEIGHT_TITLE: z.coerce.number().min(0).max(1).default(0.3),
+    RANKING_WEIGHT_SENIORITY: z.coerce.number().min(0).max(1).default(0.15),
+    RANKING_WEIGHT_WORK_MODE: z.coerce.number().min(0).max(1).default(0.1),
+    RANKING_COARSE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.35),
+    RANKING_MAX_LLM_CANDIDATES: z.coerce.number().int().min(1).max(100).default(15),
 
     // Background ranking queue & worker
     QUEUE_DRIVER: z.enum(['internal', 'redis']).default('internal'),

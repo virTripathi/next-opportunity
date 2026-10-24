@@ -76,7 +76,6 @@ model UserProfile {
   userId                String?  @unique
   user                  User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   name                  String
-  email                 String?
   headline              String?  // e.g. "Senior Backend Engineer | Distributed Systems"
   bio                   String?  // Personal narrative, tone/voice preferences
 
@@ -106,6 +105,7 @@ model UserProfile {
   experiences           UserExperience[]
   storageAccounts       UserStorageAccount[]
   preferences           SearchPreferences[]
+  scores                JobScore[]
 }
 
 // ---------------------------------------------------------------------------
@@ -314,16 +314,21 @@ model SourceRunResult {
 // ---------------------------------------------------------------------------
 
 model JobScore {
-  id             String   @id @default(uuid())
+  id             String       @id @default(uuid())
   jobId          String
-  job            Job      @relation(fields: [jobId], references: [id])
-  score          Float    // 0.0 – 1.0
+  job            Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           UserProfile? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coarseScore    Float?       // Score from Stage 2 Local NLP filter
+  score          Float        // 0.0 – 1.0
   explanation    String
-  matchedSkills  String   @default("[]") // JSON: string[]
-  missingSkills  String   @default("[]") // JSON: string[]
-  rankingVersion String   // e.g. "baseline-1.0"
-  scoredAt       DateTime @default(now())
+  matchedSkills  String       @default("[]") // JSON: string[]
+  missingSkills  String       @default("[]") // JSON: string[]
+  rankingVersion String       // e.g. "baseline-1.0"
+  scoredAt       DateTime     @default(now())
 
+  @@unique([jobId, userId, rankingVersion])
   @@index([jobId])
+  @@index([userId, score])
   @@index([score])
 }

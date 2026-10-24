@@ -10,9 +10,12 @@ export class ProfileService {
    * Retrieves profile by ID or returns the default candidate profile.
    */
   async getProfile(userId = 'default-user') {
-    let profile = await this.prisma.userProfile.findUnique({
-      where: { id: userId },
+    let profile = await this.prisma.userProfile.findFirst({
+      where: {
+        OR: [{ id: userId }, { userId: userId }],
+      },
       include: {
+        user: { select: { email: true } },
         documents: {
           orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
         },
@@ -34,6 +37,7 @@ export class ProfileService {
           targetSeniority: JSON.stringify(['senior']),
         },
         include: {
+          user: { select: { email: true } },
           documents: true,
           experiences: true,
         },
@@ -46,7 +50,6 @@ export class ProfileService {
   async upsertProfile(userId = 'default-user', dto: UpsertProfileDto) {
     const data = {
       name: dto.name,
-      email: dto.email,
       headline: dto.headline,
       bio: dto.bio,
       openToRelocation: dto.openToRelocation,
@@ -71,6 +74,7 @@ export class ProfileService {
       },
       update: data,
       include: {
+        user: { select: { email: true } },
         documents: true,
         experiences: true,
       },
@@ -192,10 +196,13 @@ export class ProfileService {
       excludedCompanies: string;
       excludedKeywords: string;
       experiences?: Array<{ skills: string }>;
+      user?: { email: string } | null;
+      email?: string | null;
     },
   >(raw: T) {
     return {
       ...raw,
+      email: raw.user?.email ?? raw.email ?? null,
       relocationLocations: this.safeParseJson(raw.relocationLocations, []),
       targetWorkTypes: this.safeParseJson(raw.targetWorkTypes, []),
       targetWorkModes: this.safeParseJson(raw.targetWorkModes, []),

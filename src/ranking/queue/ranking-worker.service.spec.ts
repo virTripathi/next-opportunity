@@ -7,12 +7,17 @@ import { PreferencesRepository, StoredPreferences } from '../../preferences/pref
 import { RankingService } from '../ranking.service';
 import { JobRecord } from '../../common/types';
 
+import { HardFilterService } from '../funnel/hard-filter.service';
+import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
+import { PrismaService } from '../../storage/prisma.service';
+
 describe('RankingWorkerService', () => {
   let worker: RankingWorkerService;
   let mockQueue: jest.Mocked<RankingQueue>;
   let mockJobRepository: jest.Mocked<JobRepository>;
   let mockPreferencesRepository: jest.Mocked<PreferencesRepository>;
   let mockRankingService: jest.Mocked<RankingService>;
+  let mockPrismaService: any;
   let mockConfig: Record<string, unknown>;
 
   const mockJobRecord: JobRecord = {
@@ -54,6 +59,12 @@ describe('RankingWorkerService', () => {
       RANKING_WORKER_ENABLED: false, // Don't start timers automatically in test
       RANKING_WORKER_INTERVAL_MS: 60000,
       RANKING_WORKER_BATCH_SIZE: 5,
+      RANKING_WEIGHT_SKILLS: 0.45,
+      RANKING_WEIGHT_TITLE: 0.3,
+      RANKING_WEIGHT_SENIORITY: 0.15,
+      RANKING_WEIGHT_WORK_MODE: 0.1,
+      RANKING_COARSE_THRESHOLD: 0.35,
+      RANKING_MAX_LLM_CANDIDATES: 15,
     };
 
     mockQueue = {
@@ -70,6 +81,7 @@ describe('RankingWorkerService', () => {
       findUnranked: jest.fn().mockResolvedValue([]),
       findById: jest.fn().mockResolvedValue(mockJobRecord),
       saveScore: jest.fn().mockResolvedValue(undefined),
+      findRanked: jest.fn().mockResolvedValue([]),
       upsertJob: jest.fn(),
       findAll: jest.fn(),
       count: jest.fn(),
@@ -93,9 +105,17 @@ describe('RankingWorkerService', () => {
       }),
     } as unknown as jest.Mocked<RankingService>;
 
+    mockPrismaService = {
+      userProfile: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RankingWorkerService,
+        HardFilterService,
+        LocalCoarseMatcher,
         {
           provide: ConfigService,
           useValue: {
@@ -106,13 +126,14 @@ describe('RankingWorkerService', () => {
         { provide: JobRepository, useValue: mockJobRepository },
         { provide: PreferencesRepository, useValue: mockPreferencesRepository },
         { provide: RankingService, useValue: mockRankingService },
+        { provide: PrismaService, useValue: mockPrismaService },
       ],
     }).compile();
 
     worker = module.get<RankingWorkerService>(RankingWorkerService);
   });
 
-  it('should discover unranked jobs from DB, enqueue them, and process dequeued tasks', async () => {
+  it('should discover unranked jobs from DB, filter through funnel, and process dequeued tasks', async () => {
     mockJobRepository.findUnranked.mockResolvedValueOnce([mockJobRecord]);
 
     const task: RankingTask = {
@@ -128,11 +149,19 @@ describe('RankingWorkerService', () => {
     const count = await worker.processNextBatch();
 
     expect(count).toBe(1);
-    expect(mockQueue.enqueue).toHaveBeenCalledWith('job-1');
-    expect(mockRankingService.rankJob).toHaveBeenCalledWith(mockJobRecord, mockPrefs);
+    expect(mockQueue.enqueue).toHaveBeenCalledWith(
+      'job-1',
+      'pref-default',
+      undefined,
+      undefined,
+      expect.any(Number),
+    );
+    expect(mockRankingService.rankJob).toHaveBeenCalledWith(mockJobRecord, mockPrefs, undefined);
     expect(mockJobRepository.saveScore).toHaveBeenCalledWith(
       'job-1',
       expect.objectContaining({ score: 0.85 }),
+      undefined,
+      undefined,
     );
     expect(mockQueue.complete).toHaveBeenCalledWith(task);
   });

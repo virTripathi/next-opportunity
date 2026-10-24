@@ -41,6 +41,23 @@ export interface JobRecord extends NormalizedJob {
 }
 
 /**
+ * A ranked job score record joined with its full job details.
+ */
+export interface RankedJobRecord {
+  id: string;
+  jobId: string;
+  userId: string | null;
+  score: number;
+  coarseScore: number | null;
+  explanation: string;
+  matchedSkills: string[];
+  missingSkills: string[];
+  rankingVersion: string;
+  scoredAt: Date;
+  job: JobRecord;
+}
+
+/**
  * Summary returned from a search run.
  */
 export interface SearchRunSummary {

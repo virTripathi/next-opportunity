@@ -16,9 +16,11 @@ import { JobsService } from '../jobs/jobs.service';
 import { NotFoundError } from '../common/errors';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/auth.decorators';
 import {
   JobRecordDto,
+  RankedJobScoreDto,
   RankingProcessResultDto,
   RankingQueueStatusDto,
   RunSearchDto,
@@ -99,6 +101,62 @@ export class SearchController {
   async getRecentRuns(@Query('limit') limit?: string) {
     const parsedLimit = limit ? parseInt(limit, 10) : 10;
     return this.searchService.getRecentRuns(isNaN(parsedLimit) ? 10 : parsedLimit);
+  }
+
+  /**
+   * GET /search/ranked
+   * Returns scored jobs ordered by AI match score descending.
+   */
+  @Get('ranked')
+  @ApiOperation({
+    summary: 'List ranked jobs',
+    description:
+      'Retrieves scored jobs ordered by AI match score descending. Filterable by minimum score threshold and candidate.',
+  })
+  @ApiQuery({
+    name: 'minScore',
+    required: false,
+    type: Number,
+    example: 0.5,
+    description: 'Minimum AI match score (0.0 to 1.0)',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    example: 20,
+    description: 'Number of ranked jobs to return (default: 20, max: 100)',
+  })
+  @ApiQuery({
+    name: 'offset',
+    required: false,
+    type: Number,
+    example: 0,
+    description: 'Pagination offset (default: 0)',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'List of ranked jobs',
+    type: RankedJobScoreDto,
+    isArray: true,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async getRankedJobs(
+    @CurrentUser('id') userId: string,
+    @Query('minScore') minScore?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    const parsedMinScore = minScore ? parseFloat(minScore) : undefined;
+    const parsedLimit = limit ? parseInt(limit, 10) : 20;
+    const parsedOffset = offset ? parseInt(offset, 10) : 0;
+
+    return this.jobsService.findRanked({
+      userId,
+      minScore: isNaN(parsedMinScore as number) ? undefined : parsedMinScore,
+      limit: isNaN(parsedLimit) ? 20 : parsedLimit,
+      offset: isNaN(parsedOffset) ? 0 : parsedOffset,
+    });
   }
 
   /**

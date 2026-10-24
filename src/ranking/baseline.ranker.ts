@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { NormalizedJob } from '../common/types';
 import { StoredPreferences } from '../preferences/preferences.repository';
-import { RankingProvider, RankingResult } from './contracts/ranking-provider';
+import {
+  CandidateRankingContext,
+  RankingProvider,
+  RankingResult,
+} from './contracts/ranking-provider';
 
 /**
  * BaselineRanker — deterministic, no external calls, no API key required.
@@ -29,7 +33,11 @@ import { RankingProvider, RankingResult } from './contracts/ranking-provider';
 export class BaselineRanker implements RankingProvider {
   private static readonly VERSION = 'baseline-1.0';
 
-  async rank(job: NormalizedJob, preferences: StoredPreferences): Promise<RankingResult> {
+  async rank(
+    job: NormalizedJob,
+    preferences: StoredPreferences,
+    _candidateContext?: CandidateRankingContext,
+  ): Promise<RankingResult> {
     const explanation: string[] = [];
     let score = 0;
 

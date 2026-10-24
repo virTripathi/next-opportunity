@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { JobRepository, FindJobsOptions } from './jobs.repository';
-import { JobRecord } from '../common/types';
+import { JobRepository, FindJobsOptions, FindRankedJobsOptions } from './jobs.repository';
+import { JobRecord, RankedJobRecord } from '../common/types';
 import { NotFoundError } from '../common/errors';
 
 @Injectable()
@@ -9,6 +9,10 @@ export class JobsService {
 
   async findAll(options?: FindJobsOptions): Promise<JobRecord[]> {
     return this.jobRepository.findAll(options);
+  }
+
+  async findRanked(options?: FindRankedJobsOptions): Promise<RankedJobRecord[]> {
+    return this.jobRepository.findRanked(options);
   }
 
   async findById(id: string): Promise<JobRecord> {

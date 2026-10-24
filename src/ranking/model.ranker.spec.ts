@@ -113,7 +113,7 @@ describe('ModelRanker', () => {
 
     const result = await modelRanker.rank(mockJob, mockPreferences);
 
-    expect(mockBaselineRanker.rank).toHaveBeenCalledWith(mockJob, mockPreferences);
+    expect(mockBaselineRanker.rank).toHaveBeenCalledWith(mockJob, mockPreferences, undefined);
     expect(result.score).toBe(0.65);
     expect(result.explanation).toContain('[Fallback: Gemini API 429: Resource Exhausted]');
     expect(result.rankingVersion).toBe('baseline-1.0-fallback');

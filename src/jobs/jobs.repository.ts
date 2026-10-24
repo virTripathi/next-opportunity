@@ -1,4 +1,4 @@
-import { NormalizedJob, JobRecord } from '../common/types';
+import { NormalizedJob, JobRecord, RankedJobRecord } from '../common/types';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**
@@ -17,7 +17,14 @@ export abstract class JobRepository {
 
   abstract findUnranked(limit: number): Promise<JobRecord[]>;
 
-  abstract saveScore(jobId: string, result: RankingResult): Promise<void>;
+  abstract saveScore(
+    jobId: string,
+    result: RankingResult,
+    userId?: string,
+    coarseScore?: number,
+  ): Promise<void>;
+
+  abstract findRanked(options?: FindRankedJobsOptions): Promise<RankedJobRecord[]>;
 
   abstract count(): Promise<number>;
 }
@@ -26,4 +33,11 @@ export interface FindJobsOptions {
   limit?: number;
   offset?: number;
   sourceId?: string;
+}
+
+export interface FindRankedJobsOptions {
+  userId?: string;
+  minScore?: number;
+  limit?: number;
+  offset?: number;
 }

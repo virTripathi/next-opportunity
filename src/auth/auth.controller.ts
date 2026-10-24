@@ -14,6 +14,7 @@ import {
 } from './dto/auth.dto';
 import { Public } from './decorators/auth.decorators';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
+import { RegistrationGuard } from './guards/registration.guard';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
@@ -32,7 +33,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(ThrottlerGuard, RegistrationGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // OWASP A07: 5 attempts per min
   @Post('register')
   @HttpCode(HttpStatus.CREATED)

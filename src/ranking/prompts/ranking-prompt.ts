@@ -1,5 +1,6 @@
 import { NormalizedJob } from '../../common/types';
 import { StoredPreferences } from '../../preferences/preferences.repository';
+import { CandidateRankingContext } from '../contracts/ranking-provider';
 
 export function buildRankingSystemPrompt(): string {
   return [
@@ -10,7 +11,8 @@ export function buildRankingSystemPrompt(): string {
     '1. Skill Match: How well candidate skills match the tech stack and required competencies.',
     '2. Role & Title Alignment: How closely the job title aligns with target titles.',
     '3. Work Mode & Seniority: Consistency with candidate preferred working modes and seniority levels.',
-    '4. Negative Constraints: Heavily penalize or score 0 if company or keywords match excluded criteria.',
+    '4. Candidate Experience & Resume Alignment: How well candidate CV background and past experiences fit the role.',
+    '5. Negative Constraints: Heavily penalize or score 0 if company or keywords match excluded criteria.',
     '',
     'Scoring calibration (0.0 to 1.0):',
     '- 0.85 - 1.0: Outstanding match across skills, title, seniority, and work mode.',
@@ -30,32 +32,45 @@ export function buildRankingSystemPrompt(): string {
   ].join('\n');
 }
 
-export function buildRankingUserPrompt(job: NormalizedJob, preferences: StoredPreferences): string {
+export function buildRankingUserPrompt(
+  job: NormalizedJob,
+  preferences: StoredPreferences,
+  candidateContext?: CandidateRankingContext,
+): string {
   const truncatedDesc = job.description
     ? job.description.slice(0, 3000)
     : 'No description provided';
 
-  return JSON.stringify(
-    {
-      job: {
-        title: job.title,
-        company: job.company,
-        location: job.location ?? 'Unspecified',
-        workMode: job.workMode ?? 'Unspecified',
-        seniority: job.seniority ?? 'Unspecified',
-        employmentType: job.employmentType ?? 'Unspecified',
-        descriptionSnippet: truncatedDesc,
-      },
-      candidatePreferences: {
-        targetTitles: preferences.targetTitles,
-        skills: preferences.skills,
-        preferredWorkModes: preferences.workModes,
-        preferredSeniority: preferences.seniority,
-        excludedCompanies: preferences.excludedCompanies,
-        excludedKeywords: preferences.excludedKeywords,
-      },
+  const payload: Record<string, unknown> = {
+    job: {
+      title: job.title,
+      company: job.company,
+      location: job.location ?? 'Unspecified',
+      workMode: job.workMode ?? 'Unspecified',
+      seniority: job.seniority ?? 'Unspecified',
+      employmentType: job.employmentType ?? 'Unspecified',
+      descriptionSnippet: truncatedDesc,
     },
-    null,
-    2,
-  );
+    candidatePreferences: {
+      targetTitles: preferences.targetTitles,
+      skills: preferences.skills,
+      preferredWorkModes: preferences.workModes,
+      preferredSeniority: preferences.seniority,
+      excludedCompanies: preferences.excludedCompanies,
+      excludedKeywords: preferences.excludedKeywords,
+    },
+  };
+
+  if (candidateContext) {
+    payload.candidateProfile = {
+      headline: candidateContext.headline ?? undefined,
+      bio: candidateContext.bio ?? undefined,
+      cvSnippet: candidateContext.cvText ? candidateContext.cvText.slice(0, 2500) : undefined,
+      experienceNotes: candidateContext.experienceNotes?.length
+        ? candidateContext.experienceNotes
+        : undefined,
+    };
+  }
+
+  return JSON.stringify(payload, null, 2);
 }

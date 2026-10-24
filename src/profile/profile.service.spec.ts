@@ -8,6 +8,7 @@ describe('ProfileService', () => {
   const mockPrisma = {
     userProfile: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
       create: jest.fn(),
       upsert: jest.fn(),
     },
@@ -32,9 +33,10 @@ describe('ProfileService', () => {
 
   describe('getProfile', () => {
     it('should return deserialized profile when found', async () => {
-      mockPrisma.userProfile.findUnique.mockResolvedValue({
+      mockPrisma.userProfile.findFirst.mockResolvedValue({
         id: 'user-1',
         name: 'Virat Tripathi',
+        user: { email: 'virat@example.com' },
         headline: 'Staff Backend Engineer',
         bio: 'Passionate about distributed systems',
         openToRelocation: true,
@@ -56,6 +58,7 @@ describe('ProfileService', () => {
       const profile = await service.getProfile('user-1');
 
       expect(profile.name).toBe('Virat Tripathi');
+      expect(profile.email).toBe('virat@example.com');
       expect(profile.openToRelocation).toBe(true);
       expect(profile.relocationLocations).toEqual(['Germany', 'UK']);
       expect(profile.targetWorkTypes).toEqual(['full_time', 'b2b']);
@@ -63,7 +66,7 @@ describe('ProfileService', () => {
     });
 
     it('should auto-create default profile if not found', async () => {
-      mockPrisma.userProfile.findUnique.mockResolvedValue(null);
+      mockPrisma.userProfile.findFirst.mockResolvedValue(null);
       mockPrisma.userProfile.create.mockResolvedValue({
         id: 'default-user',
         name: 'Candidate',
@@ -130,7 +133,7 @@ describe('ProfileService', () => {
 
   describe('experiences', () => {
     it('should add work experience with short notes and skills', async () => {
-      mockPrisma.userProfile.findUnique.mockResolvedValue({
+      mockPrisma.userProfile.findFirst.mockResolvedValue({
         id: 'user-1',
         relocationLocations: '[]',
         targetWorkTypes: '[]',

@@ -4,7 +4,9 @@
 export interface RankingTask {
   id: string;
   jobId: string;
+  userId?: string;
   preferencesId?: string;
+  coarseScore?: number;
   traceId?: string;
   attempt: number;
   maxRetries: number;
@@ -28,10 +30,21 @@ export interface QueueStatus {
  */
 export abstract class RankingQueue {
   /** Enqueue a single job ID for ranking */
-  abstract enqueue(jobId: string, preferencesId?: string, traceId?: string): Promise<void>;
+  abstract enqueue(
+    jobId: string,
+    preferencesId?: string,
+    traceId?: string,
+    userId?: string,
+    coarseScore?: number,
+  ): Promise<void>;
 
   /** Enqueue a batch of job IDs for ranking */
-  abstract enqueueBatch(jobIds: string[], preferencesId?: string, traceId?: string): Promise<void>;
+  abstract enqueueBatch(
+    jobIds: string[],
+    preferencesId?: string,
+    traceId?: string,
+    userId?: string,
+  ): Promise<void>;
 
   /** Pull the next batch of tasks ready to run (nextRunAt <= now) */
   abstract dequeue(batchSize: number): Promise<RankingTask[]>;

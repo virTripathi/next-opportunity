@@ -7,14 +7,19 @@ import { RankingService } from '../ranking.service';
 import { RankingQueue } from './ranking-queue.interface';
 import { RequestContext } from '../../common/context/request-context';
 
+import { HardFilterService } from '../funnel/hard-filter.service';
+import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
+import { PrismaService } from '../../storage/prisma.service';
+import { CandidateRankingContext } from '../contracts/ranking-provider';
+
 /**
- * RankingWorkerService — background queue worker that processes unranked jobs every minute.
+ * RankingWorkerService — background queue worker that processes unranked jobs with 3-stage funnel.
  *
  * Responsibilities:
- * - Periodically scans DB for unranked jobs and enqueues them into RankingQueue
- * - Dequeues tasks from RankingQueue and processes them via RankingService
- * - DB is strictly used to get and update jobs and their rank
- * - Manages concurrency so runs never overlap
+ * - Periodically scans DB for unranked jobs, applies Stage 1 & 2 Funnel (Hard Filter & Local Coarse Matcher)
+ * - Enqueues qualified candidates into RankingQueue for Stage 3 Deep AI ranking
+ * - Injects candidate profile CV & notes into AI prompt for personalized matching
+ * - Persists score with userId and coarseScore lineage
  * - Cleans up background timers gracefully on module shutdown
  */
 @Injectable()
@@ -30,6 +35,9 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     private readonly jobRepository: JobRepository,
     private readonly preferencesRepository: PreferencesRepository,
     private readonly rankingService: RankingService,
+    private readonly hardFilter: HardFilterService,
+    private readonly coarseMatcher: LocalCoarseMatcher,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit(): void {
@@ -79,9 +87,9 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Main worker tick:
-   * 1. Backfills unranked jobs from DB into queue
-   * 2. Dequeues ready tasks
-   * 3. Ranks each job and saves the score to DB
+   * 1. Scans DB for unranked jobs and applies Stage 1 (Hard Filter) & Stage 2 (Local Coarse Matcher)
+   * 2. Enqueues eligible candidates into RankingQueue
+   * 3. Dequeues ready tasks and processes Stage 3 Deep AI ranking with CV context
    */
   async processNextBatch(): Promise<number> {
     if (this.isProcessing) {
@@ -93,11 +101,54 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     let processedCount = 0;
 
     try {
-      // 1. Discover unranked jobs from DB and feed the queue
-      const unranked = await this.jobRepository.findUnranked(this.batchSize * 2);
+      // 1. Discover unranked jobs from DB and apply Funnel
+      const defaultPrefs = await this.preferencesRepository.findOrCreateDefault();
+      const unranked = await this.jobRepository.findUnranked(this.batchSize * 3);
+
       for (const job of unranked) {
-        if (!this.queue.isQueued(job.id)) {
-          await this.queue.enqueue(job.id);
+        if (this.queue.isQueued(job.id)) continue;
+
+        // Stage 1: Hard Filter Veto
+        const filterRes = this.hardFilter.evaluate(job, defaultPrefs);
+        if (!filterRes.passed) {
+          await this.jobRepository.saveScore(
+            job.id,
+            {
+              score: 0.0,
+              explanation: `Filtered out by hard rules: ${filterRes.reason}`,
+              matchedSkills: [],
+              missingSkills: [],
+              rankingVersion: 'hard-filter-veto',
+            },
+            defaultPrefs.userId ?? undefined,
+            0.0,
+          );
+          continue;
+        }
+
+        // Stage 2: Local Coarse Matcher
+        const coarseRes = this.coarseMatcher.score(job, defaultPrefs);
+        if (coarseRes.isEligibleForLlm) {
+          await this.queue.enqueue(
+            job.id,
+            defaultPrefs.id,
+            undefined,
+            defaultPrefs.userId ?? undefined,
+            coarseRes.coarseScore,
+          );
+        } else {
+          await this.jobRepository.saveScore(
+            job.id,
+            {
+              score: coarseRes.coarseScore,
+              explanation: `Below threshold (${this.coarseMatcher.coarseThreshold}): coarse score ${coarseRes.coarseScore.toFixed(2)}`,
+              matchedSkills: coarseRes.matchedSkills,
+              missingSkills: coarseRes.missingSkills,
+              rankingVersion: 'coarse-pruned',
+            },
+            defaultPrefs.userId ?? undefined,
+            coarseRes.coarseScore,
+          );
         }
       }
 
@@ -109,7 +160,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
 
       this.logger.log(`Processing batch of ${tasks.length} ranking task(s)...`);
 
-      // 3. Process each task inside its dedicated RequestContext
+      // 3. Process Stage 3 Deep AI ranking with candidate CV context
       for (const task of tasks) {
         const traceId = task.traceId || RequestContext.generateTraceId('rank');
 
@@ -130,8 +181,43 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               throw new Error(`Preferences "${task.preferencesId ?? 'default'}" not found`);
             }
 
-            const rankingResult = await this.rankingService.rankJob(job, preferences);
-            await this.jobRepository.saveScore(task.jobId, rankingResult);
+            // Load candidate profile CV & experience context if userId is present
+            let candidateContext: CandidateRankingContext | undefined;
+            const targetUserId = task.userId || preferences.userId;
+
+            if (targetUserId) {
+              const profile = await this.prisma.userProfile.findFirst({
+                where: { OR: [{ id: targetUserId }, { userId: targetUserId }] },
+                include: {
+                  documents: { where: { isPrimary: true }, take: 1 },
+                  experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
+                },
+              });
+
+              if (profile) {
+                candidateContext = {
+                  userId: profile.userId ?? profile.id,
+                  headline: profile.headline,
+                  bio: profile.bio,
+                  cvText: profile.documents[0]?.extractedText,
+                  experienceNotes: profile.experiences
+                    .map((e) => e.notes)
+                    .filter((n): n is string => Boolean(n)),
+                };
+              }
+            }
+
+            const rankingResult = await this.rankingService.rankJob(
+              job,
+              preferences,
+              candidateContext,
+            );
+            await this.jobRepository.saveScore(
+              task.jobId,
+              rankingResult,
+              targetUserId ?? undefined,
+              task.coarseScore,
+            );
             await this.queue.complete(task);
 
             processedCount++;

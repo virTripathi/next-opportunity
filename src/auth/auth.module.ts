@@ -10,6 +10,7 @@ import { AppConfig } from '../config/configuration';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { ResourceOwnershipGuard } from './guards/resource-ownership.guard';
+import { RegistrationGuard } from './guards/registration.guard';
 
 @Module({
   imports: [
@@ -27,7 +28,21 @@ import { ResourceOwnershipGuard } from './guards/resource-ownership.guard';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, JwtAuthGuard, RolesGuard, ResourceOwnershipGuard],
-  exports: [AuthService, JwtAuthGuard, RolesGuard, ResourceOwnershipGuard, JwtModule],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    JwtAuthGuard,
+    RolesGuard,
+    ResourceOwnershipGuard,
+    RegistrationGuard,
+  ],
+  exports: [
+    AuthService,
+    JwtAuthGuard,
+    RolesGuard,
+    ResourceOwnershipGuard,
+    RegistrationGuard,
+    JwtModule,
+  ],
 })
 export class AuthModule {}

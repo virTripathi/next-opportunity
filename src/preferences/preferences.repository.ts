@@ -14,6 +14,7 @@ export abstract class PreferencesRepository {
 
 export interface StoredPreferences {
   id: string;
+  userId?: string;
   name: string;
   targetTitles: string[];
   skills: string[];

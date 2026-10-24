@@ -189,3 +189,42 @@ export class RankingProcessResultDto {
   @ApiProperty({ example: 10, description: 'Number of candidate jobs ranked in this batch' })
   processed!: number;
 }
+
+export class RankedJobScoreDto {
+  @ApiProperty({ example: 'score_550e8400-e29b-41d4-a716-446655440000' })
+  id!: string;
+
+  @ApiProperty({ example: 'job_550e8400-e29b-41d4-a716-446655440000' })
+  jobId!: string;
+
+  @ApiPropertyOptional({ example: 'usr_8c22ab88-6677-44aa-99aa-123456789abc', nullable: true })
+  userId?: string | null;
+
+  @ApiProperty({ example: 0.92, description: 'AI match score (0.0 to 1.0)' })
+  score!: number;
+
+  @ApiPropertyOptional({
+    example: 0.85,
+    nullable: true,
+    description: 'Stage 2 coarse NLP overlap score',
+  })
+  coarseScore?: number | null;
+
+  @ApiProperty({ example: 'Strong alignment with distributed systems and NestJS requirements.' })
+  explanation!: string;
+
+  @ApiProperty({ example: ['TypeScript', 'Node.js', 'PostgreSQL'], type: [String] })
+  matchedSkills!: string[];
+
+  @ApiProperty({ example: ['Kubernetes'], type: [String] })
+  missingSkills!: string[];
+
+  @ApiProperty({ example: 'baseline-1.0' })
+  rankingVersion!: string;
+
+  @ApiProperty({ example: '2026-10-25T12:00:00.000Z' })
+  scoredAt!: Date;
+
+  @ApiProperty({ type: JobRecordDto })
+  job!: JobRecordDto;
+}

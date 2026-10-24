@@ -3,7 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/configuration';
 import { NormalizedJob } from '../common/types';
 import { StoredPreferences } from '../preferences/preferences.repository';
-import { RankingProvider, RankingResult } from './contracts/ranking-provider';
+import {
+  CandidateRankingContext,
+  RankingProvider,
+  RankingResult,
+} from './contracts/ranking-provider';
 import { ModelRankingPayloadSchema } from './contracts/ranking-result.schema';
 import { LlmHarness } from './harness/llm-harness.interface';
 import { BaselineRanker } from './baseline.ranker';
@@ -27,13 +31,17 @@ export class ModelRanker implements RankingProvider {
     private readonly configService: ConfigService<AppConfig, true>,
   ) {}
 
-  async rank(job: NormalizedJob, preferences: StoredPreferences): Promise<RankingResult> {
+  async rank(
+    job: NormalizedJob,
+    preferences: StoredPreferences,
+    candidateContext?: CandidateRankingContext,
+  ): Promise<RankingResult> {
     const fallbackEnabled = this.configService.get('RANKING_FALLBACK_TO_BASELINE', {
       infer: true,
     });
 
     const systemPrompt = buildRankingSystemPrompt();
-    const userPrompt = buildRankingUserPrompt(job, preferences);
+    const userPrompt = buildRankingUserPrompt(job, preferences, candidateContext);
 
     try {
       const payload = await this.harness.generateStructured({
@@ -61,7 +69,7 @@ export class ModelRanker implements RankingProvider {
           `Model ranking failed for job "${job.title}" (${errorMsg}). Falling back to BaselineRanker.`,
         );
 
-        const baselineResult = await this.baselineRanker.rank(job, preferences);
+        const baselineResult = await this.baselineRanker.rank(job, preferences, candidateContext);
         return {
           ...baselineResult,
           explanation: `[Fallback: ${errorMsg}] ${baselineResult.explanation}`,

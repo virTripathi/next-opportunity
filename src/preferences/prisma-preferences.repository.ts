@@ -78,6 +78,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
 
   private toStoredPreferences(row: {
     id: string;
+    userId?: string | null;
     name: string;
     targetTitles: string;
     skills: string;
@@ -91,6 +92,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
   }): StoredPreferences {
     return {
       id: row.id,
+      userId: row.userId ?? undefined,
       name: row.name,
       targetTitles: this.parseJson(row.targetTitles),
       skills: this.parseJson(row.skills),

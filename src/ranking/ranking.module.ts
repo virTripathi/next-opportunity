@@ -13,18 +13,25 @@ import { RankingQueue } from './queue/ranking-queue.interface';
 import { InternalRankingQueue } from './queue/internal-ranking.queue';
 import { RankingWorkerService } from './queue/ranking-worker.service';
 
+import { StorageModule } from '../storage/storage.module';
+import { HardFilterService } from './funnel/hard-filter.service';
+import { LocalCoarseMatcher } from './funnel/local-coarse-matcher.service';
+
 /**
  * RankingModule.
  *
  * Configures the active RankingProvider and RankingQueue:
- * - RankingProvider: BaselineRanker | ModelRanker (Gemini / Ollama)
- * - LlmHarness: CustomLlmHarness (can be swapped with Vercel AI SDK)
- * - RankingQueue: InternalRankingQueue (can be swapped with Redis / BullMQ)
- * - RankingWorkerService: Background consumer processing unranked jobs every minute with retries
+ * - Funnel: HardFilterService (Stage 1), LocalCoarseMatcher (Stage 2)
+ * - RankingProvider: BaselineRanker | ModelRanker (Stage 3 Deep AI)
+ * - LlmHarness: CustomLlmHarness (Gemini / Ollama / OpenAI / Anthropic)
+ * - RankingQueue: InternalRankingQueue
+ * - RankingWorkerService: Background consumer processing unranked jobs with retries
  */
 @Module({
-  imports: [JobsModule, PreferencesModule],
+  imports: [JobsModule, PreferencesModule, StorageModule],
   providers: [
+    HardFilterService,
+    LocalCoarseMatcher,
     BaselineRanker,
     CustomLlmHarness,
     {
@@ -56,6 +63,8 @@ import { RankingWorkerService } from './queue/ranking-worker.service';
     RankingWorkerService,
   ],
   exports: [
+    HardFilterService,
+    LocalCoarseMatcher,
     RankingService,
     RankingProvider,
     BaselineRanker,

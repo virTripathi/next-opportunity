@@ -51,7 +51,7 @@ export class DocumentsService {
     return doc;
   }
 
-  private async ensureUserProfile(userId: string, email?: string) {
+  private async ensureUserProfile(userId: string) {
     const existing = await this.prisma.userProfile.findUnique({ where: { id: userId } });
     if (!existing) {
       await this.prisma.userProfile.create({
@@ -59,16 +59,10 @@ export class DocumentsService {
           id: userId,
           name: 'Candidate',
           headline: 'Software Engineer',
-          email: email || null,
           targetWorkTypes: JSON.stringify(['full_time', 'b2b']),
           targetWorkModes: JSON.stringify(['remote']),
           targetSeniority: JSON.stringify(['senior']),
         },
-      });
-    } else if (email && !existing.email) {
-      await this.prisma.userProfile.update({
-        where: { id: userId },
-        data: { email },
       });
     }
   }
@@ -284,7 +278,7 @@ export class DocumentsService {
     const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
     const authResult = await googleProvider.exchangeAuthCode(code, redirectUri);
 
-    await this.ensureUserProfile(userId, authResult.email);
+    await this.ensureUserProfile(userId);
 
     const account = await this.saveStorageAccount(userId, {
       provider: 'google_drive',
@@ -310,10 +304,7 @@ export class DocumentsService {
   // ---------------------------------------------------------------------------
 
   async saveStorageAccount(userId: string, input: SaveStorageAccountDto) {
-    await this.ensureUserProfile(
-      userId,
-      input.provider === 'google_drive' ? input.accountIdentifier : undefined,
-    );
+    await this.ensureUserProfile(userId);
 
     const encrypted = EncryptionUtil.encrypt(JSON.stringify(input.credentials), this.encryptionKey);
 
