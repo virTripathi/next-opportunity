@@ -1,12 +1,12 @@
 import { NestFactory } from '@nestjs/core';
-import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from './config/configuration';
+import { AppLogger } from './common/logger/app-logger';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    // Logger level is set after config is loaded below
     bufferLogs: true,
   });
 
@@ -15,15 +15,20 @@ async function bootstrap() {
   const port = configService.get('PORT', { infer: true });
   const logLevel = configService.get('LOG_LEVEL', { infer: true });
 
-  app.useLogger(new Logger('Bootstrap', { timestamp: true }));
+  const logFilePath = configService.get('LOG_FILE_PATH', { infer: true });
+  AppLogger.setLogFilePath(logFilePath);
+
+  const appLogger = new AppLogger('Bootstrap', { timestamp: true });
+  app.useLogger(appLogger);
+  app.useGlobalInterceptors(new LoggingInterceptor());
 
   // Restrict to loopback by default for local-only operation
   await app.listen(port, host);
 
-  const logger = new Logger('Bootstrap');
-  logger.log(`Next-Opportunity API listening on http://${host}:${port}`);
-  logger.log(`Environment: ${configService.get('NODE_ENV', { infer: true })}`);
-  logger.log(`Log level: ${logLevel}`);
+  appLogger.log(`Next-Opportunity API listening on http://${host}:${port}`);
+  appLogger.log(`Environment: ${configService.get('NODE_ENV', { infer: true })}`);
+  appLogger.log(`Log level: ${logLevel}`);
+  appLogger.log(`Structured logs: ${logFilePath}`);
 }
 
 bootstrap().catch((err: unknown) => {

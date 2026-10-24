@@ -5,6 +5,7 @@ import { JobRepository } from '../../jobs/jobs.repository';
 import { PreferencesRepository } from '../../preferences/preferences.repository';
 import { RankingService } from '../ranking.service';
 import { RankingQueue } from './ranking-queue.interface';
+import { RequestContext } from '../../common/context/request-context';
 
 /**
  * RankingWorkerService — background queue worker that processes unranked jobs every minute.
@@ -108,37 +109,41 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
 
       this.logger.log(`Processing batch of ${tasks.length} ranking task(s)...`);
 
-      // 3. Process each task
+      // 3. Process each task inside its dedicated RequestContext
       for (const task of tasks) {
-        try {
-          const job = await this.jobRepository.findById(task.jobId);
-          if (!job) {
-            this.logger.warn(`Job "${task.jobId}" no longer exists in DB; completing task.`);
+        const traceId = task.traceId || RequestContext.generateTraceId('rank');
+
+        await RequestContext.run({ traceId, source: 'worker' }, async () => {
+          try {
+            const job = await this.jobRepository.findById(task.jobId);
+            if (!job) {
+              this.logger.warn(`Job "${task.jobId}" no longer exists in DB; completing task.`);
+              await this.queue.complete(task);
+              return;
+            }
+
+            const preferences = task.preferencesId
+              ? await this.preferencesRepository.findById(task.preferencesId)
+              : await this.preferencesRepository.findOrCreateDefault();
+
+            if (!preferences) {
+              throw new Error(`Preferences "${task.preferencesId ?? 'default'}" not found`);
+            }
+
+            const rankingResult = await this.rankingService.rankJob(job, preferences);
+            await this.jobRepository.saveScore(task.jobId, rankingResult);
             await this.queue.complete(task);
-            continue;
+
+            processedCount++;
+            this.logger.log(
+              `Ranked job "${job.title}" (${job.company}) -> score: ${rankingResult.score.toFixed(2)} [${rankingResult.rankingVersion}]`,
+            );
+          } catch (err: unknown) {
+            const error = err instanceof Error ? err : new Error(String(err));
+            this.logger.warn(`Error ranking job "${task.jobId}": ${error.message}`);
+            await this.queue.retry(task, error);
           }
-
-          const preferences = task.preferencesId
-            ? await this.preferencesRepository.findById(task.preferencesId)
-            : await this.preferencesRepository.findOrCreateDefault();
-
-          if (!preferences) {
-            throw new Error(`Preferences "${task.preferencesId ?? 'default'}" not found`);
-          }
-
-          const rankingResult = await this.rankingService.rankJob(job, preferences);
-          await this.jobRepository.saveScore(task.jobId, rankingResult);
-          await this.queue.complete(task);
-
-          processedCount++;
-          this.logger.log(
-            `Ranked job "${job.title}" (${job.company}) -> score: ${rankingResult.score.toFixed(2)} [${rankingResult.rankingVersion}]`,
-          );
-        } catch (err: unknown) {
-          const error = err instanceof Error ? err : new Error(String(err));
-          this.logger.warn(`Error ranking job "${task.jobId}": ${error.message}`);
-          await this.queue.retry(task, error);
-        }
+        });
       }
     } finally {
       this.isProcessing = false;

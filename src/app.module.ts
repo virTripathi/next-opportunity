@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { configuration } from './config/configuration';
 import { StorageModule } from './storage/storage.module';
@@ -8,6 +8,7 @@ import { JobSourcesModule } from './job-sources/job-sources.module';
 import { SearchModule } from './search/search.module';
 import { RankingModule } from './ranking/ranking.module';
 import { HealthModule } from './health/health.module';
+import { TraceMiddleware } from './common/middleware/trace.middleware';
 
 @Module({
   imports: [
@@ -26,4 +27,8 @@ import { HealthModule } from './health/health.module';
     HealthModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(TraceMiddleware).forRoutes('*');
+  }
+}

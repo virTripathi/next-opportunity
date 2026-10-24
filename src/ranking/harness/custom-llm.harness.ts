@@ -81,6 +81,9 @@ export class CustomLlmHarness implements LlmHarness {
     };
 
     let responseText: string;
+    const startMs = Date.now();
+    this.logger.log(`--> [Gemini] Calling models/${model}:generateContent`);
+
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -89,12 +92,19 @@ export class CustomLlmHarness implements LlmHarness {
         signal: AbortSignal.timeout(timeoutMs),
       });
 
+      const duration = Date.now() - startMs;
+
       if (!response.ok) {
         const errorBody = await response.text();
+        this.logger.error(
+          `<-- [Gemini] HTTP ${response.status} (${duration}ms): ${this.sanitize(errorBody, apiKey)}`,
+        );
         throw new Error(
           `Gemini API returned status ${response.status}: ${this.sanitize(errorBody, apiKey)}`,
         );
       }
+
+      this.logger.log(`<-- [Gemini] HTTP 200 OK (${duration}ms)`);
 
       const json = (await response.json()) as {
         candidates?: Array<{
@@ -110,8 +120,11 @@ export class CustomLlmHarness implements LlmHarness {
       }
       responseText = rawText;
     } catch (err: unknown) {
+      const duration = Date.now() - startMs;
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Gemini request failed: ${this.sanitize(msg, apiKey)}`);
+      this.logger.error(
+        `<-- [Gemini] Request failed after ${duration}ms: ${this.sanitize(msg, apiKey)}`,
+      );
       throw new Error(`Gemini invocation failed: ${this.sanitize(msg, apiKey)}`);
     }
 
@@ -143,6 +156,9 @@ export class CustomLlmHarness implements LlmHarness {
     };
 
     let responseText: string;
+    const startMs = Date.now();
+    this.logger.log(`--> [Ollama] Calling ${endpoint} (model: ${model})`);
+
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -151,10 +167,15 @@ export class CustomLlmHarness implements LlmHarness {
         signal: AbortSignal.timeout(timeoutMs),
       });
 
+      const duration = Date.now() - startMs;
+
       if (!response.ok) {
         const errorBody = await response.text();
+        this.logger.error(`<-- [Ollama] HTTP ${response.status} (${duration}ms): ${errorBody}`);
         throw new Error(`Ollama API returned status ${response.status}: ${errorBody}`);
       }
+
+      this.logger.log(`<-- [Ollama] HTTP 200 OK (${duration}ms)`);
 
       const json = (await response.json()) as {
         message?: { content?: string };
@@ -166,8 +187,9 @@ export class CustomLlmHarness implements LlmHarness {
       }
       responseText = rawText;
     } catch (err: unknown) {
+      const duration = Date.now() - startMs;
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Ollama request failed: ${msg}`);
+      this.logger.error(`<-- [Ollama] Request failed after ${duration}ms: ${msg}`);
       throw new Error(`Ollama invocation failed: ${msg}`);
     }
 

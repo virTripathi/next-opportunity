@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { QueueStatus, RankingQueue, RankingTask } from './ranking-queue.interface';
+import { RequestContext } from '../../common/context/request-context';
 
 /**
  * InternalRankingQueue — in-memory queue implementation with exponential backoff retries.
@@ -30,16 +31,20 @@ export class InternalRankingQueue implements RankingQueue {
     return this.queuedJobIds.has(jobId);
   }
 
-  async enqueue(jobId: string, preferencesId?: string): Promise<void> {
+  async enqueue(jobId: string, preferencesId?: string, traceId?: string): Promise<void> {
     if (this.queuedJobIds.has(jobId)) {
       this.logger.debug(`Job "${jobId}" is already queued or processing; skipping enqueue.`);
       return;
     }
 
+    const effectiveTraceId =
+      traceId || RequestContext.getTraceId() || RequestContext.generateTraceId('task');
+
     const task: RankingTask = {
       id: `task_${++this.taskCounter}_${Date.now()}`,
       jobId,
       preferencesId,
+      traceId: effectiveTraceId,
       attempt: 0,
       maxRetries: this.maxRetries,
       createdAt: new Date(),
@@ -48,12 +53,14 @@ export class InternalRankingQueue implements RankingQueue {
 
     this.pendingTasks.push(task);
     this.queuedJobIds.add(jobId);
-    this.logger.debug(`Enqueued ranking task ${task.id} for job "${jobId}"`);
+    this.logger.debug(
+      `Enqueued ranking task ${task.id} for job "${jobId}" [traceId: ${effectiveTraceId}]`,
+    );
   }
 
-  async enqueueBatch(jobIds: string[], preferencesId?: string): Promise<void> {
+  async enqueueBatch(jobIds: string[], preferencesId?: string, traceId?: string): Promise<void> {
     for (const jobId of jobIds) {
-      await this.enqueue(jobId, preferencesId);
+      await this.enqueue(jobId, preferencesId, traceId);
     }
   }
 

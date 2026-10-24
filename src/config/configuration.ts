@@ -14,6 +14,7 @@ export const AppConfigSchema = z
     HOST: z.string().ip().default('127.0.0.1'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('log'),
+    LOG_FILE_PATH: z.string().default('logs/app.log.json'),
 
     // Database
     DATABASE_URL: z

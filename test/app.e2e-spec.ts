@@ -28,11 +28,22 @@ describe('Next-Opportunity (e2e)', () => {
   });
 
   describe('/health (GET)', () => {
-    it('should return health status', async () => {
+    it('should return health status and propagate x-trace-id header', async () => {
       const res = await request(app.getHttpServer()).get('/health').expect(200);
 
       expect(res.body).toHaveProperty('status', 'ok');
       expect(res.body).toHaveProperty('info.database.status', 'up');
+      expect(res.headers).toHaveProperty('x-trace-id');
+      expect(res.headers['x-trace-id']).toMatch(/^req-[a-f0-9]{8}$/);
+    });
+
+    it('should respect and echo client-provided x-trace-id header', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/health')
+        .set('x-trace-id', 'client-trace-12345')
+        .expect(200);
+
+      expect(res.headers['x-trace-id']).toBe('client-trace-12345');
     });
   });
 

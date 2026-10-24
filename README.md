@@ -217,6 +217,47 @@ RANKING_MAX_RETRIES=3
 
 ---
 
+## Observability & Request Tracing
+
+Next-Opportunity features built-in, zero-dependency distributed tracing across all asynchronous boundaries using Node.js's native `AsyncLocalStorage`:
+
+- **Application-wide `traceId`**: Automatically generated (e.g. `req-a1b2c3d4` or `rank-e5f6g7h8`) or inherited from incoming `x-trace-id` / `x-request-id` headers.
+- **Trace Continuity**:
+  - `TraceMiddleware` creates the context for incoming HTTP requests.
+  - `LoggingInterceptor` audits HTTP requests with path, status code, and latency in ms.
+  - `SearchService` enqueues jobs tagged with the originating HTTP `traceId`.
+  - `RankingWorkerService` re-enters the exact same `traceId` when processing the background job.
+  - `CustomLlmHarness` audits all outbound calls to Gemini/Ollama with execution duration, status codes, and sanitized errors.
+- **Enriched Logs**:
+  ```
+  [2026-10-24 13:20:00] [LOG] [req-a1b2c3d4] [HTTP] --> [POST /search/run] received
+  [2026-10-24 13:20:00] [LOG] [req-a1b2c3d4] [SearchService] Starting search run...
+  [2026-10-24 13:20:01] [LOG] [req-a1b2c3d4] [HTTP] <-- [POST /search/run] 200 OK +120ms
+  [2026-10-24 13:20:02] [LOG] [req-a1b2c3d4] [CustomLlmHarness] --> [Gemini] Calling models/gemini-2.0-flash:generateContent
+  [2026-10-24 13:20:03] [LOG] [req-a1b2c3d4] [CustomLlmHarness] <-- [Gemini] HTTP 200 OK (842ms)
+  ```
+
+### Structured JSON File Logging (`app.log.json`)
+
+Similar to Laravel and cloud-native observability standards, logs are emitted to console for developer visibility and simultaneously written as newline-delimited JSON (NDJSON) to `logs/app.log.json` (configurable via `LOG_FILE_PATH`):
+
+```json
+{
+  "timestamp": "2026-10-24T08:00:03.142Z",
+  "level": "log",
+  "context": "CustomLlmHarness",
+  "traceId": "req-a1b2c3d4",
+  "message": "<-- [Gemini] HTTP 200 OK (842ms)",
+  "pid": 12345
+}
+```
+
+- **File Path**: Configured via `LOG_FILE_PATH=logs/app.log.json` (set to empty or `null` to disable file sink).
+- **Log Levels**: Captures `log`, `warn`, `error`, `debug`, and `verbose`.
+- **Error Tracking**: Includes full error stack traces in the `stack` property for rapid troubleshooting.
+
+---
+
 ## Adding a New Job Source Connector
 
 1. Create a class implementing `JobSourceConnector` in `src/job-sources/connectors/`:

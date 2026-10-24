@@ -20,6 +20,8 @@ prisma/*.db
 # Logs
 logs/
 *.log
+*.log.json
+app.log.json
 npm-debug.log*
 pnpm-debug.log*
 
