@@ -10,6 +10,7 @@ import { RankingModule } from './ranking/ranking.module';
 import { HealthModule } from './health/health.module';
 import { ProfileModule } from './profile/profile.module';
 import { DocumentsModule } from './documents/documents.module';
+import { HttpModule } from './common/http/http.module';
 import { TraceMiddleware } from './common/middleware/trace.middleware';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -33,6 +34,7 @@ import { TransformResponseInterceptor } from './common/interceptors/transform-re
         limit: 120, // 120 req / minute baseline
       },
     ]),
+    HttpModule,
     AuthModule,
     StorageModule,
     PreferencesModule,

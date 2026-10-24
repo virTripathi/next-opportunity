@@ -117,4 +117,23 @@ describe('AppLogger', () => {
 
     expect(fs.existsSync(testLogFile)).toBe(false);
   });
+
+  it('should redact sensitive credentials and tokens in structured log output', () => {
+    const logger = new AppLogger('SecurityContext');
+
+    logger.log({
+      action: 'login_attempt',
+      email: 'user@example.com',
+      password: 'MySecretPassword123!',
+      token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHclp_k0ne_t9s0X_W8iY32G2fIs',
+    });
+
+    const content = fs.readFileSync(testLogFile, 'utf8').trim();
+    const entry = JSON.parse(content) as StructuredLogEntry;
+
+    expect(entry.message).toContain('"password":"[REDACTED]"');
+    expect(entry.message).toContain('"token":"[REDACTED]"');
+    expect(entry.message).not.toContain('MySecretPassword123!');
+  });
 });
+

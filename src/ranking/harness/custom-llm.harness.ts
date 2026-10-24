@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { LlmCompletionRequest, LlmHarness } from './llm-harness.interface';
+import { HttpClientService } from '../../common/http/http-client.service';
 
 /**
- * CustomLlmHarness — zero-dependency LLM orchestration harness using native Node 24 fetch.
+ * CustomLlmHarness — zero-dependency LLM orchestration harness using HttpClientService.
  *
  * Direct support for:
  * - Google Gemini: via v1beta generateContent API with responseMimeType="application/json"
@@ -13,13 +14,19 @@ import { LlmCompletionRequest, LlmHarness } from './llm-harness.interface';
  * Guarantees:
  * - Structured outputs validated against provided Zod schema
  * - API keys are never exposed in log output or exception messages
- * - Configurable request timeout with AbortSignal
+ * - Configurable request timeout and retry backoff
  */
 @Injectable()
 export class CustomLlmHarness implements LlmHarness {
   private readonly logger = new Logger(CustomLlmHarness.name);
+  private readonly httpClient: HttpClientService;
 
-  constructor(private readonly configService: ConfigService<AppConfig, true>) {}
+  constructor(
+    private readonly configService: ConfigService<AppConfig, true>,
+    @Optional() httpClient?: HttpClientService,
+  ) {
+    this.httpClient = httpClient ?? new HttpClientService();
+  }
 
   get providerName(): string {
     return this.configService.get('RANKING_PROVIDER', { infer: true });
@@ -91,52 +98,31 @@ export class CustomLlmHarness implements LlmHarness {
     };
 
     let responseText: string;
-    const startMs = Date.now();
-    this.logger.log(
-      `--> [Gemini] Calling models/${model}:generateContent with payload: ${JSON.stringify(payload)}`,
-    );
 
     try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-
-      const duration = Date.now() - startMs;
-
-      if (!response.ok) {
-        const errorBody = await response.text();
-        this.logger.error(
-          `<-- [Gemini] HTTP ${response.status} (${duration}ms): ${this.sanitize(errorBody, apiKey)}`,
-        );
-        throw new Error(
-          `Gemini API returned status ${response.status}: ${this.sanitize(errorBody, apiKey)}`,
-        );
-      }
-
-      const json = (await response.json()) as {
+      const res = await this.httpClient.post<{
         candidates?: Array<{
           content?: {
             parts?: Array<{ text?: string }>;
           };
         }>;
-      };
+      }>(endpoint, payload, {
+        serviceName: 'Gemini',
+        headers: { 'Content-Type': 'application/json' },
+        timeoutMs,
+        maxRetries: 1,
+      });
 
+      const json = res.data;
       const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) {
         throw new Error('Gemini API response did not contain text content in candidates');
       }
 
-      this.logger.log(`<-- [Gemini] HTTP 200 OK (${duration}ms): ${rawText}`);
       responseText = rawText;
     } catch (err: unknown) {
-      const duration = Date.now() - startMs;
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(
-        `<-- [Gemini] Request failed after ${duration}ms: ${this.sanitize(msg, apiKey)}`,
-      );
+      this.logger.error(`<-- [Gemini] Request failed: ${this.sanitize(msg, apiKey)}`);
       throw new Error(`Gemini invocation failed: ${this.sanitize(msg, apiKey)}`);
     }
 
@@ -168,40 +154,26 @@ export class CustomLlmHarness implements LlmHarness {
     };
 
     let responseText: string;
-    const startMs = Date.now();
-    this.logger.log(`--> [Ollama] Calling ${endpoint} (model: ${model})`);
 
     try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
+      const res = await this.httpClient.post<{
+        message?: { content?: string };
+      }>(endpoint, payload, {
+        serviceName: 'Ollama',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(timeoutMs),
+        timeoutMs,
+        maxRetries: 1,
       });
 
-      const duration = Date.now() - startMs;
-
-      if (!response.ok) {
-        const errorBody = await response.text();
-        this.logger.error(`<-- [Ollama] HTTP ${response.status} (${duration}ms): ${errorBody}`);
-        throw new Error(`Ollama API returned status ${response.status}: ${errorBody}`);
-      }
-
-      this.logger.log(`<-- [Ollama] HTTP 200 OK (${duration}ms)`);
-
-      const json = (await response.json()) as {
-        message?: { content?: string };
-      };
-
+      const json = res.data;
       const rawText = json.message?.content;
       if (!rawText) {
         throw new Error('Ollama API response did not contain message content');
       }
       responseText = rawText;
     } catch (err: unknown) {
-      const duration = Date.now() - startMs;
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`<-- [Ollama] Request failed after ${duration}ms: ${msg}`);
+      this.logger.error(`<-- [Ollama] Request failed: ${msg}`);
       throw new Error(`Ollama invocation failed: ${msg}`);
     }
 

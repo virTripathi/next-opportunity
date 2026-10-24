@@ -3,6 +3,7 @@ import { NormalizedJob } from '../../common/types';
 import { StoredPreferences } from '../../preferences/preferences.repository';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import { inferSeniority, stripHtml } from '../../common/text-utils';
+import { HttpClientService } from '../../common/http/http-client.service';
 
 interface RemotiveJobItem {
   id: number | string;
@@ -35,31 +36,25 @@ export class RemotiveConnector implements JobSourceConnector {
   private readonly logger = new Logger(RemotiveConnector.name);
   private static readonly API_URL = 'https://remotive.com/api/remote-jobs?category=software-dev';
 
+  constructor(private readonly httpClient: HttpClientService = new HttpClientService()) {}
+
   async fetchJobs(_preferences: StoredPreferences): Promise<NormalizedJob[]> {
     try {
       this.logger.log(
         `Fetching remote tech jobs from Remotive API (${RemotiveConnector.API_URL})...`,
       );
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-      const response = await fetch(RemotiveConnector.API_URL, {
+      const res = await this.httpClient.get<RemotiveApiResponse>(RemotiveConnector.API_URL, {
+        serviceName: 'Remotive',
         headers: {
           Accept: 'application/json',
           'User-Agent': 'NextOpportunity-OpenSource/1.0',
         },
-        signal: controller.signal,
+        timeoutMs: 12000,
+        maxRetries: 2,
       });
 
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        this.logger.warn(`Remotive API returned HTTP ${response.status}: ${response.statusText}`);
-        return [];
-      }
-
-      const body = (await response.json()) as RemotiveApiResponse;
+      const body = res.data;
       if (!body?.jobs || !Array.isArray(body.jobs)) {
         this.logger.warn('Remotive API returned unexpected payload structure');
         return [];

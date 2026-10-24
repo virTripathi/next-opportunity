@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import {
@@ -6,6 +6,7 @@ import {
   StorageProvider,
   UploadFileInput,
 } from '../contracts/storage-provider.interface';
+import { HttpClientService } from '../../common/http/http-client.service';
 
 export interface GoogleDriveCredentials {
   accessToken: string;
@@ -17,13 +18,20 @@ export interface GoogleDriveCredentials {
 /**
  * GoogleDriveStorageProvider — securely interacts with user's Google Drive cloud account.
  * Operates with the least-privilege scope: "https://www.googleapis.com/auth/drive.file".
+ * All external HTTP calls are routed through the resilient, logging, and redacting HttpClientService.
  */
 @Injectable()
 export class GoogleDriveStorageProvider implements StorageProvider {
   readonly providerName = 'google_drive';
   private readonly logger = new Logger(GoogleDriveStorageProvider.name);
+  private readonly httpClient: HttpClientService;
 
-  constructor(private readonly configService: ConfigService<AppConfig, true>) {}
+  constructor(
+    private readonly configService: ConfigService<AppConfig, true>,
+    @Optional() httpClient?: HttpClientService,
+  ) {
+    this.httpClient = httpClient ?? new HttpClientService();
+  }
 
   /**
    * Generates Google OAuth 2.0 consent URL with offline access and drive.file scope.
@@ -80,38 +88,43 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     }
 
     // 1. Exchange code for access & refresh tokens
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const tokenRes = await this.httpClient.post<{
+      access_token: string;
+      refresh_token?: string;
+      expires_in: number;
+    }>(
+      'https://oauth2.googleapis.com/token',
+      new URLSearchParams({
         code,
         client_id: clientId,
         client_secret: clientSecret,
         redirect_uri: redirect,
         grant_type: 'authorization_code',
-      }).toString(),
-    });
+      }),
+      {
+        serviceName: 'Google-OAuth',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      },
+    );
 
-    if (!tokenRes.ok) {
-      const err = await tokenRes.text();
-      throw new Error(`Google OAuth code exchange failed (${tokenRes.status}): ${err}`);
-    }
-
-    const tokenData = (await tokenRes.json()) as {
-      access_token: string;
-      refresh_token?: string;
-      expires_in: number;
-    };
+    const tokenData = tokenRes.data;
 
     // 2. Fetch authenticated user email
-    const userRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
-    const userData = userRes.ok
-      ? ((await userRes.json()) as { email?: string })
-      : { email: undefined };
-
-    const email = userData.email || 'connected-user@gmail.com';
+    let email = 'connected-user@gmail.com';
+    try {
+      const userRes = await this.httpClient.get<{ email?: string }>(
+        'https://www.googleapis.com/oauth2/v2/userinfo',
+        {
+          serviceName: 'Google-UserInfo',
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+        },
+      );
+      if (userRes.data?.email) {
+        email = userRes.data.email;
+      }
+    } catch {
+      // Ignore userinfo failure; fallback to default alias
+    }
 
     // 3. Create or find dedicated "NextOpportunity" app folder
     const appFolderId = await this.getOrCreateAppFolder(tokenData.access_token);
@@ -160,23 +173,21 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       throw new Error('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required to refresh tokens');
     }
 
-    const res = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+    const res = await this.httpClient.post<{ access_token: string; expires_in: number }>(
+      'https://oauth2.googleapis.com/token',
+      new URLSearchParams({
         client_id: clientId,
         client_secret: clientSecret,
         refresh_token: refreshToken,
         grant_type: 'refresh_token',
-      }).toString(),
-    });
+      }),
+      {
+        serviceName: 'Google-TokenRefresh',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      },
+    );
 
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`Failed to refresh Google Drive token: ${err}`);
-    }
-
-    return (await res.json()) as { access_token: string; expires_in: number };
+    return res.data;
   }
 
   /**
@@ -186,39 +197,39 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     const query = encodeURIComponent(
       `mimeType = 'application/vnd.google-apps.folder' and name = '${folderName}' and trashed = false`,
     );
-    const searchRes = await fetch(
-      `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name)`,
+
+    try {
+      const searchRes = await this.httpClient.get<{ files?: Array<{ id: string }> }>(
+        `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name)`,
+        {
+          serviceName: 'Google-Drive',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        },
+      );
+
+      if (searchRes.data?.files && searchRes.data.files.length > 0) {
+        return searchRes.data.files[0].id;
+      }
+    } catch {
+      // Fallback to creating folder
+    }
+
+    const createRes = await this.httpClient.post<{ id: string }>(
+      'https://www.googleapis.com/drive/v3/files',
       {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        name: folderName,
+        mimeType: 'application/vnd.google-apps.folder',
+      },
+      {
+        serviceName: 'Google-Drive',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
       },
     );
 
-    if (searchRes.ok) {
-      const data = (await searchRes.json()) as { files?: Array<{ id: string }> };
-      if (data.files && data.files.length > 0) {
-        return data.files[0].id;
-      }
-    }
-
-    const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: folderName,
-        mimeType: 'application/vnd.google-apps.folder',
-      }),
-    });
-
-    if (!createRes.ok) {
-      const err = await createRes.text();
-      throw new Error(`Failed to create app folder in Google Drive: ${err}`);
-    }
-
-    const created = (await createRes.json()) as { id: string };
-    return created.id;
+    return createRes.data.id;
   }
 
   async upload(
@@ -226,57 +237,53 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     credentials?: Record<string, unknown>,
   ): Promise<StorageFileDescriptor> {
     const token = await this.getValidAccessToken(credentials);
-    const driveCreds = credentials as GoogleDriveCredentials | undefined;
-    const parentFolder = file.folderOrBucket ?? driveCreds?.appFolderId;
+    const parentFolder = (credentials as GoogleDriveCredentials | undefined)?.appFolderId;
+
+    const boundary = `-------NextOpportunityBoundary${Date.now()}`;
+    const delimiter = `\r\n--${boundary}\r\n`;
+    const closeDelimiter = `\r\n--${boundary}--`;
 
     const metadata: Record<string, unknown> = {
       name: file.name,
+      mimeType: file.mimeType,
+      description: 'Uploaded via NextOpportunity',
     };
+
     if (parentFolder) {
       metadata.parents = [parentFolder];
     }
 
-    const boundary = '-------NextOpportunityBoundary' + Date.now();
-    const delimiter = `\r\n--${boundary}\r\n`;
-    const closeDelimiter = `\r\n--${boundary}--`;
-
     const multipartRequestBody = Buffer.concat([
       Buffer.from(
-        delimiter +
-          'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
-          JSON.stringify(metadata) +
-          delimiter +
-          `Content-Type: ${file.mimeType}\r\n\r\n`,
+        `${delimiter}Content-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+      ),
+      Buffer.from(
+        `--${boundary}\r\nContent-Type: ${file.mimeType}\r\nContent-Transfer-Encoding: binary\r\n\r\n`,
       ),
       file.buffer,
       Buffer.from(closeDelimiter),
     ]);
 
-    const res = await fetch(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,md5Checksum,webViewLink',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': `multipart/related; boundary=${boundary}`,
-        },
-        body: multipartRequestBody,
-      },
-    );
-
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`Google Drive upload failed (${res.status}): ${err}`);
-    }
-
-    const data = (await res.json()) as {
+    const res = await this.httpClient.post<{
       id: string;
       name: string;
       mimeType: string;
       size?: string;
       md5Checksum?: string;
       webViewLink?: string;
-    };
+    }>(
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,md5Checksum,webViewLink',
+      multipartRequestBody,
+      {
+        serviceName: 'Google-Drive',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+      },
+    );
+
+    const data = res.data;
 
     return {
       storageProvider: 'google_drive',
@@ -292,17 +299,16 @@ export class GoogleDriveStorageProvider implements StorageProvider {
 
   async download(storageKey: string, credentials?: Record<string, unknown>): Promise<Buffer> {
     const token = await this.getValidAccessToken(credentials);
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${storageKey}?alt=media`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await this.httpClient.get<Buffer>(
+      `https://www.googleapis.com/drive/v3/files/${storageKey}?alt=media`,
+      {
+        serviceName: 'Google-Drive',
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'buffer',
+      },
+    );
 
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`Google Drive download failed for file "${storageKey}": ${err}`);
-    }
-
-    const arrayBuffer = await res.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+    return Buffer.isBuffer(res.data) ? res.data : Buffer.from(res.data as unknown as ArrayBuffer);
   }
 
   async extractText(
@@ -313,16 +319,15 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     const token = await this.getValidAccessToken(credentials);
 
     if (mimeType === 'application/vnd.google-apps.document') {
-      const exportRes = await fetch(
+      const exportRes = await this.httpClient.get<string>(
         `https://www.googleapis.com/drive/v3/files/${storageKey}/export?mimeType=text/plain`,
         {
+          serviceName: 'Google-Drive',
           headers: { Authorization: `Bearer ${token}` },
+          responseType: 'text',
         },
       );
-      if (!exportRes.ok) {
-        throw new Error(`Failed to export Google Doc text: ${await exportRes.text()}`);
-      }
-      return exportRes.text();
+      return typeof exportRes.data === 'string' ? exportRes.data : JSON.stringify(exportRes.data);
     }
 
     if (mimeType.includes('text') || mimeType.includes('markdown')) {
@@ -357,14 +362,17 @@ export class GoogleDriveStorageProvider implements StorageProvider {
 
   async delete(storageKey: string, credentials?: Record<string, unknown>): Promise<void> {
     const token = await this.getValidAccessToken(credentials);
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${storageKey}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    if (!res.ok && res.status !== 404) {
-      const err = await res.text();
-      throw new Error(`Failed to delete Google Drive file "${storageKey}": ${err}`);
+    try {
+      await this.httpClient.delete(`https://www.googleapis.com/drive/v3/files/${storageKey}`, {
+        serviceName: 'Google-Drive',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch (err: unknown) {
+      const status = (err as { status?: number }).status;
+      if (status !== 404) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Failed to delete Google Drive file "${storageKey}": ${msg}`);
+      }
     }
   }
 

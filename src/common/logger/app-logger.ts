@@ -2,6 +2,7 @@ import { ConsoleLogger, Injectable, LogLevel, Scope } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { RequestContext } from '../context/request-context';
+import { DataRedactor } from './data-redactor';
 
 export interface StructuredLogEntry {
   timestamp: string;
@@ -16,7 +17,8 @@ export interface StructuredLogEntry {
 /**
  * AppLogger — custom NestJS logger that:
  * 1. Automatically enriches console messages with the active RequestContext traceId.
- * 2. Appends structured JSON log records to a configured file (default: logs/app.log.json)
+ * 2. Scans and redacts sensitive data (passwords, JWTs, API keys, credentials) before printing or writing.
+ * 3. Appends structured JSON log records to a configured file (default: logs/app.log.json)
  *    similar to Laravel / modern production structured logging.
  */
 @Injectable({ scope: Scope.TRANSIENT })
@@ -60,10 +62,11 @@ export class AppLogger extends ConsoleLogger {
   ): string {
     const traceId = RequestContext.getTraceId();
     const tracePrefix = traceId ? `[${traceId}] ` : '';
+    const redactedMessage = DataRedactor.redact(message);
 
     return super.formatMessage(
       logLevel,
-      message,
+      redactedMessage,
       pidMessage,
       formattedLogLevel,
       `${tracePrefix}${contextMessage}`,
@@ -79,8 +82,13 @@ export class AppLogger extends ConsoleLogger {
     logLevel: LogLevel = 'log',
     writeStreamType?: 'stdout' | 'stderr',
   ): void {
-    super.printMessages(messages, context, logLevel, writeStreamType);
-    this.writeJsonLog(messages, context, logLevel, this.pendingErrorStack);
+    const redactedMessages = messages.map((m) => DataRedactor.redact(m));
+    const redactedStack = this.pendingErrorStack
+      ? DataRedactor.redactString(this.pendingErrorStack)
+      : undefined;
+
+    super.printMessages(redactedMessages, context, logLevel, writeStreamType);
+    this.writeJsonLog(redactedMessages, context, logLevel, redactedStack);
   }
 
   error(message: unknown, ...optionalParams: unknown[]): void {
@@ -114,12 +122,14 @@ export class AppLogger extends ConsoleLogger {
 
     for (const msg of messages) {
       const isError = msg instanceof Error;
-      const messageText = isError
+      const rawText = isError
         ? msg.message
         : typeof msg === 'object'
-          ? JSON.stringify(msg)
+          ? JSON.stringify(DataRedactor.redact(msg))
           : String(msg);
+      const messageText = DataRedactor.redactString(rawText);
       const resolvedStack = stack ?? (isError ? msg.stack : undefined);
+      const sanitizedStack = resolvedStack ? DataRedactor.redactString(resolvedStack) : undefined;
 
       const entry: StructuredLogEntry = {
         timestamp,
@@ -128,7 +138,7 @@ export class AppLogger extends ConsoleLogger {
         traceId,
         message: messageText,
         pid: process.pid,
-        ...(resolvedStack ? { stack: resolvedStack } : {}),
+        ...(sanitizedStack ? { stack: sanitizedStack } : {}),
       };
 
       try {
@@ -139,3 +149,4 @@ export class AppLogger extends ConsoleLogger {
     }
   }
 }
+

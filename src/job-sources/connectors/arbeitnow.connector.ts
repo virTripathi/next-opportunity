@@ -3,6 +3,7 @@ import { NormalizedJob } from '../../common/types';
 import { StoredPreferences } from '../../preferences/preferences.repository';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import { inferSeniority, inferWorkMode, stripHtml } from '../../common/text-utils';
+import { HttpClientService } from '../../common/http/http-client.service';
 
 interface ArbeitnowJobItem {
   slug: string;
@@ -36,29 +37,23 @@ export class ArbeitnowConnector implements JobSourceConnector {
   private readonly logger = new Logger(ArbeitnowConnector.name);
   private static readonly API_URL = 'https://www.arbeitnow.com/api/job-board-api';
 
+  constructor(private readonly httpClient: HttpClientService = new HttpClientService()) {}
+
   async fetchJobs(_preferences: StoredPreferences): Promise<NormalizedJob[]> {
     try {
       this.logger.log(`Fetching public jobs from Arbeitnow API (${ArbeitnowConnector.API_URL})...`);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-      const response = await fetch(ArbeitnowConnector.API_URL, {
+      const res = await this.httpClient.get<ArbeitnowApiResponse>(ArbeitnowConnector.API_URL, {
+        serviceName: 'Arbeitnow',
         headers: {
           Accept: 'application/json',
           'User-Agent': 'NextOpportunity-OpenSource/1.0',
         },
-        signal: controller.signal,
+        timeoutMs: 12000,
+        maxRetries: 2,
       });
 
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        this.logger.warn(`Arbeitnow API returned HTTP ${response.status}: ${response.statusText}`);
-        return [];
-      }
-
-      const body = (await response.json()) as ArbeitnowApiResponse;
+      const body = res.data;
       if (!body?.data || !Array.isArray(body.data)) {
         this.logger.warn('Arbeitnow API returned unexpected payload structure');
         return [];

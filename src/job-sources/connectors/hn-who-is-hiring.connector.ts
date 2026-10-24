@@ -3,6 +3,7 @@ import { NormalizedJob } from '../../common/types';
 import { StoredPreferences } from '../../preferences/preferences.repository';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import { inferSeniority, inferWorkMode, stripHtml } from '../../common/text-utils';
+import { HttpClientService } from '../../common/http/http-client.service';
 
 interface HnAlgoliaStoryHit {
   objectID: string;
@@ -43,21 +44,24 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
     'https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=hiring';
   private static readonly ITEM_BASE_URL = 'https://hn.algolia.com/api/v1/items';
 
+  constructor(private readonly httpClient: HttpClientService = new HttpClientService()) {}
+
   async fetchJobs(_preferences: StoredPreferences): Promise<NormalizedJob[]> {
     try {
       this.logger.log('HnWhoIsHiringConnector: discovering latest monthly hiring thread...');
 
       // 1. Discover latest thread
-      const storyRes = await fetch(HnWhoIsHiringConnector.STORY_SEARCH_URL, {
-        headers: { Accept: 'application/json' },
-      });
+      const storyRes = await this.httpClient.get<HnAlgoliaStoryResponse>(
+        HnWhoIsHiringConnector.STORY_SEARCH_URL,
+        {
+          serviceName: 'HN-Algolia',
+          headers: { Accept: 'application/json' },
+          timeoutMs: 12000,
+          maxRetries: 2,
+        },
+      );
 
-      if (!storyRes.ok) {
-        this.logger.warn(`Algolia HN search returned HTTP ${storyRes.status}`);
-        return [];
-      }
-
-      const storyData = (await storyRes.json()) as HnAlgoliaStoryResponse;
+      const storyData = storyRes.data;
       const latestStory = storyData.hits?.find((hit) => /who is hiring/i.test(hit.title));
 
       if (!latestStory) {
@@ -71,16 +75,17 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
       );
 
       // 2. Fetch comments for this thread
-      const itemRes = await fetch(`${HnWhoIsHiringConnector.ITEM_BASE_URL}/${storyId}`, {
-        headers: { Accept: 'application/json' },
-      });
+      const itemRes = await this.httpClient.get<HnItemResponse>(
+        `${HnWhoIsHiringConnector.ITEM_BASE_URL}/${storyId}`,
+        {
+          serviceName: 'HN-Item',
+          headers: { Accept: 'application/json' },
+          timeoutMs: 15000,
+          maxRetries: 2,
+        },
+      );
 
-      if (!itemRes.ok) {
-        this.logger.warn(`Failed to fetch HN thread items: HTTP ${itemRes.status}`);
-        return [];
-      }
-
-      const itemData = (await itemRes.json()) as HnItemResponse;
+      const itemData = itemRes.data;
       const comments = itemData.children ?? [];
 
       this.logger.log(`Retrieved ${comments.length} top-level comments from HN thread.`);
