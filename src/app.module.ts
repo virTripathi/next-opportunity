@@ -8,6 +8,8 @@ import { JobSourcesModule } from './job-sources/job-sources.module';
 import { SearchModule } from './search/search.module';
 import { RankingModule } from './ranking/ranking.module';
 import { HealthModule } from './health/health.module';
+import { ProfileModule } from './profile/profile.module';
+import { DocumentsModule } from './documents/documents.module';
 import { TraceMiddleware } from './common/middleware/trace.middleware';
 
 @Module({
@@ -25,6 +27,8 @@ import { TraceMiddleware } from './common/middleware/trace.middleware';
     SearchModule,
     RankingModule,
     HealthModule,
+    ProfileModule,
+    DocumentsModule,
   ],
 })
 export class AppModule implements NestModule {

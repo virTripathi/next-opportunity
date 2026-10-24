@@ -29,7 +29,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
-    "db:seed": "ts-node prisma/seed.ts"
+    "db:seed": "ts-node prisma/seed.ts",
+    "db:clear-scores": "ts-node scripts/clear-scores.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",

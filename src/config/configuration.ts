@@ -15,6 +15,13 @@ export const AppConfigSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('log'),
     LOG_FILE_PATH: z.string().default('logs/app.log.json'),
+    ENCRYPTION_KEY: z.string().default('local-dev-fallback-key-32chars-min!'),
+
+    // Storage & Google Drive
+    DEFAULT_STORAGE_PROVIDER: z.enum(['google_drive', 's3', 'local']).default('google_drive'),
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    GOOGLE_REDIRECT_URI: z.string().default('http://127.0.0.1:3000/documents/google/callback'),
 
     // Database
     DATABASE_URL: z

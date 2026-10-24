@@ -1,0 +1,222 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../storage/prisma.service';
+import { CreateExperienceDto, UpdateExperienceDto, UpsertProfileDto } from './dto/profile.dto';
+
+@Injectable()
+export class ProfileService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Retrieves profile by ID or returns the default candidate profile.
+   */
+  async getProfile(userId = 'default-user') {
+    let profile = await this.prisma.userProfile.findUnique({
+      where: { id: userId },
+      include: {
+        documents: {
+          orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
+        },
+        experiences: {
+          orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
+        },
+      },
+    });
+
+    if (!profile) {
+      // Auto-initialize default profile for seamless out-of-the-box local usage
+      profile = await this.prisma.userProfile.create({
+        data: {
+          id: userId,
+          name: 'Candidate',
+          headline: 'Software Engineer',
+          targetWorkTypes: JSON.stringify(['full_time', 'b2b']),
+          targetWorkModes: JSON.stringify(['remote']),
+          targetSeniority: JSON.stringify(['senior']),
+        },
+        include: {
+          documents: true,
+          experiences: true,
+        },
+      });
+    }
+
+    return this.deserializeProfile(profile);
+  }
+
+  async upsertProfile(userId = 'default-user', dto: UpsertProfileDto) {
+    const data = {
+      name: dto.name,
+      email: dto.email,
+      headline: dto.headline,
+      bio: dto.bio,
+      openToRelocation: dto.openToRelocation,
+      relocationLocations: JSON.stringify(dto.relocationLocations),
+      needsVisaSponsorship: dto.needsVisaSponsorship,
+      citizenship: dto.citizenship,
+      targetWorkTypes: JSON.stringify(dto.targetWorkTypes),
+      targetWorkModes: JSON.stringify(dto.targetWorkModes),
+      targetSeniority: JSON.stringify(dto.targetSeniority),
+      targetLocations: JSON.stringify(dto.targetLocations),
+      targetTitles: JSON.stringify(dto.targetTitles),
+      skills: JSON.stringify(dto.skills),
+      excludedCompanies: JSON.stringify(dto.excludedCompanies),
+      excludedKeywords: JSON.stringify(dto.excludedKeywords),
+    };
+
+    const profile = await this.prisma.userProfile.upsert({
+      where: { id: userId },
+      create: {
+        id: userId,
+        ...data,
+      },
+      update: data,
+      include: {
+        documents: true,
+        experiences: true,
+      },
+    });
+
+    return this.deserializeProfile(profile);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Work Experiences & Past Projects
+  // ---------------------------------------------------------------------------
+
+  async listExperiences(userId = 'default-user') {
+    const experiences = await this.prisma.userExperience.findMany({
+      where: { userId },
+      orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
+    });
+
+    return experiences.map((exp) => ({
+      ...exp,
+      skills: this.safeParseJson(exp.skills, []),
+    }));
+  }
+
+  async addExperience(userId = 'default-user', dto: CreateExperienceDto) {
+    // Ensure profile exists
+    await this.getProfile(userId);
+
+    const exp = await this.prisma.userExperience.create({
+      data: {
+        userId,
+        type: dto.type,
+        title: dto.title,
+        company: dto.company,
+        location: dto.location,
+        workMode: dto.workMode,
+        employmentType: dto.employmentType,
+        startDate: dto.startDate ? new Date(dto.startDate) : null,
+        endDate: dto.endDate ? new Date(dto.endDate) : null,
+        isCurrent: dto.isCurrent,
+        summary: dto.summary,
+        skills: JSON.stringify(dto.skills),
+        notes: dto.notes,
+        projectUrl: dto.projectUrl,
+        displayOrder: dto.displayOrder,
+      },
+    });
+
+    return {
+      ...exp,
+      skills: this.safeParseJson(exp.skills, []),
+    };
+  }
+
+  async updateExperience(id: string, dto: UpdateExperienceDto) {
+    const existing = await this.prisma.userExperience.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Experience entry with ID "${id}" not found`);
+    }
+
+    const exp = await this.prisma.userExperience.update({
+      where: { id },
+      data: {
+        ...(dto.type ? { type: dto.type } : {}),
+        ...(dto.title !== undefined ? { title: dto.title } : {}),
+        ...(dto.company !== undefined ? { company: dto.company } : {}),
+        ...(dto.location !== undefined ? { location: dto.location } : {}),
+        ...(dto.workMode !== undefined ? { workMode: dto.workMode } : {}),
+        ...(dto.employmentType !== undefined ? { employmentType: dto.employmentType } : {}),
+        ...(dto.startDate !== undefined
+          ? { startDate: dto.startDate ? new Date(dto.startDate) : null }
+          : {}),
+        ...(dto.endDate !== undefined
+          ? { endDate: dto.endDate ? new Date(dto.endDate) : null }
+          : {}),
+        ...(dto.isCurrent !== undefined ? { isCurrent: dto.isCurrent } : {}),
+        ...(dto.summary !== undefined ? { summary: dto.summary } : {}),
+        ...(dto.skills !== undefined ? { skills: JSON.stringify(dto.skills) } : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        ...(dto.projectUrl !== undefined ? { projectUrl: dto.projectUrl } : {}),
+        ...(dto.displayOrder !== undefined ? { displayOrder: dto.displayOrder } : {}),
+      },
+    });
+
+    return {
+      ...exp,
+      skills: this.safeParseJson(exp.skills, []),
+    };
+  }
+
+  async deleteExperience(id: string) {
+    const existing = await this.prisma.userExperience.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Experience entry with ID "${id}" not found`);
+    }
+
+    return this.prisma.userExperience.delete({
+      where: { id },
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Serialization Helpers
+  // ---------------------------------------------------------------------------
+
+  private deserializeProfile<
+    T extends {
+      relocationLocations: string;
+      targetWorkTypes: string;
+      targetWorkModes: string;
+      targetSeniority: string;
+      targetLocations: string;
+      targetTitles: string;
+      skills: string;
+      excludedCompanies: string;
+      excludedKeywords: string;
+      experiences?: Array<{ skills: string }>;
+    },
+  >(raw: T) {
+    return {
+      ...raw,
+      relocationLocations: this.safeParseJson(raw.relocationLocations, []),
+      targetWorkTypes: this.safeParseJson(raw.targetWorkTypes, []),
+      targetWorkModes: this.safeParseJson(raw.targetWorkModes, []),
+      targetSeniority: this.safeParseJson(raw.targetSeniority, []),
+      targetLocations: this.safeParseJson(raw.targetLocations, []),
+      targetTitles: this.safeParseJson(raw.targetTitles, []),
+      skills: this.safeParseJson(raw.skills, []),
+      excludedCompanies: this.safeParseJson(raw.excludedCompanies, []),
+      excludedKeywords: this.safeParseJson(raw.excludedKeywords, []),
+      experiences: (raw.experiences ?? []).map((exp) => ({
+        ...exp,
+        skills: this.safeParseJson(exp.skills, []),
+      })),
+    };
+  }
+
+  private safeParseJson<T>(str: string, fallback: T): T {
+    try {
+      return JSON.parse(str) as T;
+    } catch {
+      return fallback;
+    }
+  }
+}

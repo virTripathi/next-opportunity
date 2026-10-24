@@ -1,0 +1,175 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ProfileService } from './profile.service';
+import { PrismaService } from '../storage/prisma.service';
+
+describe('ProfileService', () => {
+  let service: ProfileService;
+
+  const mockPrisma = {
+    userProfile: {
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      upsert: jest.fn(),
+    },
+    userExperience: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [ProfileService, { provide: PrismaService, useValue: mockPrisma }],
+    }).compile();
+
+    service = module.get<ProfileService>(ProfileService);
+  });
+
+  describe('getProfile', () => {
+    it('should return deserialized profile when found', async () => {
+      mockPrisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-1',
+        name: 'Virat Tripathi',
+        headline: 'Staff Backend Engineer',
+        bio: 'Passionate about distributed systems',
+        openToRelocation: true,
+        relocationLocations: JSON.stringify(['Germany', 'UK']),
+        needsVisaSponsorship: true,
+        citizenship: 'India',
+        targetWorkTypes: JSON.stringify(['full_time', 'b2b']),
+        targetWorkModes: JSON.stringify(['remote']),
+        targetSeniority: JSON.stringify(['lead', 'senior']),
+        targetLocations: JSON.stringify(['Berlin', 'London']),
+        targetTitles: JSON.stringify(['Lead Engineer', 'Staff Engineer']),
+        skills: JSON.stringify([{ name: 'TypeScript', years: 8, level: 'expert' }]),
+        excludedCompanies: JSON.stringify(['Evil Corp']),
+        excludedKeywords: JSON.stringify(['Crypto']),
+        documents: [],
+        experiences: [],
+      });
+
+      const profile = await service.getProfile('user-1');
+
+      expect(profile.name).toBe('Virat Tripathi');
+      expect(profile.openToRelocation).toBe(true);
+      expect(profile.relocationLocations).toEqual(['Germany', 'UK']);
+      expect(profile.targetWorkTypes).toEqual(['full_time', 'b2b']);
+      expect(profile.skills).toEqual([{ name: 'TypeScript', years: 8, level: 'expert' }]);
+    });
+
+    it('should auto-create default profile if not found', async () => {
+      mockPrisma.userProfile.findUnique.mockResolvedValue(null);
+      mockPrisma.userProfile.create.mockResolvedValue({
+        id: 'default-user',
+        name: 'Candidate',
+        headline: 'Software Engineer',
+        relocationLocations: '[]',
+        targetWorkTypes: JSON.stringify(['full_time', 'b2b']),
+        targetWorkModes: JSON.stringify(['remote']),
+        targetSeniority: JSON.stringify(['senior']),
+        targetLocations: '[]',
+        targetTitles: '[]',
+        skills: '[]',
+        excludedCompanies: '[]',
+        excludedKeywords: '[]',
+        documents: [],
+        experiences: [],
+      });
+
+      const profile = await service.getProfile('default-user');
+
+      expect(profile.name).toBe('Candidate');
+      expect(mockPrisma.userProfile.create).toHaveBeenCalled();
+    });
+  });
+
+  describe('upsertProfile', () => {
+    it('should serialize fields and return clean arrays', async () => {
+      mockPrisma.userProfile.upsert.mockResolvedValue({
+        id: 'user-1',
+        name: 'Alex Developer',
+        openToRelocation: false,
+        relocationLocations: '[]',
+        needsVisaSponsorship: false,
+        targetWorkTypes: JSON.stringify(['full_time']),
+        targetWorkModes: JSON.stringify(['remote', 'hybrid']),
+        targetSeniority: JSON.stringify(['senior']),
+        targetLocations: JSON.stringify(['Remote']),
+        targetTitles: JSON.stringify(['Backend Engineer']),
+        skills: JSON.stringify([{ name: 'Node.js', years: 5 }]),
+        excludedCompanies: '[]',
+        excludedKeywords: '[]',
+        documents: [],
+        experiences: [],
+      });
+
+      const updated = await service.upsertProfile('user-1', {
+        name: 'Alex Developer',
+        openToRelocation: false,
+        relocationLocations: [],
+        needsVisaSponsorship: false,
+        targetWorkTypes: ['full_time'],
+        targetWorkModes: ['remote', 'hybrid'],
+        targetSeniority: ['senior'],
+        targetLocations: ['Remote'],
+        targetTitles: ['Backend Engineer'],
+        skills: [{ name: 'Node.js', years: 5 }],
+        excludedCompanies: [],
+        excludedKeywords: [],
+      });
+
+      expect(updated.name).toBe('Alex Developer');
+      expect(updated.targetWorkModes).toEqual(['remote', 'hybrid']);
+    });
+  });
+
+  describe('experiences', () => {
+    it('should add work experience with short notes and skills', async () => {
+      mockPrisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-1',
+        relocationLocations: '[]',
+        targetWorkTypes: '[]',
+        targetWorkModes: '[]',
+        targetSeniority: '[]',
+        targetLocations: '[]',
+        targetTitles: '[]',
+        skills: '[]',
+        excludedCompanies: '[]',
+        excludedKeywords: '[]',
+      });
+
+      mockPrisma.userExperience.create.mockResolvedValue({
+        id: 'exp-1',
+        userId: 'user-1',
+        type: 'job',
+        title: 'Lead Architect',
+        company: 'Fintech Corp',
+        workMode: 'remote',
+        employmentType: 'full_time',
+        skills: JSON.stringify(['NestJS', 'PostgreSQL', 'Redis']),
+        notes: 'Led migration from legacy Ruby service to NestJS, 50% p99 latency cut',
+      });
+
+      const created = await service.addExperience('user-1', {
+        type: 'job',
+        title: 'Lead Architect',
+        company: 'Fintech Corp',
+        workMode: 'remote',
+        employmentType: 'full_time',
+        skills: ['NestJS', 'PostgreSQL', 'Redis'],
+        notes: 'Led migration from legacy Ruby service to NestJS, 50% p99 latency cut',
+        isCurrent: true,
+        displayOrder: 0,
+      });
+
+      expect(created.title).toBe('Lead Architect');
+      expect(created.skills).toEqual(['NestJS', 'PostgreSQL', 'Redis']);
+      expect(created.notes).toContain('50% p99 latency cut');
+    });
+  });
+});

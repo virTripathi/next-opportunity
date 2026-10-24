@@ -258,6 +258,39 @@ Similar to Laravel and cloud-native observability standards, logs are emitted to
 
 ---
 
+## Candidate Personality & Documents
+
+Next-Opportunity supports candidate profiles, past work experiences with personal notes, and multi-document storage (CVs, cover letters) backed by Google Drive with an extensible architecture for AWS S3 and other bucket providers:
+
+### Candidate Profile & Work Experience
+- **Profile Parameters**: Name, bio/tone, relocation preferences (`openToRelocation`, `relocationLocations`), visa requirements (`needsVisaSponsorship`, `citizenship`), target work types (`full_time`, `b2b`, `part_time`), and target work modes (`remote`, `hybrid`, `onsite`).
+- **Past Works (`UserExperience`)**: Role, company, dates, achievements, and **anecdotal notes** capturing lessons learned, metrics, and interview talking points for customized cover letters and LLM scoring.
+
+### Document Storage & Tight Google Drive Security
+- **Least-Privilege Scope**: Operates strictly on `https://www.googleapis.com/auth/drive.file`. The app can only see and access files created by itself or explicitly selected by the user. Personal files on Google Drive remain completely private and inaccessible.
+- **Two Access Modes**:
+  - *Direct Upload*: Files are uploaded to an app-dedicated `NextOpportunity` folder on the user's Drive.
+  - *Google Picker*: Users select an existing CV or Google Doc; access is granted only to that specific document.
+- **Extensible Provider Pattern**: Uses `StorageProviderRegistry` supporting `google_drive`, `s3` (AWS S3, Cloudflare R2, MinIO), and `local`.
+- **Credential Encryption**: OAuth tokens and S3 credentials are encrypted at rest with AES-256-GCM.
+- **Fast Text Ingestion**: PDFs and Google Docs (`drive.files.export`) have clean text extracted and cached in `UserDocument.extractedText` for zero-overhead LLM prompt injection.
+
+### Document & Profile API Endpoints
+- `GET /profile` — Retrieve candidate profile, linked documents, and past work experiences.
+- `PUT /profile` — Update candidate profile, visa sponsorship, work type, and relocation criteria.
+- `GET /profile/experiences` — List past works, projects, and personal context notes.
+- `POST /profile/experiences` — Add past work experience with personal notes.
+- `PUT /profile/experiences/:id` — Update an experience entry.
+- `DELETE /profile/experiences/:id` — Remove an experience entry.
+- `GET /documents` — List uploaded and linked CVs, cover letters, and drafts.
+- `POST /documents/link-drive` — Link an existing file from Google Drive via Drive file ID.
+- `POST /documents/sync/:id` — Re-sync latest text from Google Drive or S3.
+- `PATCH /documents/:id/primary` — Designate primary active CV or default cover letter.
+- `DELETE /documents/:id` — Unlink or delete document.
+- `GET /documents/providers` — List registered storage providers (`google_drive`, `s3`, `local`).
+
+---
+
 ## Adding a New Job Source Connector
 
 1. Create a class implementing `JobSourceConnector` in `src/job-sources/connectors/`:
