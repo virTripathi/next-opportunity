@@ -6,8 +6,9 @@ import { z } from 'zod';
 export interface LlmCompletionRequest<T> {
   systemPrompt: string;
   userPrompt: string;
-  schema: z.ZodType<T>;
+  schema: z.ZodType<T, z.ZodTypeDef, any>;
   temperature?: number;
+  responseSchema?: Record<string, unknown>;
 }
 
 /**

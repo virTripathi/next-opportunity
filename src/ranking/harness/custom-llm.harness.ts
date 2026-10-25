@@ -84,16 +84,22 @@ export class CustomLlmHarness implements LlmHarness {
       generationConfig: {
         temperature: request.temperature ?? 0.2,
         responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            score: { type: 'NUMBER', description: 'Relevance score between 0.0 and 1.0' },
-            explanation: { type: 'STRING', description: 'Brief explanation for the score' },
-            matchedSkills: { type: 'ARRAY', items: { type: 'STRING' } },
-            missingSkills: { type: 'ARRAY', items: { type: 'STRING' } },
-          },
-          required: ['score', 'explanation', 'matchedSkills', 'missingSkills'],
-        },
+        ...(request.responseSchema
+          ? { responseSchema: request.responseSchema }
+          : request.userPrompt.includes('Candidate:') && request.userPrompt.includes('Job Description:')
+            ? {
+                responseSchema: {
+                  type: 'OBJECT',
+                  properties: {
+                    score: { type: 'NUMBER', description: 'Relevance score between 0.0 and 1.0' },
+                    explanation: { type: 'STRING', description: 'Brief explanation for the score' },
+                    matchedSkills: { type: 'ARRAY', items: { type: 'STRING' } },
+                    missingSkills: { type: 'ARRAY', items: { type: 'STRING' } },
+                  },
+                  required: ['score', 'explanation', 'matchedSkills', 'missingSkills'],
+                },
+              }
+            : {}),
       },
     };
 
@@ -195,17 +201,20 @@ export class CustomLlmHarness implements LlmHarness {
         .trim();
       parsed = JSON.parse(sanitizedJson);
 
-      // Handle common LLM wrapper objects (e.g. { evaluation: { score, explanation } })
+      // Handle common LLM wrapper objects (e.g. { evaluation: { score, explanation } }, { extraction: { ... } })
       if (
         parsed &&
         typeof parsed === 'object' &&
         !('score' in parsed) &&
-        ('evaluation' in parsed || 'result' in parsed || 'ranking' in parsed)
+        !('skills' in parsed) &&
+        ('evaluation' in parsed || 'result' in parsed || 'ranking' in parsed || 'extraction' in parsed || 'data' in parsed)
       ) {
         const wrapper =
           (parsed as Record<string, unknown>).evaluation ??
           (parsed as Record<string, unknown>).result ??
-          (parsed as Record<string, unknown>).ranking;
+          (parsed as Record<string, unknown>).ranking ??
+          (parsed as Record<string, unknown>).extraction ??
+          (parsed as Record<string, unknown>).data;
         if (wrapper && typeof wrapper === 'object') {
           parsed = wrapper;
         }

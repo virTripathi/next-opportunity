@@ -1,10 +1,15 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AppConfig } from '../config/configuration';
+import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
+import { ProfileService } from '../profile/profile.service';
+import { PreferencesService } from '../preferences/preferences.service';
+import { DocumentExtractionResult } from './extraction/extraction.contracts';
+import { ApplyExtractionDto, ApplyExtractionResponseDto } from './dto/extraction.dto';
 import {
   CreateDocumentInput,
   CreateDocumentSchema,
@@ -21,6 +26,9 @@ export class DocumentsService {
     private readonly prisma: PrismaService,
     private readonly storageRegistry: StorageProviderRegistry,
     private readonly configService: ConfigService<AppConfig, true>,
+    @Optional() private readonly documentIntelligence?: DocumentIntelligenceService,
+    @Optional() private readonly profileService?: ProfileService,
+    @Optional() private readonly preferencesService?: PreferencesService,
   ) {}
 
   private get encryptionKey(): string {
@@ -380,5 +388,290 @@ export class DocumentsService {
       this.logger.error(`Failed to decrypt credentials for provider ${provider}: ${err}`);
       return undefined;
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Document Intelligence & Two-Step Approval Flow
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Parses an existing document, extracts skills and entities via hybrid pipeline,
+   * computes diff against candidate's profile/preferences, and optionally auto-applies changes.
+   */
+  async extractDocument(
+    userId: string,
+    documentId: string,
+    autoApply = false,
+  ): Promise<DocumentExtractionResult> {
+    const doc = await this.getDocumentById(documentId);
+    if (doc.userId !== userId) {
+      throw new ForbiddenException('Access denied: document belongs to another user');
+    }
+
+    let text = doc.extractedText;
+    if (!text || text.trim().length === 0) {
+      const synced = await this.syncDocument(documentId);
+      text = synced.extractedText ?? '';
+    }
+
+    if (!this.documentIntelligence) {
+      throw new Error('DocumentIntelligenceService is not configured in DocumentsService');
+    }
+
+    const profile = this.profileService ? await this.profileService.getProfile(userId) : null;
+    const preferences = this.preferencesService
+      ? await this.preferencesService.findOrCreateForUser(userId)
+      : null;
+
+    const result = await this.documentIntelligence.extractAndReconcile(
+      text,
+      { profile, preferences },
+      { documentId: doc.id, documentTitle: doc.title },
+    );
+
+    if (autoApply) {
+      await this.applyExtraction(userId, documentId, {
+        selectedSkills: result.diff.skillsToAdd,
+        selectedTitles: result.diff.titlesToAdd,
+        selectedSeniority: result.diff.suggestedSeniority,
+        selectedWorkModes: result.diff.suggestedWorkModes,
+        headline: result.headline,
+        bioSummary: result.bioSummary,
+        updateHeadlineAndBio: false,
+        syncSearchPreferences: true,
+      });
+    }
+
+    return result;
+  }
+
+  /**
+   * Ad-hoc document text parse preview without persisting document to database.
+   */
+  async parsePreview(
+    userId: string,
+    text: string,
+    title?: string,
+  ): Promise<DocumentExtractionResult> {
+    if (!this.documentIntelligence) {
+      throw new Error('DocumentIntelligenceService is not configured in DocumentsService');
+    }
+
+    const profile = this.profileService ? await this.profileService.getProfile(userId) : null;
+    const preferences = this.preferencesService
+      ? await this.preferencesService.findOrCreateForUser(userId)
+      : null;
+
+    return this.documentIntelligence.extractAndReconcile(
+      text,
+      { profile, preferences },
+      { documentTitle: title || 'Parse Preview' },
+    );
+  }
+
+  /**
+   * Applies candidate-approved extracted entities to UserProfile and SearchPreferences.
+   */
+  async applyExtraction(
+    userId: string,
+    documentId: string,
+    input: ApplyExtractionDto,
+  ): Promise<ApplyExtractionResponseDto> {
+    const doc = await this.getDocumentById(documentId);
+    if (doc.userId !== userId) {
+      throw new ForbiddenException('Access denied: document belongs to another user');
+    }
+
+    if (!this.profileService) {
+      throw new Error('ProfileService is not configured in DocumentsService');
+    }
+
+    const profile = await this.profileService.getProfile(userId);
+
+    // 1. Merge Skills into UserProfile
+    const currentSkills: Array<{ name: string; years?: number; level?: string }> = Array.isArray(
+      profile.skills,
+    )
+      ? [...profile.skills]
+      : [];
+    const skillMap = new Map<string, { name: string; years?: number; level?: string }>();
+    for (const s of currentSkills) {
+      skillMap.set(s.name.toLowerCase(), { ...s });
+    }
+
+    let skillsAddedCount = 0;
+    let skillsUpdatedCount = 0;
+
+    for (const selected of input.selectedSkills ?? []) {
+      const key = selected.name.toLowerCase();
+      if (skillMap.has(key)) {
+        const existing = skillMap.get(key)!;
+        let updated = false;
+        if (selected.years !== undefined && (!existing.years || selected.years > existing.years)) {
+          existing.years = selected.years;
+          updated = true;
+        }
+        if (selected.level) {
+          existing.level = selected.level;
+          updated = true;
+        }
+        if (updated) skillsUpdatedCount++;
+      } else {
+        skillMap.set(key, {
+          name: selected.name,
+          years: selected.years,
+          level: selected.level,
+        });
+        skillsAddedCount++;
+      }
+    }
+
+    const mergedSkills = Array.from(skillMap.values());
+
+    // 2. Merge Target Titles into UserProfile
+    const currentTitles: string[] = Array.isArray(profile.targetTitles) ? profile.targetTitles : [];
+    const titleSet = new Set(currentTitles.map((t) => t.toLowerCase()));
+    const mergedTitles = [...currentTitles];
+
+    for (const t of input.selectedTitles ?? []) {
+      if (!titleSet.has(t.toLowerCase())) {
+        mergedTitles.push(t);
+        titleSet.add(t.toLowerCase());
+      }
+    }
+
+    // 3. Merge Target Seniority
+    const currentSeniority: string[] = Array.isArray(profile.targetSeniority)
+      ? profile.targetSeniority
+      : [];
+    const senioritySet = new Set(currentSeniority.map((s) => s.toLowerCase()));
+    const mergedSeniority = [...currentSeniority];
+
+    for (const s of input.selectedSeniority ?? []) {
+      if (!senioritySet.has(s.toLowerCase())) {
+        mergedSeniority.push(s);
+        senioritySet.add(s.toLowerCase());
+      }
+    }
+
+    // 4. Merge Target Work Modes
+    const currentWorkModes: string[] = Array.isArray(profile.targetWorkModes)
+      ? profile.targetWorkModes
+      : [];
+    const workModeSet = new Set(currentWorkModes.map((m) => m.toLowerCase()));
+    const mergedWorkModes = [...currentWorkModes];
+
+    for (const m of input.selectedWorkModes ?? []) {
+      if (!workModeSet.has(m.toLowerCase())) {
+        mergedWorkModes.push(m);
+        workModeSet.add(m.toLowerCase());
+      }
+    }
+
+    // 5. Update Headline and Bio if requested
+    let updatedHeadline = profile.headline;
+    let updatedBio = profile.bio;
+    if (input.updateHeadlineAndBio) {
+      if (input.headline) updatedHeadline = input.headline;
+      if (input.bioSummary) updatedBio = input.bioSummary;
+    }
+
+    // Save updated UserProfile
+    const updatedProfile = await this.profileService.upsertProfile(userId, {
+      name: profile.name,
+      headline: updatedHeadline ?? undefined,
+      bio: updatedBio ?? undefined,
+      openToRelocation: profile.openToRelocation,
+      relocationLocations: profile.relocationLocations,
+      needsVisaSponsorship: profile.needsVisaSponsorship,
+      citizenship: profile.citizenship ?? undefined,
+      targetWorkTypes: profile.targetWorkTypes,
+      targetWorkModes: mergedWorkModes as any,
+      targetSeniority: mergedSeniority as any,
+      targetLocations: profile.targetLocations,
+      targetTitles: mergedTitles,
+      skills: mergedSkills as any,
+      excludedCompanies: profile.excludedCompanies,
+      excludedKeywords: profile.excludedKeywords,
+    });
+
+    // 6. Import Experiences if requested
+    if (input.importExperiences && input.experiences && input.experiences.length > 0) {
+      for (const exp of input.experiences) {
+        await this.profileService.addExperience(userId, {
+          title: exp.title,
+          company: exp.company,
+          location: exp.location,
+          workMode: exp.workMode,
+          employmentType: exp.employmentType,
+          startDate: exp.startDate,
+          endDate: exp.endDate,
+          isCurrent: exp.isCurrent,
+          summary: exp.summary,
+          skills: exp.skills,
+          notes: exp.anecdotes,
+        });
+      }
+    }
+
+    // 7. Synchronize SearchPreferences
+    let preferencesSynchronized = false;
+    if (input.syncSearchPreferences !== false && this.preferencesService) {
+      const prefs = await this.preferencesService.findOrCreateForUser(userId);
+
+      const prefSkillsSet = new Set((prefs.skills ?? []).map((s) => s.toLowerCase()));
+      const updatedPrefSkills = [...(prefs.skills ?? [])];
+      for (const s of input.selectedSkills ?? []) {
+        if (!prefSkillsSet.has(s.name.toLowerCase())) {
+          updatedPrefSkills.push(s.name);
+          prefSkillsSet.add(s.name.toLowerCase());
+        }
+      }
+
+      const prefTitlesSet = new Set((prefs.targetTitles ?? []).map((t) => t.toLowerCase()));
+      const updatedPrefTitles = [...(prefs.targetTitles ?? [])];
+      for (const t of input.selectedTitles ?? []) {
+        if (!prefTitlesSet.has(t.toLowerCase())) {
+          updatedPrefTitles.push(t);
+          prefTitlesSet.add(t.toLowerCase());
+        }
+      }
+
+      const prefSenioritySet = new Set((prefs.seniority ?? []).map((s) => s.toLowerCase()));
+      const updatedPrefSeniority = [...(prefs.seniority ?? [])];
+      for (const s of input.selectedSeniority ?? []) {
+        if (!prefSenioritySet.has(s.toLowerCase())) {
+          updatedPrefSeniority.push(s);
+          prefSenioritySet.add(s.toLowerCase());
+        }
+      }
+
+      const prefWorkModesSet = new Set((prefs.workModes ?? []).map((m) => m.toLowerCase()));
+      const updatedPrefWorkModes = [...(prefs.workModes ?? [])];
+      for (const m of input.selectedWorkModes ?? []) {
+        if (!prefWorkModesSet.has(m.toLowerCase())) {
+          updatedPrefWorkModes.push(m);
+          prefWorkModesSet.add(m.toLowerCase());
+        }
+      }
+
+      await this.preferencesService.updatePreferences(prefs.id, {
+        skills: updatedPrefSkills,
+        targetTitles: updatedPrefTitles,
+        seniority: updatedPrefSeniority as any,
+        workModes: updatedPrefWorkModes as any,
+      });
+
+      preferencesSynchronized = true;
+    }
+
+    return {
+      status: 'success',
+      message: 'Extraction successfully applied to profile and search preferences',
+      skillsAddedCount,
+      skillsUpdatedCount,
+      preferencesSynchronized,
+      profile: updatedProfile,
+    };
   }
 }

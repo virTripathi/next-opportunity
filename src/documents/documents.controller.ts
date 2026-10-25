@@ -41,6 +41,13 @@ import {
   UploadDocumentFileDto,
   UploadDocumentSchema,
 } from './dto/documents.dto';
+import {
+  ApplyExtractionDto,
+  ApplyExtractionResponseDto,
+  ApplyExtractionSchema,
+  DocumentExtractionResultDto,
+  ParsePreviewDto,
+} from './dto/extraction.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireResourceOwnership } from '../auth/decorators/auth.decorators';
 import {
@@ -131,6 +138,47 @@ export class DocumentsController {
       buffer: file.buffer,
       mimeType: file.mimetype || 'application/octet-stream',
     });
+  }
+
+  @Post('parse-preview')
+  @UseInterceptors(FileInterceptor('file'))
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Parse preview for ad-hoc file or text',
+    description:
+      'Extracts candidate entities and computes diff against profile/preferences without persisting the document.',
+  })
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Preview extraction and reconciliation result',
+    type: DocumentExtractionResultDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.BAD_REQUEST, 'Missing text or file payload', 'BAD_REQUEST')
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async parsePreview(
+    @CurrentUser('id') userId: string,
+    @UploadedFile() file?: UploadedFileObject,
+    @Body() body?: Record<string, unknown>,
+  ) {
+    if (file) {
+      let text = '';
+      try {
+        text = file.buffer.toString('utf-8');
+      } catch (err) {
+        throw new BadRequestException('Could not read uploaded file content as text');
+      }
+      return this.documentsService.parsePreview(userId, text, file.originalname);
+    }
+
+    if (body && typeof body.text === 'string' && body.text.trim().length > 0) {
+      const title = typeof body.title === 'string' ? body.title : undefined;
+      return this.documentsService.parsePreview(userId, body.text, title);
+    }
+
+    throw new BadRequestException(
+      'Either a file upload in field "file" or JSON body with "text" is required for parse preview',
+    );
   }
 
   @Get('providers')
@@ -291,6 +339,70 @@ export class DocumentsController {
   @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Document not found', 'NOT_FOUND')
   async syncDocument(@Param('id') id: string) {
     return this.documentsService.syncDocument(id);
+  }
+
+  @RequireResourceOwnership('document')
+  @Post(':id/extract')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Extract entities and generate profile diff',
+    description:
+      'Parses document using hybrid AI extraction engine, deduces skills/titles/seniority, and computes diff against candidate profile without mutating state unless autoApply=true.',
+  })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiQuery({
+    name: 'autoApply',
+    required: false,
+    type: Boolean,
+    description: 'Automatically merge new skills and preferences if true',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Document extraction and profile diff completed',
+    type: DocumentExtractionResultDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.FORBIDDEN, 'Access denied', 'FORBIDDEN')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Document not found', 'NOT_FOUND')
+  async extractDocument(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @Query('autoApply') autoApply?: string,
+  ) {
+    const shouldAutoApply = autoApply === 'true';
+    return this.documentsService.extractDocument(userId, id, shouldAutoApply);
+  }
+
+  @RequireResourceOwnership('document')
+  @Post(':id/apply-extraction')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Apply candidate-approved extraction to profile and preferences',
+    description:
+      'Persists candidate-approved skills, seniority, target roles, and work modes to UserProfile and synchronizes SearchPreferences.',
+  })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiBody({ type: ApplyExtractionDto })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Approved extraction successfully merged into profile and preferences',
+    type: ApplyExtractionResponseDto,
+  })
+  @ApiStandardErrorResponse(
+    HttpStatus.BAD_REQUEST,
+    'Validation error on extraction payload',
+    'BAD_REQUEST',
+  )
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.FORBIDDEN, 'Access denied', 'FORBIDDEN')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Document not found', 'NOT_FOUND')
+  async applyExtraction(
+    @Param('id') id: string,
+    @Body() body: ApplyExtractionDto,
+    @CurrentUser('id') userId: string,
+  ) {
+    const validated = ApplyExtractionSchema.parse(body);
+    return this.documentsService.applyExtraction(userId, id, validated);
   }
 
   @RequireResourceOwnership('document')

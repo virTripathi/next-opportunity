@@ -1,20 +1,37 @@
 import { Module } from '@nestjs/common';
 import { StorageModule } from '../storage/storage.module';
+import { RankingModule } from '../ranking/ranking.module';
+import { ProfileModule } from '../profile/profile.module';
+import { PreferencesModule } from '../preferences/preferences.module';
 import { DocumentsService } from './documents.service';
 import { DocumentsController } from './documents.controller';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
 import { LocalStorageProvider } from './storage/local.storage-provider';
+import { HeuristicExtractorService } from './extraction/heuristic-extractor.service';
+import { LlmExtractorService } from './extraction/llm-extractor.service';
+import { ReconciliationService } from './extraction/reconciliation.service';
+import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 
 @Module({
-  imports: [StorageModule],
+  imports: [StorageModule, RankingModule, ProfileModule, PreferencesModule],
   controllers: [DocumentsController],
   providers: [
     DocumentsService,
     StorageProviderRegistry,
     GoogleDriveStorageProvider,
     LocalStorageProvider,
+    HeuristicExtractorService,
+    LlmExtractorService,
+    ReconciliationService,
+    DocumentIntelligenceService,
   ],
-  exports: [DocumentsService, StorageProviderRegistry],
+  exports: [
+    DocumentsService,
+    StorageProviderRegistry,
+    DocumentIntelligenceService,
+    ReconciliationService,
+  ],
 })
 export class DocumentsModule {}
+

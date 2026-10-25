@@ -13,6 +13,13 @@ export class PreferencesService {
     return this.preferencesRepository.findOrCreateDefault();
   }
 
+  async findOrCreateForUser(userId: string): Promise<StoredPreferences> {
+    if (this.preferencesRepository.findOrCreateForUser) {
+      return this.preferencesRepository.findOrCreateForUser(userId);
+    }
+    return this.getDefault();
+  }
+
   async getById(id: string): Promise<StoredPreferences> {
     const prefs = await this.preferencesRepository.findById(id);
     if (!prefs) throw new NotFoundError('SearchPreferences', id);

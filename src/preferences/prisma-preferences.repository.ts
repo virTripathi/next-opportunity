@@ -27,9 +27,10 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     return row ? this.toStoredPreferences(row) : null;
   }
 
-  async create(dto: SearchPreferencesDto): Promise<StoredPreferences> {
+  async create(dto: SearchPreferencesDto, userId?: string): Promise<StoredPreferences> {
     const row = await this.prisma.searchPreferences.create({
       data: {
+        userId,
         name: dto.name ?? 'default',
         targetTitles: JSON.stringify(dto.targetTitles ?? []),
         skills: JSON.stringify(dto.skills ?? []),
@@ -74,6 +75,42 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     const existing = await this.findDefault();
     if (existing) return existing;
     return this.create({ name: 'default' } as SearchPreferencesDto);
+  }
+
+  async findByUserId(userId: string): Promise<StoredPreferences | null> {
+    const row = await this.prisma.searchPreferences.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+    return row ? this.toStoredPreferences(row) : null;
+  }
+
+  async findOrCreateForUser(userId: string): Promise<StoredPreferences> {
+    const forUser = await this.findByUserId(userId);
+    if (forUser) return forUser;
+
+    const defaultPrefs = await this.findDefault();
+    if (defaultPrefs && !defaultPrefs.userId) {
+      const updated = await this.prisma.searchPreferences.update({
+        where: { id: defaultPrefs.id },
+        data: { userId },
+      });
+      return this.toStoredPreferences(updated);
+    }
+
+    return this.create(
+      {
+        name: 'default',
+        targetTitles: [],
+        skills: [],
+        locations: [],
+        workModes: [],
+        seniority: [],
+        excludedCompanies: [],
+        excludedKeywords: [],
+      } as SearchPreferencesDto,
+      userId,
+    );
   }
 
   private toStoredPreferences(row: {

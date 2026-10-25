@@ -5,11 +5,17 @@ import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
 import { LocalStorageProvider } from './storage/local.storage-provider';
+import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
+import { ProfileService } from '../profile/profile.service';
+import { PreferencesService } from '../preferences/preferences.service';
 
 describe('DocumentsService', () => {
   let service: DocumentsService;
   let localProvider: LocalStorageProvider;
   let module: TestingModule;
+  let mockDocIntelligence: jest.Mocked<DocumentIntelligenceService>;
+  let mockProfileService: jest.Mocked<ProfileService>;
+  let mockPreferencesService: jest.Mocked<PreferencesService>;
 
   const mockPrisma = {
     userDocument: {
@@ -44,6 +50,22 @@ describe('DocumentsService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
+    mockDocIntelligence = {
+      extractAndReconcile: jest.fn(),
+      extract: jest.fn(),
+    } as unknown as jest.Mocked<DocumentIntelligenceService>;
+
+    mockProfileService = {
+      getProfile: jest.fn(),
+      upsertProfile: jest.fn(),
+      addExperience: jest.fn(),
+    } as unknown as jest.Mocked<ProfileService>;
+
+    mockPreferencesService = {
+      findOrCreateForUser: jest.fn(),
+      updatePreferences: jest.fn(),
+    } as unknown as jest.Mocked<PreferencesService>;
+
     module = await Test.createTestingModule({
       providers: [
         DocumentsService,
@@ -52,6 +74,9 @@ describe('DocumentsService', () => {
         LocalStorageProvider,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: ConfigService, useValue: mockConfig },
+        { provide: DocumentIntelligenceService, useValue: mockDocIntelligence },
+        { provide: ProfileService, useValue: mockProfileService },
+        { provide: PreferencesService, useValue: mockPreferencesService },
       ],
     }).compile();
 
@@ -240,6 +265,194 @@ describe('DocumentsService', () => {
       expect(res.status).toBe('success');
       expect(res.account.accountIdentifier).toBe('virat@gmail.com');
       expect(mockPrisma.userStorageAccount.upsert).toHaveBeenCalled();
+    });
+  });
+
+  describe('Document Intelligence & Extraction Flow', () => {
+    const mockExtractionResult = {
+      documentId: 'doc-1',
+      documentTitle: 'Resume.pdf',
+      extractedAt: new Date().toISOString(),
+      modelUsed: 'gemini-2.0-flash',
+      skills: [
+        { name: 'TypeScript', category: 'language' as const, years: 5, level: 'expert' as const },
+        { name: 'Go', category: 'language' as const, years: 3, level: 'advanced' as const },
+      ],
+      targetTitles: ['Senior Backend Engineer'],
+      inferredSeniority: ['senior' as const],
+      inferredWorkModes: ['remote' as const],
+      experiences: [],
+      diff: {
+        skillsToAdd: [{ name: 'Go', category: 'language' as const, years: 3, level: 'advanced' as const }],
+        skillsExisting: ['TypeScript'],
+        titlesToAdd: ['Senior Backend Engineer'],
+        titlesExisting: [],
+        suggestedSeniority: ['senior' as const],
+        suggestedWorkModes: ['remote' as const],
+      },
+    };
+
+    const mockProfile = {
+      id: 'user-1',
+      name: 'Test Candidate',
+      headline: 'Software Engineer',
+      bio: 'Candidate bio',
+      openToRelocation: false,
+      relocationLocations: [],
+      needsVisaSponsorship: false,
+      citizenship: 'German',
+      targetWorkTypes: ['full_time'],
+      targetWorkModes: ['remote'],
+      targetSeniority: ['senior'],
+      targetLocations: [],
+      targetTitles: [],
+      skills: [{ name: 'TypeScript', years: 4, level: 'advanced' }],
+      excludedCompanies: [],
+      excludedKeywords: [],
+    };
+
+    const mockPreferences = {
+      id: 'pref-1',
+      userId: 'user-1',
+      name: 'default',
+      targetTitles: [],
+      skills: ['TypeScript'],
+      locations: [],
+      workModes: ['remote'],
+      seniority: ['senior'],
+      excludedCompanies: [],
+      excludedKeywords: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    describe('extractDocument', () => {
+      it('should parse stored document and compute diff against profile and preferences', async () => {
+        mockPrisma.userDocument.findUnique.mockResolvedValue({
+          id: 'doc-1',
+          userId: 'user-1',
+          title: 'Resume.pdf',
+          extractedText: 'Resume plain text with Go and TypeScript',
+        });
+
+        mockProfileService.getProfile.mockResolvedValue(mockProfile as any);
+        mockPreferencesService.findOrCreateForUser.mockResolvedValue(mockPreferences);
+        mockDocIntelligence.extractAndReconcile.mockResolvedValue(mockExtractionResult);
+
+        const result = await service.extractDocument('user-1', 'doc-1');
+
+        expect(result).toEqual(mockExtractionResult);
+        expect(mockDocIntelligence.extractAndReconcile).toHaveBeenCalledWith(
+          'Resume plain text with Go and TypeScript',
+          { profile: mockProfile, preferences: mockPreferences },
+          { documentId: 'doc-1', documentTitle: 'Resume.pdf' },
+        );
+      });
+
+      it('should throw ForbiddenException if document belongs to another user', async () => {
+        mockPrisma.userDocument.findUnique.mockResolvedValue({
+          id: 'doc-1',
+          userId: 'other-user',
+          title: 'Resume.pdf',
+        });
+
+        await expect(service.extractDocument('user-1', 'doc-1')).rejects.toThrow(
+          'Access denied: document belongs to another user',
+        );
+      });
+
+      it('should automatically apply extraction when autoApply is true', async () => {
+        mockPrisma.userDocument.findUnique.mockResolvedValue({
+          id: 'doc-1',
+          userId: 'user-1',
+          title: 'Resume.pdf',
+          extractedText: 'Resume text',
+        });
+
+        mockProfileService.getProfile.mockResolvedValue(mockProfile as any);
+        mockPreferencesService.findOrCreateForUser.mockResolvedValue(mockPreferences);
+        mockDocIntelligence.extractAndReconcile.mockResolvedValue(mockExtractionResult);
+        mockProfileService.upsertProfile.mockResolvedValue(mockProfile as any);
+
+        const result = await service.extractDocument('user-1', 'doc-1', true);
+
+        expect(result).toBeDefined();
+        expect(mockProfileService.upsertProfile).toHaveBeenCalled();
+        expect(mockPreferencesService.updatePreferences).toHaveBeenCalled();
+      });
+    });
+
+    describe('parsePreview', () => {
+      it('should parse preview text without persisting any document', async () => {
+        mockProfileService.getProfile.mockResolvedValue(mockProfile as any);
+        mockPreferencesService.findOrCreateForUser.mockResolvedValue(mockPreferences);
+        mockDocIntelligence.extractAndReconcile.mockResolvedValue(mockExtractionResult);
+
+        const result = await service.parsePreview('user-1', 'Raw CV markdown...', 'preview.md');
+
+        expect(result).toEqual(mockExtractionResult);
+        expect(mockDocIntelligence.extractAndReconcile).toHaveBeenCalledWith(
+          'Raw CV markdown...',
+          { profile: mockProfile, preferences: mockPreferences },
+          { documentTitle: 'preview.md' },
+        );
+        expect(mockPrisma.userDocument.create).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('applyExtraction', () => {
+      it('should merge approved skills, target titles, and synchronize search preferences', async () => {
+        mockPrisma.userDocument.findUnique.mockResolvedValue({
+          id: 'doc-1',
+          userId: 'user-1',
+        });
+
+        mockProfileService.getProfile.mockResolvedValue(mockProfile as any);
+        mockPreferencesService.findOrCreateForUser.mockResolvedValue(mockPreferences);
+        mockProfileService.upsertProfile.mockResolvedValue({
+          ...mockProfile,
+          skills: [
+            { name: 'TypeScript', years: 6, level: 'expert' },
+            { name: 'Go', years: 3, level: 'advanced' },
+          ],
+          targetTitles: ['Senior Backend Engineer'],
+        } as any);
+
+        const res = await service.applyExtraction('user-1', 'doc-1', {
+          selectedSkills: [
+            { name: 'TypeScript', years: 6, level: 'expert' }, // update existing skill years
+            { name: 'Go', years: 3, level: 'advanced' }, // add new skill
+          ],
+          selectedTitles: ['Senior Backend Engineer'],
+          selectedSeniority: ['senior', 'lead'],
+          selectedWorkModes: ['remote'],
+          syncSearchPreferences: true,
+        });
+
+        expect(res.status).toBe('success');
+        expect(res.skillsAddedCount).toBe(1);
+        expect(res.skillsUpdatedCount).toBe(1);
+        expect(res.preferencesSynchronized).toBe(true);
+
+        expect(mockProfileService.upsertProfile).toHaveBeenCalledWith(
+          'user-1',
+          expect.objectContaining({
+            skills: expect.arrayContaining([
+              expect.objectContaining({ name: 'TypeScript', years: 6, level: 'expert' }),
+              expect.objectContaining({ name: 'Go', years: 3, level: 'advanced' }),
+            ]),
+            targetTitles: ['Senior Backend Engineer'],
+          }),
+        );
+
+        expect(mockPreferencesService.updatePreferences).toHaveBeenCalledWith(
+          'pref-1',
+          expect.objectContaining({
+            skills: expect.arrayContaining(['TypeScript', 'Go']),
+            targetTitles: ['Senior Backend Engineer'],
+          }),
+        );
+      });
     });
   });
 });

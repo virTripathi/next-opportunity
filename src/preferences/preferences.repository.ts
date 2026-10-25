@@ -7,9 +7,11 @@ import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dt
 export abstract class PreferencesRepository {
   abstract findDefault(): Promise<StoredPreferences | null>;
   abstract findById(id: string): Promise<StoredPreferences | null>;
-  abstract create(dto: SearchPreferencesDto): Promise<StoredPreferences>;
+  abstract create(dto: SearchPreferencesDto, userId?: string): Promise<StoredPreferences>;
   abstract update(id: string, dto: UpdatePreferencesDto): Promise<StoredPreferences>;
   abstract findOrCreateDefault(): Promise<StoredPreferences>;
+  abstract findByUserId?(userId: string): Promise<StoredPreferences | null>;
+  abstract findOrCreateForUser?(userId: string): Promise<StoredPreferences>;
 }
 
 export interface StoredPreferences {
