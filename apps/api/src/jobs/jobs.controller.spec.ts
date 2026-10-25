@@ -4,6 +4,7 @@ import { JobRepository } from './jobs.repository';
 import { RankingService } from '../ranking/ranking.service';
 import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
+import { DocumentsService } from '../documents/documents.service';
 
 describe('JobsController', () => {
   let controller: JobsController;
@@ -45,6 +46,14 @@ describe('JobsController', () => {
       },
     };
 
+    const documentsService = {
+      saveCareerStrategyReport: jest.fn().mockResolvedValue({
+        storageProvider: 'local',
+        storageKey: 'mock-key.md',
+        webViewUrl: 'file:///data/mock-key.md',
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [JobsController],
       providers: [
@@ -52,6 +61,7 @@ describe('JobsController', () => {
         { provide: RankingService, useValue: rankingService },
         { provide: PreferencesRepository, useValue: preferencesRepository },
         { provide: PrismaService, useValue: prisma },
+        { provide: DocumentsService, useValue: documentsService },
       ],
     }).compile();
 
@@ -153,9 +163,15 @@ describe('JobsController', () => {
         },
         ranking: {
           score: 0.91,
+          verdict: null,
           explanation: 'Strong skill alignment with TypeScript and backend systems',
           matchedSkills: ['TypeScript', 'NestJS'],
           missingSkills: [],
+          suggestedFilename: null,
+          reportMarkdown: null,
+          reportStorageKey: null,
+          reportStorageProvider: null,
+          reportWebViewUrl: null,
           rankingVersion: 'model-1.0',
         },
         message: 'Job saved and ranked successfully',

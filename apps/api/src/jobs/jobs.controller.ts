@@ -24,6 +24,7 @@ import {
   ApiStandardResponse,
 } from '../common/swagger/api-response.decorator';
 import { CandidateRankingContext, RankingResult } from '../ranking/contracts/ranking-provider';
+import { DocumentsService } from '../documents/documents.service';
 
 @ApiTags('Jobs')
 @ApiBearerAuth('bearerAuth')
@@ -36,6 +37,7 @@ export class JobsController {
     private readonly rankingService: RankingService,
     private readonly preferencesRepository: PreferencesRepository,
     private readonly prisma: PrismaService,
+    private readonly documentsService: DocumentsService,
   ) {}
 
   @Post('user-ingest')
@@ -100,8 +102,17 @@ export class JobsController {
     if (profile) {
       candidateContext = {
         userId: profile.userId ?? profile.id,
+        name: profile.name,
         headline: profile.headline,
         bio: profile.bio,
+        currentCompensation: profile.currentCompensation,
+        targetCompensation: profile.targetCompensation,
+        openToRelocation: profile.openToRelocation,
+        relocationLocations: JSON.parse(profile.relocationLocations || '[]'),
+        needsVisaSponsorship: profile.needsVisaSponsorship,
+        targetWorkModes: JSON.parse(profile.targetWorkModes || '[]'),
+        targetSeniority: JSON.parse(profile.targetSeniority || '[]'),
+        targetTitles: JSON.parse(profile.targetTitles || '[]'),
         cvText: profile.documents[0]?.extractedText,
         experienceNotes: profile.experiences
           .map((e) => e.notes)
@@ -113,6 +124,27 @@ export class JobsController {
     let rankingResult: RankingResult | null = null;
     try {
       rankingResult = await this.rankingService.rankJob(normalizedJob, prefs, candidateContext);
+
+      // Save strategy report to user's connected storage (Google Drive or Local)
+      if (rankingResult && rankingResult.reportMarkdown) {
+        try {
+          const filename =
+            rankingResult.suggestedFilename ||
+            `${record.company}_${record.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.md`;
+          const storageRes = await this.documentsService.saveCareerStrategyReport(
+            userId,
+            { id: record.id, title: record.title, company: record.company },
+            filename,
+            rankingResult.reportMarkdown,
+          );
+          rankingResult.reportStorageProvider = storageRes.storageProvider;
+          rankingResult.reportStorageKey = storageRes.storageKey;
+          rankingResult.reportWebViewUrl = storageRes.webViewUrl;
+        } catch (saveDocErr: any) {
+          this.logger.warn(`Could not save report file to storage: ${saveDocErr.message}`);
+        }
+      }
+
       await this.jobRepository.saveScore(record.id, rankingResult, userId);
     } catch (err: any) {
       this.logger.warn(`Could not compute ranking for user job ${record.id}: ${err.message}`);
@@ -132,9 +164,15 @@ export class JobsController {
       ranking: rankingResult
         ? {
             score: rankingResult.score,
+            verdict: rankingResult.verdict ?? null,
             explanation: rankingResult.explanation,
             matchedSkills: rankingResult.matchedSkills,
             missingSkills: rankingResult.missingSkills,
+            suggestedFilename: rankingResult.suggestedFilename ?? null,
+            reportMarkdown: rankingResult.reportMarkdown ?? null,
+            reportStorageKey: rankingResult.reportStorageKey ?? null,
+            reportStorageProvider: rankingResult.reportStorageProvider ?? null,
+            reportWebViewUrl: rankingResult.reportWebViewUrl ?? null,
             rankingVersion: rankingResult.rankingVersion,
           }
         : null,
@@ -182,9 +220,15 @@ export class JobsController {
       latestScore: j.scores[0]
         ? {
             score: j.scores[0].score,
+            verdict: j.scores[0].verdict ?? null,
             explanation: j.scores[0].explanation,
             matchedSkills: JSON.parse(j.scores[0].matchedSkills || '[]'),
             missingSkills: JSON.parse(j.scores[0].missingSkills || '[]'),
+            suggestedFilename: j.scores[0].suggestedFilename ?? null,
+            reportMarkdown: j.scores[0].reportMarkdown ?? null,
+            reportStorageKey: j.scores[0].reportStorageKey ?? null,
+            reportStorageProvider: j.scores[0].reportStorageProvider ?? null,
+            reportWebViewUrl: j.scores[0].reportWebViewUrl ?? null,
             rankingVersion: j.scores[0].rankingVersion,
             scoredAt: j.scores[0].scoredAt,
           }

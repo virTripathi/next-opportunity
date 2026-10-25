@@ -39,6 +39,12 @@ export interface RankedJobRecord<TDate = Date | string> {
   matchedSkills: string[];
   missingSkills: string[];
   rankingVersion: string;
+  verdict?: string | null;
+  suggestedFilename?: string | null;
+  reportMarkdown?: string | null;
+  reportStorageKey?: string | null;
+  reportStorageProvider?: string | null;
+  reportWebViewUrl?: string | null;
   scoredAt: TDate;
   job: JobRecord<TDate>;
 }

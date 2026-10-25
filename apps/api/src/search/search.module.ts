@@ -7,9 +7,10 @@ import { JobsModule } from '../jobs/jobs.module';
 import { PreferencesModule } from '../preferences/preferences.module';
 import { RankingModule } from '../ranking/ranking.module';
 import { StorageModule } from '../storage/storage.module';
+import { DocumentsModule } from '../documents/documents.module';
 
 @Module({
-  imports: [JobSourcesModule, JobsModule, PreferencesModule, RankingModule, StorageModule],
+  imports: [JobSourcesModule, JobsModule, PreferencesModule, RankingModule, StorageModule, DocumentsModule],
   providers: [SearchService],
   controllers: [SearchController, JobsController],
   exports: [SearchService],

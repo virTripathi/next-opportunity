@@ -55,9 +55,15 @@ export interface ExtensionIngestResponse {
   };
   ranking?: {
     score: number;
+    verdict?: string | null;
     explanation: string;
     matchedSkills: string[];
     missingSkills: string[];
+    suggestedFilename?: string | null;
+    reportMarkdown?: string | null;
+    reportStorageKey?: string | null;
+    reportStorageProvider?: string | null;
+    reportWebViewUrl?: string | null;
     rankingVersion: string;
   } | null;
   message?: string;

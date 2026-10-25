@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
+import { StorageFileDescriptor } from './contracts/storage-provider.interface';
 import { GoogleDriveStorageProvider, GoogleDriveCredentials } from './storage/google-drive.storage-provider';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AppConfig } from '../config/configuration';
@@ -834,4 +835,141 @@ ${gapsList}
           : `Application dossier created locally in data/documents/applications/${folderName}`,
     };
   }
+
+  /**
+   * Saves an AI-generated career strategy report markdown to the user's storage provider
+   * (Google Drive if connected, or Local fallback) and registers it as a UserDocument.
+   */
+  async saveCareerStrategyReport(
+    userId: string,
+    job: { id: string; title: string; company: string },
+    filename: string,
+    markdownContent: string,
+  ): Promise<{ storageProvider: string; storageKey: string; webViewUrl?: string }> {
+    const safeCompany = job.company.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeTitle = job.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+    const folderName = `${safeCompany} - ${safeTitle}`;
+    const safeFilename = filename.endsWith('.md') ? filename : `${filename}.md`;
+
+    // 1. Resolve storage provider
+    const googleAccount = await this.prisma.userStorageAccount.findFirst({
+      where: { userId, provider: 'google_drive' },
+    });
+
+    const providerName = googleAccount ? 'google_drive' : 'local';
+    const provider = this.storageRegistry.get(providerName);
+    const rawCreds = await this.getDecryptedCredentials(userId, providerName);
+    const creds = rawCreds as GoogleDriveCredentials | undefined;
+
+    let descriptor: StorageFileDescriptor;
+    const buffer = Buffer.from(markdownContent, 'utf-8');
+
+    if (
+      providerName === 'google_drive' &&
+      provider instanceof GoogleDriveStorageProvider &&
+      creds?.accessToken
+    ) {
+      try {
+        const rootFolderId = await provider.getOrCreateAppFolder(creds.accessToken, 'NextOpportunity');
+        const appsFolderId = await provider.getOrCreateAppFolder(
+          creds.accessToken,
+          'Applications',
+          rootFolderId,
+        );
+        const parentFolderId = await provider.getOrCreateAppFolder(
+          creds.accessToken,
+          folderName,
+          appsFolderId,
+        );
+        creds.appFolderId = parentFolderId;
+
+        descriptor = await provider.upload(
+          {
+            name: safeFilename,
+            buffer,
+            mimeType: 'text/markdown',
+          },
+          creds,
+        );
+      } catch (driveErr) {
+        this.logger.warn(
+          `Google Drive upload failed for user ${userId} (${driveErr instanceof Error ? driveErr.message : String(driveErr)}). Falling back to local storage.`,
+        );
+        const localProvider = this.storageRegistry.get('local');
+        descriptor = await localProvider.upload(
+          {
+            name: safeFilename,
+            buffer,
+            mimeType: 'text/markdown',
+          },
+          undefined,
+        );
+      }
+    } else {
+      descriptor = await provider.upload(
+        {
+          name: safeFilename,
+          buffer,
+          mimeType: 'text/markdown',
+        },
+        creds,
+      );
+    }
+
+    // Register or update in UserDocument for candidate document tracking
+    try {
+      const existingDoc = await this.prisma.userDocument.findFirst({
+        where: {
+          userId,
+          title: safeFilename,
+          type: 'career_strategy',
+        },
+      });
+
+      if (existingDoc) {
+        await this.prisma.userDocument.update({
+          where: { id: existingDoc.id },
+          data: {
+            storageProvider: descriptor.storageProvider,
+            storageKey: descriptor.storageKey,
+            storageLocation: descriptor.storageLocation,
+            fileName: descriptor.fileName,
+            fileSize: descriptor.fileSize,
+            fileHash: descriptor.fileHash,
+            webViewUrl: descriptor.webViewUrl,
+            extractedText: markdownContent,
+            lastSyncedAt: new Date(),
+          },
+        });
+      } else {
+        await this.prisma.userDocument.create({
+          data: {
+            userId,
+            type: 'career_strategy',
+            title: safeFilename,
+            targetRole: job.title,
+            isPrimary: false,
+            storageProvider: descriptor.storageProvider,
+            storageKey: descriptor.storageKey,
+            storageLocation: descriptor.storageLocation,
+            fileName: descriptor.fileName,
+            mimeType: 'text/markdown',
+            fileSize: descriptor.fileSize,
+            fileHash: descriptor.fileHash,
+            webViewUrl: descriptor.webViewUrl,
+            extractedText: markdownContent,
+          },
+        });
+      }
+    } catch (docErr) {
+      this.logger.warn(`Could not register UserDocument for strategy report: ${docErr}`);
+    }
+
+    return {
+      storageProvider: descriptor.storageProvider,
+      storageKey: descriptor.storageKey,
+      webViewUrl: descriptor.webViewUrl,
+    };
+  }
 }
+

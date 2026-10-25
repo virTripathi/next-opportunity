@@ -104,9 +104,12 @@ export class BaselineRanker implements RankingProvider {
 
     return {
       score: finalScore,
+      verdict: finalScore >= 0.75 ? 'PRIORITIZE' : finalScore >= 0.5 ? 'APPLY' : 'SKIP',
       explanation: explanation.join('; '),
       matchedSkills,
       missingSkills,
+      suggestedFilename: null,
+      reportMarkdown: null,
       rankingVersion: BaselineRanker.VERSION,
     };
   }

@@ -158,6 +158,10 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
       logoInitial: (job?.company || 'T').charAt(0).toUpperCase(),
       postedTimeAgo: 'Recently',
       applyUrl: job?.canonicalUrl || '#',
+      verdict: rankedJob.verdict || undefined,
+      suggestedFilename: rankedJob.suggestedFilename || undefined,
+      reportMarkdown: rankedJob.reportMarkdown || undefined,
+      reportWebViewUrl: rankedJob.reportWebViewUrl || undefined,
     };
     setSelectedJobForModal(modalJob);
   };
@@ -532,6 +536,20 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                           <Badge variant="purple" style={{ fontSize: '0.72rem', textTransform: 'capitalize' }}>
                             {job.seniority}
                           </Badge>
+                        )}
+                        {item.verdict && (
+                          <span style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            padding: '2px 8px',
+                            borderRadius: 6,
+                            backgroundColor: item.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.15)' : item.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.15)' : 'rgba(148, 163, 184, 0.15)',
+                            color: item.verdict === 'PRIORITIZE' ? '#10b981' : item.verdict === 'APPLY' ? '#7c3aed' : '#94a3b8',
+                            border: `1px solid ${item.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.3)' : item.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.3)' : 'rgba(148, 163, 184, 0.3)'}`,
+                            letterSpacing: '0.5px',
+                          }}>
+                            {item.verdict}
+                          </span>
                         )}
                       </div>
 

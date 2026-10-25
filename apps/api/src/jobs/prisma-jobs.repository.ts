@@ -92,18 +92,46 @@ export class PrismaJobRepository implements JobRepository {
     userId?: string,
     coarseScore?: number,
   ): Promise<void> {
-    await this.prisma.jobScore.create({
-      data: {
+    const existing = await this.prisma.jobScore.findFirst({
+      where: {
         jobId,
         userId: userId ?? null,
-        coarseScore: coarseScore ?? null,
-        score: result.score,
-        explanation: result.explanation,
-        matchedSkills: JSON.stringify(result.matchedSkills),
-        missingSkills: JSON.stringify(result.missingSkills),
         rankingVersion: result.rankingVersion,
       },
     });
+
+    const scoreData = {
+      score: result.score,
+      verdict:
+        result.verdict ??
+        (result.score >= 0.75 ? 'PRIORITIZE' : result.score >= 0.5 ? 'APPLY' : 'SKIP'),
+      explanation: result.explanation,
+      matchedSkills: JSON.stringify(result.matchedSkills),
+      missingSkills: JSON.stringify(result.missingSkills),
+      suggestedFilename: result.suggestedFilename ?? null,
+      reportMarkdown: result.reportMarkdown ?? null,
+      reportStorageProvider: result.reportStorageProvider ?? null,
+      reportStorageKey: result.reportStorageKey ?? null,
+      reportWebViewUrl: result.reportWebViewUrl ?? null,
+      coarseScore: coarseScore ?? null,
+      scoredAt: new Date(),
+    };
+
+    if (existing) {
+      await this.prisma.jobScore.update({
+        where: { id: existing.id },
+        data: scoreData,
+      });
+    } else {
+      await this.prisma.jobScore.create({
+        data: {
+          jobId,
+          userId: userId ?? null,
+          rankingVersion: result.rankingVersion,
+          ...scoreData,
+        },
+      });
+    }
   }
 
   async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobRecord[]> {
@@ -150,9 +178,15 @@ export class PrismaJobRepository implements JobRepository {
       userId: row.userId,
       score: row.score,
       coarseScore: row.coarseScore,
+      verdict: row.verdict ?? null,
       explanation: row.explanation,
       matchedSkills: JSON.parse(row.matchedSkills || '[]'),
       missingSkills: JSON.parse(row.missingSkills || '[]'),
+      suggestedFilename: row.suggestedFilename ?? null,
+      reportMarkdown: row.reportMarkdown ?? null,
+      reportStorageProvider: row.reportStorageProvider ?? null,
+      reportStorageKey: row.reportStorageKey ?? null,
+      reportWebViewUrl: row.reportWebViewUrl ?? null,
       rankingVersion: row.rankingVersion,
       scoredAt: row.scoredAt,
       job: toJobRecord(row.job),

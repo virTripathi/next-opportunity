@@ -236,6 +236,7 @@ export class CustomLlmHarness implements LlmHarness {
         obj.explanation = obj.justification ?? obj.reason ?? obj.summary;
       }
     } catch (parseErr: unknown) {
+      this.logger.error(`Failed to parse LLM JSON output. Full text was:\n${rawText}`);
       const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
       throw new Error(
         `Failed to parse LLM JSON output: ${msg}. Output was: ${rawText.slice(0, 200)}`,

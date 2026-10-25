@@ -55,9 +55,12 @@ export class ModelRanker implements RankingProvider {
 
       return {
         score: clampedScore,
+        verdict: payload.verdict,
         explanation: payload.explanation,
         matchedSkills: payload.matchedSkills ?? [],
         missingSkills: payload.missingSkills ?? [],
+        suggestedFilename: payload.suggestedFilename ?? null,
+        reportMarkdown: payload.reportMarkdown ?? null,
         rankingVersion: `${this.harness.providerName}-${this.harness.modelName}`,
       };
     } catch (err: unknown) {

@@ -153,6 +153,50 @@ export const ProfileView: React.FC = () => {
               />
             </div>
 
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-dim)', fontWeight: 600 }}>Current Compensation</label>
+                <input
+                  type="text"
+                  value={profile.currentCompensation || ''}
+                  onChange={e => setProfile({ ...profile, currentCompensation: e.target.value })}
+                  placeholder="e.g. ₹12.76 LPA, $120k"
+                  className="input-field"
+                  style={{ marginTop: 4 }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-dim)', fontWeight: 600 }}>Target Compensation</label>
+                <input
+                  type="text"
+                  value={profile.targetCompensation || ''}
+                  onChange={e => setProfile({ ...profile, targetCompensation: e.target.value })}
+                  placeholder="e.g. ₹40–50 LPA, $180k"
+                  className="input-field"
+                  style={{ marginTop: 4 }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 16, marginTop: 4 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--text-main)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(profile.openToRelocation)}
+                  onChange={e => setProfile({ ...profile, openToRelocation: e.target.checked })}
+                />
+                Open to Relocation
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--text-main)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(profile.needsVisaSponsorship)}
+                  onChange={e => setProfile({ ...profile, needsVisaSponsorship: e.target.checked })}
+                />
+                Needs Visa Sponsorship
+              </label>
+            </div>
+
             <div>
               <label style={{ fontSize: '0.78rem', color: 'var(--text-dim)', fontWeight: 600 }}>Bio Narrative</label>
               <textarea

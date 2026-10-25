@@ -55,6 +55,10 @@ export const UpsertProfileSchema = z.object({
   skills: z.array(SkillItemSchema).default([]),
   excludedCompanies: z.array(z.string()).default([]),
   excludedKeywords: z.array(z.string()).default([]),
+
+  // Compensation preferences
+  currentCompensation: z.string().optional(),
+  targetCompensation: z.string().optional(),
 });
 
 export class UpsertProfileDto implements Partial<CandidateProfile<Date | string>> {
@@ -167,6 +171,18 @@ export class UpsertProfileDto implements Partial<CandidateProfile<Date | string>
     description: 'Keywords to filter out from job descriptions',
   })
   excludedKeywords?: string[];
+
+  @ApiPropertyOptional({
+    example: '30 LPA',
+    description: 'Current compensation (gross or CTC)',
+  })
+  currentCompensation?: string;
+
+  @ApiPropertyOptional({
+    example: '₹40–50 LPA',
+    description: 'Target compensation (gross CTC or international equivalent)',
+  })
+  targetCompensation?: string;
 }
 
 export const CreateExperienceSchema = z.object({
@@ -271,7 +287,7 @@ export class CreateExperienceDto implements Partial<CandidateExperience<Date | s
 
 export const UpdateExperienceSchema = CreateExperienceSchema.partial();
 
-export class UpdateExperienceDto extends PartialType(CreateExperienceDto) {}
+export class UpdateExperienceDto extends PartialType(CreateExperienceDto) { }
 
 export class ExperienceResponseDto implements CandidateExperience<Date | string> {
   @ApiProperty({
@@ -392,6 +408,12 @@ export class ProfileResponseDto implements CandidateProfile<Date | string> {
 
   @ApiProperty({ example: ['crypto'], type: [String] })
   excludedKeywords!: string[];
+
+  @ApiPropertyOptional({ example: '₹12.76 LPA', nullable: true })
+  currentCompensation?: string | null;
+
+  @ApiPropertyOptional({ example: '₹40–50 LPA', nullable: true })
+  targetCompensation?: string | null;
 
   @ApiProperty({ example: '2026-10-24T18:00:00.000Z' })
   createdAt!: Date;

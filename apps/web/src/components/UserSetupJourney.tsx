@@ -67,6 +67,12 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
   const [targetSeniority, setTargetSeniority] = useState<Seniority[]>(
     (initialProfile?.targetSeniority as Seniority[]) || ['senior']
   );
+  const [currentCompensation, setCurrentCompensation] = useState<string>(
+    initialProfile?.currentCompensation || ''
+  );
+  const [targetCompensation, setTargetCompensation] = useState<string>(
+    initialProfile?.targetCompensation || ''
+  );
   const [extractedExperiences, setExtractedExperiences] = useState<any[]>([]);
 
   // Input states for adding new chips
@@ -308,6 +314,8 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
         name: name.trim() || user.name || 'Candidate',
         headline: headline.trim() || targetTitles[0] || 'Software Engineer',
         bio: bio.trim(),
+        currentCompensation: currentCompensation.trim() || undefined,
+        targetCompensation: targetCompensation.trim() || undefined,
         skills: skills,
         targetTitles: targetTitles,
         targetWorkModes: targetWorkModes,
@@ -1061,6 +1069,32 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
                   placeholder="e.g. Senior Backend Architect"
+                  style={{ marginTop: 6 }}
+                />
+              </div>
+            </div>
+
+            {/* Compensation Targets (Optional) */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-dim)' }}>
+                  Current Compensation (Optional)
+                </label>
+                <Input
+                  value={currentCompensation}
+                  onChange={(e) => setCurrentCompensation(e.target.value)}
+                  placeholder="e.g. ₹12.76 LPA, $120,000 USD"
+                  style={{ marginTop: 6 }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-dim)' }}>
+                  Target Compensation (Optional)
+                </label>
+                <Input
+                  value={targetCompensation}
+                  onChange={(e) => setTargetCompensation(e.target.value)}
+                  placeholder="e.g. ₹40–50 LPA, $180,000 USD"
                   style={{ marginTop: 6 }}
                 />
               </div>

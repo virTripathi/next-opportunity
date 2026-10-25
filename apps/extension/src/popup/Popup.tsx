@@ -16,6 +16,10 @@ import {
   LogOut,
   User,
   Lock,
+  Download,
+  FileText,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   ExtensionJobDetectionResult,
@@ -50,6 +54,7 @@ export const Popup: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveResult, setSaveResult] = useState<ExtensionIngestResponse | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [showStrategyPreview, setShowStrategyPreview] = useState(false);
 
   useEffect(() => {
     // Load stored settings and authenticated session
@@ -721,9 +726,16 @@ ${j.description || 'No description extracted.'}
           {saveResult?.ranking && (
             <div className="score-result-card">
               <div className="score-header">
-                <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' }}>
-                  AI Fit Score
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' }}>
+                    AI Fit Score
+                  </span>
+                  {saveResult.ranking.verdict && (
+                    <span className={`verdict-badge verdict-${saveResult.ranking.verdict.toLowerCase()}`}>
+                      {saveResult.ranking.verdict}
+                    </span>
+                  )}
+                </div>
                 <span className="score-badge">
                   {Math.round(saveResult.ranking.score * 100)}% Match
                 </span>
@@ -761,6 +773,86 @@ ${j.description || 'No description extracted.'}
                   </div>
                 )}
               </div>
+
+              {/* Career Strategy Report (.md) */}
+              {saveResult.ranking.reportMarkdown && (
+                <div className="strategy-report-card">
+                  <div className="strategy-header">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <FileText size={14} className="strategy-icon" />
+                      <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' }}>
+                        Career Strategy Report
+                      </span>
+                    </div>
+                    <div className="strategy-actions">
+                      <button
+                        className="icon-text-btn"
+                        onClick={() => {
+                          navigator.clipboard.writeText(saveResult.ranking?.reportMarkdown || '');
+                          showToast('Report copied to clipboard!');
+                        }}
+                        title="Copy Markdown"
+                      >
+                        <Copy size={11} />
+                        <span>Copy</span>
+                      </button>
+                      <button
+                        className="icon-text-btn"
+                        onClick={() => {
+                          const blob = new Blob([saveResult.ranking?.reportMarkdown || ''], {
+                            type: 'text/markdown',
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download =
+                            saveResult.ranking?.suggestedFilename ||
+                            'CareerStrategyReport.md';
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          showToast('Report downloaded!');
+                        }}
+                        title="Download .md"
+                      >
+                        <Download size={11} />
+                        <span>Download</span>
+                      </button>
+                      {saveResult.ranking.reportWebViewUrl && (
+                        <a
+                          href={saveResult.ranking.reportWebViewUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="icon-text-btn"
+                          title="Open Stored File"
+                        >
+                          <ExternalLink size={11} />
+                          <span>File</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  {saveResult.ranking.suggestedFilename && (
+                    <div className="strategy-filename">
+                      📄 {saveResult.ranking.suggestedFilename}
+                    </div>
+                  )}
+
+                  <button
+                    className="strategy-toggle-btn"
+                    onClick={() => setShowStrategyPreview(!showStrategyPreview)}
+                  >
+                    <span>{showStrategyPreview ? 'Hide Preview' : 'Preview Report'}</span>
+                    {showStrategyPreview ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  </button>
+
+                  {showStrategyPreview && (
+                    <div className="strategy-preview-content">
+                      <pre>{saveResult.ranking.reportMarkdown}</pre>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </>

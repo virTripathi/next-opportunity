@@ -68,6 +68,8 @@ export class ProfileService {
       skills: JSON.stringify(dto.skills),
       excludedCompanies: JSON.stringify(dto.excludedCompanies),
       excludedKeywords: JSON.stringify(dto.excludedKeywords),
+      currentCompensation: dto.currentCompensation ?? null,
+      targetCompensation: dto.targetCompensation ?? null,
     };
 
     const profile = await this.prisma.userProfile.upsert({
@@ -218,6 +220,8 @@ export class ProfileService {
       skills: string;
       excludedCompanies: string;
       excludedKeywords: string;
+      currentCompensation?: string | null;
+      targetCompensation?: string | null;
       createdAt?: Date;
       updatedAt?: Date;
       experiences?: Array<Record<string, unknown> & { skills: string }>;
@@ -245,6 +249,8 @@ export class ProfileService {
       skills: this.safeParseJson(raw.skills, []),
       excludedCompanies: this.safeParseJson(raw.excludedCompanies, []),
       excludedKeywords: this.safeParseJson(raw.excludedKeywords, []),
+      currentCompensation: raw.currentCompensation ?? null,
+      targetCompensation: raw.targetCompensation ?? null,
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
       experiences: (raw.experiences ?? []).map((exp) => ({

@@ -16,54 +16,54 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model User {
-  id                String         @id @default(uuid())
-  email             String         @unique
-  passwordHash      String?        // Nullable for OAuth-only users (Argon2id)
-  role              String         @default("user") // "user" | "admin"
-  isActive          Boolean        @default(true)
-  emailVerified     Boolean        @default(false)
+  id            String  @id @default(uuid())
+  email         String  @unique
+  passwordHash  String? // Nullable for OAuth-only users (Argon2id)
+  role          String  @default("user") // "user" | "admin"
+  isActive      Boolean @default(true)
+  emailVerified Boolean @default(false)
 
   // Security & Audit
-  failedLoginCount  Int            @default(0)
+  failedLoginCount  Int       @default(0)
   lockedUntil       DateTime?
   lastLoginAt       DateTime?
   lastLoginIp       String?
-  passwordChangedAt DateTime       @default(now())
+  passwordChangedAt DateTime  @default(now())
 
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  profile           UserProfile?
-  refreshTokens     RefreshToken[]
-  authSessions      AuthSession[]
-  savedJobs         Job[]
+  profile       UserProfile?
+  refreshTokens RefreshToken[]
+  authSessions  AuthSession[]
+  savedJobs     Job[]
 }
 
 model RefreshToken {
-  id          String    @id @default(uuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash   String    @unique // SHA-256 hash of opaque token
-  familyId    String    // Chain identifier for reuse detection
-  isRevoked   Boolean   @default(false)
-  expiresAt   DateTime
-  createdAt   DateTime  @default(now())
-  userAgent   String?
-  ipAddress   String?
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique // SHA-256 hash of opaque token
+  familyId  String // Chain identifier for reuse detection
+  isRevoked Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?
+  ipAddress String?
 
   @@index([userId])
   @@index([familyId])
 }
 
 model AuthSession {
-  id          String    @id @default(uuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  ipAddress   String?
-  userAgent   String?
-  lastSeenAt  DateTime  @default(now())
-  createdAt   DateTime  @default(now())
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ipAddress  String?
+  userAgent  String?
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
 
   @@index([userId])
 }
@@ -73,40 +73,44 @@ model AuthSession {
 // ---------------------------------------------------------------------------
 
 model UserProfile {
-  id                    String   @id @default(uuid())
-  userId                String?  @unique
-  user                  User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name                  String
-  headline              String?  // e.g. "Senior Backend Engineer | Distributed Systems"
-  bio                   String?  // Personal narrative, tone/voice preferences
+  id       String  @id @default(uuid())
+  userId   String? @unique
+  user     User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  headline String? // e.g. "Senior Backend Engineer | Distributed Systems"
+  bio      String? // Personal narrative, tone/voice preferences
 
   // Relocation & Visa constraints
-  openToRelocation      Boolean  @default(false)
-  relocationLocations   String   @default("[]") // JSON: string[]
-  needsVisaSponsorship  Boolean  @default(false)
-  citizenship           String?
+  openToRelocation     Boolean @default(false)
+  relocationLocations  String  @default("[]") // JSON: string[]
+  needsVisaSponsorship Boolean @default(false)
+  citizenship          String?
 
   // Work parameters
-  targetWorkTypes       String   @default("[]") // JSON: ("full_time" | "b2b" | "part_time")[]
-  targetWorkModes       String   @default("[]") // JSON: ("remote" | "hybrid" | "onsite")[]
-  targetSeniority       String   @default("[]") // JSON: ("entry" | "mid" | "senior" | "lead")[]
-  targetLocations       String   @default("[]") // JSON: string[]
-  targetTitles          String   @default("[]") // JSON: string[]
+  targetWorkTypes String @default("[]") // JSON: ("full_time" | "b2b" | "part_time")[]
+  targetWorkModes String @default("[]") // JSON: ("remote" | "hybrid" | "onsite")[]
+  targetSeniority String @default("[]") // JSON: ("entry" | "mid" | "senior" | "lead")[]
+  targetLocations String @default("[]") // JSON: string[]
+  targetTitles    String @default("[]") // JSON: string[]
 
   // Skills & negative constraints
-  skills                String   @default("[]") // JSON: { name: string, years?: number, level?: string }[]
-  excludedCompanies     String   @default("[]") // JSON: string[]
-  excludedKeywords      String   @default("[]") // JSON: string[]
+  skills            String @default("[]") // JSON: { name: string, years?: number, level?: string }[]
+  excludedCompanies String @default("[]") // JSON: string[]
+  excludedKeywords  String @default("[]") // JSON: string[]
 
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  // Compensation preferences
+  currentCompensation String?
+  targetCompensation  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  documents             UserDocument[]
-  experiences           UserExperience[]
-  storageAccounts       UserStorageAccount[]
-  preferences           SearchPreferences[]
-  scores                JobScore[]
+  documents       UserDocument[]
+  experiences     UserExperience[]
+  storageAccounts UserStorageAccount[]
+  preferences     SearchPreferences[]
+  scores          JobScore[]
 }
 
 // ---------------------------------------------------------------------------
@@ -115,20 +119,20 @@ model UserProfile {
 // ---------------------------------------------------------------------------
 
 model UserStorageAccount {
-  id                    String      @id @default(uuid())
-  userId                String
-  user                  UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String      @id @default(uuid())
+  userId String
+  user   UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  provider              String      // "google_drive" | "local"
-  accountIdentifier     String      // Google account email or local alias
-  isDefault             Boolean     @default(true)
+  provider          String // "google_drive" | "local"
+  accountIdentifier String // Google account email or local alias
+  isDefault         Boolean @default(true)
 
   // AES-256-GCM encrypted JSON payload
   // For Google: { accessToken, refreshToken, tokenExpiry, scope, appFolderId }
-  credentialsEncrypted  String
+  credentialsEncrypted String
 
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([userId, provider, accountIdentifier])
   @@index([userId, provider])
@@ -140,34 +144,34 @@ model UserStorageAccount {
 // ---------------------------------------------------------------------------
 
 model UserDocument {
-  id                String      @id @default(uuid())
-  userId            String
-  user              UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String      @id @default(uuid())
+  userId String
+  user   UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Classification
-  type              String      // "cv" | "cover_letter_draft" | "portfolio" | "other"
-  title             String      // e.g. "Senior Backend CV (Node/Postgres)", "Staff Architect CV"
-  targetRole        String?     // Optional specialization tag
-  isPrimary         Boolean     @default(false) // Primary active CV or default cover letter
+  type       String // "cv" | "cover_letter_draft" | "portfolio" | "other"
+  title      String // e.g. "Senior Backend CV (Node/Postgres)", "Staff Architect CV"
+  targetRole String? // Optional specialization tag
+  isPrimary  Boolean @default(false) // Primary active CV or default cover letter
 
   // Storage pointers (compatible with Google Drive, Local)
-  storageProvider   String      @default("google_drive") // "google_drive" | "local"
-  storageKey        String      // Google Drive fileId or local relative path
-  storageLocation   String?     // Google Drive folderId or local directory
-  fileName          String      // Original filename (e.g. "Staff_Resume_2026.pdf")
-  mimeType          String      // "application/pdf" | "application/vnd.google-apps.document" | "text/plain"
-  fileSize          Int?
-  fileHash          String?     // MD5 or SHA-256 checksum
+  storageProvider String  @default("google_drive") // "google_drive" | "local"
+  storageKey      String // Google Drive fileId or local relative path
+  storageLocation String? // Google Drive folderId or local directory
+  fileName        String // Original filename (e.g. "Staff_Resume_2026.pdf")
+  mimeType        String // "application/pdf" | "application/vnd.google-apps.document" | "text/plain"
+  fileSize        Int?
+  fileHash        String? // MD5 or SHA-256 checksum
 
-  webViewUrl        String?     // Direct Drive URL or local file URL
-  storageMetadata   String      @default("{}") // JSON: provider-specific extras (e.g. Drive revision)
+  webViewUrl      String? // Direct Drive URL or local file URL
+  storageMetadata String  @default("{}") // JSON: provider-specific extras (e.g. Drive revision)
 
   // Extracted plain text / markdown for local LLM ranking & prompt injection
-  extractedText     String?
-  lastSyncedAt      DateTime    @default(now())
+  extractedText String?
+  lastSyncedAt  DateTime @default(now())
 
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId, type])
   @@index([storageProvider, storageKey])
@@ -178,32 +182,32 @@ model UserDocument {
 // ---------------------------------------------------------------------------
 
 model UserExperience {
-  id              String      @id @default(uuid())
-  userId          String
-  user            UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String      @id @default(uuid())
+  userId String
+  user   UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  type            String      @default("job") // "job" | "project" | "contract" | "open_source"
-  title           String      // Role or Project Title
-  company         String?     // Company or Client name
-  location        String?
-  workMode        String?     // "remote" | "hybrid" | "onsite"
-  employmentType  String?     // "full_time" | "b2b" | "part_time"
+  type           String  @default("job") // "job" | "project" | "contract" | "open_source"
+  title          String // Role or Project Title
+  company        String? // Company or Client name
+  location       String?
+  workMode       String? // "remote" | "hybrid" | "onsite"
+  employmentType String? // "full_time" | "b2b" | "part_time"
 
-  startDate       DateTime?
-  endDate         DateTime?   // null if currently active
-  isCurrent       Boolean     @default(false)
+  startDate DateTime?
+  endDate   DateTime? // null if currently active
+  isCurrent Boolean   @default(false)
 
-  summary         String?     // Formal bullet points / responsibilities
-  skills          String      @default("[]") // JSON: string[] technologies used
+  summary String? // Formal bullet points / responsibilities
+  skills  String  @default("[]") // JSON: string[] technologies used
 
   // High-value personal notes & anecdotes for tailored cover letter generation & ranking
-  notes           String?
+  notes String?
 
-  projectUrl      String?     // GitHub, live app, portfolio link
-  displayOrder    Int         @default(0)
+  projectUrl   String? // GitHub, live app, portfolio link
+  displayOrder Int     @default(0)
 
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
 }
@@ -213,24 +217,24 @@ model UserExperience {
 // ---------------------------------------------------------------------------
 
 model SearchPreferences {
-  id                String       @id @default(uuid())
-  userId            String?
-  user              UserProfile? @relation(fields: [userId], references: [id], onDelete: SetNull)
-  name              String       @default("default")
+  id     String       @id @default(uuid())
+  userId String?
+  user   UserProfile? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name   String       @default("default")
 
   // Stored as JSON strings (SQLite has no native JSON column; we serialize/deserialize in the repository)
-  targetTitles      String       @default("[]") // JSON: string[]
-  skills            String       @default("[]") // JSON: string[]
-  locations         String       @default("[]") // JSON: string[]
-  workModes         String       @default("[]") // JSON: WorkMode[] ("remote"|"hybrid"|"onsite"|"any")
-  seniority         String       @default("[]") // JSON: Seniority[] ("entry"|"mid"|"senior"|"lead"|"any")
-  excludedCompanies String       @default("[]") // JSON: string[]
-  excludedKeywords  String       @default("[]") // JSON: string[]
+  targetTitles      String @default("[]") // JSON: string[]
+  skills            String @default("[]") // JSON: string[]
+  locations         String @default("[]") // JSON: string[]
+  workModes         String @default("[]") // JSON: WorkMode[] ("remote"|"hybrid"|"onsite"|"any")
+  seniority         String @default("[]") // JSON: Seniority[] ("entry"|"mid"|"senior"|"lead"|"any")
+  excludedCompanies String @default("[]") // JSON: string[]
+  excludedKeywords  String @default("[]") // JSON: string[]
 
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  searchRuns        SearchRun[]
+  searchRuns SearchRun[]
 
   @@index([userId])
 }
@@ -240,30 +244,30 @@ model SearchPreferences {
 // ---------------------------------------------------------------------------
 
 model Job {
-  id               String            @id @default(uuid())
-  sourceId         String            // Identifier of the connector (e.g. "fixture" or "extension")
-  sourceJobId      String?           // Source-specific job ID, when available
-  ownerUserId      String?           // User-isolated job owner (for extension/private jobs)
-  ownerUser        User?             @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
-  deduplicationKey String            @unique // Stable key for deduplication
-  canonicalUrl     String            // Canonical job URL
-  applyUrl         String?           // Direct apply link
-  rawSalary        String?           // Extracted compensation text
+  id               String    @id @default(uuid())
+  sourceId         String // Identifier of the connector (e.g. "fixture" or "extension")
+  sourceJobId      String? // Source-specific job ID, when available
+  ownerUserId      String? // User-isolated job owner (for extension/private jobs)
+  ownerUser        User?     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  deduplicationKey String    @unique // Stable key for deduplication
+  canonicalUrl     String // Canonical job URL
+  applyUrl         String? // Direct apply link
+  rawSalary        String? // Extracted compensation text
   company          String
   title            String
-  description      String?           // Available description text (may be truncated)
+  description      String? // Available description text (may be truncated)
   location         String?
-  workMode         String?           // "remote" | "hybrid" | "onsite" | null
-  employmentType   String?           // "full_time" | "part_time" | "contract" | "internship" | null
-  seniority        String?           // "entry" | "mid" | "senior" | "lead" | null
-  postedAt         DateTime?         // Original posting date from source
-  firstSeenAt      DateTime          @default(now())
-  lastSeenAt       DateTime          @default(now())
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  workMode         String? // "remote" | "hybrid" | "onsite" | null
+  employmentType   String? // "full_time" | "part_time" | "contract" | "internship" | null
+  seniority        String? // "entry" | "mid" | "senior" | "lead" | null
+  postedAt         DateTime? // Original posting date from source
+  firstSeenAt      DateTime  @default(now())
+  lastSeenAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  scores           JobScore[]
-  sourceResults    SourceRunResult[]
+  scores        JobScore[]
+  sourceResults SourceRunResult[]
 
   @@index([sourceId, sourceJobId])
   @@index([deduplicationKey])
@@ -288,7 +292,7 @@ model SearchRun {
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
-  sourceResults   SourceRunResult[]
+  sourceResults SourceRunResult[]
 
   @@index([preferencesId])
   @@index([status])
@@ -303,13 +307,13 @@ model SourceRunResult {
   discovered   Int       @default(0)
   newJobs      Int       @default(0)
   duplicates   Int       @default(0)
-  errorMessage String?   // Sanitized error message; never stack traces or secrets
+  errorMessage String? // Sanitized error message; never stack traces or secrets
   startedAt    DateTime  @default(now())
   completedAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  jobs         Job[]
+  jobs Job[]
 
   @@index([searchRunId])
   @@index([sourceId])
@@ -320,18 +324,24 @@ model SourceRunResult {
 // ---------------------------------------------------------------------------
 
 model JobScore {
-  id             String       @id @default(uuid())
-  jobId          String
-  job            Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  userId         String?
-  user           UserProfile? @relation(fields: [userId], references: [id], onDelete: Cascade)
-  coarseScore    Float?       // Score from Stage 2 Local NLP filter
-  score          Float        // 0.0 – 1.0
-  explanation    String
-  matchedSkills  String       @default("[]") // JSON: string[]
-  missingSkills  String       @default("[]") // JSON: string[]
-  rankingVersion String       // e.g. "baseline-1.0"
-  scoredAt       DateTime     @default(now())
+  id                    String       @id @default(uuid())
+  jobId                 String
+  job                   Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  userId                String?
+  user                  UserProfile? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coarseScore           Float? // Score from Stage 2 Local NLP filter
+  score                 Float // 0.0 – 1.0
+  explanation           String
+  matchedSkills         String       @default("[]") // JSON: string[]
+  missingSkills         String       @default("[]") // JSON: string[]
+  verdict               String? // "APPLY" | "PRIORITIZE" | "SKIP"
+  suggestedFilename     String?
+  reportMarkdown        String? // Full Markdown evaluation report (if score >= 0.60)
+  reportStorageProvider String? // "google_drive" | "local"
+  reportStorageKey      String? // Storage key / path / file ID
+  reportWebViewUrl      String? // Web view URL for Google Drive or local file
+  rankingVersion        String // e.g. "baseline-1.0"
+  scoredAt              DateTime     @default(now())
 
   @@unique([jobId, userId, rankingVersion])
   @@index([jobId])

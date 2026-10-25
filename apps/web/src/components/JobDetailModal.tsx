@@ -1,5 +1,5 @@
-import React from 'react';
-import { CheckCircle2, AlertCircle, MapPin, DollarSign, Heart, ExternalLink, Sparkles, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, AlertCircle, MapPin, DollarSign, Heart, ExternalLink, Sparkles, ShieldCheck, Copy, Download, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { cleanTypography } from '../utils/typography';
 import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter, DialogClose } from './ui/dialog';
@@ -32,6 +32,10 @@ export interface JobDetailItem {
   benefits?: string[];
   companyOverview?: string;
   applyUrl?: string;
+  verdict?: 'APPLY' | 'PRIORITIZE' | 'SKIP' | string;
+  suggestedFilename?: string;
+  reportMarkdown?: string;
+  reportWebViewUrl?: string;
 }
 
 interface JobDetailModalProps {
@@ -54,6 +58,8 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   hasApplied,
 }) => {
   const { t } = useLanguage();
+  const [copiedReport, setCopiedReport] = useState(false);
+  const [showFullReport, setShowFullReport] = useState(true);
 
   if (!isOpen || !job) return null;
 
@@ -83,6 +89,20 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
               <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-dim)' }}>
                 {cleanTypography(job.company)}
               </span>
+              {job.verdict && (
+                <span style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: 6,
+                  backgroundColor: job.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.15)' : job.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.15)' : 'rgba(148, 163, 184, 0.15)',
+                  color: job.verdict === 'PRIORITIZE' ? '#10b981' : job.verdict === 'APPLY' ? '#7c3aed' : '#94a3b8',
+                  border: `1px solid ${job.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.3)' : job.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.3)' : 'rgba(148, 163, 184, 0.3)'}`,
+                  letterSpacing: '0.5px',
+                }}>
+                  {job.verdict}
+                </span>
+              )}
               <Badge variant="purple">{job.seniority}</Badge>
               <Badge variant="blue">{job.workModeLabel}</Badge>
             </div>
@@ -168,6 +188,132 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             ))}
           </div>
         </div>
+
+        {/* Career Strategy Report */}
+        {job.reportMarkdown && (
+          <div style={{
+            padding: 18,
+            borderRadius: 'var(--vira-radius-sm, 12px)',
+            border: '1px solid rgba(124, 58, 237, 0.3)',
+            backgroundColor: 'rgba(124, 58, 237, 0.04)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FileText size={18} color="var(--vira-accent)" />
+                <h4 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  Career Strategy & Evaluation Report
+                </h4>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard.writeText(job.reportMarkdown || '');
+                    setCopiedReport(true);
+                    setTimeout(() => setCopiedReport(false), 2000);
+                  }}
+                  style={{ fontSize: '0.78rem' }}
+                >
+                  <Copy size={13} style={{ marginRight: 4 }} />
+                  {copiedReport ? 'Copied!' : 'Copy (.md)'}
+                </Button>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const blob = new Blob([job.reportMarkdown || ''], { type: 'text/markdown' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = job.suggestedFilename || `${job.company.replace(/\s+/g, '_')}_Strategy.md`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  style={{ fontSize: '0.78rem' }}
+                >
+                  <Download size={13} style={{ marginRight: 4 }} />
+                  Download (.md)
+                </Button>
+
+                {job.reportWebViewUrl && (
+                  <a
+                    href={job.reportWebViewUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <Button variant="outline" size="sm" style={{ fontSize: '0.78rem' }}>
+                      <ExternalLink size={13} style={{ marginRight: 4 }} />
+                      Workspace
+                    </Button>
+                  </a>
+                )}
+              </div>
+            </div>
+
+            {job.suggestedFilename && (
+              <div style={{
+                fontFamily: 'monospace',
+                fontSize: '0.8rem',
+                color: 'var(--vira-accent)',
+                backgroundColor: 'var(--bg-card-subtle)',
+                padding: '4px 10px',
+                borderRadius: 6,
+                alignSelf: 'flex-start',
+              }}>
+                📄 {job.suggestedFilename}
+              </div>
+            )}
+
+            <button
+              onClick={() => setShowFullReport(!showFullReport)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-dim)',
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+                padding: 0,
+                alignSelf: 'flex-start',
+              }}
+            >
+              <span>{showFullReport ? 'Collapse Report Preview' : 'Expand Full Report'}</span>
+              {showFullReport ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+
+            {showFullReport && (
+              <div style={{
+                maxHeight: 320,
+                overflowY: 'auto',
+                backgroundColor: 'var(--bg-card)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 8,
+                padding: 16,
+              }}>
+                <pre style={{
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  fontFamily: 'inherit',
+                  fontSize: '0.84rem',
+                  lineHeight: 1.6,
+                  color: 'var(--text-main)',
+                  margin: 0,
+                }}>
+                  {job.reportMarkdown}
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Overview */}
         <div>

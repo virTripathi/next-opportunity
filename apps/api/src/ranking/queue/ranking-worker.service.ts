@@ -198,8 +198,17 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               if (profile) {
                 candidateContext = {
                   userId: profile.userId ?? profile.id,
+                  name: profile.name,
                   headline: profile.headline,
                   bio: profile.bio,
+                  currentCompensation: profile.currentCompensation,
+                  targetCompensation: profile.targetCompensation,
+                  openToRelocation: profile.openToRelocation,
+                  relocationLocations: JSON.parse(profile.relocationLocations || '[]'),
+                  needsVisaSponsorship: profile.needsVisaSponsorship,
+                  targetWorkModes: JSON.parse(profile.targetWorkModes || '[]'),
+                  targetSeniority: JSON.parse(profile.targetSeniority || '[]'),
+                  targetTitles: JSON.parse(profile.targetTitles || '[]'),
                   cvText: profile.documents[0]?.extractedText,
                   experienceNotes: profile.experiences
                     .map((e) => e.notes)
