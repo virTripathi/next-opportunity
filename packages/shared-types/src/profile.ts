@@ -48,6 +48,8 @@ export interface CandidateProfile<TDate = Date | string> {
   skills?: CandidateSkill[];
   excludedCompanies?: string[];
   excludedKeywords?: string[];
+  experiences?: CandidateExperience<TDate>[];
+  documents?: unknown[];
   createdAt?: TDate;
   updatedAt?: TDate;
 }
