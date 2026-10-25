@@ -1,5 +1,4 @@
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 /**
  * The result produced by a ranking provider for a single job.
@@ -36,7 +35,7 @@ export interface CandidateRankingContext {
 export abstract class RankingProvider {
   abstract rank(
     job: NormalizedJob,
-    preferences: StoredPreferences,
+    preferences: SearchPreferences<Date>,
     candidateContext?: CandidateRankingContext,
   ): Promise<RankingResult>;
 }

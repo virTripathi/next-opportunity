@@ -4,7 +4,7 @@ import { AppConfig } from '../../config/configuration';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { CandidateContext, ReconciliationService } from './reconciliation.service';
-import { DocumentExtractionResult, RawExtractedData } from './extraction.contracts';
+import { DocumentExtractionResult, RawExtractedData } from '@next-opportunity/shared-types';
 
 @Injectable()
 export class DocumentIntelligenceService {

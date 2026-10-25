@@ -4,8 +4,7 @@ import {
   RankingProvider,
   RankingResult,
 } from './contracts/ranking-provider';
-import { NormalizedJob } from '../common/types';
-import { StoredPreferences } from '../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { RankingValidationError } from '../common/errors';
 
 @Injectable()
@@ -16,7 +15,7 @@ export class RankingService {
 
   async rankJob(
     job: NormalizedJob,
-    preferences: StoredPreferences,
+    preferences: SearchPreferences<Date>,
     candidateContext?: CandidateRankingContext,
   ): Promise<RankingResult> {
     const result = await this.rankingProvider.rank(job, preferences, candidateContext);

@@ -10,7 +10,7 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Response } from 'express';
 import { RequestContext } from '../context/request-context';
-import { ApiMeta, ApiSuccessResponse } from '../types';
+import { ApiMeta, ApiSuccessResponse } from '@next-opportunity/shared-types';
 import { BYPASS_RESPONSE_ENVELOPE_KEY } from '../decorators/response.decorator';
 
 /**

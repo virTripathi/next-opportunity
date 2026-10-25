@@ -1,0 +1,53 @@
+export type WorkMode = 'remote' | 'hybrid' | 'onsite' | 'any';
+export type Seniority = 'entry' | 'mid' | 'senior' | 'lead' | 'any';
+export type EmploymentType = 'full_time' | 'part_time' | 'b2b' | 'contract' | 'internship';
+
+export interface CandidateSkill {
+  name: string;
+  category?: 'language' | 'framework' | 'database' | 'cloud_devops' | 'architecture' | 'tools' | 'other';
+  years?: number;
+  level?: 'beginner' | 'intermediate' | 'advanced' | 'expert';
+  contextSnippet?: string;
+}
+
+export interface CandidateExperience<TDate = Date | string> {
+  id?: string;
+  userId?: string;
+  type?: 'job' | 'project' | 'contract' | 'open_source' | string;
+  title: string;
+  company?: string | null;
+  location?: string | null;
+  workMode?: WorkMode | string | null;
+  employmentType?: EmploymentType | string | null;
+  startDate?: TDate | null;
+  endDate?: TDate | null;
+  isCurrent?: boolean;
+  summary?: string | null;
+  skills?: string[];
+  notes?: string | null;
+  projectUrl?: string | null;
+  displayOrder?: number;
+}
+
+export interface CandidateProfile<TDate = Date | string> {
+  id?: string;
+  userId?: string | null;
+  name: string;
+  email?: string | null;
+  headline?: string | null;
+  bio?: string | null;
+  openToRelocation?: boolean;
+  relocationLocations?: string[];
+  needsVisaSponsorship?: boolean;
+  citizenship?: string | null;
+  targetWorkTypes?: (EmploymentType | string)[];
+  targetWorkModes?: (WorkMode | string)[];
+  targetSeniority?: (Seniority | string)[];
+  targetLocations?: string[];
+  targetTitles?: string[];
+  skills?: CandidateSkill[];
+  excludedCompanies?: string[];
+  excludedKeywords?: string[];
+  createdAt?: TDate;
+  updatedAt?: TDate;
+}

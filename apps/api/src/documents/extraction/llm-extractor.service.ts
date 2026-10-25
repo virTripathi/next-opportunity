@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
-import { RawExtractedData, RawExtractedDataSchema } from './extraction.contracts';
+import { RawExtractedData, RawExtractedDataSchema } from '@next-opportunity/shared-types';
 
 @Injectable()
 export class LlmExtractorService {

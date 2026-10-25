@@ -1,6 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type {
+  ApiErrorResponse,
+  ApiMeta,
+  ApiSuccessResponse,
+  ApiValidationIssue,
+} from '@next-opportunity/shared-types';
 
-export class ApiValidationIssueDto {
+export class ApiValidationIssueDto implements ApiValidationIssue {
   @ApiProperty({ example: 'email', description: 'Field path causing validation error' })
   path!: string;
 
@@ -11,7 +17,7 @@ export class ApiValidationIssueDto {
   code?: string;
 }
 
-export class ApiMetaDto {
+export class ApiMetaDto implements ApiMeta {
   @ApiPropertyOptional({ example: 42, description: 'Total number of items available' })
   total?: number;
 
@@ -25,7 +31,7 @@ export class ApiMetaDto {
   hasMore?: boolean;
 }
 
-export class ApiSuccessEnvelopeDto {
+export class ApiSuccessEnvelopeDto implements Omit<ApiSuccessResponse, 'data'> {
   @ApiProperty({ example: true, description: 'Indicates successful execution' })
   success!: true;
 
@@ -58,7 +64,7 @@ export class ApiSuccessEnvelopeDto {
   meta?: ApiMetaDto;
 }
 
-export class ApiErrorEnvelopeDto {
+export class ApiErrorEnvelopeDto implements ApiErrorResponse {
   @ApiProperty({ example: false, description: 'Indicates failed execution' })
   success!: false;
 

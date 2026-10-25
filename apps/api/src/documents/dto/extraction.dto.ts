@@ -5,7 +5,7 @@ import {
   SeniorityEnum,
   SkillLevelEnum,
   WorkModeEnum,
-} from '../extraction/extraction.contracts';
+} from '@next-opportunity/shared-types';
 
 // ---------------------------------------------------------------------------
 // Skill & Experience DTOs

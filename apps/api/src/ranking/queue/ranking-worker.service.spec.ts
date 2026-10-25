@@ -3,9 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { RankingWorkerService } from './ranking-worker.service';
 import { RankingQueue, RankingTask } from './ranking-queue.interface';
 import { JobRepository } from '../../jobs/jobs.repository';
-import { PreferencesRepository, StoredPreferences } from '../../preferences/preferences.repository';
+import { PreferencesRepository } from '../../preferences/preferences.repository';
 import { RankingService } from '../ranking.service';
-import { JobRecord } from '../../common/types';
+import { JobRecord, SearchPreferences } from '@next-opportunity/shared-types';
 
 import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
@@ -40,7 +40,7 @@ describe('RankingWorkerService', () => {
     updatedAt: new Date(),
   };
 
-  const mockPrefs: StoredPreferences = {
+  const mockPrefs: SearchPreferences<Date> = {
     id: 'pref-default',
     name: 'default',
     targetTitles: ['TypeScript Dev'],

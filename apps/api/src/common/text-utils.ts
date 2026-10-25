@@ -1,4 +1,4 @@
-import { Seniority, WorkMode } from './types';
+import { Seniority, WorkMode } from '@next-opportunity/shared-types';
 
 /**
  * Strips HTML tags and decodes common HTML entities to return clean plain text.

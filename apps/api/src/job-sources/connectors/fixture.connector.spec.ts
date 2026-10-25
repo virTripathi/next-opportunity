@@ -1,7 +1,7 @@
 import { FixtureConnector } from '../connectors/fixture.connector';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { SearchPreferences } from '@next-opportunity/shared-types';
 
-const mockPreferences: StoredPreferences = {
+const mockPreferences: SearchPreferences<Date> = {
   id: 'pref-1',
   name: 'default',
   targetTitles: ['engineer'],

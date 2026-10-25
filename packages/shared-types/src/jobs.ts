@@ -1,0 +1,75 @@
+import { WorkMode, Seniority, EmploymentType } from './profile';
+
+export type RunStatus = 'pending' | 'running' | 'completed' | 'partial' | 'failed';
+export type SourceRunStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+export interface NormalizedJob<TDate = Date | string> {
+  sourceId: string;
+  sourceJobId: string | null;
+  canonicalUrl: string;
+  company: string;
+  title: string;
+  description: string | null;
+  location: string | null;
+  workMode: WorkMode | string | null;
+  employmentType: EmploymentType | string | null;
+  seniority: Seniority | string | null;
+  postedAt: TDate | null;
+}
+
+export interface JobRecord<TDate = Date | string> extends NormalizedJob<TDate> {
+  id: string;
+  deduplicationKey: string;
+  firstSeenAt: TDate;
+  lastSeenAt: TDate;
+  createdAt: TDate;
+  updatedAt: TDate;
+}
+
+export interface RankedJobRecord<TDate = Date | string> {
+  id: string;
+  jobId: string;
+  userId: string | null;
+  score: number;
+  coarseScore: number | null;
+  explanation: string;
+  matchedSkills: string[];
+  missingSkills: string[];
+  rankingVersion: string;
+  scoredAt: TDate;
+  job: JobRecord<TDate>;
+}
+
+export interface SearchRunSummary {
+  searchRunId: string;
+  status: RunStatus | string;
+  totalDiscovered: number;
+  totalNew: number;
+  totalDuplicate: number;
+  totalFailed: number;
+  sourceResults: SourceRunSummary[];
+}
+
+export interface SourceRunSummary {
+  sourceId: string;
+  status: SourceRunStatus | string;
+  discovered: number;
+  newJobs: number;
+  duplicates: number;
+  errorMessage?: string | null;
+}
+
+export interface SearchPreferences<TDate = Date | string> {
+  id: string;
+  userId?: string | null;
+  name: string;
+  targetTitles: string[];
+  skills: string[];
+  locations: string[];
+  workModes: (WorkMode | string)[];
+  seniority: (Seniority | string)[];
+  excludedCompanies: string[];
+  excludedKeywords: string[];
+  createdAt?: TDate;
+  updatedAt?: TDate;
+}

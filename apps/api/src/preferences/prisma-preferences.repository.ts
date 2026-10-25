@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import type { SearchPreferences } from '@next-opportunity/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dto';
-import { PreferencesRepository, StoredPreferences } from './preferences.repository';
+import { PreferencesRepository } from './preferences.repository';
 import { NotFoundError } from '../common/errors';
 
 /**
@@ -14,20 +15,20 @@ import { NotFoundError } from '../common/errors';
 export class PrismaPreferencesRepository implements PreferencesRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findDefault(): Promise<StoredPreferences | null> {
+  async findDefault(): Promise<SearchPreferences<Date> | null> {
     const row = await this.prisma.searchPreferences.findFirst({
       where: { name: 'default' },
       orderBy: { createdAt: 'asc' },
     });
-    return row ? this.toStoredPreferences(row) : null;
+    return row ? this.toSearchPreferences(row) : null;
   }
 
-  async findById(id: string): Promise<StoredPreferences | null> {
+  async findById(id: string): Promise<SearchPreferences<Date> | null> {
     const row = await this.prisma.searchPreferences.findUnique({ where: { id } });
-    return row ? this.toStoredPreferences(row) : null;
+    return row ? this.toSearchPreferences(row) : null;
   }
 
-  async create(dto: SearchPreferencesDto, userId?: string): Promise<StoredPreferences> {
+  async create(dto: SearchPreferencesDto, userId?: string): Promise<SearchPreferences<Date>> {
     const row = await this.prisma.searchPreferences.create({
       data: {
         userId,
@@ -41,10 +42,10 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
         excludedKeywords: JSON.stringify(dto.excludedKeywords ?? []),
       },
     });
-    return this.toStoredPreferences(row);
+    return this.toSearchPreferences(row);
   }
 
-  async update(id: string, dto: UpdatePreferencesDto): Promise<StoredPreferences> {
+  async update(id: string, dto: UpdatePreferencesDto): Promise<SearchPreferences<Date>> {
     const existing = await this.prisma.searchPreferences.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundError('SearchPreferences', id);
@@ -68,24 +69,24 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
         }),
       },
     });
-    return this.toStoredPreferences(row);
+    return this.toSearchPreferences(row);
   }
 
-  async findOrCreateDefault(): Promise<StoredPreferences> {
+  async findOrCreateDefault(): Promise<SearchPreferences<Date>> {
     const existing = await this.findDefault();
     if (existing) return existing;
     return this.create({ name: 'default' } as SearchPreferencesDto);
   }
 
-  async findByUserId(userId: string): Promise<StoredPreferences | null> {
+  async findByUserId(userId: string): Promise<SearchPreferences<Date> | null> {
     const row = await this.prisma.searchPreferences.findFirst({
       where: { userId },
       orderBy: { createdAt: 'desc' },
     });
-    return row ? this.toStoredPreferences(row) : null;
+    return row ? this.toSearchPreferences(row) : null;
   }
 
-  async findOrCreateForUser(userId: string): Promise<StoredPreferences> {
+  async findOrCreateForUser(userId: string): Promise<SearchPreferences<Date>> {
     const forUser = await this.findByUserId(userId);
     if (forUser) return forUser;
 
@@ -95,7 +96,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
         where: { id: defaultPrefs.id },
         data: { userId },
       });
-      return this.toStoredPreferences(updated);
+      return this.toSearchPreferences(updated);
     }
 
     return this.create(
@@ -113,7 +114,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     );
   }
 
-  private toStoredPreferences(row: {
+  private toSearchPreferences(row: {
     id: string;
     userId?: string | null;
     name: string;
@@ -126,7 +127,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     excludedKeywords: string;
     createdAt: Date;
     updatedAt: Date;
-  }): StoredPreferences {
+  }): SearchPreferences<Date> {
     return {
       id: row.id,
       userId: row.userId ?? undefined,

@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import { inferSeniority, inferWorkMode, stripHtml } from '../../common/text-utils';
 import { HttpClientService } from '../../common/http/http-client.service';
@@ -46,7 +45,7 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
 
   constructor(private readonly httpClient: HttpClientService = new HttpClientService()) {}
 
-  async fetchJobs(_preferences: StoredPreferences): Promise<NormalizedJob[]> {
+  async fetchJobs(_preferences: SearchPreferences<Date>): Promise<NormalizedJob[]> {
     try {
       this.logger.log('HnWhoIsHiringConnector: discovering latest monthly hiring thread...');
 

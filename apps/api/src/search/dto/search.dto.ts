@@ -1,4 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type {
+  JobRecord,
+  RankedJobRecord,
+  RunStatus,
+  SearchRunSummary,
+  SourceRunStatus,
+  SourceRunSummary,
+} from '@next-opportunity/shared-types';
 
 export class RunSearchDto {
   @ApiPropertyOptional({
@@ -8,12 +16,12 @@ export class RunSearchDto {
   preferencesId?: string;
 }
 
-export class SourceRunSummaryDto {
+export class SourceRunSummaryDto implements SourceRunSummary {
   @ApiProperty({ example: 'fixture', description: 'Connector source identifier' })
   sourceId!: string;
 
   @ApiProperty({ example: 'completed', enum: ['pending', 'running', 'completed', 'failed'] })
-  status!: string;
+  status!: SourceRunStatus | string;
 
   @ApiProperty({ example: 25, description: 'Number of jobs discovered from this source' })
   discovered!: number;
@@ -32,7 +40,7 @@ export class SourceRunSummaryDto {
   errorMessage?: string | null;
 }
 
-export class SearchRunSummaryDto {
+export class SearchRunSummaryDto implements SearchRunSummary {
   @ApiProperty({
     example: 'run_550e8400-e29b-41d4-a716-446655440000',
     description: 'Unique search run identifier',
@@ -43,7 +51,7 @@ export class SearchRunSummaryDto {
     example: 'completed',
     enum: ['pending', 'running', 'completed', 'partial', 'failed'],
   })
-  status!: string;
+  status!: RunStatus | string;
 
   @ApiProperty({ example: 50, description: 'Total jobs discovered across all connectors' })
   totalDiscovered!: number;
@@ -93,7 +101,7 @@ export class SearchRunRecordDto {
   totalFailed!: number;
 }
 
-export class JobRecordDto {
+export class JobRecordDto implements JobRecord<Date> {
   @ApiProperty({ example: 'job_550e8400-e29b-41d4-a716-446655440000', description: 'Job UUID' })
   id!: string;
 
@@ -105,7 +113,7 @@ export class JobRecordDto {
     nullable: true,
     description: 'Source-specific job ID',
   })
-  sourceJobId?: string | null;
+  sourceJobId!: string | null;
 
   @ApiProperty({ example: 'a8b7c6d5e4f3210...', description: 'Unique hash key for deduplication' })
   deduplicationKey!: string;
@@ -126,34 +134,34 @@ export class JobRecordDto {
     example: 'We are seeking an experienced distributed systems engineer...',
     nullable: true,
   })
-  description?: string | null;
+  description!: string | null;
 
   @ApiPropertyOptional({ example: 'Berlin, Germany', nullable: true })
-  location?: string | null;
+  location!: string | null;
 
   @ApiPropertyOptional({
     example: 'remote',
     enum: ['remote', 'hybrid', 'onsite', 'any'],
     nullable: true,
   })
-  workMode?: string | null;
+  workMode!: string | null;
 
   @ApiPropertyOptional({
     example: 'full_time',
     enum: ['full_time', 'part_time', 'contract', 'internship'],
     nullable: true,
   })
-  employmentType?: string | null;
+  employmentType!: string | null;
 
   @ApiPropertyOptional({
     example: 'senior',
     enum: ['entry', 'mid', 'senior', 'lead', 'any'],
     nullable: true,
   })
-  seniority?: string | null;
+  seniority!: string | null;
 
   @ApiPropertyOptional({ example: '2026-10-24T12:00:00.000Z', nullable: true })
-  postedAt?: Date | null;
+  postedAt!: Date | null;
 
   @ApiProperty({ example: '2026-10-24T18:00:00.000Z' })
   firstSeenAt!: Date;
@@ -190,7 +198,7 @@ export class RankingProcessResultDto {
   processed!: number;
 }
 
-export class RankedJobScoreDto {
+export class RankedJobScoreDto implements RankedJobRecord<Date> {
   @ApiProperty({ example: 'score_550e8400-e29b-41d4-a716-446655440000' })
   id!: string;
 
@@ -198,7 +206,7 @@ export class RankedJobScoreDto {
   jobId!: string;
 
   @ApiPropertyOptional({ example: 'usr_8c22ab88-6677-44aa-99aa-123456789abc', nullable: true })
-  userId?: string | null;
+  userId!: string | null;
 
   @ApiProperty({ example: 0.92, description: 'AI match score (0.0 to 1.0)' })
   score!: number;
@@ -208,7 +216,7 @@ export class RankedJobScoreDto {
     nullable: true,
     description: 'Stage 2 coarse NLP overlap score',
   })
-  coarseScore?: number | null;
+  coarseScore!: number | null;
 
   @ApiProperty({ example: 'Strong alignment with distributed systems and NestJS requirements.' })
   explanation!: string;

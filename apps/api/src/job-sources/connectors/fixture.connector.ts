@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 
 /**
@@ -27,7 +26,7 @@ export class FixtureConnector implements JobSourceConnector {
 
   private readonly logger = new Logger(FixtureConnector.name);
 
-  async fetchJobs(_preferences: StoredPreferences): Promise<NormalizedJob[]> {
+  async fetchJobs(_preferences: SearchPreferences<Date>): Promise<NormalizedJob[]> {
     this.logger.debug('FixtureConnector: returning deterministic fixture jobs');
 
     return FIXTURE_JOBS;

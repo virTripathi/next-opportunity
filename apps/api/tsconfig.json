@@ -10,6 +10,9 @@
     "sourceMap": true,
     "outDir": "./dist",
     "baseUrl": "./",
+    "paths": {
+      "@next-opportunity/shared-types": ["../../packages/shared-types/src"]
+    },
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,

@@ -1,5 +1,4 @@
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
 
 export function buildRankingSystemPrompt(): string {
@@ -34,7 +33,7 @@ export function buildRankingSystemPrompt(): string {
 
 export function buildRankingUserPrompt(
   job: NormalizedJob,
-  preferences: StoredPreferences,
+  preferences: SearchPreferences<Date>,
   candidateContext?: CandidateRankingContext,
 ): string {
   const truncatedDesc = job.description

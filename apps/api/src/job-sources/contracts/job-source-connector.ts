@@ -1,5 +1,4 @@
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 /**
  * Contract that every job-source connector must implement.
@@ -30,5 +29,5 @@ export abstract class JobSourceConnector {
    * - Must not retain or log sensitive user data.
    * - Real network connectors must comply with the source's terms of service.
    */
-  abstract fetchJobs(preferences: StoredPreferences): Promise<NormalizedJob[]>;
+  abstract fetchJobs(preferences: SearchPreferences<Date>): Promise<NormalizedJob[]>;
 }

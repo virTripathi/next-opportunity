@@ -1,8 +1,7 @@
 import { SearchService } from './search.service';
-import { StoredPreferences } from '../preferences/preferences.repository';
 import { HardFilterService } from '../ranking/funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../ranking/funnel/local-coarse-matcher.service';
-import { NormalizedJob } from '../common/types';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 describe('SearchService (with Funnel)', () => {
   let searchService: SearchService;
@@ -15,7 +14,7 @@ describe('SearchService (with Funnel)', () => {
   let hardFilter: HardFilterService;
   let coarseMatcher: LocalCoarseMatcher;
 
-  const mockPreferences: StoredPreferences = {
+  const mockPreferences: SearchPreferences<Date> = {
     id: 'pref-1',
     name: 'default',
     targetTitles: ['Backend Engineer'],

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PreferencesRepository, StoredPreferences } from './preferences.repository';
+import type { SearchPreferences } from '@next-opportunity/shared-types';
+import { PreferencesRepository } from './preferences.repository';
 import { SearchPreferencesSchema, UpdatePreferencesSchema } from './dto/preferences.dto';
 import { NotFoundError } from '../common/errors';
 
@@ -9,29 +10,29 @@ export class PreferencesService {
 
   constructor(private readonly preferencesRepository: PreferencesRepository) {}
 
-  async getDefault(): Promise<StoredPreferences> {
+  async getDefault(): Promise<SearchPreferences<Date>> {
     return this.preferencesRepository.findOrCreateDefault();
   }
 
-  async findOrCreateForUser(userId: string): Promise<StoredPreferences> {
+  async findOrCreateForUser(userId: string): Promise<SearchPreferences<Date>> {
     if (this.preferencesRepository.findOrCreateForUser) {
       return this.preferencesRepository.findOrCreateForUser(userId);
     }
     return this.getDefault();
   }
 
-  async getById(id: string): Promise<StoredPreferences> {
+  async getById(id: string): Promise<SearchPreferences<Date>> {
     const prefs = await this.preferencesRepository.findById(id);
     if (!prefs) throw new NotFoundError('SearchPreferences', id);
     return prefs;
   }
 
-  async createPreferences(raw: unknown): Promise<StoredPreferences> {
+  async createPreferences(raw: unknown): Promise<SearchPreferences<Date>> {
     const dto = SearchPreferencesSchema.parse(raw);
     return this.preferencesRepository.create(dto);
   }
 
-  async updatePreferences(id: string, raw: unknown): Promise<StoredPreferences> {
+  async updatePreferences(id: string, raw: unknown): Promise<SearchPreferences<Date>> {
     const dto = UpdatePreferencesSchema.parse(raw);
     return this.preferencesRepository.update(id, dto);
   }

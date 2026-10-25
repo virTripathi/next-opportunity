@@ -3,8 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ModelRanker } from './model.ranker';
 import { BaselineRanker } from './baseline.ranker';
 import { LlmHarness } from './harness/llm-harness.interface';
-import { NormalizedJob } from '../common/types';
-import { StoredPreferences } from '../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 describe('ModelRanker', () => {
   let modelRanker: ModelRanker;
@@ -26,7 +25,7 @@ describe('ModelRanker', () => {
     postedAt: new Date(),
   };
 
-  const mockPreferences: StoredPreferences = {
+  const mockPreferences: SearchPreferences<Date> = {
     id: 'pref-1',
     name: 'default',
     targetTitles: ['Backend Engineer'],

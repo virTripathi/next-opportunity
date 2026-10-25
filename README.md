@@ -328,15 +328,15 @@ Next-Opportunity supports candidate profiles, past work experiences with persona
 1. Create a class implementing `JobSourceConnector` in `src/job-sources/connectors/`:
    ```typescript
    import { Injectable } from '@nestjs/common';
-   import { JobSourceConnector, NormalizedJob } from '../contracts/job-source-connector';
-   import { StoredPreferences } from '../../preferences/preferences.repository';
+   import { JobSourceConnector } from '../contracts/job-source-connector';
+   import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
    @Injectable()
    export class GreenhouseConnector implements JobSourceConnector {
      readonly sourceId = 'greenhouse';
      readonly displayName = 'Greenhouse Job Board';
 
-     async fetchJobs(preferences: StoredPreferences): Promise<NormalizedJob[]> {
+     async fetchJobs(preferences: SearchPreferences<Date>): Promise<NormalizedJob[]> {
        // Fetch and normalize jobs...
      }
    }

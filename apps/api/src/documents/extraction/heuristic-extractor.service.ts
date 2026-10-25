@@ -1,13 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  DocumentSeniority as Seniority,
+  DocumentWorkMode as WorkMode,
   ExtractedExperience,
   ExtractedSkill,
   ExtractedSkillCategory,
   RawExtractedData,
-  Seniority,
   SkillLevel,
-  WorkMode,
-} from './extraction.contracts';
+} from '@next-opportunity/shared-types';
 
 interface SkillDefinition {
   name: string;

@@ -1,4 +1,4 @@
-import { NormalizedJob, JobRecord } from '../common/types';
+import { NormalizedJob, JobRecord } from '@next-opportunity/shared-types';
 import crypto from 'crypto';
 
 /**

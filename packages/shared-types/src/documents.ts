@@ -1,4 +1,28 @@
 import { z } from 'zod';
+import { WorkMode, Seniority, EmploymentType, CandidateSkill, CandidateExperience, CandidateProfile } from './profile';
+
+export type StorageProviderType = 'google_drive' | 'local';
+
+export interface UserDocument<TDate = Date | string> {
+  id: string;
+  userId: string;
+  type: 'cv' | 'cover_letter_draft' | 'portfolio' | 'other' | string;
+  title: string;
+  targetRole?: string | null;
+  isPrimary: boolean;
+  storageProvider: StorageProviderType | string;
+  storageKey: string;
+  storageLocation?: string | null;
+  fileName: string;
+  mimeType: string;
+  fileSize?: number | null;
+  fileHash?: string | null;
+  webViewUrl?: string | null;
+  extractedText?: string | null;
+  lastSyncedAt?: TDate | null;
+  createdAt?: TDate;
+  updatedAt?: TDate;
+}
 
 export const ExtractedSkillCategoryEnum = z.enum([
   'language',
@@ -15,10 +39,10 @@ export const SkillLevelEnum = z.enum(['beginner', 'intermediate', 'advanced', 'e
 export type SkillLevel = z.infer<typeof SkillLevelEnum>;
 
 export const SeniorityEnum = z.enum(['entry', 'mid', 'senior', 'lead']);
-export type Seniority = z.infer<typeof SeniorityEnum>;
+export type DocumentSeniority = z.infer<typeof SeniorityEnum>;
 
 export const WorkModeEnum = z.enum(['remote', 'hybrid', 'onsite']);
-export type WorkMode = z.infer<typeof WorkModeEnum>;
+export type DocumentWorkMode = z.infer<typeof WorkModeEnum>;
 
 export const ExtractedSkillSchema = z.object({
   name: z.string().min(1),
@@ -80,3 +104,41 @@ export const DocumentExtractionResultSchema = z.object({
   diff: ExtractionDiffSchema,
 });
 export type DocumentExtractionResult = z.infer<typeof DocumentExtractionResultSchema>;
+
+export interface ApplyExtractionRequest {
+  approvedSkills?: ExtractedSkill[];
+  approvedTitles?: string[];
+  approvedSeniority?: Seniority[];
+  approvedWorkModes?: WorkMode[];
+  headline?: string;
+  bioSummary?: string;
+  syncPreferences?: boolean;
+}
+
+export interface ApplyExtractionResponse {
+  appliedSkillsCount: number;
+  appliedTitlesCount: number;
+  preferencesSynced: boolean;
+  profile: CandidateProfile;
+}
+
+export type DocumentType = 'cv' | 'cover_letter_draft' | 'portfolio' | 'other';
+
+export interface CandidateDocument<TDate = Date | string> {
+  id: string;
+  userId: string;
+  type: DocumentType | string;
+  title: string;
+  targetRole?: string | null;
+  isPrimary: boolean;
+  mimeType: string;
+  fileSizeBytes: number;
+  storageProvider: StorageProviderType | string;
+  storageRef: string;
+  version: number;
+  extractedText?: string | null;
+  extractedData?: RawExtractedData | null;
+  lastParsedAt?: TDate | null;
+  createdAt: TDate;
+  updatedAt: TDate;
+}

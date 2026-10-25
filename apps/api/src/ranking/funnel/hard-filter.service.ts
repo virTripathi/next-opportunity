@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 export interface HardFilterResult {
   passed: boolean;
@@ -16,7 +15,7 @@ export interface HardFilterResult {
 export class HardFilterService {
   private readonly logger = new Logger(HardFilterService.name);
 
-  evaluate(job: NormalizedJob, preferences: StoredPreferences): HardFilterResult {
+  evaluate(job: NormalizedJob, preferences: SearchPreferences<Date>): HardFilterResult {
     // 1. Excluded companies check
     const excludedCompanies = preferences.excludedCompanies ?? [];
     if (excludedCompanies.length > 0) {

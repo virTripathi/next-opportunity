@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { AppConfig } from '../../config/configuration';
 
 export interface CoarseMatchResult {
@@ -51,7 +50,7 @@ export class LocalCoarseMatcher {
     );
   }
 
-  score(job: NormalizedJob, preferences: StoredPreferences): CoarseMatchResult {
+  score(job: NormalizedJob, preferences: SearchPreferences<Date>): CoarseMatchResult {
     const jobText = `${job.title} ${job.description ?? ''} ${job.company}`.toLowerCase();
     const userSkills = (preferences.skills ?? [])
       .map((s) => s.toLowerCase().trim())

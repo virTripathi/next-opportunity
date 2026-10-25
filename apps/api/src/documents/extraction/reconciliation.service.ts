@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   DocumentExtractionResult,
+  DocumentSeniority as Seniority,
+  DocumentWorkMode as WorkMode,
   ExtractedSkill,
   ExtractionDiff,
   RawExtractedData,
-  Seniority,
-  WorkMode,
-} from './extraction.contracts';
+} from '@next-opportunity/shared-types';
 
 export interface CandidateContext {
   profile?: {

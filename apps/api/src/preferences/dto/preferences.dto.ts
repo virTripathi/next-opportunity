@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import type { WorkMode, Seniority, SearchPreferences } from '@next-opportunity/shared-types';
 
-const WorkModeSchema = z.enum(['remote', 'hybrid', 'onsite', 'any']);
-const SenioritySchema = z.enum(['entry', 'mid', 'senior', 'lead', 'any']);
+export const WorkModeSchema: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);
+export const SenioritySchema: z.ZodType<Seniority> = z.enum(['entry', 'mid', 'senior', 'lead', 'any']);
 
 export const SearchPreferencesSchema = z.object({
   name: z.string().min(1).max(100).default('default'),
@@ -14,7 +15,10 @@ export const SearchPreferencesSchema = z.object({
   excludedKeywords: z.array(z.string().min(1).max(200)).max(100).default([]),
 });
 
-export type SearchPreferencesDto = z.infer<typeof SearchPreferencesSchema>;
+export type SearchPreferencesDto = Omit<
+  SearchPreferences<Date | string>,
+  'id' | 'userId' | 'createdAt' | 'updatedAt'
+>;
 
 export const UpdatePreferencesSchema = SearchPreferencesSchema.partial().omit({ name: true });
-export type UpdatePreferencesDto = z.infer<typeof UpdatePreferencesSchema>;
+export type UpdatePreferencesDto = Partial<Omit<SearchPreferencesDto, 'name'>>;

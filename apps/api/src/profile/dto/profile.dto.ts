@@ -1,17 +1,38 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import type {
+  CandidateExperience,
+  CandidateProfile,
+  CandidateSkill,
+  EmploymentType,
+  Seniority,
+  WorkMode,
+} from '@next-opportunity/shared-types';
 
-export const WorkTypeEnum = z.enum(['full_time', 'b2b', 'part_time']);
-export const WorkModeEnum = z.enum(['remote', 'hybrid', 'onsite']);
-export const SeniorityEnum = z.enum(['entry', 'mid', 'senior', 'lead']);
+export const WorkTypeEnum: z.ZodType<EmploymentType> = z.enum([
+  'full_time',
+  'part_time',
+  'b2b',
+  'contract',
+  'internship',
+]);
+export const WorkModeEnum: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);
+export const SeniorityEnum: z.ZodType<Seniority> = z.enum(['entry', 'mid', 'senior', 'lead', 'any']);
+
+export const SkillLevelEnum: z.ZodType<NonNullable<CandidateSkill['level']>> = z.enum([
+  'beginner',
+  'intermediate',
+  'advanced',
+  'expert',
+]);
 
 export const SkillItemSchema = z.object({
   name: z.string().min(1),
   years: z.number().nonnegative().optional(),
-  level: z.enum(['beginner', 'intermediate', 'advanced', 'expert']).optional(),
+  level: SkillLevelEnum.optional(),
 });
 
-export class SkillItemDto {
+export class SkillItemDto implements CandidateSkill {
   @ApiProperty({ example: 'TypeScript', description: 'Skill or technology name' })
   name!: string;
 
@@ -23,7 +44,7 @@ export class SkillItemDto {
     enum: ['beginner', 'intermediate', 'advanced', 'expert'],
     description: 'Self-assessed proficiency level',
   })
-  level?: 'beginner' | 'intermediate' | 'advanced' | 'expert';
+  level?: CandidateSkill['level'];
 }
 
 export const UpsertProfileSchema = z.object({
@@ -51,7 +72,7 @@ export const UpsertProfileSchema = z.object({
   excludedKeywords: z.array(z.string()).default([]),
 });
 
-export class UpsertProfileDto {
+export class UpsertProfileDto implements Partial<CandidateProfile<Date | string>> {
   @ApiProperty({ example: 'Jane Doe', description: 'Full candidate name' })
   name!: string;
 
@@ -98,30 +119,30 @@ export class UpsertProfileDto {
 
   @ApiPropertyOptional({
     example: ['full_time', 'b2b'],
-    enum: ['full_time', 'b2b', 'part_time'],
+    enum: ['full_time', 'part_time', 'b2b', 'contract', 'internship'],
     isArray: true,
     default: ['full_time'],
     description: 'Target employment formats',
   })
-  targetWorkTypes?: ('full_time' | 'b2b' | 'part_time')[];
+  targetWorkTypes?: (EmploymentType | string)[];
 
   @ApiPropertyOptional({
     example: ['remote', 'hybrid'],
-    enum: ['remote', 'hybrid', 'onsite'],
+    enum: ['remote', 'hybrid', 'onsite', 'any'],
     isArray: true,
     default: ['remote'],
     description: 'Target work modes',
   })
-  targetWorkModes?: ('remote' | 'hybrid' | 'onsite')[];
+  targetWorkModes?: (WorkMode | string)[];
 
   @ApiPropertyOptional({
     example: ['senior', 'lead'],
-    enum: ['entry', 'mid', 'senior', 'lead'],
+    enum: ['entry', 'mid', 'senior', 'lead', 'any'],
     isArray: true,
     default: ['senior'],
     description: 'Target seniority levels',
   })
-  targetSeniority?: ('entry' | 'mid' | 'senior' | 'lead')[];
+  targetSeniority?: (Seniority | string)[];
 
   @ApiPropertyOptional({
     example: ['Remote US', 'Berlin'],
@@ -180,14 +201,14 @@ export const CreateExperienceSchema = z.object({
   displayOrder: z.number().int().default(0),
 });
 
-export class CreateExperienceDto {
+export class CreateExperienceDto implements Partial<CandidateExperience<Date | string>> {
   @ApiPropertyOptional({
     example: 'job',
     enum: ['job', 'project', 'contract', 'open_source'],
     default: 'job',
     description: 'Experience classification',
   })
-  type?: 'job' | 'project' | 'contract' | 'open_source';
+  type?: CandidateExperience['type'];
 
   @ApiProperty({ example: 'Senior Backend Engineer', description: 'Job title or project name' })
   title!: string;
@@ -200,17 +221,17 @@ export class CreateExperienceDto {
 
   @ApiPropertyOptional({
     example: 'remote',
-    enum: ['remote', 'hybrid', 'onsite'],
+    enum: ['remote', 'hybrid', 'onsite', 'any'],
     description: 'Work mode',
   })
-  workMode?: 'remote' | 'hybrid' | 'onsite';
+  workMode?: WorkMode | string | null;
 
   @ApiPropertyOptional({
     example: 'full_time',
-    enum: ['full_time', 'b2b', 'part_time'],
+    enum: ['full_time', 'part_time', 'b2b', 'contract', 'internship'],
     description: 'Employment arrangement',
   })
-  employmentType?: 'full_time' | 'b2b' | 'part_time';
+  employmentType?: EmploymentType | string | null;
 
   @ApiPropertyOptional({
     example: '2022-03-01T00:00:00.000Z',
@@ -267,7 +288,7 @@ export const UpdateExperienceSchema = CreateExperienceSchema.partial();
 
 export class UpdateExperienceDto extends PartialType(CreateExperienceDto) {}
 
-export class ExperienceResponseDto {
+export class ExperienceResponseDto implements CandidateExperience<Date | string> {
   @ApiProperty({
     example: 'exp_550e8400-e29b-41d4-a716-446655440000',
     description: 'Experience record unique ID',
@@ -281,7 +302,7 @@ export class ExperienceResponseDto {
   userId!: string;
 
   @ApiProperty({ example: 'job', enum: ['job', 'project', 'contract', 'open_source'] })
-  type!: string;
+  type!: CandidateExperience['type'];
 
   @ApiProperty({ example: 'Senior Backend Engineer' })
   title!: string;
@@ -293,10 +314,10 @@ export class ExperienceResponseDto {
   location?: string | null;
 
   @ApiPropertyOptional({ example: 'remote', nullable: true })
-  workMode?: string | null;
+  workMode?: WorkMode | string | null;
 
   @ApiPropertyOptional({ example: 'full_time', nullable: true })
-  employmentType?: string | null;
+  employmentType?: EmploymentType | string | null;
 
   @ApiPropertyOptional({ example: '2022-03-01T00:00:00.000Z', nullable: true })
   startDate?: Date | null;
@@ -332,7 +353,7 @@ export class ExperienceResponseDto {
   updatedAt!: Date;
 }
 
-export class ProfileResponseDto {
+export class ProfileResponseDto implements CandidateProfile<Date | string> {
   @ApiProperty({ example: 'usr_8c22ab88-6677-44aa-99aa-123456789abc' })
   id!: string;
 
@@ -364,13 +385,13 @@ export class ProfileResponseDto {
   citizenship?: string | null;
 
   @ApiProperty({ example: ['full_time', 'b2b'], type: [String] })
-  targetWorkTypes!: string[];
+  targetWorkTypes!: (EmploymentType | string)[];
 
   @ApiProperty({ example: ['remote'], type: [String] })
-  targetWorkModes!: string[];
+  targetWorkModes!: (WorkMode | string)[];
 
   @ApiProperty({ example: ['senior'], type: [String] })
-  targetSeniority!: string[];
+  targetSeniority!: (Seniority | string)[];
 
   @ApiProperty({ example: ['Remote US'], type: [String] })
   targetLocations!: string[];

@@ -1,7 +1,6 @@
 import { HardFilterService } from '../../ranking/funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../../ranking/funnel/local-coarse-matcher.service';
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { ConfigService } from '@nestjs/config';
 
 describe('Search Preferences Synchronization & Funnel Integration (NO-904)', () => {
@@ -28,7 +27,7 @@ describe('Search Preferences Synchronization & Funnel Integration (NO-904)', () 
 
   it('should immediately feed approved extracted skills into Stage 2 Coarse Matcher', () => {
     // 1. Candidate's preferences BEFORE document intelligence extraction (empty/generic)
-    const initialPreferences: StoredPreferences = {
+    const initialPreferences: SearchPreferences<Date> = {
       id: 'pref-1',
       userId: 'cand-1',
       name: 'default',
@@ -82,7 +81,7 @@ describe('Search Preferences Synchronization & Funnel Integration (NO-904)', () 
     const approvedTargetTitles = ['Staff Backend Engineer'];
 
     // 3. Search preferences synchronized:
-    const synchronizedPreferences: StoredPreferences = {
+    const synchronizedPreferences: SearchPreferences<Date> = {
       ...initialPreferences,
       skills: [...initialPreferences.skills, ...approvedExtractedSkills],
       targetTitles: [...initialPreferences.targetTitles, ...approvedTargetTitles],
@@ -108,7 +107,7 @@ describe('Search Preferences Synchronization & Funnel Integration (NO-904)', () 
 
   it('should immediately enforce approved work mode and exclusions in Stage 1 Hard Filter', () => {
     // Synchronized preferences with strict remote work mode and excluded company
-    const synchronizedPreferences: StoredPreferences = {
+    const synchronizedPreferences: SearchPreferences<Date> = {
       id: 'pref-2',
       userId: 'cand-2',
       name: 'default',

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { CandidateProfile, CandidateExperience } from '@next-opportunity/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { CreateExperienceDto, UpdateExperienceDto, UpsertProfileDto } from './dto/profile.dto';
 
@@ -9,7 +10,7 @@ export class ProfileService {
   /**
    * Retrieves profile by ID or returns the default candidate profile.
    */
-  async getProfile(userId = 'default-user') {
+  async getProfile(userId = 'default-user'): Promise<CandidateProfile<Date>> {
     let profile = await this.prisma.userProfile.findFirst({
       where: {
         OR: [{ id: userId }, { userId: userId }],
@@ -47,7 +48,10 @@ export class ProfileService {
     return this.deserializeProfile(profile);
   }
 
-  async upsertProfile(userId = 'default-user', dto: UpsertProfileDto) {
+  async upsertProfile(
+    userId = 'default-user',
+    dto: UpsertProfileDto,
+  ): Promise<CandidateProfile<Date>> {
     const data = {
       name: dto.name,
       headline: dto.headline,
@@ -87,7 +91,7 @@ export class ProfileService {
   // Work Experiences & Past Projects
   // ---------------------------------------------------------------------------
 
-  async listExperiences(userId = 'default-user') {
+  async listExperiences(userId = 'default-user'): Promise<CandidateExperience<Date>[]> {
     const experiences = await this.prisma.userExperience.findMany({
       where: { userId },
       orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
@@ -99,7 +103,10 @@ export class ProfileService {
     }));
   }
 
-  async addExperience(userId = 'default-user', dto: CreateExperienceDto) {
+  async addExperience(
+    userId = 'default-user',
+    dto: CreateExperienceDto,
+  ): Promise<CandidateExperience<Date>> {
     // Ensure profile exists
     await this.getProfile(userId);
 
@@ -129,7 +136,10 @@ export class ProfileService {
     };
   }
 
-  async updateExperience(id: string, dto: UpdateExperienceDto) {
+  async updateExperience(
+    id: string,
+    dto: UpdateExperienceDto,
+  ): Promise<CandidateExperience<Date>> {
     const existing = await this.prisma.userExperience.findUnique({
       where: { id },
     });
@@ -167,7 +177,7 @@ export class ProfileService {
     };
   }
 
-  async deleteExperience(id: string) {
+  async deleteExperience(id: string): Promise<CandidateExperience<Date>> {
     const existing = await this.prisma.userExperience.findUnique({
       where: { id },
     });
@@ -175,9 +185,14 @@ export class ProfileService {
       throw new NotFoundException(`Experience entry with ID "${id}" not found`);
     }
 
-    return this.prisma.userExperience.delete({
+    const deleted = await this.prisma.userExperience.delete({
       where: { id },
     });
+
+    return {
+      ...deleted,
+      skills: this.safeParseJson(deleted.skills, []),
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -186,7 +201,15 @@ export class ProfileService {
 
   private deserializeProfile<
     T extends {
+      id: string;
+      userId?: string | null;
+      name: string;
+      headline?: string | null;
+      bio?: string | null;
+      openToRelocation?: boolean;
       relocationLocations: string;
+      needsVisaSponsorship?: boolean;
+      citizenship?: string | null;
       targetWorkTypes: string;
       targetWorkModes: string;
       targetSeniority: string;
@@ -195,15 +218,25 @@ export class ProfileService {
       skills: string;
       excludedCompanies: string;
       excludedKeywords: string;
-      experiences?: Array<{ skills: string }>;
+      createdAt?: Date;
+      updatedAt?: Date;
+      experiences?: Array<Record<string, unknown> & { skills: string }>;
       user?: { email: string } | null;
       email?: string | null;
     },
-  >(raw: T) {
+  >(raw: T): CandidateProfile<Date> {
     return {
       ...raw,
+      id: raw.id,
+      userId: raw.userId ?? undefined,
+      name: raw.name,
       email: raw.user?.email ?? raw.email ?? null,
+      headline: raw.headline ?? null,
+      bio: raw.bio ?? null,
+      openToRelocation: raw.openToRelocation ?? false,
       relocationLocations: this.safeParseJson(raw.relocationLocations, []),
+      needsVisaSponsorship: raw.needsVisaSponsorship ?? false,
+      citizenship: raw.citizenship ?? null,
       targetWorkTypes: this.safeParseJson(raw.targetWorkTypes, []),
       targetWorkModes: this.safeParseJson(raw.targetWorkModes, []),
       targetSeniority: this.safeParseJson(raw.targetSeniority, []),
@@ -212,10 +245,12 @@ export class ProfileService {
       skills: this.safeParseJson(raw.skills, []),
       excludedCompanies: this.safeParseJson(raw.excludedCompanies, []),
       excludedKeywords: this.safeParseJson(raw.excludedKeywords, []),
+      createdAt: raw.createdAt,
+      updatedAt: raw.updatedAt,
       experiences: (raw.experiences ?? []).map((exp) => ({
         ...exp,
         skills: this.safeParseJson(exp.skills, []),
-      })),
+      })) as unknown as CandidateExperience<Date>[],
     };
   }
 

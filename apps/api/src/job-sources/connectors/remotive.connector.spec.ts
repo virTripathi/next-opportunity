@@ -1,7 +1,7 @@
 import { RemotiveConnector } from './remotive.connector';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { SearchPreferences } from '@next-opportunity/shared-types';
 
-const mockPreferences: StoredPreferences = {
+const mockPreferences: SearchPreferences<Date> = {
   id: 'pref-1',
   name: 'default',
   targetTitles: ['Backend Engineer'],

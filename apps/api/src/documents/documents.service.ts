@@ -14,7 +14,7 @@ import { AppConfig } from '../config/configuration';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
-import { DocumentExtractionResult } from './extraction/extraction.contracts';
+import { DocumentExtractionResult } from '@next-opportunity/shared-types';
 import { ApplyExtractionDto, ApplyExtractionResponseDto } from './dto/extraction.dto';
 import {
   CreateDocumentInput,

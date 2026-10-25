@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../storage/prisma.service';
 import { JobRepository, FindJobsOptions, FindRankedJobsOptions } from './jobs.repository';
-import { NormalizedJob, JobRecord, RankedJobRecord } from '../common/types';
+import { NormalizedJob, JobRecord, RankedJobRecord } from '@next-opportunity/shared-types';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 

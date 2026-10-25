@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { UserDocument } from '@next-opportunity/shared-types';
 
 export const DocumentTypeEnum = z.enum(['cv', 'cover_letter_draft', 'portfolio', 'other']);
 
@@ -275,7 +276,7 @@ export class GoogleOAuthCallbackDto {
 // Response DTOs
 // ---------------------------------------------------------------------------
 
-export class DocumentResponseDto {
+export class DocumentResponseDto implements UserDocument<Date> {
   @ApiProperty({
     example: 'doc_550e8400-e29b-41d4-a716-446655440000',
     description: 'Document UUID',

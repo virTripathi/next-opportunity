@@ -4,7 +4,7 @@ import { DocumentIntelligenceService } from './document-intelligence.service';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { ReconciliationService } from './reconciliation.service';
-import { RawExtractedData } from './extraction.contracts';
+import { RawExtractedData } from '@next-opportunity/shared-types';
 
 describe('DocumentIntelligenceService', () => {
   let service: DocumentIntelligenceService;

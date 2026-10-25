@@ -1,6 +1,5 @@
 import { HardFilterService } from './hard-filter.service';
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 describe('HardFilterService', () => {
   let service: HardFilterService;
@@ -23,7 +22,7 @@ describe('HardFilterService', () => {
     postedAt: new Date(),
   };
 
-  const basePreferences: StoredPreferences = {
+  const basePreferences: SearchPreferences<Date> = {
     id: 'pref-1',
     name: 'default',
     targetTitles: ['Backend Engineer'],
@@ -43,7 +42,7 @@ describe('HardFilterService', () => {
   });
 
   it('should reject jobs from excluded companies (case-insensitive substring)', () => {
-    const prefs: StoredPreferences = {
+    const prefs: SearchPreferences<Date> = {
       ...basePreferences,
       excludedCompanies: ['stripe'],
     };
@@ -53,7 +52,7 @@ describe('HardFilterService', () => {
   });
 
   it('should reject jobs containing excluded keywords', () => {
-    const prefs: StoredPreferences = {
+    const prefs: SearchPreferences<Date> = {
       ...basePreferences,
       excludedKeywords: ['payment'],
     };
@@ -67,7 +66,7 @@ describe('HardFilterService', () => {
       ...baseJob,
       workMode: 'onsite',
     };
-    const strictRemotePrefs: StoredPreferences = {
+    const strictRemotePrefs: SearchPreferences<Date> = {
       ...basePreferences,
       workModes: ['remote'],
     };
@@ -81,7 +80,7 @@ describe('HardFilterService', () => {
       ...baseJob,
       seniority: 'lead',
     };
-    const entryPrefs: StoredPreferences = {
+    const entryPrefs: SearchPreferences<Date> = {
       ...basePreferences,
       seniority: ['entry'],
     };

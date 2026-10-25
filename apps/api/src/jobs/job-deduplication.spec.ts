@@ -1,5 +1,5 @@
 import { buildDeduplicationKey } from './job-deduplication';
-import { NormalizedJob } from '../common/types';
+import { NormalizedJob } from '@next-opportunity/shared-types';
 
 const baseJob: NormalizedJob = {
   sourceId: 'fixture',

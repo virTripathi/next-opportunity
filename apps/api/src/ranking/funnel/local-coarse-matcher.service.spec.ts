@@ -1,7 +1,6 @@
 import { LocalCoarseMatcher } from './local-coarse-matcher.service';
 import { ConfigService } from '@nestjs/config';
-import { NormalizedJob } from '../../common/types';
-import { StoredPreferences } from '../../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 describe('LocalCoarseMatcher', () => {
   let matcher: LocalCoarseMatcher;
@@ -46,7 +45,7 @@ describe('LocalCoarseMatcher', () => {
     postedAt: new Date(),
   };
 
-  const preferences: StoredPreferences = {
+  const preferences: SearchPreferences<Date> = {
     id: 'pref-1',
     name: 'default',
     targetTitles: ['Senior Backend Engineer'],

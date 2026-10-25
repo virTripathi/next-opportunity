@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NormalizedJob } from '../common/types';
-import { StoredPreferences } from '../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import {
   CandidateRankingContext,
   RankingProvider,
@@ -35,7 +34,7 @@ export class BaselineRanker implements RankingProvider {
 
   async rank(
     job: NormalizedJob,
-    preferences: StoredPreferences,
+    preferences: SearchPreferences<Date>,
     _candidateContext?: CandidateRankingContext,
   ): Promise<RankingResult> {
     const explanation: string[] = [];

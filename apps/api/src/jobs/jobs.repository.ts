@@ -1,4 +1,4 @@
-import { NormalizedJob, JobRecord, RankedJobRecord } from '../common/types';
+import { NormalizedJob, JobRecord, RankedJobRecord } from '@next-opportunity/shared-types';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**

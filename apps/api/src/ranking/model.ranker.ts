@@ -1,8 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/configuration';
-import { NormalizedJob } from '../common/types';
-import { StoredPreferences } from '../preferences/preferences.repository';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import {
   CandidateRankingContext,
   RankingProvider,
@@ -33,7 +32,7 @@ export class ModelRanker implements RankingProvider {
 
   async rank(
     job: NormalizedJob,
-    preferences: StoredPreferences,
+    preferences: SearchPreferences<Date>,
     candidateContext?: CandidateRankingContext,
   ): Promise<RankingResult> {
     const fallbackEnabled = this.configService.get('RANKING_FALLBACK_TO_BASELINE', {

@@ -4,7 +4,7 @@ import { of, lastValueFrom } from 'rxjs';
 import { TransformResponseInterceptor } from './transform-response.interceptor';
 import { RequestContext } from '../context/request-context';
 import { BYPASS_RESPONSE_ENVELOPE_KEY } from '../decorators/response.decorator';
-import { ApiSuccessResponse } from '../types';
+import { ApiSuccessResponse } from '@next-opportunity/shared-types';
 
 describe('TransformResponseInterceptor', () => {
   let interceptor: TransformResponseInterceptor;

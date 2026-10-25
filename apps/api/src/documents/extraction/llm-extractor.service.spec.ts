@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { LlmExtractorService } from './llm-extractor.service';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
-import { RawExtractedData } from './extraction.contracts';
+import { RawExtractedData } from '@next-opportunity/shared-types';
 
 describe('LlmExtractorService', () => {
   let service: LlmExtractorService;

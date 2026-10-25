@@ -1,3 +1,4 @@
+import type { SearchPreferences } from '@next-opportunity/shared-types';
 import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dto';
 
 /**
@@ -5,26 +6,11 @@ import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dt
  * Defined as an abstract class so NestJS can inject it via DI.
  */
 export abstract class PreferencesRepository {
-  abstract findDefault(): Promise<StoredPreferences | null>;
-  abstract findById(id: string): Promise<StoredPreferences | null>;
-  abstract create(dto: SearchPreferencesDto, userId?: string): Promise<StoredPreferences>;
-  abstract update(id: string, dto: UpdatePreferencesDto): Promise<StoredPreferences>;
-  abstract findOrCreateDefault(): Promise<StoredPreferences>;
-  abstract findByUserId?(userId: string): Promise<StoredPreferences | null>;
-  abstract findOrCreateForUser?(userId: string): Promise<StoredPreferences>;
-}
-
-export interface StoredPreferences {
-  id: string;
-  userId?: string;
-  name: string;
-  targetTitles: string[];
-  skills: string[];
-  locations: string[];
-  workModes: string[];
-  seniority: string[];
-  excludedCompanies: string[];
-  excludedKeywords: string[];
-  createdAt: Date;
-  updatedAt: Date;
+  abstract findDefault(): Promise<SearchPreferences<Date> | null>;
+  abstract findById(id: string): Promise<SearchPreferences<Date> | null>;
+  abstract create(dto: SearchPreferencesDto, userId?: string): Promise<SearchPreferences<Date>>;
+  abstract update(id: string, dto: UpdatePreferencesDto): Promise<SearchPreferences<Date>>;
+  abstract findOrCreateDefault(): Promise<SearchPreferences<Date>>;
+  abstract findByUserId?(userId: string): Promise<SearchPreferences<Date> | null>;
+  abstract findOrCreateForUser?(userId: string): Promise<SearchPreferences<Date>>;
 }

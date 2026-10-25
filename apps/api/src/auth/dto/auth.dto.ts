@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type {
+  AuthUser,
+  LoginRequest,
+  RegisterRequest,
+  TokenResponse,
+  UserRole,
+} from '@next-opportunity/shared-types';
 
 export const RegisterDtoSchema = z.object({
   email: z.string().email('Invalid email address').max(255).toLowerCase().trim(),
@@ -12,7 +19,7 @@ export const RegisterDtoSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100).trim(),
 });
 
-export class RegisterDto {
+export class RegisterDto implements RegisterRequest {
   @ApiProperty({
     example: 'candidate@example.com',
     description: 'Unique email address of the user',
@@ -41,7 +48,7 @@ export const LoginDtoSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-export class LoginDto {
+export class LoginDto implements LoginRequest {
   @ApiProperty({
     example: 'candidate@example.com',
     description: 'Registered user email address',
@@ -67,7 +74,7 @@ export class RefreshTokenDto {
   refreshToken?: string;
 }
 
-export class UserSummaryDto {
+export class UserSummaryDto implements AuthUser {
   @ApiProperty({
     example: 'usr_8c22ab88-6677-44aa-99aa-123456789abc',
     description: 'User unique identifier',
@@ -78,13 +85,13 @@ export class UserSummaryDto {
   email!: string;
 
   @ApiProperty({ example: 'user', enum: ['user', 'admin'], description: 'Role assigned to user' })
-  role!: string;
+  role!: UserRole | string;
 
   @ApiPropertyOptional({ example: 'Jane Doe', description: 'Display name' })
   name?: string;
 }
 
-export class AuthResponseDto {
+export class AuthResponseDto implements Partial<TokenResponse> {
   @ApiProperty({
     example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
     description: 'Signed JWT access token (15-min expiry)',

@@ -1,0 +1,40 @@
+export type UserRole = 'user' | 'admin';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: UserRole | string;
+  name?: string;
+  isActive?: boolean;
+  emailVerified?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password?: string;
+  name?: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password?: string;
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  tokenType?: 'Bearer' | string;
+  expiresIn?: string;
+  refreshToken?: string;
+  user: AuthUser;
+}
+
+export interface AuthSession {
+  id: string;
+  userId: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  lastSeenAt: string;
+  createdAt: string;
+}
