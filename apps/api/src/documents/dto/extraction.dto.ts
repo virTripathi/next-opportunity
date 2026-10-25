@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ExtractedExperienceSchema,
-  ExtractedSkillCategoryEnum,
   SeniorityEnum,
   SkillLevelEnum,
   WorkModeEnum,
@@ -20,7 +19,8 @@ export class ExtractedSkillDto {
     example: 'language',
     enum: ['language', 'framework', 'database', 'cloud_devops', 'architecture', 'tools', 'other'],
   })
-  category?: 'language' | 'framework' | 'database' | 'cloud_devops' | 'architecture' | 'tools' | 'other';
+  category?:
+    'language' | 'framework' | 'database' | 'cloud_devops' | 'architecture' | 'tools' | 'other';
 
   @ApiPropertyOptional({ example: 6, description: 'Calculated or declared years of experience' })
   years?: number;
@@ -57,10 +57,14 @@ export class ExtractedExperienceDto {
   @ApiPropertyOptional({ example: '2022-01', description: 'Start date (ISO or YYYY-MM)' })
   startDate?: string;
 
-  @ApiPropertyOptional({ example: null, nullable: true, description: 'End date or null if current' })
+  @ApiPropertyOptional({
+    example: null,
+    nullable: true,
+    description: 'End date or null if current',
+  })
   endDate?: string | null;
 
-  @ApiProperty({ example: true, description: 'Whether this is the candidate\'s current position' })
+  @ApiProperty({ example: true, description: "Whether this is the candidate's current position" })
   isCurrent!: boolean;
 
   @ApiPropertyOptional({
@@ -71,21 +75,38 @@ export class ExtractedExperienceDto {
   @ApiProperty({ example: ['TypeScript', 'Node.js', 'PostgreSQL', 'Kafka'], type: [String] })
   skills!: string[];
 
-  @ApiPropertyOptional({ example: 'Overcame major DB locking bottleneck under peak Black Friday load.' })
+  @ApiPropertyOptional({
+    example: 'Overcame major DB locking bottleneck under peak Black Friday load.',
+  })
   anecdotes?: string;
 }
 
 export class ExtractionDiffDto {
-  @ApiProperty({ type: [ExtractedSkillDto], description: 'Skills extracted that are not yet in candidate profile' })
+  @ApiProperty({
+    type: [ExtractedSkillDto],
+    description: 'Skills extracted that are not yet in candidate profile',
+  })
   skillsToAdd!: ExtractedSkillDto[];
 
-  @ApiProperty({ type: [String], example: ['Node.js', 'Docker'], description: 'Skills already present in profile' })
+  @ApiProperty({
+    type: [String],
+    example: ['Node.js', 'Docker'],
+    description: 'Skills already present in profile',
+  })
   skillsExisting!: string[];
 
-  @ApiProperty({ type: [String], example: ['Distributed Systems Engineer'], description: 'Suggested target titles not yet in preferences' })
+  @ApiProperty({
+    type: [String],
+    example: ['Distributed Systems Engineer'],
+    description: 'Suggested target titles not yet in preferences',
+  })
   titlesToAdd!: string[];
 
-  @ApiProperty({ type: [String], example: ['Senior Backend Engineer'], description: 'Titles already present in preferences' })
+  @ApiProperty({
+    type: [String],
+    example: ['Senior Backend Engineer'],
+    description: 'Titles already present in preferences',
+  })
   titlesExisting!: string[];
 
   @ApiProperty({ type: [String], example: ['lead'], description: 'Suggested seniority levels' })
@@ -105,13 +126,20 @@ export class DocumentExtractionResultDto {
   @ApiProperty({ example: '2026-10-25T04:45:00.000Z' })
   extractedAt!: string;
 
-  @ApiProperty({ example: 'gemini-2.0-flash', description: 'Model or heuristic used for extraction' })
+  @ApiProperty({
+    example: 'gemini-2.0-flash',
+    description: 'Model or heuristic used for extraction',
+  })
   modelUsed!: string;
 
-  @ApiPropertyOptional({ example: 'Staff Backend Engineer | Distributed Systems & Event Streaming' })
+  @ApiPropertyOptional({
+    example: 'Staff Backend Engineer | Distributed Systems & Event Streaming',
+  })
   headline?: string;
 
-  @ApiPropertyOptional({ example: 'Experienced distributed systems engineer with 8+ years building high-load APIs.' })
+  @ApiPropertyOptional({
+    example: 'Experienced distributed systems engineer with 8+ years building high-load APIs.',
+  })
   bioSummary?: string;
 
   @ApiProperty({ type: [ExtractedSkillDto] })
@@ -144,7 +172,10 @@ export class ApprovedSkillInputDto {
   @ApiPropertyOptional({ example: 6 })
   years?: number;
 
-  @ApiPropertyOptional({ example: 'expert', enum: ['beginner', 'intermediate', 'advanced', 'expert'] })
+  @ApiPropertyOptional({
+    example: 'expert',
+    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
+  })
   level?: 'beginner' | 'intermediate' | 'advanced' | 'expert';
 }
 
@@ -206,7 +237,8 @@ export class ApplyExtractionDto {
   headline?: string;
 
   @ApiPropertyOptional({
-    example: 'Seasoned backend engineer specialized in high-performance cloud distributed architectures.',
+    example:
+      'Seasoned backend engineer specialized in high-performance cloud distributed architectures.',
     description: 'Optional bio narrative to update on profile',
   })
   bioSummary?: string;

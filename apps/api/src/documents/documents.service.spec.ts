@@ -283,7 +283,9 @@ describe('DocumentsService', () => {
       inferredWorkModes: ['remote' as const],
       experiences: [],
       diff: {
-        skillsToAdd: [{ name: 'Go', category: 'language' as const, years: 3, level: 'advanced' as const }],
+        skillsToAdd: [
+          { name: 'Go', category: 'language' as const, years: 3, level: 'advanced' as const },
+        ],
         skillsExisting: ['TypeScript'],
         titlesToAdd: ['Senior Backend Engineer'],
         titlesExisting: [],

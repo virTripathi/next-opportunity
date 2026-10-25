@@ -53,7 +53,8 @@ describe('Search Preferences Synchronization & Funnel Integration (NO-904)', () 
       employmentType: 'full_time',
       seniority: 'senior',
       canonicalUrl: 'https://example.com/jobs/101',
-      description: 'Looking for a Staff Backend Engineer proficient in TypeScript, NestJS, and Kafka event streaming.',
+      description:
+        'Looking for a Staff Backend Engineer proficient in TypeScript, NestJS, and Kafka event streaming.',
       postedAt: new Date(),
     };
 

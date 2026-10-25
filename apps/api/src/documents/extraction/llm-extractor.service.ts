@@ -29,9 +29,10 @@ Rules:
 7. Headline should be concise: e.g. "Senior Backend Engineer | Distributed Systems & Kafka".
 8. bioSummary should be a 2-3 sentence narrative highlighting core strengths and technical passion.`;
 
-    const seedHint = heuristicSeed && heuristicSeed.skills.length > 0
-      ? `\n\nDetected keyword signals: ${heuristicSeed.skills.map((s) => s.name).join(', ')}`
-      : '';
+    const seedHint =
+      heuristicSeed && heuristicSeed.skills.length > 0
+        ? `\n\nDetected keyword signals: ${heuristicSeed.skills.map((s) => s.name).join(', ')}`
+        : '';
 
     const userPrompt = `Candidate Resume/CV Content:
 -----------------------------

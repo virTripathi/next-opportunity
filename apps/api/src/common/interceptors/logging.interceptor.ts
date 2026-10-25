@@ -49,7 +49,9 @@ export class LoggingInterceptor implements NestInterceptor {
             err instanceof HttpException ? err.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
           const msg = err instanceof Error ? err.message : String(err);
           const sanitizedMsg = DataRedactor.redactString(msg);
-          this.logger.error(`<-- [${method} ${targetUrl}] ${status} +${duration}ms - ${sanitizedMsg}`);
+          this.logger.error(
+            `<-- [${method} ${targetUrl}] ${status} +${duration}ms - ${sanitizedMsg}`,
+          );
         },
       }),
     );
@@ -116,7 +118,8 @@ export class LoggingInterceptor implements NestInterceptor {
 
       // Truncate very long document texts in inbound request logs
       if (typeof val === 'string' && val.length > 500) {
-        result[key] = `${DataRedactor.redactString(val.slice(0, 500))}... [truncated: ${val.length} chars]`;
+        result[key] =
+          `${DataRedactor.redactString(val.slice(0, 500))}... [truncated: ${val.length} chars]`;
         continue;
       }
 

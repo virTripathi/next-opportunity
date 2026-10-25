@@ -15,7 +15,7 @@ export class DocumentIntelligenceService {
     private readonly llmExtractor: LlmExtractorService,
     private readonly reconciliationService: ReconciliationService,
     private readonly configService: ConfigService<AppConfig, true>,
-  ) { }
+  ) {}
 
   /**
    * Executes the hybrid two-tier extraction pipeline:
@@ -25,7 +25,7 @@ export class DocumentIntelligenceService {
    */
   async extract(
     text: string,
-    metadata?: { documentId?: string; documentTitle?: string },
+    _metadata?: { documentId?: string; documentTitle?: string },
   ): Promise<{ data: RawExtractedData; modelUsed: string }> {
     if (!text || text.trim().length === 0) {
       return {

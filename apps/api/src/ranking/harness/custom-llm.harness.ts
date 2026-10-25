@@ -86,7 +86,8 @@ export class CustomLlmHarness implements LlmHarness {
         responseMimeType: 'application/json',
         ...(request.responseSchema
           ? { responseSchema: request.responseSchema }
-          : request.userPrompt.includes('Candidate:') && request.userPrompt.includes('Job Description:')
+          : request.userPrompt.includes('Candidate:') &&
+              request.userPrompt.includes('Job Description:')
             ? {
                 responseSchema: {
                   type: 'OBJECT',
@@ -207,7 +208,11 @@ export class CustomLlmHarness implements LlmHarness {
         typeof parsed === 'object' &&
         !('score' in parsed) &&
         !('skills' in parsed) &&
-        ('evaluation' in parsed || 'result' in parsed || 'ranking' in parsed || 'extraction' in parsed || 'data' in parsed)
+        ('evaluation' in parsed ||
+          'result' in parsed ||
+          'ranking' in parsed ||
+          'extraction' in parsed ||
+          'data' in parsed)
       ) {
         const wrapper =
           (parsed as Record<string, unknown>).evaluation ??

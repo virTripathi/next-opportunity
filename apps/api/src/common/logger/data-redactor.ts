@@ -155,7 +155,9 @@ export class DataRedactor {
 
     if (typeof (headers as Headers).forEach === 'function') {
       (headers as Headers).forEach((value, key) => {
-        result[key] = this.isSensitiveKey(key) ? this.REDACTED_PLACEHOLDER : this.redactString(value);
+        result[key] = this.isSensitiveKey(key)
+          ? this.REDACTED_PLACEHOLDER
+          : this.redactString(value);
       });
       return result;
     }

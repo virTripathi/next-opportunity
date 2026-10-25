@@ -142,9 +142,7 @@ export class ReconciliationService {
     };
   }
 
-  private normalizeProfileSkills(
-    skills?: Array<{ name: string }> | string[] | null,
-  ): string[] {
+  private normalizeProfileSkills(skills?: Array<{ name: string }> | string[] | null): string[] {
     if (!skills || !Array.isArray(skills)) return [];
     return skills.map((s) => (typeof s === 'string' ? s : s.name));
   }

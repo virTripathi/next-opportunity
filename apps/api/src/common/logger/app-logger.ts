@@ -149,4 +149,3 @@ export class AppLogger extends ConsoleLogger {
     }
   }
 }
-

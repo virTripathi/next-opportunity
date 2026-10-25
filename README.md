@@ -36,19 +36,20 @@ Designed for individual job seekers, it aggregates opportunities across configur
 ### 1. Set Up Environment & Install Dependencies
 
 ```bash
-# Switch to Node 24 if using nvm
+# Switch to Node 24 (or let nvm auto-switch via .nvmrc)
 nvm use 24
 
-# Install dependencies
-npm install
+# Install monorepo dependencies with pnpm
+pnpm install
 ```
 
 ### 2. Configure Environment
 
-Copy `.env.example` to `.env`:
+Copy `.env.example` to `.env` in both root and `apps/api`:
 
 ```bash
 cp .env.example .env
+cp .env.example apps/api/.env
 ```
 
 Default `.env` configuration:
@@ -59,7 +60,7 @@ HOST=127.0.0.1
 PORT=3000
 LOG_LEVEL=log
 DATABASE_URL="file:./data/next-opportunity.db"
-ENABLED_JOB_SOURCES=fixture
+ENABLED_JOB_SOURCES=fixture,arbeitnow,remotive,hn-who-is-hiring
 MAX_CONCURRENT_SOURCES=3
 SOURCE_REQUEST_TIMEOUT_MS=15000
 SOURCE_MAX_RESPONSE_BYTES=5242880
@@ -68,21 +69,25 @@ RANKING_PROVIDER=baseline
 
 ### 3. Initialize the Database
 
-Run Prisma migrations to generate the client and apply schema changes:
+Run Prisma migrations or generate the client:
 
 ```bash
-npx prisma migrate dev
+pnpm db:generate
+pnpm db:migrate
 ```
 
 ### 4. Start the Application
 
 ```bash
-# Development mode with hot-reload
-npm run start:dev
+# Development mode with hot-reload (NestJS API)
+pnpm dev
+
+# Or run specific app
+pnpm --filter @next-opportunity/api start:dev
 
 # Production build and run
-npm run build
-npm run start:prod
+pnpm build
+pnpm start
 ```
 
 The application binds to loopback (`127.0.0.1:3000`) by default for security.
@@ -92,20 +97,20 @@ The application binds to loopback (`127.0.0.1:3000`) by default for security.
 ## Verification & Testing
 
 ```bash
-# Unit tests
-npm test
+# Unit tests across workspace
+pnpm test
 
 # End-to-end API tests
-npm run test:e2e
+pnpm test:e2e
 
 # TypeScript typechecking
-npm run typecheck
+pnpm typecheck
 
 # Code formatting check
-npm run format:check
+pnpm format:check
 
 # ESLint analysis
-npm run lint:check
+pnpm lint
 ```
 
 ## API Documentation & Postman Collection

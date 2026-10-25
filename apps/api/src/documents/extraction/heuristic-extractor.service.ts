@@ -362,11 +362,29 @@ export class HeuristicExtractorService {
     all: string;
   } {
     const sectionHeaders: { name: string; pattern: RegExp }[] = [
-      { name: 'summary', pattern: /(?:^|\n)#{0,3}\s*(?:summary|about\s+me|professional\s+summary|profile|bio)\b[:\s]*/i },
-      { name: 'skills', pattern: /(?:^|\n)#{0,3}\s*(?:skills|technical\s+skills|core\s+competencies|technologies|tech\s+stack|proficiencies)\b[:\s]*/i },
-      { name: 'experience', pattern: /(?:^|\n)#{0,3}\s*(?:experience|work\s+experience|professional\s+experience|employment\s+history|career\s+history)\b[:\s]*/i },
-      { name: 'education', pattern: /(?:^|\n)#{0,3}\s*(?:education|academic\s+background)\b[:\s]*/i },
-      { name: 'projects', pattern: /(?:^|\n)#{0,3}\s*(?:projects|personal\s+projects|open\s+source)\b[:\s]*/i },
+      {
+        name: 'summary',
+        pattern:
+          /(?:^|\n)#{0,3}\s*(?:summary|about\s+me|professional\s+summary|profile|bio)\b[:\s]*/i,
+      },
+      {
+        name: 'skills',
+        pattern:
+          /(?:^|\n)#{0,3}\s*(?:skills|technical\s+skills|core\s+competencies|technologies|tech\s+stack|proficiencies)\b[:\s]*/i,
+      },
+      {
+        name: 'experience',
+        pattern:
+          /(?:^|\n)#{0,3}\s*(?:experience|work\s+experience|professional\s+experience|employment\s+history|career\s+history)\b[:\s]*/i,
+      },
+      {
+        name: 'education',
+        pattern: /(?:^|\n)#{0,3}\s*(?:education|academic\s+background)\b[:\s]*/i,
+      },
+      {
+        name: 'projects',
+        pattern: /(?:^|\n)#{0,3}\s*(?:projects|personal\s+projects|open\s+source)\b[:\s]*/i,
+      },
     ];
 
     const matches: { name: string; index: number }[] = [];
@@ -501,7 +519,10 @@ export class HeuristicExtractorService {
     } else {
       // Look for expert/lead keywords near skill
       const lower = fullText.toLowerCase();
-      if (lower.includes(`senior ${skillName.toLowerCase()}`) || lower.includes(`lead ${skillName.toLowerCase()}`)) {
+      if (
+        lower.includes(`senior ${skillName.toLowerCase()}`) ||
+        lower.includes(`lead ${skillName.toLowerCase()}`)
+      ) {
         level = 'expert';
       }
     }
@@ -556,7 +577,10 @@ export class HeuristicExtractorService {
     if (/\b(?:junior|jr\.?|intern|entry)\b/.test(combined)) {
       seniority.add('entry');
     }
-    if (/\b(?:mid-level|mid level|software engineer|developer)\b/.test(combined) && seniority.size === 0) {
+    if (
+      /\b(?:mid-level|mid level|software engineer|developer)\b/.test(combined) &&
+      seniority.size === 0
+    ) {
       seniority.add('mid');
     }
 
@@ -592,7 +616,10 @@ export class HeuristicExtractorService {
     if (targetTitles.length > 0) {
       return targetTitles[0];
     }
-    const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+    const lines = text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
     if (lines.length > 1 && lines[1].length < 100) {
       return lines[1].replace(/^[#\-* ]+/, '');
     }
@@ -607,14 +634,18 @@ export class HeuristicExtractorService {
     return cleaned.length > 20 ? cleaned.slice(0, 500) : undefined;
   }
 
-  private extractExperiences(experienceSection: string, extractedSkills: ExtractedSkill[]): ExtractedExperience[] {
+  private extractExperiences(
+    experienceSection: string,
+    extractedSkills: ExtractedSkill[],
+  ): ExtractedExperience[] {
     if (!experienceSection) return [];
 
     const experiences: ExtractedExperience[] = [];
     const lines = experienceSection.split('\n').filter((l) => l.trim().length > 0);
 
     // Group blocks by header lines
-    const dateRegex = /(\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2}|20\d{2})\s*[-–—]\s*(Present|Current|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2}|20\d{2})/i;
+    const dateRegex =
+      /(\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2}|20\d{2})\s*[-–—]\s*(Present|Current|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2}|20\d{2})/i;
 
     let currentExp: Partial<ExtractedExperience> | null = null;
     let summaryLines: string[] = [];
@@ -649,7 +680,10 @@ export class HeuristicExtractorService {
       if (dateMatch) {
         flush();
         const isCurrent = /present|current/i.test(dateMatch[2]);
-        let titleAndCompany = line.slice(0, dateMatch.index).trim().replace(/[-|, ]+$/, '');
+        let titleAndCompany = line
+          .slice(0, dateMatch.index)
+          .trim()
+          .replace(/[-|, ]+$/, '');
         if (!titleAndCompany && i > 0) {
           titleAndCompany = lines[i - 1].replace(/^#{1,4}\s*/, '').trim();
         }

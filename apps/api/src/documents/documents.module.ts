@@ -34,4 +34,3 @@ import { DocumentIntelligenceService } from './extraction/document-intelligence.
   ],
 })
 export class DocumentsModule {}
-

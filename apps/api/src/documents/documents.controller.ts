@@ -46,7 +46,6 @@ import {
   ApplyExtractionResponseDto,
   ApplyExtractionSchema,
   DocumentExtractionResultDto,
-  ParsePreviewDto,
 } from './dto/extraction.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireResourceOwnership } from '../auth/decorators/auth.decorators';
@@ -165,7 +164,7 @@ export class DocumentsController {
       let text = '';
       try {
         text = file.buffer.toString('utf-8');
-      } catch (err) {
+      } catch {
         throw new BadRequestException('Could not read uploaded file content as text');
       }
       return this.documentsService.parsePreview(userId, text, file.originalname);

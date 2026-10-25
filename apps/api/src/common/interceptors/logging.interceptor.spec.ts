@@ -28,7 +28,10 @@ describe('LoggingInterceptor', () => {
   }
 
   it('should log incoming request and redact passwords from request body', (done) => {
-    const logSpy = jest.spyOn((interceptor as unknown as { logger: { log: jest.Mock } }).logger, 'log');
+    const logSpy = jest.spyOn(
+      (interceptor as unknown as { logger: { log: jest.Mock } }).logger,
+      'log',
+    );
 
     const mockReq = {
       method: 'POST',
@@ -61,7 +64,10 @@ describe('LoggingInterceptor', () => {
   });
 
   it('should safely summarize file uploads in multipart requests', (done) => {
-    const logSpy = jest.spyOn((interceptor as unknown as { logger: { log: jest.Mock } }).logger, 'log');
+    const logSpy = jest.spyOn(
+      (interceptor as unknown as { logger: { log: jest.Mock } }).logger,
+      'log',
+    );
 
     const mockReq = {
       method: 'POST',

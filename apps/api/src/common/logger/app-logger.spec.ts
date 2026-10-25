@@ -125,7 +125,8 @@ describe('AppLogger', () => {
       action: 'login_attempt',
       email: 'user@example.com',
       password: 'MySecretPassword123!',
-      token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHclp_k0ne_t9s0X_W8iY32G2fIs',
+      token:
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHclp_k0ne_t9s0X_W8iY32G2fIs',
     });
 
     const content = fs.readFileSync(testLogFile, 'utf8').trim();
@@ -136,4 +137,3 @@ describe('AppLogger', () => {
     expect(entry.message).not.toContain('MySecretPassword123!');
   });
 });
-

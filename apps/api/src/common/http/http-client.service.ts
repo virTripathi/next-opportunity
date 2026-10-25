@@ -209,7 +209,7 @@ export class HttpClientService {
           throw err;
         }
 
-        const durationMs = Date.now() - attemptStartMs;
+        const _durationMs = Date.now() - attemptStartMs;
         const errMsg = err instanceof Error ? err.message : String(err);
         const sanitizedErrMsg = DataRedactor.redactString(errMsg);
 
