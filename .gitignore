@@ -57,3 +57,5 @@ docs/internal/
 !**/data/documents/.gitkeep
 apps/api/data/documents/*
 !apps/api/data/documents/.gitkeep
+
+/apps/api/scripts/clear-all-data.ts
