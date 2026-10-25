@@ -6,7 +6,6 @@ import {
   ExtractedSkill,
   ExtractedSkillCategory,
   RawExtractedData,
-  SkillLevel,
 } from '@next-opportunity/shared-types';
 
 interface SkillDefinition {
@@ -361,29 +360,56 @@ export class HeuristicExtractorService {
     projects: string;
     all: string;
   } {
+    const buildPattern = (phrases: string[]): RegExp => {
+      const parts = phrases.map((phrase) => {
+        return phrase
+          .split(' ')
+          .map((word) => word.split('').join('\\s*'))
+          .join('\\s+');
+      });
+      return new RegExp('(?:^|\\n)#{0,3}\\s*(?:' + parts.join('|') + ')\\b[:\\s]*', 'i');
+    };
+
     const sectionHeaders: { name: string; pattern: RegExp }[] = [
       {
         name: 'summary',
-        pattern:
-          /(?:^|\n)#{0,3}\s*(?:summary|about\s+me|professional\s+summary|profile|bio)\b[:\s]*/i,
+        pattern: buildPattern([
+          'summary',
+          'about me',
+          'professional summary',
+          'profile',
+          'bio',
+        ]),
       },
       {
         name: 'skills',
-        pattern:
-          /(?:^|\n)#{0,3}\s*(?:skills|technical\s+skills|core\s+competencies|technologies|tech\s+stack|proficiencies)\b[:\s]*/i,
+        pattern: buildPattern([
+          'skills',
+          'technical skills',
+          'core competencies',
+          'key competencies',
+          'technologies',
+          'tech stack',
+          'proficiencies',
+        ]),
       },
       {
         name: 'experience',
-        pattern:
-          /(?:^|\n)#{0,3}\s*(?:experience|work\s+experience|professional\s+experience|employment\s+history|career\s+history)\b[:\s]*/i,
+        pattern: buildPattern([
+          'experience',
+          'work experience',
+          'professional experience',
+          'employment history',
+          'career history',
+        ]),
       },
       {
         name: 'education',
-        pattern: /(?:^|\n)#{0,3}\s*(?:education|academic\s+background)\b[:\s]*/i,
+        pattern: buildPattern(['education', 'academic background']),
       },
       {
         name: 'projects',
-        pattern: /(?:^|\n)#{0,3}\s*(?:projects|personal\s+projects|open\s+source)\b[:\s]*/i,
+        pattern: buildPattern(['projects', 'personal projects', 'open source', 'technical writings']),
       },
     ];
 
@@ -448,14 +474,13 @@ export class HeuristicExtractorService {
       if (matched && !seen.has(def.name.toLowerCase())) {
         seen.add(def.name.toLowerCase());
 
-        // Attempt to deduce years and level from nearby text
-        const { years, level } = this.deduceYearsAndLevel(def.name, text, sections);
+        // Attempt to deduce years from nearby text
+        const years = this.deduceYears(def.name, text, sections);
 
         extracted.push({
           name: def.name,
           category: def.category,
           years,
-          level,
           contextSnippet,
         });
       }
@@ -464,11 +489,11 @@ export class HeuristicExtractorService {
     return extracted;
   }
 
-  private deduceYearsAndLevel(
+  private deduceYears(
     skillName: string,
     fullText: string,
     sections: { skills: string; experience: string },
-  ): { years?: number; level?: SkillLevel } {
+  ): number | undefined {
     // Regex for direct statements: "5 years of TypeScript", "TypeScript (4+ yrs)", "3 yrs React"
     const escaped = skillName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const directYearsRegex = new RegExp(
@@ -509,25 +534,7 @@ export class HeuristicExtractorService {
       }
     }
 
-    // Deduce level
-    let level: SkillLevel | undefined;
-    if (years !== undefined) {
-      if (years >= 6) level = 'expert';
-      else if (years >= 3) level = 'advanced';
-      else if (years >= 1) level = 'intermediate';
-      else level = 'beginner';
-    } else {
-      // Look for expert/lead keywords near skill
-      const lower = fullText.toLowerCase();
-      if (
-        lower.includes(`senior ${skillName.toLowerCase()}`) ||
-        lower.includes(`lead ${skillName.toLowerCase()}`)
-      ) {
-        level = 'expert';
-      }
-    }
-
-    return { years, level };
+    return years;
   }
 
   private extractTargetTitles(

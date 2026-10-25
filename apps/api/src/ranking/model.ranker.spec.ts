@@ -12,7 +12,7 @@ describe('ModelRanker', () => {
   let mockConfig: Record<string, unknown>;
 
   const mockJob: NormalizedJob = {
-    sourceId: 'fixture',
+    sourceId: 'arbeitnow',
     sourceJobId: '101',
     canonicalUrl: 'https://example.com/job/101',
     company: 'NextGen Tech',

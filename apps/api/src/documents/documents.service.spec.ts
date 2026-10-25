@@ -284,7 +284,7 @@ describe('DocumentsService', () => {
       experiences: [],
       diff: {
         skillsToAdd: [
-          { name: 'Go', category: 'language' as const, years: 3, level: 'advanced' as const },
+          { name: 'Go', category: 'language' as const, years: 3 },
         ],
         skillsExisting: ['TypeScript'],
         titlesToAdd: ['Senior Backend Engineer'],
@@ -308,7 +308,7 @@ describe('DocumentsService', () => {
       targetSeniority: ['senior'],
       targetLocations: [],
       targetTitles: [],
-      skills: [{ name: 'TypeScript', years: 4, level: 'advanced' }],
+      skills: [{ name: 'TypeScript', years: 4 }],
       excludedCompanies: [],
       excludedKeywords: [],
     };
@@ -414,16 +414,16 @@ describe('DocumentsService', () => {
         mockProfileService.upsertProfile.mockResolvedValue({
           ...mockProfile,
           skills: [
-            { name: 'TypeScript', years: 6, level: 'expert' },
-            { name: 'Go', years: 3, level: 'advanced' },
+            { name: 'TypeScript', years: 6 },
+            { name: 'Go', years: 3 },
           ],
           targetTitles: ['Senior Backend Engineer'],
         } as any);
 
         const res = await service.applyExtraction('user-1', 'doc-1', {
           selectedSkills: [
-            { name: 'TypeScript', years: 6, level: 'expert' }, // update existing skill years
-            { name: 'Go', years: 3, level: 'advanced' }, // add new skill
+            { name: 'TypeScript', years: 6 }, // update existing skill years
+            { name: 'Go', years: 3 }, // add new skill
           ],
           selectedTitles: ['Senior Backend Engineer'],
           selectedSeniority: ['senior', 'lead'],
@@ -440,8 +440,8 @@ describe('DocumentsService', () => {
           'user-1',
           expect.objectContaining({
             skills: expect.arrayContaining([
-              expect.objectContaining({ name: 'TypeScript', years: 6, level: 'expert' }),
-              expect.objectContaining({ name: 'Go', years: 3, level: 'advanced' }),
+              expect.objectContaining({ name: 'TypeScript', years: 6 }),
+              expect.objectContaining({ name: 'Go', years: 3 }),
             ]),
             targetTitles: ['Senior Backend Engineer'],
           }),

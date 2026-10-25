@@ -129,7 +129,7 @@ describe('DocumentsController', () => {
   describe('applyExtraction', () => {
     it('should validate body and delegate to documentsService.applyExtraction', async () => {
       const body = {
-        selectedSkills: [{ name: 'TypeScript', years: 5, level: 'expert' as const }],
+        selectedSkills: [{ name: 'TypeScript', years: 5 }],
         selectedTitles: ['Senior Backend Engineer'],
         selectedSeniority: ['senior' as const],
         selectedWorkModes: ['remote' as const],

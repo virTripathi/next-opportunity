@@ -6,7 +6,6 @@ export interface CandidateSkill {
   name: string;
   category?: 'language' | 'framework' | 'database' | 'cloud_devops' | 'architecture' | 'tools' | 'other';
   years?: number;
-  level?: 'beginner' | 'intermediate' | 'advanced' | 'expert';
   contextSnippet?: string;
 }
 

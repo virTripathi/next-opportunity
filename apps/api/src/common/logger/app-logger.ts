@@ -36,7 +36,24 @@ export class AppLogger extends ConsoleLogger {
     }
 
     try {
-      const resolved = path.resolve(filePath);
+      let resolved = filePath;
+      if (!path.isAbsolute(filePath)) {
+        let current = process.cwd();
+        let foundRoot: string | null = null;
+        for (let i = 0; i < 4; i++) {
+          if (fs.existsSync(path.join(current, 'pnpm-workspace.yaml'))) {
+            foundRoot = current;
+            break;
+          }
+          const parent = path.dirname(current);
+          if (parent === current) break;
+          current = parent;
+        }
+        resolved = path.resolve(foundRoot ?? process.cwd(), filePath);
+      } else {
+        resolved = path.resolve(filePath);
+      }
+
       const dir = path.dirname(resolved);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });

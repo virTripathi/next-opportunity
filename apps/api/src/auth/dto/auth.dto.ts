@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type {
+  AuthStatusResponse,
   AuthUser,
   LoginRequest,
   RegisterRequest,
@@ -114,6 +115,34 @@ export class AuthMessageDto {
   @ApiProperty({ example: 'Logged out successfully', description: 'Operation status message' })
   message!: string;
 }
+
+export class AuthStatusDto implements AuthStatusResponse {
+  @ApiProperty({
+    example: 'community',
+    enum: ['community', 'pro'],
+    description: 'Active application edition',
+  })
+  edition!: 'community' | 'pro';
+
+  @ApiProperty({
+    example: false,
+    description: 'Whether new user account registration is allowed',
+  })
+  registrationAllowed!: boolean;
+
+  @ApiProperty({
+    example: true,
+    description: 'Whether an administrator account has already been registered',
+  })
+  hasAdmin!: boolean;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Total number of registered users in the database',
+  })
+  userCount!: number;
+}
+
 
 export interface JwtPayload {
   sub: string;

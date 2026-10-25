@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -11,7 +12,7 @@ import * as argon2 from 'argon2';
 import { PrismaService } from '../storage/prisma.service';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AppConfig } from '../config/configuration';
-import { AuthResponse, JwtPayload, LoginDto, RegisterDto } from './dto/auth.dto';
+import { AuthResponse, AuthStatusDto, JwtPayload, LoginDto, RegisterDto } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -29,12 +30,42 @@ export class AuthService {
   }
 
   /**
+   * Returns current registration capability and community edition status.
+   */
+  async getRegistrationStatus(): Promise<AuthStatusDto> {
+    const edition = this.configService.get('APP_EDITION', { infer: true });
+    const userCount = await this.prisma.user.count();
+    const isPro = edition === 'pro';
+
+    return {
+      edition,
+      registrationAllowed: isPro || userCount === 0,
+      hasAdmin: userCount > 0,
+      userCount,
+    };
+  }
+
+  /**
    * Registers a new user with Argon2id password hashing and auto-creates their UserProfile.
+   * Enforces single-user lockout in Community Edition.
    */
   async register(
     dto: RegisterDto,
     meta?: { ip?: string; userAgent?: string },
   ): Promise<AuthResponse> {
+    const edition = this.configService.get('APP_EDITION', { infer: true });
+    if (edition !== 'pro') {
+      const userCount = await this.prisma.user.count();
+      if (userCount >= 1) {
+        this.logger.warn(
+          'Blocked registration attempt in AuthService: Community Edition is locked for a single user.',
+        );
+        throw new ForbiddenException(
+          'Registration is disabled. Next-Opportunity Community Edition is configured for a single user.',
+        );
+      }
+    }
+
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });

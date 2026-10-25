@@ -17,7 +17,7 @@ export class RunSearchDto {
 }
 
 export class SourceRunSummaryDto implements SourceRunSummary {
-  @ApiProperty({ example: 'fixture', description: 'Connector source identifier' })
+  @ApiProperty({ example: 'arbeitnow', description: 'Connector source identifier' })
   sourceId!: string;
 
   @ApiProperty({ example: 'completed', enum: ['pending', 'running', 'completed', 'failed'] })
@@ -105,7 +105,7 @@ export class JobRecordDto implements JobRecord<Date> {
   @ApiProperty({ example: 'job_550e8400-e29b-41d4-a716-446655440000', description: 'Job UUID' })
   id!: string;
 
-  @ApiProperty({ example: 'fixture', description: 'Connector identifier that scraped this job' })
+  @ApiProperty({ example: 'arbeitnow', description: 'Connector identifier that scraped this job' })
   sourceId!: string;
 
   @ApiPropertyOptional({

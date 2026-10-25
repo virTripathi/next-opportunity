@@ -2,7 +2,7 @@ import { buildDeduplicationKey } from './job-deduplication';
 import { NormalizedJob } from '@next-opportunity/shared-types';
 
 const baseJob: NormalizedJob = {
-  sourceId: 'fixture',
+  sourceId: 'arbeitnow',
   sourceJobId: null,
   canonicalUrl: 'https://example.com/jobs/123',
   company: 'Acme Corp',
@@ -19,7 +19,7 @@ describe('buildDeduplicationKey', () => {
   it('should use sourceId + sourceJobId when sourceJobId is present', () => {
     const job: NormalizedJob = { ...baseJob, sourceJobId: 'job-123' };
     const key = buildDeduplicationKey(job);
-    expect(key).toBe('fixture::id::job-123');
+    expect(key).toBe('arbeitnow::id::job-123');
   });
 
   it('should produce the same key for the same sourceId + sourceJobId', () => {

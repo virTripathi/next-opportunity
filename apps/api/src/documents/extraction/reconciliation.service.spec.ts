@@ -12,9 +12,9 @@ describe('ReconciliationService', () => {
     headline: 'Senior Backend Engineer',
     bioSummary: 'Experienced backend developer.',
     skills: [
-      { name: 'TypeScript', category: 'language', years: 5, level: 'expert' },
-      { name: 'Go', category: 'language', years: 3, level: 'advanced' },
-      { name: 'Kubernetes', category: 'cloud_devops', years: 2, level: 'intermediate' },
+      { name: 'TypeScript', category: 'language', years: 5 },
+      { name: 'Go', category: 'language', years: 3 },
+      { name: 'Kubernetes', category: 'cloud_devops', years: 2 },
     ],
     targetTitles: ['Senior Backend Engineer', 'Cloud Architect'],
     inferredSeniority: ['senior', 'lead'],
@@ -25,7 +25,7 @@ describe('ReconciliationService', () => {
   it('should calculate additions and existing matches for skills', () => {
     const context = {
       profile: {
-        skills: [{ name: 'TypeScript', years: 4, level: 'advanced' }],
+        skills: [{ name: 'TypeScript', years: 4 }],
         targetTitles: ['Senior Backend Engineer'],
         targetSeniority: ['senior'],
         targetWorkModes: ['remote'],

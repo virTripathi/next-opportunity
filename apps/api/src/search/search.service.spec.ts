@@ -29,7 +29,7 @@ describe('SearchService (with Funnel)', () => {
   };
 
   const matchingJob: NormalizedJob = {
-    sourceId: 'fixture',
+    sourceId: 'arbeitnow',
     sourceJobId: 'job-101',
     canonicalUrl: 'https://example.com/jobs/101',
     company: 'Stripe',
@@ -60,7 +60,7 @@ describe('SearchService (with Funnel)', () => {
   beforeEach(() => {
     mockConfigService = {
       get: jest.fn((key: string) => {
-        if (key === 'ENABLED_JOB_SOURCES') return ['fixture'];
+        if (key === 'ENABLED_JOB_SOURCES') return ['arbeitnow'];
         if (key === 'RANKING_WEIGHT_SKILLS') return 0.45;
         if (key === 'RANKING_WEIGHT_TITLE') return 0.3;
         if (key === 'RANKING_WEIGHT_SENIORITY') return 0.15;
@@ -83,7 +83,7 @@ describe('SearchService (with Funnel)', () => {
     };
 
     const mockConnector = {
-      sourceId: 'fixture',
+      sourceId: 'arbeitnow',
       fetchJobs: jest.fn().mockResolvedValue([matchingJob, blockedCompanyJob, irrelevantJob]),
     };
 

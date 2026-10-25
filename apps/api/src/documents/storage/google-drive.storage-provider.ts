@@ -7,8 +7,9 @@ import {
   UploadFileInput,
 } from '../contracts/storage-provider.interface';
 import { HttpClientService } from '../../common/http/http-client.service';
+import { PdfParserService } from '../extraction/pdf-parser.service';
 
-export interface GoogleDriveCredentials {
+export interface GoogleDriveCredentials extends Record<string, unknown> {
   accessToken: string;
   refreshToken?: string;
   tokenExpiry?: string | Date;
@@ -29,14 +30,18 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   constructor(
     private readonly configService: ConfigService<AppConfig, true>,
     @Optional() httpClient?: HttpClientService,
+    @Optional() private pdfParser?: PdfParserService,
   ) {
     this.httpClient = httpClient ?? new HttpClientService();
+    if (!this.pdfParser) {
+      this.pdfParser = new PdfParserService();
+    }
   }
 
   /**
    * Generates Google OAuth 2.0 consent URL with offline access and drive.file scope.
    */
-  getAuthorizationUrl(redirectUri?: string): string {
+  getAuthorizationUrl(redirectUri?: string, state?: string): string {
     const clientId = this.configService.get('GOOGLE_CLIENT_ID', { infer: true });
     if (!clientId) {
       throw new BadRequestException(
@@ -45,7 +50,7 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     }
 
     const redirect =
-      redirectUri ?? this.configService.get('GOOGLE_REDIRECT_URI', { infer: true }) ?? '';
+      redirectUri || this.configService.get('GOOGLE_REDIRECT_URI', { infer: true }) || '';
     const scopes = [
       'https://www.googleapis.com/auth/drive.file',
       'https://www.googleapis.com/auth/userinfo.email',
@@ -59,6 +64,10 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       access_type: 'offline',
       prompt: 'consent',
     });
+
+    if (state) {
+      params.set('state', state);
+    }
 
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
@@ -193,9 +202,14 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   /**
    * Finds or creates a dedicated "NextOpportunity" application folder on the user's Drive.
    */
-  async getOrCreateAppFolder(accessToken: string, folderName = 'NextOpportunity'): Promise<string> {
+  async getOrCreateAppFolder(
+    accessToken: string,
+    folderName = 'NextOpportunity',
+    parentFolderId?: string,
+  ): Promise<string> {
+    const parentConstraint = parentFolderId ? ` and '${parentFolderId}' in parents` : '';
     const query = encodeURIComponent(
-      `mimeType = 'application/vnd.google-apps.folder' and name = '${folderName}' and trashed = false`,
+      `mimeType = 'application/vnd.google-apps.folder' and name = '${folderName}' and trashed = false${parentConstraint}`,
     );
 
     try {
@@ -214,12 +228,17 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       // Fallback to creating folder
     }
 
+    const body: Record<string, unknown> = {
+      name: folderName,
+      mimeType: 'application/vnd.google-apps.folder',
+    };
+    if (parentFolderId) {
+      body.parents = [parentFolderId];
+    }
+
     const createRes = await this.httpClient.post<{ id: string }>(
       'https://www.googleapis.com/drive/v3/files',
-      {
-        name: folderName,
-        mimeType: 'application/vnd.google-apps.folder',
-      },
+      body,
       {
         serviceName: 'Google-Drive',
         headers: {
@@ -336,6 +355,13 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     }
 
     const buffer = await this.download(storageKey, credentials);
+    if (this.pdfParser) {
+      try {
+        return await this.pdfParser.extractText(buffer);
+      } catch (err) {
+        this.logger.warn(`PdfParser failed on Drive file, falling back to regex: ${err}`);
+      }
+    }
     return this.extractFromPdfBuffer(buffer);
   }
 

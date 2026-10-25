@@ -1,0 +1,291 @@
+import React from 'react';
+import { CheckCircle2, AlertCircle, MapPin, DollarSign, Heart, ExternalLink, Sparkles, ShieldCheck } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import { cleanTypography } from '../utils/typography';
+import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter, DialogClose } from './ui/dialog';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+
+export interface JobDetailItem {
+  id: string;
+  title: string;
+  company: string;
+  logoInitial?: string;
+  logoBg?: string;
+  location: string;
+  workMode?: 'remote' | 'hybrid' | 'onsite' | string;
+  workModeLabel?: string;
+  seniority?: string;
+  salary?: string;
+  salaryRange?: string;
+  salaryMin?: number;
+  salaryMax?: number;
+  matchScore?: number;
+  postedTimeAgo?: string;
+  aiRecommendation?: string;
+  matchExplanation?: string;
+  matchedSkills?: string[];
+  missingSkills?: string[];
+  description?: string;
+  responsibilities?: string[];
+  requirements?: string[];
+  benefits?: string[];
+  companyOverview?: string;
+  applyUrl?: string;
+}
+
+interface JobDetailModalProps {
+  job: JobDetailItem | null;
+  isOpen: boolean;
+  onClose: () => void;
+  isSaved: boolean;
+  onToggleSave: (id: string) => void;
+  onApply: (job: JobDetailItem) => void;
+  hasApplied: boolean;
+}
+
+export const JobDetailModal: React.FC<JobDetailModalProps> = ({
+  job,
+  isOpen,
+  onClose,
+  isSaved,
+  onToggleSave,
+  onApply,
+  hasApplied,
+}) => {
+  const { t } = useLanguage();
+
+  if (!isOpen || !job) return null;
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      {/* Header */}
+      <DialogHeader>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{
+            width: 48,
+            height: 48,
+            borderRadius: 'var(--vira-radius-sm, 10px)',
+            backgroundColor: job.logoBg,
+            color: '#ffffff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontWeight: 800,
+            fontSize: '1.3rem',
+            boxShadow: 'var(--vira-shadow)',
+            flexShrink: 0,
+          }}>
+            {job.logoInitial}
+          </div>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-dim)' }}>
+                {cleanTypography(job.company)}
+              </span>
+              <Badge variant="purple">{job.seniority}</Badge>
+              <Badge variant="blue">{job.workModeLabel}</Badge>
+            </div>
+            <DialogTitle style={{ marginTop: 4 }}>
+              {cleanTypography(job.title)}
+            </DialogTitle>
+          </div>
+        </div>
+
+        <DialogClose onClose={onClose} />
+      </DialogHeader>
+
+      {/* Body Content */}
+      <DialogContent>
+        {/* Quick Facts Banner */}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gap: 12,
+          padding: 14,
+          borderRadius: 'var(--vira-radius-sm, 10px)',
+          backgroundColor: 'var(--bg-card-subtle)',
+          border: '1px solid var(--border-subtle)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ padding: 8, borderRadius: 8, backgroundColor: 'rgba(16, 185, 129, 0.1)', color: '#10b981' }}>
+              <DollarSign size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', fontWeight: 600 }}>COMPENSATION</div>
+              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#10b981' }}>{job.salaryRange}</div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ padding: 8, borderRadius: 8, backgroundColor: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6' }}>
+              <MapPin size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', fontWeight: 600 }}>LOCATION</div>
+              <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{cleanTypography(job.location)}</div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ padding: 8, borderRadius: 8, backgroundColor: 'rgba(124, 58, 237, 0.1)', color: 'var(--vira-accent)' }}>
+              <Sparkles size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', fontWeight: 600 }}>AI MATCH FIT</div>
+              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--vira-accent)' }}>
+                {job.matchScore}% Match
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* AI Match Fit Box */}
+        <div style={{
+          padding: 16,
+          borderRadius: 'var(--vira-radius-sm, 10px)',
+          border: '1px solid var(--border-subtle)',
+          backgroundColor: 'var(--bg-card-subtle)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, color: 'var(--vira-accent)', fontWeight: 700, fontSize: '0.9rem' }}>
+            <Sparkles size={16} />
+            {t.whyFitTitle}
+          </div>
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.6 }}>
+            {cleanTypography(job.matchExplanation)}
+          </p>
+
+          <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {job.matchedSkills?.map((skill) => (
+              <Badge key={skill} variant="green">
+                <CheckCircle2 size={12} /> {skill}
+              </Badge>
+            ))}
+            {job.missingSkills?.map((gap) => (
+              <Badge key={gap} variant="subtle">
+                <AlertCircle size={12} /> {gap} (Growth potential)
+              </Badge>
+            ))}
+          </div>
+        </div>
+
+        {/* Overview */}
+        <div>
+          <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8, color: 'var(--text-main)' }}>
+            {t.modalCompanyAbout}
+          </h4>
+          {job.companyOverview && (
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 12 }}>
+              {cleanTypography(job.companyOverview)}
+            </p>
+          )}
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.6 }}>
+            {cleanTypography(job.description || '')}
+          </p>
+        </div>
+
+        {/* Responsibilities */}
+        {job.responsibilities && job.responsibilities.length > 0 && (
+          <div>
+            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 10, color: 'var(--text-main)' }}>
+              {t.modalRequirements}
+            </h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {job.responsibilities.map((resp, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: 'var(--vira-accent)', marginTop: 8, flexShrink: 0 }} />
+                  <span style={{ lineHeight: 1.5 }}>{cleanTypography(resp)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Perks */}
+        {job.benefits && job.benefits.length > 0 && (
+          <div>
+            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 10, color: 'var(--text-main)' }}>
+              {t.modalPerks}
+            </h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+              {job.benefits.map((benefit, i) => (
+                <div
+                  key={i}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 'var(--vira-radius-sm, 10px)',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    border: '1px solid var(--border-subtle)',
+                    fontSize: '0.82rem',
+                    color: 'var(--text-muted)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <CheckCircle2 size={14} color="#10b981" style={{ flexShrink: 0 }} />
+                  <span>{cleanTypography(benefit)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Privacy Note */}
+        <div style={{
+          padding: '12px 14px',
+          borderRadius: 'var(--vira-radius-sm, 10px)',
+          backgroundColor: 'var(--bg-card-subtle)',
+          fontSize: '0.78rem',
+          color: 'var(--text-dim)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+        }}>
+          <ShieldCheck size={18} color="#10b981" style={{ flexShrink: 0 }} />
+          <span>
+            <strong>Zero-Leakage Guarantee:</strong> Your profile data is stored purely on your local machine and encrypted locally.
+          </span>
+        </div>
+      </DialogContent>
+
+      {/* Footer Actions */}
+      <DialogFooter>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => onToggleSave(job.id)}
+          style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          <Heart
+            size={15}
+            fill={isSaved ? '#ef4444' : 'transparent'}
+            color={isSaved ? '#ef4444' : 'currentColor'}
+          />
+          {isSaved ? t.btnSaved : t.btnSaveJob}
+        </Button>
+
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          {t.modalClose}
+        </Button>
+
+        <Button
+          variant={hasApplied ? 'success' : 'default'}
+          size="sm"
+          onClick={() => onApply(job)}
+          style={{ minWidth: 150 }}
+        >
+          {hasApplied ? (
+            <>
+              <CheckCircle2 size={15} /> Application Sent!
+            </>
+          ) : (
+            <>
+              <ExternalLink size={15} /> {t.modalApplyNow}
+            </>
+          )}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+};

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
@@ -7,6 +7,7 @@ import {
   StorageProvider,
   UploadFileInput,
 } from '../contracts/storage-provider.interface';
+import { PdfParserService } from '../extraction/pdf-parser.service';
 
 /**
  * LocalStorageProvider — stores documents on the local filesystem.
@@ -18,7 +19,10 @@ export class LocalStorageProvider implements StorageProvider {
   private readonly logger = new Logger(LocalStorageProvider.name);
   private readonly baseDir = path.resolve(process.cwd(), 'data', 'documents');
 
-  constructor() {
+  constructor(@Optional() private pdfParser?: PdfParserService) {
+    if (!this.pdfParser) {
+      this.pdfParser = new PdfParserService();
+    }
     if (!fs.existsSync(this.baseDir)) {
       fs.mkdirSync(this.baseDir, { recursive: true });
     }
@@ -56,10 +60,19 @@ export class LocalStorageProvider implements StorageProvider {
 
   async extractText(storageKey: string, mimeType: string): Promise<string> {
     const buffer = await this.download(storageKey);
+    const isPdf =
+      mimeType === 'application/pdf' ||
+      mimeType.includes('pdf') ||
+      storageKey.toLowerCase().endsWith('.pdf');
+
+    if (isPdf && this.pdfParser) {
+      return this.pdfParser.extractText(buffer);
+    }
+
     if (mimeType.includes('text') || mimeType.includes('json') || mimeType.includes('markdown')) {
       return buffer.toString('utf8');
     }
-    // For binary documents in local storage, attempt utf8 string conversion with fallback
+    // For other binary documents in local storage, attempt utf8 string conversion with fallback
     return buffer.toString('utf8');
   }
 

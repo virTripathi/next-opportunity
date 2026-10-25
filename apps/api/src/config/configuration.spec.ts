@@ -7,7 +7,7 @@ describe('Configuration', () => {
     PORT: '3000',
     LOG_LEVEL: 'log',
     DATABASE_URL: 'file:./data/test.db',
-    ENABLED_JOB_SOURCES: 'fixture',
+    ENABLED_JOB_SOURCES: 'arbeitnow',
     MAX_CONCURRENT_SOURCES: '3',
     SOURCE_REQUEST_TIMEOUT_MS: '15000',
     SOURCE_MAX_RESPONSE_BYTES: '5242880',
@@ -21,7 +21,7 @@ describe('Configuration', () => {
       if (result.success) {
         expect(result.data.PORT).toBe(3000);
         expect(result.data.NODE_ENV).toBe('development');
-        expect(result.data.ENABLED_JOB_SOURCES).toEqual(['fixture']);
+        expect(result.data.ENABLED_JOB_SOURCES).toEqual(['arbeitnow']);
         expect(result.data.RANKING_PROVIDER).toBe('baseline');
       }
     });
@@ -112,11 +112,11 @@ describe('Configuration', () => {
     it('should parse comma-separated ENABLED_JOB_SOURCES', () => {
       const result = AppConfigSchema.safeParse({
         ...validEnv,
-        ENABLED_JOB_SOURCES: 'fixture, other-source',
+        ENABLED_JOB_SOURCES: 'arbeitnow, remotive',
       });
       expect(result.success).toBe(true);
       if (result.success) {
-        expect(result.data.ENABLED_JOB_SOURCES).toEqual(['fixture', 'other-source']);
+        expect(result.data.ENABLED_JOB_SOURCES).toEqual(['arbeitnow', 'remotive']);
       }
     });
   });

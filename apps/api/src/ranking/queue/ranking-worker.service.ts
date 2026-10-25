@@ -41,7 +41,8 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    const isEnabled = this.configService.get('RANKING_WORKER_ENABLED', { infer: true });
+    const rawEnabled = this.configService.get('RANKING_WORKER_ENABLED', { infer: true });
+    const isEnabled = (rawEnabled as unknown) === true || (rawEnabled as unknown) === 'true';
     const isTest = this.configService.get('NODE_ENV', { infer: true }) === 'test';
 
     if (!isEnabled || isTest) {

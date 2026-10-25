@@ -37,7 +37,7 @@ Mar 2019 - Dec 2021 | Munich (Hybrid)
 - Optimized PostgreSQL indexing and query execution plans reducing latency by 45%.
 `;
 
-  it('should extract canonical skills with categories, years, and levels', () => {
+  it('should extract canonical skills with categories and years', () => {
     const result = service.extract(sampleResume);
 
     expect(result.skills.length).toBeGreaterThan(10);
@@ -46,12 +46,10 @@ Mar 2019 - Dec 2021 | Munich (Hybrid)
     expect(tsSkill).toBeDefined();
     expect(tsSkill?.category).toBe('language');
     expect(tsSkill?.years).toBe(6);
-    expect(tsSkill?.level).toBe('expert');
 
     const goSkill = result.skills.find((s) => s.name === 'Go');
     expect(goSkill).toBeDefined();
     expect(goSkill?.years).toBe(4);
-    expect(goSkill?.level).toBe('advanced');
 
     const pgSkill = result.skills.find((s) => s.name === 'PostgreSQL');
     expect(pgSkill).toBeDefined();

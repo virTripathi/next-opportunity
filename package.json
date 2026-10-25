@@ -10,12 +10,12 @@
   },
   "packageManager": "pnpm@9.15.4",
   "scripts": {
-    "dev": "pnpm --filter @next-opportunity/api start:dev",
-    "dev:api": "pnpm --filter @next-opportunity/api start:dev",
-    "dev:web": "pnpm --filter @next-opportunity/web dev",
+    "dev": "npm --prefix apps/api run start:dev",
+    "dev:api": "npm --prefix apps/api run start:dev",
+    "dev:web": "npm --prefix apps/web run dev",
     "dev:all": "pnpm --parallel dev",
-    "start": "pnpm --filter @next-opportunity/api start",
-    "start:dev": "pnpm --filter @next-opportunity/api start:dev",
+    "start": "npm --prefix apps/api start",
+    "start:dev": "npm --prefix apps/api run start:dev",
     "build": "pnpm -r build",
     "build:api": "pnpm --filter @next-opportunity/api build",
     "build:web": "pnpm --filter @next-opportunity/web build",
@@ -33,7 +33,8 @@
     "db:migrate:deploy": "pnpm --filter @next-opportunity/api db:migrate:deploy",
     "db:generate": "pnpm --filter @next-opportunity/api db:generate",
     "db:studio": "pnpm --filter @next-opportunity/api db:studio",
-    "db:seed": "pnpm --filter @next-opportunity/api db:seed"
+    "db:seed": "npm --prefix apps/api run db:seed",
+    "db:clear-all": "npm --prefix apps/api run db:clear-all"
   },
   "devDependencies": {
     "prettier": "^3.5.3"

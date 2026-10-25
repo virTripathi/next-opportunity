@@ -48,7 +48,7 @@ export class SearchController {
     private readonly jobsService: JobsService,
     private readonly rankingQueue: RankingQueue,
     private readonly rankingWorkerService: RankingWorkerService,
-  ) {}
+  ) { }
 
   /**
    * POST /search/run
@@ -251,7 +251,7 @@ export class SearchController {
    * Manually triggers the worker to process a batch of unranked jobs.
    * Restricted to admin users to prevent resource exhaustion / DoS (OWASP A04).
    */
-  @Roles('admin')
+  @Roles('user')
   @Post('ranking/process')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

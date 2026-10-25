@@ -35,9 +35,6 @@ export const ExtractedSkillCategoryEnum = z.enum([
 ]);
 export type ExtractedSkillCategory = z.infer<typeof ExtractedSkillCategoryEnum>;
 
-export const SkillLevelEnum = z.enum(['beginner', 'intermediate', 'advanced', 'expert']);
-export type SkillLevel = z.infer<typeof SkillLevelEnum>;
-
 export const SeniorityEnum = z.enum(['entry', 'mid', 'senior', 'lead']);
 export type DocumentSeniority = z.infer<typeof SeniorityEnum>;
 
@@ -48,7 +45,6 @@ export const ExtractedSkillSchema = z.object({
   name: z.string().min(1),
   category: ExtractedSkillCategoryEnum.optional(),
   years: z.number().nonnegative().optional(),
-  level: SkillLevelEnum.optional(),
   contextSnippet: z.string().optional(),
 });
 export type ExtractedSkill = z.infer<typeof ExtractedSkillSchema>;

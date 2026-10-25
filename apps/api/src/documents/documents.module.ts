@@ -12,6 +12,7 @@ import { HeuristicExtractorService } from './extraction/heuristic-extractor.serv
 import { LlmExtractorService } from './extraction/llm-extractor.service';
 import { ReconciliationService } from './extraction/reconciliation.service';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
+import { PdfParserService } from './extraction/pdf-parser.service';
 
 @Module({
   imports: [StorageModule, RankingModule, ProfileModule, PreferencesModule],
@@ -21,6 +22,7 @@ import { DocumentIntelligenceService } from './extraction/document-intelligence.
     StorageProviderRegistry,
     GoogleDriveStorageProvider,
     LocalStorageProvider,
+    PdfParserService,
     HeuristicExtractorService,
     LlmExtractorService,
     ReconciliationService,
@@ -29,6 +31,7 @@ import { DocumentIntelligenceService } from './extraction/document-intelligence.
   exports: [
     DocumentsService,
     StorageProviderRegistry,
+    PdfParserService,
     DocumentIntelligenceService,
     ReconciliationService,
   ],

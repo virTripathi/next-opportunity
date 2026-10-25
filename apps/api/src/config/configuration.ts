@@ -3,6 +3,18 @@ import { z } from 'zod';
 const RankingProviderSchema = z.enum(['baseline', 'gemini', 'ollama', 'openai', 'anthropic']);
 const LlmHarnessSchema = z.enum(['custom', 'vercel']);
 
+const BooleanEnvSchema = (defaultValue: boolean) =>
+  z
+    .preprocess((val) => {
+      if (typeof val === 'string') {
+        const lower = val.trim().toLowerCase();
+        if (lower === 'false' || lower === '0') return false;
+        if (lower === 'true' || lower === '1') return true;
+      }
+      return val;
+    }, z.boolean())
+    .default(defaultValue);
+
 /**
  * Environment variable schema. Validated at application startup via @nestjs/config.
  * Fails fast with descriptive errors if required variables are missing or invalid.
@@ -38,7 +50,7 @@ export const AppConfigSchema = z
     // Job sources
     ENABLED_JOB_SOURCES: z
       .string()
-      .default('fixture')
+      .default('arbeitnow,remotive,hn-who-is-hiring')
       .transform((val) =>
         val
           .split(',')
@@ -57,7 +69,7 @@ export const AppConfigSchema = z
     // Ranking provider & harness
     RANKING_PROVIDER: RankingProviderSchema.default('baseline'),
     LLM_HARNESS: LlmHarnessSchema.default('custom'),
-    RANKING_FALLBACK_TO_BASELINE: z.coerce.boolean().default(true),
+    RANKING_FALLBACK_TO_BASELINE: BooleanEnvSchema(true),
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
 
     // Ranking Funnel Weights & Thresholds (Stage 2 Coarse Matcher)
@@ -70,7 +82,7 @@ export const AppConfigSchema = z
 
     // Background ranking queue & worker
     QUEUE_DRIVER: z.enum(['internal', 'redis']).default('internal'),
-    RANKING_WORKER_ENABLED: z.coerce.boolean().default(true),
+    RANKING_WORKER_ENABLED: BooleanEnvSchema(true),
     RANKING_WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).default(60000),
     RANKING_WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(50).default(5),
     RANKING_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(3),

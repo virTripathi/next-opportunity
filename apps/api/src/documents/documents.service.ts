@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
-import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
+import { GoogleDriveStorageProvider, GoogleDriveCredentials } from './storage/google-drive.storage-provider';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AppConfig } from '../config/configuration';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
@@ -283,9 +283,30 @@ export class DocumentsService {
   // Google OAuth Flow
   // ---------------------------------------------------------------------------
 
-  async getGoogleAuthUrl(redirectUri?: string): Promise<string> {
+  async getGoogleAuthUrl(
+    userId?: string,
+    returnUrl?: string,
+    redirectUri?: string,
+  ): Promise<string> {
     const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
-    return googleProvider.getAuthorizationUrl(redirectUri);
+    let state: string | undefined;
+    if (userId || returnUrl) {
+      state = EncryptionUtil.encrypt(
+        JSON.stringify({ userId, returnUrl }),
+        this.encryptionKey,
+      );
+    }
+    return googleProvider.getAuthorizationUrl(redirectUri, state);
+  }
+
+  decryptOAuthState(state: string): { userId?: string; returnUrl?: string } | null {
+    try {
+      const decrypted = EncryptionUtil.decrypt(state, this.encryptionKey);
+      return JSON.parse(decrypted);
+    } catch (err) {
+      this.logger.warn(`Failed to decrypt OAuth state: ${err}`);
+      return null;
+    }
   }
 
   async handleGoogleOAuthCallback(userId: string, code: string, redirectUri?: string) {
@@ -517,16 +538,11 @@ export class DocumentsService {
           existing.years = selected.years;
           updated = true;
         }
-        if (selected.level) {
-          existing.level = selected.level;
-          updated = true;
-        }
         if (updated) skillsUpdatedCount++;
       } else {
         skillMap.set(key, {
           name: selected.name,
           years: selected.years,
-          level: selected.level,
         });
         skillsAddedCount++;
       }
@@ -678,6 +694,144 @@ export class DocumentsService {
       skillsUpdatedCount,
       preferencesSynchronized,
       profile: updatedProfile,
+    };
+  }
+
+  /**
+   * Creates or updates a dedicated application workspace folder in the user's storage provider
+   * (Google Drive for Community Edition, or Local fallback) containing markdown dossiers for a job.
+   */
+  async createJobApplicationWorkspace(userId: string, jobId: string) {
+    const job = await this.prisma.job.findUnique({ where: { id: jobId } });
+    if (!job) {
+      throw new NotFoundException(`Job with ID ${jobId} not found`);
+    }
+
+    const jobScore = await this.prisma.jobScore.findFirst({
+      where: { jobId, userId },
+    });
+
+    const safeCompany = job.company.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeTitle = job.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+    const folderName = `${safeCompany} - ${safeTitle}`;
+
+    // 1. Prepare job_overview.md
+    const overviewContent = `# ${job.title} — ${job.company}
+
+- **Company:** ${job.company}
+- **Role:** ${job.title}
+- **Location:** ${job.location || 'Not specified'}
+- **Work Mode:** ${job.workMode || 'Not specified'}
+- **Employment Type:** ${job.employmentType || 'Not specified'}
+- **Canonical URL:** ${job.canonicalUrl}
+- **Saved At:** ${new Date().toISOString()}
+
+## Job Description
+${job.description || 'No description provided.'}
+`;
+
+    // 2. Prepare tailored_pitch.md
+    const scorePct = jobScore ? Math.round(jobScore.score * 100) : null;
+    let strengthsList = '- Direct technical alignment with requirements';
+    if (jobScore?.matchedSkills) {
+      try {
+        const parsed = JSON.parse(jobScore.matchedSkills);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          strengthsList = parsed.map((s: string) => `- ${s}`).join('\n');
+        }
+      } catch {
+        strengthsList = `- ${jobScore.matchedSkills}`;
+      }
+    }
+
+    let gapsList = '- None identified';
+    if (jobScore?.missingSkills) {
+      try {
+        const parsed = JSON.parse(jobScore.missingSkills);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          gapsList = parsed.map((g: string) => `- ${g}`).join('\n');
+        }
+      } catch {
+        gapsList = `- ${jobScore.missingSkills}`;
+      }
+    }
+
+    const pitchContent = `# Application Strategy & AI Match Analysis: ${job.title}
+
+- **Match Score:** ${scorePct !== null ? `${scorePct}%` : 'Pending ranking'}
+- **Analyzed At:** ${new Date().toISOString()}
+
+## Match Rationale & Summary
+${jobScore?.explanation || 'Evaluation pending or based on initial candidate profile match.'}
+
+## Interview Pitch & Key Talking Points
+${strengthsList}
+
+## Identified Skill Gaps to Address
+${gapsList}
+`;
+
+    // 3. Resolve storage provider
+    const googleAccount = await this.prisma.userStorageAccount.findFirst({
+      where: { userId, provider: 'google_drive' },
+    });
+
+    const providerName = googleAccount ? 'google_drive' : 'local';
+    const provider = this.storageRegistry.get(providerName);
+    const rawCreds = await this.getDecryptedCredentials(userId, providerName);
+    const creds = rawCreds as GoogleDriveCredentials | undefined;
+
+    if (
+      providerName === 'google_drive' &&
+      provider instanceof GoogleDriveStorageProvider &&
+      creds?.accessToken
+    ) {
+      const rootFolderId = await provider.getOrCreateAppFolder(creds.accessToken, 'NextOpportunity');
+      const appsFolderId = await provider.getOrCreateAppFolder(
+        creds.accessToken,
+        'Applications',
+        rootFolderId,
+      );
+      const parentFolderId = await provider.getOrCreateAppFolder(
+        creds.accessToken,
+        folderName,
+        appsFolderId,
+      );
+      creds.appFolderId = parentFolderId;
+    }
+
+    // Upload overview
+    const overviewDesc = await provider.upload(
+      {
+        name: 'job_overview.md',
+        buffer: Buffer.from(overviewContent, 'utf-8'),
+        mimeType: 'text/markdown',
+      },
+      creds,
+    );
+
+    // Upload pitch
+    const pitchDesc = await provider.upload(
+      {
+        name: 'tailored_pitch.md',
+        buffer: Buffer.from(pitchContent, 'utf-8'),
+        mimeType: 'text/markdown',
+      },
+      creds,
+    );
+
+    return {
+      status: 'created',
+      storageProvider: providerName,
+      folderName,
+      files: [
+        { name: 'job_overview.md', url: overviewDesc.webViewUrl },
+        { name: 'tailored_pitch.md', url: pitchDesc.webViewUrl },
+      ],
+      message:
+        providerName === 'google_drive'
+          ? `Application dossier successfully created in your Google Drive under NextOpportunity/Applications/${folderName}`
+          : `Application dossier created locally in data/documents/applications/${folderName}`,
     };
   }
 }

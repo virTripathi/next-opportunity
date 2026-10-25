@@ -1,0 +1,300 @@
+import type {
+  ApiResponse,
+  AuthStatusResponse,
+  CandidateProfile,
+  DocumentExtractionResult,
+  RankedJobRecord,
+  SearchRunSummary,
+  AuthUser,
+  ApplyExtractionRequest,
+  ApplyExtractionResponse,
+} from '@next-opportunity/shared-types';
+
+const API_BASE = '';
+
+class ApiClient {
+  private token: string | null = null;
+  private refreshToken: string | null = null;
+  private onUnauthorizedCallback: (() => void) | null = null;
+  private isRefreshing = false;
+
+  constructor() {
+    this.token = localStorage.getItem('no_access_token');
+    this.refreshToken = localStorage.getItem('no_refresh_token');
+  }
+
+  setToken(token: string | null) {
+    this.token = token;
+    if (token) {
+      localStorage.setItem('no_access_token', token);
+    } else {
+      localStorage.removeItem('no_access_token');
+    }
+  }
+
+  setRefreshToken(token: string | null) {
+    this.refreshToken = token;
+    if (token) {
+      localStorage.setItem('no_refresh_token', token);
+    } else {
+      localStorage.removeItem('no_refresh_token');
+    }
+  }
+
+  getToken(): string | null {
+    return this.token;
+  }
+
+  getRefreshToken(): string | null {
+    return this.refreshToken;
+  }
+
+  setOnUnauthorized(callback: () => void) {
+    this.onUnauthorizedCallback = callback;
+  }
+
+  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(options.headers as Record<string, string>),
+    };
+
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    if (!(options.body instanceof FormData) && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    const res = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers,
+      credentials: 'include',
+    });
+
+    const data: ApiResponse<T> = await res.json().catch(() => ({
+      success: false,
+      statusCode: res.status,
+      traceId: null,
+      timestamp: new Date().toISOString(),
+      error: 'NetworkError',
+      message: 'Failed to parse JSON response',
+      data: null,
+    }));
+
+    // Handle 401 Unauthorized
+    if (res.status === 401) {
+      // Attempt refresh if refresh token is available and not already refreshing
+      if (
+        this.refreshToken &&
+        !endpoint.includes('/auth/refresh') &&
+        !endpoint.includes('/auth/login') &&
+        !this.isRefreshing
+      ) {
+        this.isRefreshing = true;
+        try {
+          const refreshed = await this.refreshTokens();
+          this.isRefreshing = false;
+          if (refreshed?.accessToken) {
+            // Retry the original request with the new access token
+            return this.request<T>(endpoint, options);
+          }
+        } catch {
+          this.isRefreshing = false;
+        }
+      }
+
+      // If refresh failed or not available, clear auth session immediately
+      this.setToken(null);
+      this.setRefreshToken(null);
+      localStorage.removeItem('no_user');
+
+      if (this.onUnauthorizedCallback) {
+        this.onUnauthorizedCallback();
+      }
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+
+      const errorMsg = data.message || 'Authentication credentials missing or expired. Please sign in again.';
+      throw new Error(errorMsg);
+    }
+
+    if (!res.ok || !data.success) {
+      const errorMsg = data.message || `Request failed with HTTP ${res.status}`;
+      throw new Error(errorMsg);
+    }
+
+    return data.data as T;
+  }
+
+  async refreshTokens(): Promise<{ accessToken: string; refreshToken: string }> {
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ refreshToken: this.refreshToken }),
+      credentials: 'include',
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.data?.accessToken) {
+      throw new Error('Could not refresh access token');
+    }
+
+    this.setToken(data.data.accessToken);
+    if (data.data.refreshToken) {
+      this.setRefreshToken(data.data.refreshToken);
+    }
+
+    return data.data;
+  }
+
+  async checkHealth(): Promise<{ status: string; info?: Record<string, unknown> }> {
+    return this.request('/health');
+  }
+
+  // Auth Endpoints
+  async getAuthStatus(): Promise<AuthStatusResponse> {
+    return this.request<AuthStatusResponse>('/auth/status');
+  }
+
+  async register(payload: { email: string; password?: string; name?: string }): Promise<{ user: AuthUser; accessToken: string; refreshToken?: string }> {
+    const res = await this.request<{ user: AuthUser; accessToken: string; refreshToken?: string }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.accessToken) this.setToken(res.accessToken);
+    if (res.refreshToken) this.setRefreshToken(res.refreshToken);
+    return res;
+  }
+
+  async login(payload: { email: string; password?: string }): Promise<{ user: AuthUser; accessToken: string; refreshToken?: string }> {
+    const res = await this.request<{ user: AuthUser; accessToken: string; refreshToken?: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.accessToken) this.setToken(res.accessToken);
+    if (res.refreshToken) this.setRefreshToken(res.refreshToken);
+    return res;
+  }
+
+  logout() {
+    this.setToken(null);
+    this.setRefreshToken(null);
+    localStorage.removeItem('no_user');
+  }
+
+  // Profile Endpoints
+  async getProfile(): Promise<CandidateProfile> {
+    return this.request<CandidateProfile>('/profile');
+  }
+
+  async updateProfile(payload: Partial<CandidateProfile>): Promise<CandidateProfile> {
+    return this.request<CandidateProfile>('/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // Document Intelligence Endpoints
+  async getDocuments(): Promise<any[]> {
+    return this.request<any[]>('/documents');
+  }
+
+  async uploadDocument(file: File, title: string, storageProvider: string = 'local'): Promise<any> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('title', title);
+    formData.append('storageProvider', storageProvider);
+    formData.append('type', 'cv');
+    formData.append('isPrimary', 'true');
+    return this.request<any>('/documents/upload', {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  async parsePreview(text: string, title?: string): Promise<DocumentExtractionResult> {
+    return this.request<DocumentExtractionResult>('/documents/parse-preview', {
+      method: 'POST',
+      body: JSON.stringify({ text, title }),
+    });
+  }
+
+  async parsePreviewFile(file: File): Promise<DocumentExtractionResult> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.request<DocumentExtractionResult>('/documents/parse-preview', {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  async extractDocument(documentId: string): Promise<DocumentExtractionResult> {
+    return this.request<DocumentExtractionResult>(`/documents/${documentId}/extract`, {
+      method: 'POST',
+    });
+  }
+
+  async applyExtraction(documentId: string, payload: ApplyExtractionRequest): Promise<ApplyExtractionResponse> {
+    return this.request<ApplyExtractionResponse>(`/documents/${documentId}/apply-extraction`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // Google Drive & Cloud Storage Endpoints
+  async getGoogleAuthUrl(returnUrl?: string): Promise<{ url: string }> {
+    const params = returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : '';
+    return this.request<{ url: string }>(`/documents/google/auth-url${params}`);
+  }
+
+  async handleGoogleCallback(code: string, redirectUri?: string): Promise<any> {
+    const params = new URLSearchParams({ code });
+    if (redirectUri) params.append('redirectUri', redirectUri);
+    return this.request<any>(`/documents/google/callback?${params.toString()}`);
+  }
+
+  async getStorageAccounts(): Promise<any[]> {
+    const res = await this.request<{ storageAccounts?: any[] } | any[]>('/documents/storage-accounts');
+    if (Array.isArray(res)) return res;
+    return (res as any)?.storageAccounts || [];
+  }
+
+  async createJobWorkspace(jobId: string): Promise<any> {
+    return this.request<any>(`/documents/jobs/${jobId}/workspace`, {
+      method: 'POST',
+    });
+  }
+
+  // Job Search & Ranking Endpoints
+  async getRankedJobs(options?: { minScore?: number; limit?: number; offset?: number }): Promise<RankedJobRecord[]> {
+    const params = new URLSearchParams();
+    if (options?.minScore !== undefined) params.append('minScore', options.minScore.toString());
+    if (options?.limit !== undefined) params.append('limit', options.limit.toString());
+    if (options?.offset !== undefined) params.append('offset', options.offset.toString());
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return this.request<RankedJobRecord[]>(`/search/ranked${query}`);
+  }
+
+  async triggerSearchRun(preferencesId?: string): Promise<SearchRunSummary> {
+    return this.request<SearchRunSummary>('/search/run', {
+      method: 'POST',
+      body: JSON.stringify(preferencesId ? { preferencesId } : {}),
+    });
+  }
+
+  async getQueueStatus(): Promise<{ pending: number; active: number; completed: number; failed: number }> {
+    return this.request<{ pending: number; active: number; completed: number; failed: number }>('/search/ranking/status');
+  }
+
+  async processQueue(): Promise<{ processed: number }> {
+    return this.request<{ processed: number }>('/search/ranking/process', {
+      method: 'POST',
+    });
+  }
+}
+
+export const api = new ApiClient();

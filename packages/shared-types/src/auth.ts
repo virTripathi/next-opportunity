@@ -38,3 +38,11 @@ export interface AuthSession {
   lastSeenAt: string;
   createdAt: string;
 }
+
+export interface AuthStatusResponse {
+  edition: 'community' | 'pro';
+  registrationAllowed: boolean;
+  hasAdmin: boolean;
+  userCount: number;
+}
+

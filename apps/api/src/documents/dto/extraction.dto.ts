@@ -3,7 +3,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ExtractedExperienceSchema,
   SeniorityEnum,
-  SkillLevelEnum,
   WorkModeEnum,
 } from '@next-opportunity/shared-types';
 
@@ -24,12 +23,6 @@ export class ExtractedSkillDto {
 
   @ApiPropertyOptional({ example: 6, description: 'Calculated or declared years of experience' })
   years?: number;
-
-  @ApiPropertyOptional({
-    example: 'expert',
-    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
-  })
-  level?: 'beginner' | 'intermediate' | 'advanced' | 'expert';
 
   @ApiPropertyOptional({
     example: 'Architected high-throughput microservices using TypeScript and NestJS',
@@ -171,12 +164,6 @@ export class ApprovedSkillInputDto {
 
   @ApiPropertyOptional({ example: 6 })
   years?: number;
-
-  @ApiPropertyOptional({
-    example: 'expert',
-    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
-  })
-  level?: 'beginner' | 'intermediate' | 'advanced' | 'expert';
 }
 
 export const ApplyExtractionSchema = z.object({
@@ -185,7 +172,6 @@ export const ApplyExtractionSchema = z.object({
       z.object({
         name: z.string().min(1),
         years: z.number().nonnegative().optional(),
-        level: SkillLevelEnum.optional(),
       }),
     )
     .default([]),

@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { FixtureConnector } from './connectors/fixture.connector';
 import { ArbeitnowConnector } from './connectors/arbeitnow.connector';
 import { RemotiveConnector } from './connectors/remotive.connector';
 import { HnWhoIsHiringConnector } from './connectors/hn-who-is-hiring.connector';
@@ -8,19 +7,17 @@ import { JobSourceConnector } from './contracts/job-source-connector';
 
 @Module({
   providers: [
-    FixtureConnector,
     ArbeitnowConnector,
     RemotiveConnector,
     HnWhoIsHiringConnector,
     {
       provide: CONNECTOR_PROVIDERS,
       useFactory: (
-        fixture: FixtureConnector,
         arbeitnow: ArbeitnowConnector,
         remotive: RemotiveConnector,
         hn: HnWhoIsHiringConnector,
-      ) => [fixture, arbeitnow, remotive, hn],
-      inject: [FixtureConnector, ArbeitnowConnector, RemotiveConnector, HnWhoIsHiringConnector],
+      ) => [arbeitnow, remotive, hn],
+      inject: [ArbeitnowConnector, RemotiveConnector, HnWhoIsHiringConnector],
     },
     {
       provide: JobSourceRegistry,

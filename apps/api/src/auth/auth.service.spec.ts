@@ -3,7 +3,7 @@ import { AuthService } from './auth.service';
 import { PrismaService } from '../storage/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { UnauthorizedException, ConflictException } from '@nestjs/common';
+import { UnauthorizedException, ConflictException, ForbiddenException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 
 describe('AuthService', () => {
@@ -13,6 +13,7 @@ describe('AuthService', () => {
       findUnique: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      count: jest.Mock;
     };
     refreshToken: {
       create: jest.Mock;
@@ -24,6 +25,9 @@ describe('AuthService', () => {
   let jwtService: {
     sign: jest.Mock;
   };
+  let configService: {
+    get: jest.Mock;
+  };
 
   beforeEach(async () => {
     prisma = {
@@ -31,6 +35,7 @@ describe('AuthService', () => {
         findUnique: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
       },
       refreshToken: {
         create: jest.fn(),
@@ -44,6 +49,14 @@ describe('AuthService', () => {
       sign: jest.fn().mockReturnValue('mock-jwt-token'),
     };
 
+    configService = {
+      get: jest.fn().mockImplementation((key: string) => {
+        if (key === 'REFRESH_TOKEN_EXPIRATION_DAYS') return 30;
+        if (key === 'APP_EDITION') return 'community';
+        return 'test-secret';
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -51,12 +64,7 @@ describe('AuthService', () => {
         { provide: JwtService, useValue: jwtService },
         {
           provide: ConfigService,
-          useValue: {
-            get: jest.fn().mockImplementation((key: string) => {
-              if (key === 'REFRESH_TOKEN_EXPIRATION_DAYS') return 30;
-              return 'test-secret';
-            }),
-          },
+          useValue: configService,
         },
       ],
     }).compile();
@@ -64,8 +72,51 @@ describe('AuthService', () => {
     service = module.get<AuthService>(AuthService);
   });
 
+  describe('getRegistrationStatus', () => {
+    it('should return registrationAllowed=true in community edition when userCount is 0', async () => {
+      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      prisma.user.count.mockResolvedValue(0);
+
+      const status = await service.getRegistrationStatus();
+      expect(status).toEqual({
+        edition: 'community',
+        registrationAllowed: true,
+        hasAdmin: false,
+        userCount: 0,
+      });
+    });
+
+    it('should return registrationAllowed=false in community edition when userCount >= 1', async () => {
+      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      prisma.user.count.mockResolvedValue(1);
+
+      const status = await service.getRegistrationStatus();
+      expect(status).toEqual({
+        edition: 'community',
+        registrationAllowed: false,
+        hasAdmin: true,
+        userCount: 1,
+      });
+    });
+
+    it('should return registrationAllowed=true in pro edition even when userCount >= 1', async () => {
+      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'pro' : 30));
+      prisma.user.count.mockResolvedValue(10);
+
+      const status = await service.getRegistrationStatus();
+      expect(status).toEqual({
+        edition: 'pro',
+        registrationAllowed: true,
+        hasAdmin: true,
+        userCount: 10,
+      });
+    });
+  });
+
   describe('register', () => {
-    it('should register a new user with Argon2id and create default profile', async () => {
+    it('should register a new user in community edition when userCount is 0', async () => {
+      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      prisma.user.count.mockResolvedValue(0);
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.user.create.mockResolvedValue({
         id: 'user-1',
@@ -86,7 +137,44 @@ describe('AuthService', () => {
       expect(prisma.user.create).toHaveBeenCalled();
     });
 
+    it('should throw ForbiddenException if userCount >= 1 in community edition', async () => {
+      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      prisma.user.count.mockResolvedValue(1);
+
+      await expect(
+        service.register({
+          email: 'another@example.com',
+          password: 'Password123',
+          name: 'Another User',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should allow multiple registrations if edition is pro', async () => {
+      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'pro' : 30));
+      prisma.user.count.mockResolvedValue(5);
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue({
+        id: 'user-2',
+        email: 'pro-user@example.com',
+        role: 'user',
+        profile: { name: 'Pro User' },
+      });
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      const result = await service.register({
+        email: 'pro-user@example.com',
+        password: 'Password123',
+        name: 'Pro User',
+      });
+
+      expect(result.accessToken).toBe('mock-jwt-token');
+      expect(prisma.user.create).toHaveBeenCalled();
+    });
+
     it('should throw ConflictException if email is taken', async () => {
+      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      prisma.user.count.mockResolvedValue(0);
       prisma.user.findUnique.mockResolvedValue({ id: 'existing-id' });
 
       await expect(

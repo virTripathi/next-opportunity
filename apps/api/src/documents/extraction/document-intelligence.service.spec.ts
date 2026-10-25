@@ -26,8 +26,8 @@ describe('DocumentIntelligenceService', () => {
     headline: 'Staff Backend Engineer | Distributed Systems',
     bioSummary: 'LLM rich summary.',
     skills: [
-      { name: 'TypeScript', category: 'language', years: 6, level: 'expert' },
-      { name: 'Go', category: 'language', years: 4, level: 'advanced' },
+      { name: 'TypeScript', category: 'language', years: 6 },
+      { name: 'Go', category: 'language', years: 4 },
     ],
     targetTitles: ['Staff Backend Engineer', 'Principal Architect'],
     inferredSeniority: ['lead', 'senior'],

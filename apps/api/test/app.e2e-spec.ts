@@ -52,6 +52,8 @@ describe('Next-Opportunity (e2e)', () => {
 
   afterAll(async () => {
     if (app) {
+      const prisma = app.get(PrismaService);
+      await prisma.user.deleteMany({ where: { email: 'e2e-tester@example.com' } });
       await app.close();
     }
   });

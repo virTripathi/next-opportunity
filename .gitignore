@@ -51,3 +51,9 @@ test-db/
 
 # Internal planning and discussions
 docs/internal/
+
+# User uploaded documents and local data storage
+**/data/documents/*
+!**/data/documents/.gitkeep
+apps/api/data/documents/*
+!apps/api/data/documents/.gitkeep

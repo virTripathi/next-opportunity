@@ -10,9 +10,13 @@ import {
   Patch,
   Post,
   Query,
+  Req,
+  Res,
+  UnauthorizedException,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { Request, Response } from 'express';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -48,7 +52,7 @@ import {
   DocumentExtractionResultDto,
 } from './dto/extraction.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { RequireResourceOwnership } from '../auth/decorators/auth.decorators';
+import { Public, RequireResourceOwnership } from '../auth/decorators/auth.decorators';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
@@ -205,9 +209,14 @@ export class DocumentsController {
       'Produces the consent URL for authorizing NextOpportunity to manage resumes in Google Drive.',
   })
   @ApiQuery({
+    name: 'returnUrl',
+    required: false,
+    description: 'Frontend URL to redirect back to after Google OAuth consent',
+  })
+  @ApiQuery({
     name: 'redirectUri',
     required: false,
-    description: 'Optional custom OAuth callback URI',
+    description: 'Optional custom OAuth callback URI (defaults to GOOGLE_REDIRECT_URI in .env)',
   })
   @ApiStandardResponse({
     status: HttpStatus.OK,
@@ -215,11 +224,16 @@ export class DocumentsController {
     type: GoogleAuthUrlResponseDto,
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
-  async getGoogleAuthUrl(@Query('redirectUri') redirectUri?: string) {
-    const url = await this.documentsService.getGoogleAuthUrl(redirectUri);
+  async getGoogleAuthUrl(
+    @CurrentUser('id') userId?: string,
+    @Query('returnUrl') returnUrl?: string,
+    @Query('redirectUri') redirectUri?: string,
+  ) {
+    const url = await this.documentsService.getGoogleAuthUrl(userId, returnUrl, redirectUri);
     return { url };
   }
 
+  @Public()
   @Get('google/callback')
   @ApiOperation({
     summary: 'Exchange Google OAuth callback authorization code',
@@ -231,6 +245,7 @@ export class DocumentsController {
     required: true,
     description: 'Authorization code returned by Google consent screen',
   })
+  @ApiQuery({ name: 'state', required: false, description: 'Encrypted OAuth state parameter' })
   @ApiQuery({ name: 'redirectUri', required: false, description: 'Original callback URI' })
   @ApiStandardResponse({
     status: HttpStatus.OK,
@@ -241,13 +256,61 @@ export class DocumentsController {
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async handleGoogleCallback(
     @Query('code') code: string,
-    @CurrentUser('id') userId: string,
-    @Query('redirectUri') redirectUri?: string,
+    @CurrentUser('id') currentUserId: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('redirectUri') redirectUri: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
   ) {
     if (!code) {
       throw new BadRequestException('Authorization code is required in Google OAuth callback');
     }
-    return this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
+
+    let userId = currentUserId;
+    let returnUrl: string | undefined;
+
+    if (state) {
+      const decrypted = this.documentsService.decryptOAuthState(state);
+      if (decrypted?.userId) userId = decrypted.userId;
+      if (decrypted?.returnUrl) returnUrl = decrypted.returnUrl;
+    }
+
+    // Fallback: If returnUrl is missing, resolve from referer header or default to frontend origin
+    if (!returnUrl) {
+      const referer = req.headers['referer'] || req.headers['referrer'];
+      if (referer) {
+        try {
+          returnUrl = new URL(String(referer)).origin;
+        } catch {
+          returnUrl = String(referer);
+        }
+      } else {
+        returnUrl = 'http://localhost:5174';
+      }
+    }
+
+    if (!userId) {
+      throw new UnauthorizedException('Authentication required to link Google Drive');
+    }
+
+    const result = await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
+
+    if (returnUrl) {
+      try {
+        const target = new URL(returnUrl);
+        target.searchParams.set('drive_connected', 'true');
+        return res.redirect(target.toString());
+      } catch {
+        return res.redirect(returnUrl);
+      }
+    }
+
+    return res.status(HttpStatus.OK).json({
+      success: true,
+      statusCode: HttpStatus.OK,
+      data: result,
+      message: result.message,
+    });
   }
 
   @Get()
@@ -338,6 +401,27 @@ export class DocumentsController {
   @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Document not found', 'NOT_FOUND')
   async syncDocument(@Param('id') id: string) {
     return this.documentsService.syncDocument(id);
+  }
+
+  @Post('jobs/:jobId/workspace')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create or update per-job application workspace in Drive or local storage',
+    description:
+      'Creates a dedicated application folder containing markdown dossiers (job_overview.md, tailored_pitch.md) in the user Google Drive or local storage.',
+  })
+  @ApiParam({ name: 'jobId', description: 'Target job UUID' })
+  @ApiStandardResponse({
+    status: HttpStatus.CREATED,
+    description: 'Application workspace created successfully',
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
+  async createJobWorkspace(
+    @Param('jobId') jobId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.documentsService.createJobApplicationWorkspace(userId, jobId);
   }
 
   @RequireResourceOwnership('document')

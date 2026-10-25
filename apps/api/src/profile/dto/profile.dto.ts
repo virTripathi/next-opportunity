@@ -19,17 +19,9 @@ export const WorkTypeEnum: z.ZodType<EmploymentType> = z.enum([
 export const WorkModeEnum: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);
 export const SeniorityEnum: z.ZodType<Seniority> = z.enum(['entry', 'mid', 'senior', 'lead', 'any']);
 
-export const SkillLevelEnum: z.ZodType<NonNullable<CandidateSkill['level']>> = z.enum([
-  'beginner',
-  'intermediate',
-  'advanced',
-  'expert',
-]);
-
 export const SkillItemSchema = z.object({
   name: z.string().min(1),
   years: z.number().nonnegative().optional(),
-  level: SkillLevelEnum.optional(),
 });
 
 export class SkillItemDto implements CandidateSkill {
@@ -38,13 +30,6 @@ export class SkillItemDto implements CandidateSkill {
 
   @ApiPropertyOptional({ example: 5, description: 'Years of professional experience with skill' })
   years?: number;
-
-  @ApiPropertyOptional({
-    example: 'advanced',
-    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
-    description: 'Self-assessed proficiency level',
-  })
-  level?: CandidateSkill['level'];
 }
 
 export const UpsertProfileSchema = z.object({

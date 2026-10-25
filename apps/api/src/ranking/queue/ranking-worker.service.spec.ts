@@ -22,9 +22,9 @@ describe('RankingWorkerService', () => {
 
   const mockJobRecord: JobRecord = {
     id: 'job-1',
-    sourceId: 'fixture',
+    sourceId: 'arbeitnow',
     sourceJobId: '101',
-    deduplicationKey: 'fixture::id::101',
+    deduplicationKey: 'arbeitnow::id::101',
     canonicalUrl: 'https://example.com/101',
     company: 'Acme Inc',
     title: 'Senior TypeScript Dev',

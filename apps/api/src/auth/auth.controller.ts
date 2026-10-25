@@ -1,10 +1,11 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import {
   AuthMessageDto,
   AuthResponseDto,
+  AuthStatusDto,
   LoginDto,
   LoginDtoSchema,
   RefreshTokenDto,
@@ -31,6 +32,23 @@ const COOKIE_OPTIONS = {
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
+
+  @Public()
+  @Get('status')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get instance registration status',
+    description:
+      'Returns whether registration is available based on current user count and edition (community vs pro).',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Registration and edition status retrieved successfully',
+    type: AuthStatusDto,
+  })
+  async getStatus(): Promise<AuthStatusDto> {
+    return this.authService.getRegistrationStatus();
+  }
 
   @Public()
   @UseGuards(ThrottlerGuard, RegistrationGuard)

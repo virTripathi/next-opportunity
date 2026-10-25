@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { z } from 'zod';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
 import { RawExtractedData, RawExtractedDataSchema } from '@next-opportunity/shared-types';
 
@@ -22,7 +23,7 @@ Analyze the candidate's resume/CV text and extract structured information into s
 Rules:
 1. Extract canonical skill names (e.g. "TypeScript", "PostgreSQL", "Kubernetes", "Next.js", "Docker").
 2. Estimate accurate years of experience from employment dates whenever possible.
-3. Classify proficiency: "expert" (6+ years or lead/architect), "advanced" (3-5 years), "intermediate" (1-2 years), "beginner" (<1 year).
+3. Classify skill category into one of: "language", "framework", "database", "cloud_devops", "architecture", "tools", "other".
 4. Identify inferred target job titles (e.g. "Senior Backend Engineer", "Distributed Systems Engineer").
 5. Infer seniority ("entry" | "mid" | "senior" | "lead") and preferred work modes ("remote" | "hybrid" | "onsite").
 6. Extract career experience history with company, dates, bullet summary, and skills used in that role.
@@ -53,9 +54,19 @@ Extract the structured candidate data now in valid JSON format.`;
             type: 'OBJECT',
             properties: {
               name: { type: 'STRING' },
-              category: { type: 'STRING' },
+              category: {
+                type: 'STRING',
+                enum: [
+                  'language',
+                  'framework',
+                  'database',
+                  'cloud_devops',
+                  'architecture',
+                  'tools',
+                  'other',
+                ],
+              },
               years: { type: 'NUMBER' },
-              level: { type: 'STRING' },
               contextSnippet: { type: 'STRING' },
             },
             required: ['name'],
@@ -86,12 +97,37 @@ Extract the structured candidate data now in valid JSON format.`;
       required: ['skills', 'targetTitles', 'inferredSeniority', 'inferredWorkModes'],
     };
 
-    return this.harness.generateStructured<RawExtractedData>({
+    const normalizeCategory = (cat?: string): any => {
+      if (!cat) return 'other';
+      const lower = cat.toLowerCase().trim();
+      if (lower.includes('language') || lower === 'languages') return 'language';
+      if (lower.includes('framework') || lower === 'frontend' || lower === 'backend')
+        return 'framework';
+      if (lower.includes('database') || lower.includes('persistence')) return 'database';
+      if (lower.includes('cloud') || lower.includes('devops') || lower.includes('infrastructure'))
+        return 'cloud_devops';
+      if (lower.includes('architecture') || lower.includes('systems') || lower.includes('async'))
+        return 'architecture';
+      if (lower.includes('tool') || lower.includes('practice') || lower.includes('testing'))
+        return 'tools';
+      return 'other';
+    };
+
+    const raw = await this.harness.generateStructured<Record<string, unknown>>({
       systemPrompt,
       userPrompt,
-      schema: RawExtractedDataSchema,
+      schema: z.record(z.unknown()),
       temperature: 0.1,
       responseSchema,
     });
+
+    if (Array.isArray(raw.skills)) {
+      raw.skills = (raw.skills as Array<Record<string, unknown>>).map((s) => ({
+        ...s,
+        category: normalizeCategory(s.category as string | undefined),
+      }));
+    }
+
+    return RawExtractedDataSchema.parse(raw);
   }
 }
