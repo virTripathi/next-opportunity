@@ -37,6 +37,7 @@ model User {
   profile           UserProfile?
   refreshTokens     RefreshToken[]
   authSessions      AuthSession[]
+  savedJobs         Job[]
 }
 
 model RefreshToken {
@@ -240,10 +241,14 @@ model SearchPreferences {
 
 model Job {
   id               String            @id @default(uuid())
-  sourceId         String            // Identifier of the connector (e.g. "fixture")
+  sourceId         String            // Identifier of the connector (e.g. "fixture" or "extension")
   sourceJobId      String?           // Source-specific job ID, when available
+  ownerUserId      String?           // User-isolated job owner (for extension/private jobs)
+  ownerUser        User?             @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
   deduplicationKey String            @unique // Stable key for deduplication
   canonicalUrl     String            // Canonical job URL
+  applyUrl         String?           // Direct apply link
+  rawSalary        String?           // Extracted compensation text
   company          String
   title            String
   description      String?           // Available description text (may be truncated)
@@ -262,6 +267,7 @@ model Job {
 
   @@index([sourceId, sourceJobId])
   @@index([deduplicationKey])
+  @@index([ownerUserId])
 }
 
 // ---------------------------------------------------------------------------

@@ -7,6 +7,9 @@ export interface NormalizedJob<TDate = Date | string> {
   sourceId: string;
   sourceJobId: string | null;
   canonicalUrl: string;
+  applyUrl?: string | null;
+  rawSalary?: string | null;
+  ownerUserId?: string | null;
   company: string;
   title: string;
   description: string | null;

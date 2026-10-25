@@ -20,6 +20,8 @@
     "build:api": "pnpm --filter @next-opportunity/api build",
     "build:web": "pnpm --filter @next-opportunity/web build",
     "build:types": "pnpm --filter @next-opportunity/shared-types build",
+    "build:extension": "pnpm --filter @next-opportunity/extension build",
+    "dev:extension": "pnpm --filter @next-opportunity/extension dev",
     "test": "pnpm -r test",
     "test:api": "pnpm --filter @next-opportunity/api test",
     "test:cov": "pnpm --filter @next-opportunity/api test:cov",

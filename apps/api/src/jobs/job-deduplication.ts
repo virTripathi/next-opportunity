@@ -12,20 +12,22 @@ import crypto from 'crypto';
  * We do NOT collapse jobs that merely have similar titles.
  */
 export function buildDeduplicationKey(job: NormalizedJob): string {
+  const prefix = job.ownerUserId ? `user::${job.ownerUserId}::` : '';
+
   if (job.sourceJobId) {
-    return `${job.sourceId}::id::${job.sourceJobId}`;
+    return `${prefix}${job.sourceId}::id::${job.sourceJobId}`;
   }
 
   if (job.canonicalUrl) {
     // Normalize the URL slightly (strip trailing slash, lowercase scheme+host)
     const normalized = normalizeUrl(job.canonicalUrl);
-    return `url::${normalized}`;
+    return `${prefix}url::${normalized}`;
   }
 
   // Fallback: hash of source + company + title
   const payload = `${job.sourceId}|${job.company.toLowerCase()}|${job.title.toLowerCase()}`;
   const hash = crypto.createHash('sha256').update(payload).digest('hex').slice(0, 16);
-  return `hash::${hash}`;
+  return `${prefix}hash::${hash}`;
 }
 
 function normalizeUrl(url: string): string {
@@ -45,8 +47,11 @@ export function toJobRecord(row: {
   id: string;
   sourceId: string;
   sourceJobId: string | null;
+  ownerUserId?: string | null;
   deduplicationKey: string;
   canonicalUrl: string;
+  applyUrl?: string | null;
+  rawSalary?: string | null;
   company: string;
   title: string;
   description: string | null;
@@ -64,8 +69,11 @@ export function toJobRecord(row: {
     id: row.id,
     sourceId: row.sourceId,
     sourceJobId: row.sourceJobId,
+    ownerUserId: row.ownerUserId ?? null,
     deduplicationKey: row.deduplicationKey,
     canonicalUrl: row.canonicalUrl,
+    applyUrl: row.applyUrl ?? null,
+    rawSalary: row.rawSalary ?? null,
     company: row.company,
     title: row.title,
     description: row.description,

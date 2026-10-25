@@ -24,7 +24,12 @@ export class PrismaJobRepository implements JobRepository {
       // Update lastSeenAt to indicate the job is still active
       const updated = await this.prisma.job.update({
         where: { deduplicationKey },
-        data: { lastSeenAt: new Date() },
+        data: {
+          lastSeenAt: new Date(),
+          ...(job.applyUrl ? { applyUrl: job.applyUrl } : {}),
+          ...(job.description ? { description: job.description } : {}),
+          ...(job.rawSalary ? { rawSalary: job.rawSalary } : {}),
+        },
       });
       return { record: toJobRecord(updated), isNew: false };
     }
@@ -33,8 +38,11 @@ export class PrismaJobRepository implements JobRepository {
       data: {
         sourceId: job.sourceId,
         sourceJobId: job.sourceJobId,
+        ownerUserId: job.ownerUserId ?? null,
         deduplicationKey,
         canonicalUrl: job.canonicalUrl,
+        applyUrl: job.applyUrl ?? null,
+        rawSalary: job.rawSalary ?? null,
         company: job.company,
         title: job.title,
         description: job.description,
@@ -124,6 +132,9 @@ export class PrismaJobRepository implements JobRepository {
             }
           : {}),
         ...(minScore !== undefined ? { score: { gte: minScore } } : {}),
+        job: {
+          OR: [{ ownerUserId: null }, ...(userId ? [{ ownerUserId: userId }] : [])],
+        },
       },
       include: {
         job: true,

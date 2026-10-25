@@ -15,6 +15,7 @@ import {
   UnauthorizedException,
   UploadedFile,
   UseInterceptors,
+  Optional,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import {
@@ -30,6 +31,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { DocumentsService } from './documents.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
+import { PdfParserService } from './extraction/pdf-parser.service';
 import {
   CreateDocumentDto,
   CreateDocumentSchema,
@@ -67,6 +69,42 @@ export interface UploadedFileObject {
   buffer: Buffer;
 }
 
+/**
+ * OWASP A04: Maximum document size allowed for in-memory upload buffering (10MB).
+ * Prevents memory exhaustion / DoS from oversized multipart uploads.
+ */
+const MAX_DOCUMENT_FILE_SIZE = 10 * 1024 * 1024;
+
+/**
+ * OWASP A01: Defend against Open Redirect attacks in OAuth callback.
+ * Ensures the target returnUrl belongs to trusted origins (localhost, 127.0.0.1, or FRONTEND_URL).
+ */
+function isAllowedRedirectUrl(targetUrl: string): boolean {
+  try {
+    if (targetUrl.startsWith('/') && !targetUrl.startsWith('//')) {
+      return true;
+    }
+    const parsed = new URL(targetUrl);
+    if (
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname.endsWith('.localhost')
+    ) {
+      return true;
+    }
+    const frontendUrl = process.env.FRONTEND_URL;
+    if (frontendUrl) {
+      const allowedOrigin = new URL(frontendUrl).origin;
+      if (parsed.origin === allowedOrigin) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 @ApiTags('Documents')
 @ApiBearerAuth('bearerAuth')
 @Controller('documents')
@@ -74,6 +112,7 @@ export class DocumentsController {
   constructor(
     private readonly documentsService: DocumentsService,
     private readonly storageRegistry: StorageProviderRegistry,
+    @Optional() private readonly pdfParser?: PdfParserService,
   ) {}
 
   @Post('create')
@@ -101,7 +140,11 @@ export class DocumentsController {
   }
 
   @Post('upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_DOCUMENT_FILE_SIZE },
+    }),
+  )
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Upload document file (multipart/form-data)',
@@ -144,7 +187,11 @@ export class DocumentsController {
   }
 
   @Post('parse-preview')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_DOCUMENT_FILE_SIZE },
+    }),
+  )
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Parse preview for ad-hoc file or text',
@@ -166,8 +213,17 @@ export class DocumentsController {
   ) {
     if (file) {
       let text = '';
+      const isPdf =
+        file.mimetype === 'application/pdf' ||
+        file.mimetype?.includes('pdf') ||
+        file.originalname.toLowerCase().endsWith('.pdf');
+
       try {
-        text = file.buffer.toString('utf-8');
+        if (isPdf && this.pdfParser) {
+          text = await this.pdfParser.extractText(file.buffer);
+        } else {
+          text = file.buffer.toString('utf-8');
+        }
       } catch {
         throw new BadRequestException('Could not read uploaded file content as text');
       }
@@ -295,22 +351,19 @@ export class DocumentsController {
 
     const result = await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
 
-    if (returnUrl) {
-      try {
-        const target = new URL(returnUrl);
-        target.searchParams.set('drive_connected', 'true');
-        return res.redirect(target.toString());
-      } catch {
-        return res.redirect(returnUrl);
-      }
-    }
+    // OWASP A01: Defend against Open Redirect by validating returnUrl against trusted origins
+    const safeTargetUrl =
+      returnUrl && isAllowedRedirectUrl(returnUrl)
+        ? returnUrl
+        : process.env.FRONTEND_URL || 'http://localhost:5174';
 
-    return res.status(HttpStatus.OK).json({
-      success: true,
-      statusCode: HttpStatus.OK,
-      data: result,
-      message: result.message,
-    });
+    try {
+      const target = new URL(safeTargetUrl);
+      target.searchParams.set('drive_connected', 'true');
+      return res.redirect(target.toString());
+    } catch {
+      return res.redirect(safeTargetUrl);
+    }
   }
 
   @Get()

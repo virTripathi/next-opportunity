@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Next-Opportunity Job Companion",
+  "version": "1.0.0",
+  "description": "One-click job data extraction for AI agents and real-time private candidate matching.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "http://127.0.0.1:3000/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Next-Opportunity Job Companion"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
