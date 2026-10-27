@@ -306,6 +306,7 @@ ${j.description || 'No description extracted.'}
     setApiError(null);
 
     const payload = {
+      sourceJobId: detection.job.sourceJobId || null,
       canonicalUrl: detection.job.canonicalUrl,
       applyUrl: detection.job.applyUrl,
       title: detection.job.title,

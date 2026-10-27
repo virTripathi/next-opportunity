@@ -48,7 +48,7 @@ export class SearchController {
     private readonly jobsService: JobsService,
     private readonly rankingQueue: RankingQueue,
     private readonly rankingWorkerService: RankingWorkerService,
-  ) { }
+  ) {}
 
   /**
    * POST /search/run

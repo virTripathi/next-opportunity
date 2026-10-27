@@ -143,7 +143,6 @@ export class AuthStatusDto implements AuthStatusResponse {
   userCount!: number;
 }
 
-
 export interface JwtPayload {
   sub: string;
   email: string;

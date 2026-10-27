@@ -470,10 +470,7 @@ export class DocumentsController {
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
-  async createJobWorkspace(
-    @Param('jobId') jobId: string,
-    @CurrentUser('id') userId: string,
-  ) {
+  async createJobWorkspace(@Param('jobId') jobId: string, @CurrentUser('id') userId: string) {
     return this.documentsService.createJobApplicationWorkspace(userId, jobId);
   }
 

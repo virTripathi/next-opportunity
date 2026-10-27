@@ -17,7 +17,13 @@ export const WorkTypeEnum: z.ZodType<EmploymentType> = z.enum([
   'internship',
 ]);
 export const WorkModeEnum: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);
-export const SeniorityEnum: z.ZodType<Seniority> = z.enum(['entry', 'mid', 'senior', 'lead', 'any']);
+export const SeniorityEnum: z.ZodType<Seniority> = z.enum([
+  'entry',
+  'mid',
+  'senior',
+  'lead',
+  'any',
+]);
 
 export const SkillItemSchema = z.object({
   name: z.string().min(1),
@@ -287,7 +293,7 @@ export class CreateExperienceDto implements Partial<CandidateExperience<Date | s
 
 export const UpdateExperienceSchema = CreateExperienceSchema.partial();
 
-export class UpdateExperienceDto extends PartialType(CreateExperienceDto) { }
+export class UpdateExperienceDto extends PartialType(CreateExperienceDto) {}
 
 export class ExperienceResponseDto implements CandidateExperience<Date | string> {
   @ApiProperty({

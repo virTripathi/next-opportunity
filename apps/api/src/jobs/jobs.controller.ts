@@ -1,13 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Logger,
-  Post,
-  Query,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Logger, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JobRepository } from './jobs.repository';
@@ -15,22 +6,26 @@ import { RankingService } from '../ranking/ranking.service';
 import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
 import { ExtensionIngestDto, ExtensionIngestSchema } from './dto/extension-ingest.dto';
-import {
-  ExtensionIngestResponse,
-  NormalizedJob,
-} from '@next-opportunity/shared-types';
+import { ExtensionIngestResponse, NormalizedJob } from '@next-opportunity/shared-types';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
 } from '../common/swagger/api-response.decorator';
 import { CandidateRankingContext, RankingResult } from '../ranking/contracts/ranking-provider';
 import { DocumentsService } from '../documents/documents.service';
+import {
+  buildDeduplicationKey,
+  normalizeJobUrl,
+  normalizeCompany,
+  normalizeTitle,
+} from './job-deduplication';
 
 @ApiTags('Jobs')
 @ApiBearerAuth('bearerAuth')
 @Controller('jobs')
 export class JobsController {
   private readonly logger = new Logger(JobsController.name);
+  private readonly inFlightRankings = new Map<string, Promise<RankingResult | null>>();
 
   constructor(
     private readonly jobRepository: JobRepository,
@@ -39,6 +34,130 @@ export class JobsController {
     private readonly prisma: PrismaService,
     private readonly documentsService: DocumentsService,
   ) {}
+
+  @Get('lookup')
+  @ApiOperation({
+    summary: 'Check if a job has already been ingested/ranked by the authenticated user',
+    description:
+      'Performs deterministic lookup using platform ID, clean URL, or company/title metadata.',
+  })
+  @ApiQuery({ name: 'url', required: false, type: String })
+  @ApiQuery({ name: 'sourceJobId', required: false, type: String })
+  @ApiQuery({ name: 'company', required: false, type: String })
+  @ApiQuery({ name: 'title', required: false, type: String })
+  async lookupJob(
+    @CurrentUser('id') userId: string,
+    @Query('url') url?: string,
+    @Query('sourceJobId') sourceJobId?: string,
+    @Query('company') company?: string,
+    @Query('title') title?: string,
+  ) {
+    let jobRecord: any = null;
+
+    // 1. Try deduplicationKey if sourceJobId or url is present
+    if (sourceJobId || url) {
+      const tempJob: NormalizedJob = {
+        sourceId: 'extension',
+        sourceJobId: sourceJobId ?? null,
+        ownerUserId: userId,
+        canonicalUrl: url ?? '',
+        company: company ?? '',
+        title: title ?? '',
+        applyUrl: null,
+        rawSalary: null,
+        description: null,
+        location: null,
+        workMode: null,
+        employmentType: null,
+        seniority: null,
+        postedAt: null,
+      };
+      const deduplicationKey = buildDeduplicationKey(tempJob);
+      jobRecord = await this.prisma.job.findFirst({
+        where: { deduplicationKey, ownerUserId: userId },
+        include: {
+          scores: {
+            where: { userId },
+            orderBy: { scoredAt: 'desc' },
+            take: 1,
+          },
+        },
+      });
+    }
+
+    // 2. If not found, try clean canonicalUrl contains/match
+    if (!jobRecord && url) {
+      const cleanUrl = normalizeJobUrl(url);
+      jobRecord = await this.prisma.job.findFirst({
+        where: {
+          ownerUserId: userId,
+          canonicalUrl: { contains: cleanUrl },
+        },
+        include: {
+          scores: {
+            where: { userId },
+            orderBy: { scoredAt: 'desc' },
+            take: 1,
+          },
+        },
+      });
+    }
+
+    // 3. Fallback: match by company and title
+    if (!jobRecord && company && title) {
+      const normCompany = normalizeCompany(company);
+      const normTitle = normalizeTitle(title);
+      const userJobs = await this.prisma.job.findMany({
+        where: { ownerUserId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        include: {
+          scores: {
+            where: { userId },
+            orderBy: { scoredAt: 'desc' },
+            take: 1,
+          },
+        },
+      });
+
+      jobRecord = userJobs.find(
+        (j) => normalizeCompany(j.company) === normCompany && normalizeTitle(j.title) === normTitle,
+      );
+    }
+
+    if (!jobRecord) {
+      return { exists: false, job: null, latestScore: null };
+    }
+
+    const latest = jobRecord.scores?.[0];
+    return {
+      exists: true,
+      job: {
+        id: jobRecord.id,
+        title: jobRecord.title,
+        company: jobRecord.company,
+        canonicalUrl: jobRecord.canonicalUrl,
+        applyUrl: jobRecord.applyUrl,
+        ownerUserId: jobRecord.ownerUserId,
+      },
+      latestScore: latest
+        ? {
+            score: latest.score,
+            verdict: latest.verdict ?? null,
+            explanation: latest.explanation,
+            matchedSkills: JSON.parse(latest.matchedSkills || '[]'),
+            missingSkills: JSON.parse(latest.missingSkills || '[]'),
+            suggestedFilename: latest.suggestedFilename ?? null,
+            reportMarkdown: latest.reportMarkdown ?? null,
+            reportStorageKey: latest.reportStorageKey ?? null,
+            reportStorageProvider: latest.reportStorageProvider ?? null,
+            reportWebViewUrl: latest.reportWebViewUrl ?? null,
+            rankingVersion: latest.rankingVersion,
+            scoredAt: latest.scoredAt,
+          }
+        : null,
+    };
+  }
 
   @Post('user-ingest')
   @HttpCode(HttpStatus.OK)
@@ -52,7 +171,11 @@ export class JobsController {
     status: HttpStatus.OK,
     description: 'Job successfully ingested and scored for the candidate',
   })
-  @ApiStandardErrorResponse(HttpStatus.BAD_REQUEST, 'Validation error on input payload', 'BAD_REQUEST')
+  @ApiStandardErrorResponse(
+    HttpStatus.BAD_REQUEST,
+    'Validation error on input payload',
+    'BAD_REQUEST',
+  )
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async ingestUserJob(
     @CurrentUser('id') userId: string,
@@ -62,7 +185,7 @@ export class JobsController {
 
     const normalizedJob: NormalizedJob = {
       sourceId: 'extension',
-      sourceJobId: null,
+      sourceJobId: validated.sourceJobId ?? null,
       ownerUserId: userId,
       canonicalUrl: validated.canonicalUrl,
       applyUrl: validated.applyUrl ?? null,
@@ -80,7 +203,47 @@ export class JobsController {
     // 1. Upsert job into database with ownerUserId scoping
     const { record, isNew } = await this.jobRepository.upsertJob(normalizedJob);
 
-    // 2. Load preferences for this user
+    // 2. Check if an existing score already exists for this job & user
+    if (!validated.forceRerank) {
+      const existingScore = await this.prisma.jobScore.findFirst({
+        where: {
+          jobId: record.id,
+          userId,
+        },
+        orderBy: { scoredAt: 'desc' },
+      });
+
+      if (existingScore) {
+        return {
+          success: true,
+          job: {
+            id: record.id,
+            title: record.title,
+            company: record.company,
+            canonicalUrl: record.canonicalUrl,
+            applyUrl: record.applyUrl,
+            ownerUserId: userId,
+            isNew: false,
+          },
+          ranking: {
+            score: existingScore.score,
+            verdict: existingScore.verdict ?? null,
+            explanation: existingScore.explanation,
+            matchedSkills: JSON.parse(existingScore.matchedSkills || '[]'),
+            missingSkills: JSON.parse(existingScore.missingSkills || '[]'),
+            suggestedFilename: existingScore.suggestedFilename ?? null,
+            reportMarkdown: existingScore.reportMarkdown ?? null,
+            reportStorageKey: existingScore.reportStorageKey ?? null,
+            reportStorageProvider: existingScore.reportStorageProvider ?? null,
+            reportWebViewUrl: existingScore.reportWebViewUrl ?? null,
+            rankingVersion: existingScore.rankingVersion,
+          },
+          message: 'Job retrieved from database (already ranked)',
+        };
+      }
+    }
+
+    // 3. Load preferences for this user
     let prefs = this.preferencesRepository.findOrCreateForUser
       ? await this.preferencesRepository.findOrCreateForUser(userId)
       : await this.preferencesRepository.findOrCreateDefault();
@@ -89,7 +252,7 @@ export class JobsController {
       prefs = await this.preferencesRepository.findOrCreateDefault();
     }
 
-    // 3. Load candidate profile context (headline, bio, primary CV text)
+    // 4. Load candidate profile context (headline, bio, primary CV text)
     let candidateContext: CandidateRankingContext | undefined;
     const profile = await this.prisma.userProfile.findFirst({
       where: { OR: [{ id: userId }, { userId }] },
@@ -120,34 +283,51 @@ export class JobsController {
       };
     }
 
-    // 4. Compute real-time AI match score
+    // 5. Compute real-time AI match score with concurrency mutex
+    const lockKey = `${userId}:${record.id}`;
     let rankingResult: RankingResult | null = null;
-    try {
-      rankingResult = await this.rankingService.rankJob(normalizedJob, prefs, candidateContext);
 
-      // Save strategy report to user's connected storage (Google Drive or Local)
-      if (rankingResult && rankingResult.reportMarkdown) {
+    if (this.inFlightRankings.has(lockKey)) {
+      rankingResult = await this.inFlightRankings.get(lockKey)!;
+    } else {
+      const rankingPromise = (async () => {
+        let result: RankingResult | null = null;
         try {
-          const filename =
-            rankingResult.suggestedFilename ||
-            `${record.company}_${record.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.md`;
-          const storageRes = await this.documentsService.saveCareerStrategyReport(
-            userId,
-            { id: record.id, title: record.title, company: record.company },
-            filename,
-            rankingResult.reportMarkdown,
-          );
-          rankingResult.reportStorageProvider = storageRes.storageProvider;
-          rankingResult.reportStorageKey = storageRes.storageKey;
-          rankingResult.reportWebViewUrl = storageRes.webViewUrl;
-        } catch (saveDocErr: any) {
-          this.logger.warn(`Could not save report file to storage: ${saveDocErr.message}`);
-        }
-      }
+          result = await this.rankingService.rankJob(normalizedJob, prefs, candidateContext);
 
-      await this.jobRepository.saveScore(record.id, rankingResult, userId);
-    } catch (err: any) {
-      this.logger.warn(`Could not compute ranking for user job ${record.id}: ${err.message}`);
+          // Save strategy report to user's connected storage (Google Drive or Local)
+          if (result && result.reportMarkdown) {
+            try {
+              const filename =
+                result.suggestedFilename ||
+                `${record.company}_${record.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.md`;
+              const storageRes = await this.documentsService.saveCareerStrategyReport(
+                userId,
+                { id: record.id, title: record.title, company: record.company },
+                filename,
+                result.reportMarkdown,
+              );
+              result.reportStorageProvider = storageRes.storageProvider;
+              result.reportStorageKey = storageRes.storageKey;
+              result.reportWebViewUrl = storageRes.webViewUrl;
+            } catch (saveDocErr: any) {
+              this.logger.warn(`Could not save report file to storage: ${saveDocErr.message}`);
+            }
+          }
+
+          await this.jobRepository.saveScore(record.id, result, userId);
+        } catch (err: any) {
+          this.logger.warn(`Could not compute ranking for user job ${record.id}: ${err.message}`);
+        }
+        return result;
+      })();
+
+      this.inFlightRankings.set(lockKey, rankingPromise);
+      try {
+        rankingResult = await rankingPromise;
+      } finally {
+        this.inFlightRankings.delete(lockKey);
+      }
     }
 
     return {
@@ -176,7 +356,9 @@ export class JobsController {
             rankingVersion: rankingResult.rankingVersion,
           }
         : null,
-      message: isNew ? 'Job saved and ranked successfully' : 'Job updated and re-ranked successfully',
+      message: isNew
+        ? 'Job saved and ranked successfully'
+        : 'Job updated and re-ranked successfully',
     };
   }
 

@@ -5,7 +5,12 @@ import { JobSourceRegistry } from '../job-sources/registry/job-source.registry';
 import { JobRepository } from '../jobs/jobs.repository';
 import { PreferencesRepository } from '../preferences/preferences.repository';
 import { AppConfig } from '../config/configuration';
-import { SearchRunSummary, SourceRunSummary, RunStatus, SourceRunStatus } from '@next-opportunity/shared-types';
+import {
+  SearchRunSummary,
+  SourceRunSummary,
+  RunStatus,
+  SourceRunStatus,
+} from '@next-opportunity/shared-types';
 import { ConnectorError } from '../common/errors';
 
 /**

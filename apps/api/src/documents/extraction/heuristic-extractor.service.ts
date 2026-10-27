@@ -373,13 +373,7 @@ export class HeuristicExtractorService {
     const sectionHeaders: { name: string; pattern: RegExp }[] = [
       {
         name: 'summary',
-        pattern: buildPattern([
-          'summary',
-          'about me',
-          'professional summary',
-          'profile',
-          'bio',
-        ]),
+        pattern: buildPattern(['summary', 'about me', 'professional summary', 'profile', 'bio']),
       },
       {
         name: 'skills',
@@ -409,7 +403,12 @@ export class HeuristicExtractorService {
       },
       {
         name: 'projects',
-        pattern: buildPattern(['projects', 'personal projects', 'open source', 'technical writings']),
+        pattern: buildPattern([
+          'projects',
+          'personal projects',
+          'open source',
+          'technical writings',
+        ]),
       },
     ];
 

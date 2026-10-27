@@ -41,8 +41,12 @@ describe('JobsController', () => {
       userProfile: {
         findFirst: jest.fn(),
       },
+      jobScore: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       job: {
         findMany: jest.fn(),
+        findFirst: jest.fn(),
       },
     };
 
@@ -186,6 +190,126 @@ describe('JobsController', () => {
           company: 'Acme',
         }),
       ).rejects.toThrow();
+    });
+
+    it('should return cached score from database and skip ranking when score already exists', async () => {
+      jobRepository.upsertJob.mockResolvedValue({
+        record: {
+          id: 'job-already-ranked',
+          title: 'Senior Engineer',
+          company: 'Acme',
+          canonicalUrl: 'https://example.com/jobs/99',
+          applyUrl: null,
+          ownerUserId: 'user-abc',
+        } as any,
+        isNew: false,
+      });
+
+      prisma.jobScore.findFirst.mockResolvedValue({
+        id: 'score-1',
+        jobId: 'job-already-ranked',
+        userId: 'user-abc',
+        score: 0.88,
+        verdict: 'APPLY',
+        explanation: 'Previously ranked candidate fit',
+        matchedSkills: '["TypeScript"]',
+        missingSkills: '[]',
+        rankingVersion: 'model-1.0',
+        scoredAt: new Date(),
+      });
+
+      const response = await controller.ingestUserJob('user-abc', {
+        canonicalUrl: 'https://example.com/jobs/99',
+        title: 'Senior Engineer',
+        company: 'Acme',
+      });
+
+      expect(rankingService.rankJob).not.toHaveBeenCalled();
+      expect(response.success).toBe(true);
+      expect(response.message).toBe('Job retrieved from database (already ranked)');
+      expect(response.ranking?.score).toBe(0.88);
+      expect(response.ranking?.verdict).toBe('APPLY');
+    });
+
+    it('should re-rank job when forceRerank is true even if score exists', async () => {
+      jobRepository.upsertJob.mockResolvedValue({
+        record: {
+          id: 'job-force-rerank',
+          title: 'Senior Engineer',
+          company: 'Acme',
+          canonicalUrl: 'https://example.com/jobs/99',
+          applyUrl: null,
+          ownerUserId: 'user-abc',
+        } as any,
+        isNew: false,
+      });
+
+      prisma.jobScore.findFirst.mockResolvedValue({
+        id: 'score-1',
+        score: 0.7,
+        matchedSkills: '[]',
+        missingSkills: '[]',
+        rankingVersion: 'v1',
+      });
+
+      rankingService.rankJob.mockResolvedValue({
+        score: 0.95,
+        explanation: 'Freshly evaluated score',
+        matchedSkills: ['TypeScript', 'GraphQL'],
+        missingSkills: [],
+        rankingVersion: 'model-2.0',
+      });
+
+      const response = await controller.ingestUserJob('user-abc', {
+        canonicalUrl: 'https://example.com/jobs/99',
+        title: 'Senior Engineer',
+        company: 'Acme',
+        forceRerank: true,
+      });
+
+      expect(rankingService.rankJob).toHaveBeenCalled();
+      expect(response.ranking?.score).toBe(0.95);
+      expect(response.message).toBe('Job updated and re-ranked successfully');
+    });
+  });
+
+  describe('lookupJob', () => {
+    it('should return exists: true with job and latest score when found', async () => {
+      prisma.job.findFirst.mockResolvedValue({
+        id: 'job-123',
+        title: 'Lead Engineer',
+        company: 'Vercel',
+        canonicalUrl: 'https://vercel.com/careers/123',
+        applyUrl: null,
+        ownerUserId: 'user-abc',
+        scores: [
+          {
+            score: 0.93,
+            verdict: 'PRIORITIZE',
+            explanation: 'Superb match',
+            matchedSkills: '["Next.js", "React"]',
+            missingSkills: '[]',
+            rankingVersion: 'v1',
+            scoredAt: new Date(),
+          },
+        ],
+      });
+
+      const res = await controller.lookupJob('user-abc', 'https://vercel.com/careers/123');
+      expect(res.exists).toBe(true);
+      expect(res.job?.id).toBe('job-123');
+      expect(res.latestScore?.score).toBe(0.93);
+      expect(res.latestScore?.matchedSkills).toEqual(['Next.js', 'React']);
+    });
+
+    it('should return exists: false when not found', async () => {
+      prisma.job.findFirst.mockResolvedValue(null);
+      prisma.job.findMany.mockResolvedValue([]);
+
+      const res = await controller.lookupJob('user-abc', 'https://notfound.com/jobs/1');
+      expect(res.exists).toBe(false);
+      expect(res.job).toBeNull();
+      expect(res.latestScore).toBeNull();
     });
   });
 

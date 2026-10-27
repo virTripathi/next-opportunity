@@ -5,6 +5,7 @@
 export type ExtractorSource = 'json-ld' | 'adapter' | 'heuristic' | 'manual';
 
 export interface ExtractedJobData {
+  sourceJobId?: string | null;
   canonicalUrl: string;
   applyUrl?: string | null;
   title: string;
@@ -29,6 +30,7 @@ export interface ExtensionJobDetectionResult {
 }
 
 export interface ExtensionIngestPayload {
+  sourceJobId?: string | null;
   canonicalUrl: string;
   applyUrl?: string | null;
   title: string;
@@ -40,6 +42,7 @@ export interface ExtensionIngestPayload {
   seniority?: string | null;
   rawSalary?: string | null;
   postedAt?: string | null;
+  forceRerank?: boolean;
 }
 
 export interface ExtensionIngestResponse {

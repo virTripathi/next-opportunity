@@ -349,6 +349,7 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   }
 
   return {
+    sourceJobId: jobId || null,
     canonicalUrl,
     applyUrl,
     title,

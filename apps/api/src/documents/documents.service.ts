@@ -9,7 +9,10 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { StorageFileDescriptor } from './contracts/storage-provider.interface';
-import { GoogleDriveStorageProvider, GoogleDriveCredentials } from './storage/google-drive.storage-provider';
+import {
+  GoogleDriveStorageProvider,
+  GoogleDriveCredentials,
+} from './storage/google-drive.storage-provider';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AppConfig } from '../config/configuration';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
@@ -292,10 +295,7 @@ export class DocumentsService {
     const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
     let state: string | undefined;
     if (userId || returnUrl) {
-      state = EncryptionUtil.encrypt(
-        JSON.stringify({ userId, returnUrl }),
-        this.encryptionKey,
-      );
+      state = EncryptionUtil.encrypt(JSON.stringify({ userId, returnUrl }), this.encryptionKey);
     }
     return googleProvider.getAuthorizationUrl(redirectUri, state);
   }
@@ -787,7 +787,10 @@ ${gapsList}
       provider instanceof GoogleDriveStorageProvider &&
       creds?.accessToken
     ) {
-      const rootFolderId = await provider.getOrCreateAppFolder(creds.accessToken, 'NextOpportunity');
+      const rootFolderId = await provider.getOrCreateAppFolder(
+        creds.accessToken,
+        'NextOpportunity',
+      );
       const appsFolderId = await provider.getOrCreateAppFolder(
         creds.accessToken,
         'Applications',
@@ -870,7 +873,10 @@ ${gapsList}
       creds?.accessToken
     ) {
       try {
-        const rootFolderId = await provider.getOrCreateAppFolder(creds.accessToken, 'NextOpportunity');
+        const rootFolderId = await provider.getOrCreateAppFolder(
+          creds.accessToken,
+          'NextOpportunity',
+        );
         const appsFolderId = await provider.getOrCreateAppFolder(
           creds.accessToken,
           'Applications',
@@ -972,4 +978,3 @@ ${gapsList}
     };
   }
 }
-

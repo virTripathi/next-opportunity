@@ -8,7 +8,9 @@ export const ModelRankingPayloadSchema = z.object({
     .number()
     .min(0.0)
     .max(1.0)
-    .describe('Relevance score between 0.0 and 1.0 (corresponds to 0-10 calibrated scale). 1.0 is a perfect match.'),
+    .describe(
+      'Relevance score between 0.0 and 1.0 (corresponds to 0-10 calibrated scale). 1.0 is a perfect match.',
+    ),
   verdict: z
     .enum(['APPLY', 'PRIORITIZE', 'SKIP'])
     .describe('Strategic recommendation verdict: APPLY, PRIORITIZE, or SKIP.'),

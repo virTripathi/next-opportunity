@@ -2,7 +2,13 @@ import { z } from 'zod';
 import type { WorkMode, Seniority, SearchPreferences } from '@next-opportunity/shared-types';
 
 export const WorkModeSchema: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);
-export const SenioritySchema: z.ZodType<Seniority> = z.enum(['entry', 'mid', 'senior', 'lead', 'any']);
+export const SenioritySchema: z.ZodType<Seniority> = z.enum([
+  'entry',
+  'mid',
+  'senior',
+  'lead',
+  'any',
+]);
 
 export const SearchPreferencesSchema = z.object({
   name: z.string().min(1).max(100).default('default'),

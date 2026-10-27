@@ -1,0 +1,693 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  Briefcase,
+  Copy,
+  ExternalLink,
+  CheckCircle,
+  AlertTriangle,
+  Settings,
+  Sparkles,
+  RefreshCw,
+  Building,
+  MapPin,
+  DollarSign,
+  LogIn,
+  LogOut,
+  User,
+  FileText,
+  ChevronDown,
+  ChevronUp,
+  Database,
+} from 'lucide-react';
+import {
+  ExtensionJobDetectionResult,
+  ExtensionIngestResponse,
+} from '@next-opportunity/shared-types';
+import { TabSessionState } from '../background';
+
+const DEFAULT_API_URL = 'http://localhost:3000';
+
+export const SidePanel: React.FC = () => {
+  const [activeTabId, setActiveTabId] = useState<number | null>(null);
+  const [activeTabUrl, setActiveTabUrl] = useState<string>('');
+  const [tabState, setTabState] = useState<TabSessionState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Authentication State
+  const [user, setUser] = useState<{ id: string; email: string } | null>(null);
+  const [apiUrl, setApiUrl] = useState(DEFAULT_API_URL);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  // Settings & Report UI
+  const [showSettings, setShowSettings] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  // Sync tab state from background service worker or storage
+  const syncTabState = useCallback(async (tabId: number) => {
+    if (typeof chrome === 'undefined' || !chrome.runtime) return;
+
+    try {
+      chrome.runtime.sendMessage({ type: 'GET_TAB_STATE', tabId }, (res) => {
+        if (res && res.success && res.data) {
+          setTabState(res.data);
+        }
+      });
+    } catch {
+      // In non-extension or dev environment
+    }
+  }, []);
+
+  const scanPage = useCallback((tabId: number, tabUrl?: string) => {
+    setLoading(true);
+
+    if (typeof chrome === 'undefined' || !chrome.tabs) {
+      // Mock environment for development
+      setTimeout(() => {
+        const mockDetection: ExtensionJobDetectionResult = {
+          isJobPage: true,
+          confidence: 95,
+          job: {
+            title: 'Senior Software Engineer',
+            company: 'Vercel',
+            canonicalUrl: 'https://vercel.com/careers/123',
+            applyUrl: 'https://boards.greenhouse.io/vercel/jobs/123',
+            description: 'Lead next-generation edge cloud systems...',
+            location: 'San Francisco, CA / Remote',
+            workMode: 'remote',
+            rawSalary: '$170,000 - $210,000',
+            confidence: 95,
+            extractor: 'json-ld',
+          },
+          reasons: ['Verified via Schema.org JobPosting structured metadata'],
+        };
+        setTabState({
+          tabId,
+          url: tabUrl,
+          status: 'detected',
+          detection: mockDetection,
+          saveResult: null,
+          error: null,
+          updatedAt: Date.now(),
+        });
+        setLoading(false);
+      }, 300);
+      return;
+    }
+
+    if (
+      tabUrl?.startsWith('chrome://') ||
+      tabUrl?.startsWith('chrome-extension://') ||
+      tabUrl?.startsWith('edge://')
+    ) {
+      setTabState({
+        tabId,
+        url: tabUrl,
+        status: 'error',
+        detection: null,
+        saveResult: null,
+        error: 'Next-Opportunity companion cannot run on browser system pages.',
+        updatedAt: Date.now(),
+      });
+      setLoading(false);
+      return;
+    }
+
+    chrome.tabs.sendMessage(tabId, { type: 'CHECK_PAGE' }, (response) => {
+      if (chrome.runtime.lastError) {
+        setTabState({
+          tabId,
+          url: tabUrl,
+          status: 'error',
+          detection: null,
+          saveResult: null,
+          error: 'Please refresh the active webpage to enable job inspection.',
+          updatedAt: Date.now(),
+        });
+        setLoading(false);
+        return;
+      }
+
+      if (response && response.success && response.data) {
+        const detection: ExtensionJobDetectionResult = response.data;
+        chrome.runtime.sendMessage(
+          {
+            type: 'SET_TAB_DETECTION',
+            tabId,
+            url: tabUrl,
+            detection,
+          },
+          () => {
+            // Proactively check if job is already evaluated in the database
+            if (detection.isJobPage && detection.job) {
+              chrome.runtime.sendMessage(
+                {
+                  type: 'CHECK_JOB_STATUS',
+                  tabId,
+                  job: detection.job,
+                },
+                (statusRes) => {
+                  if (statusRes && statusRes.success && statusRes.data?.exists) {
+                    syncTabState(tabId);
+                  }
+                },
+              );
+            }
+            syncTabState(tabId);
+          },
+        );
+      } else {
+        setTabState({
+          tabId,
+          url: tabUrl,
+          status: 'error',
+          detection: null,
+          saveResult: null,
+          error: response?.error || 'Failed to inspect page.',
+          updatedAt: Date.now(),
+        });
+      }
+      setLoading(false);
+    });
+  }, [syncTabState]);
+
+  // Load active tab and session on mount
+  useEffect(() => {
+    // 1. Load settings & auth tokens from persistent local storage
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(
+        ['apiUrl', 'userEmail', 'userId'],
+        (res) => {
+          if (res.apiUrl) setApiUrl(res.apiUrl);
+          if (res.userEmail && res.userId) {
+            setUser({ id: res.userId, email: res.userEmail });
+          }
+        },
+      );
+    }
+
+    // 2. Query the current active tab
+    if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        const current = tabs[0];
+        if (current && current.id) {
+          setActiveTabId(current.id);
+          setActiveTabUrl(current.url || '');
+          scanPage(current.id, current.url);
+        }
+      });
+
+      // 3. Listen to tab activation changes (when user switches tabs)
+      const tabActivatedListener = (activeInfo: chrome.tabs.TabActiveInfo) => {
+        setActiveTabId(activeInfo.tabId);
+        chrome.tabs.get(activeInfo.tabId, (tab) => {
+          setActiveTabUrl(tab.url || '');
+          scanPage(activeInfo.tabId, tab.url);
+        });
+      };
+      chrome.tabs.onActivated.addListener(tabActivatedListener);
+
+      // 4. Listen to storage changes to reactively update session state
+      const storageListener = (
+        changes: { [key: string]: chrome.storage.StorageChange },
+        areaName: string,
+      ) => {
+        if (areaName === 'session' || areaName === 'local') {
+          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+            const currentTab = tabs[0];
+            if (currentTab && currentTab.id) {
+              const tabKey = `tab_state_${currentTab.id}`;
+              if (changes[tabKey]?.newValue) {
+                setTabState(changes[tabKey].newValue);
+              }
+            }
+          });
+        }
+      };
+      chrome.storage.onChanged.addListener(storageListener);
+
+      return () => {
+        chrome.tabs.onActivated.removeListener(tabActivatedListener);
+        chrome.storage.onChanged.removeListener(storageListener);
+      };
+    } else {
+      // Dev mode fallback
+      setActiveTabId(1);
+      setActiveTabUrl('https://stripe.com/jobs/123');
+      scanPage(1, 'https://stripe.com/jobs/123');
+    }
+  }, [scanPage]);
+
+  const handleLogin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!loginEmail || !loginPassword) {
+      setLoginError('Please enter both email and password.');
+      return;
+    }
+
+    setIsLoggingIn(true);
+    setLoginError(null);
+
+    try {
+      const res = await fetch(`${apiUrl.replace(/\/$/, '')}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        const errorMsg = data?.message || data?.error || `Login failed (HTTP ${res.status})`;
+        setLoginError(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+        setIsLoggingIn(false);
+        return;
+      }
+
+      const payload = data.data || data;
+      if (!payload.accessToken || !payload.user) {
+        setLoginError('Unexpected server response format.');
+        setIsLoggingIn(false);
+        return;
+      }
+
+      const newUser = { id: payload.user.id, email: payload.user.email };
+      setUser(newUser);
+      setShowAuthModal(false);
+      setLoginPassword('');
+      showToast(`Signed in as ${newUser.email}`);
+
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.set({
+          accessToken: payload.accessToken,
+          refreshToken: payload.refreshToken,
+          userId: newUser.id,
+          userEmail: newUser.email,
+        });
+      }
+
+      // Automatically proceed to rank job if detected
+      if (activeTabId && tabState?.detection?.job) {
+        triggerIngest(false);
+      }
+    } catch (err: any) {
+      setLoginError(err.message || 'Unable to connect to Next-Opportunity auth service.');
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setUser(null);
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
+    }
+    showToast('Signed out.');
+  };
+
+  const triggerIngest = (forceRerank: boolean) => {
+    if (!user) {
+      setShowAuthModal(true);
+      return;
+    }
+
+    if (!activeTabId || !tabState?.detection?.job) return;
+
+    setTabState((prev) => (prev ? { ...prev, status: 'ranking', error: null } : null));
+
+    chrome.runtime.sendMessage(
+      {
+        type: 'START_INGEST_AND_RANK',
+        tabId: activeTabId,
+        job: tabState.detection.job,
+        forceRerank,
+      },
+      (response) => {
+        if (response && response.success) {
+          showToast(forceRerank ? 'Job re-ranked successfully!' : 'Job evaluated successfully!');
+          syncTabState(activeTabId);
+        } else {
+          syncTabState(activeTabId);
+        }
+      },
+    );
+  };
+
+  const handleCopyMarkdown = () => {
+    if (!tabState?.detection?.job) return;
+    const j = tabState.detection.job;
+    const md = `# ${j.title} at ${j.company}
+- **Source**: ${j.canonicalUrl}
+- **Apply URL**: ${j.applyUrl || j.canonicalUrl}
+- **Location**: ${j.location || 'Not specified'}
+- **Work Mode**: ${j.workMode || 'Not specified'}
+- **Compensation**: ${j.rawSalary || 'Not specified'}
+
+## Job Description
+${j.description || 'No description extracted.'}
+`;
+    navigator.clipboard.writeText(md).then(() => {
+      showToast('Copied Markdown for AI Agent to clipboard!');
+    });
+  };
+
+  const detection = tabState?.detection;
+  const isJob = detection?.isJobPage;
+  const job = detection?.job;
+  const saveResult = tabState?.saveResult;
+  const ranking = saveResult?.ranking;
+  const isRanking = tabState?.status === 'ranking';
+  const errorMessage = tabState?.error;
+  const isFromDb = tabState?.isFromDb;
+
+  return (
+    <div className="sidepanel-container">
+      {/* Header */}
+      <header className="sidepanel-header">
+        <div className="brand-wrapper">
+          <div className="brand-icon">N</div>
+          <span className="brand-title">Next-Opportunity</span>
+        </div>
+        <div className="header-actions">
+          {user && (
+            <div className="user-badge" title={`Signed in as ${user.email}`}>
+              <User size={11} />
+              <span className="user-email-truncate">{user.email}</span>
+            </div>
+          )}
+          <button
+            className="icon-btn"
+            title="Scan Page Again"
+            onClick={() => activeTabId && scanPage(activeTabId, activeTabUrl)}
+            disabled={loading || isRanking}
+          >
+            <RefreshCw size={15} className={loading || isRanking ? 'spinning' : ''} />
+          </button>
+          <button
+            className="icon-btn"
+            title="Settings"
+            onClick={() => {
+              setShowAuthModal(false);
+              setShowSettings(!showSettings);
+            }}
+          >
+            <Settings size={15} />
+          </button>
+        </div>
+      </header>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="toast-banner">
+          <CheckCircle size={15} />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Tab Context Bar */}
+      {activeTabUrl && (
+        <div className="tab-info-bar">
+          <span>Active Tab</span>
+          <span className="tab-url-truncate" title={activeTabUrl}>
+            {activeTabUrl.replace(/^https?:\/\//, '')}
+          </span>
+        </div>
+      )}
+
+      {/* Settings Form */}
+      {showSettings ? (
+        <div className="card">
+          <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Backend Configuration</h3>
+          <div>
+            <label className="input-label" htmlFor="api-url-input">
+              API Base URL
+            </label>
+            <input
+              id="api-url-input"
+              className="text-input"
+              type="text"
+              value={apiUrl}
+              onChange={(e) => setApiUrl(e.target.value)}
+            />
+          </div>
+          <div className="btn-group-row">
+            <button
+              className="btn-primary"
+              onClick={() => {
+                if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+                  chrome.storage.local.set({ apiUrl }, () => {
+                    showToast('Settings saved!');
+                    setShowSettings(false);
+                  });
+                } else {
+                  setShowSettings(false);
+                }
+              }}
+            >
+              Save
+            </button>
+            <button className="btn-secondary" onClick={() => setShowSettings(false)}>
+              Cancel
+            </button>
+          </div>
+          {user ? (
+            <button className="btn-secondary" style={{ color: '#fca5a5' }} onClick={handleLogout}>
+              <LogOut size={13} /> Sign Out ({user.email})
+            </button>
+          ) : (
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                setShowSettings(false);
+                setShowAuthModal(true);
+              }}
+            >
+              <LogIn size={13} /> Sign In
+            </button>
+          )}
+        </div>
+      ) : showAuthModal ? (
+        /* Auth Form */
+        <div className="card">
+          <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to Next-Opportunity</h3>
+          {loginError && <div className="error-message">{loginError}</div>}
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <label className="input-label">Email</label>
+              <input
+                className="text-input"
+                type="email"
+                placeholder="you@example.com"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="input-label">Password</label>
+              <input
+                className="text-input"
+                type="password"
+                placeholder="••••••••"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                required
+              />
+            </div>
+            <div className="btn-group-row">
+              <button className="btn-primary" type="submit" disabled={isLoggingIn}>
+                {isLoggingIn ? 'Signing in...' : 'Sign In'}
+              </button>
+              <button className="btn-secondary" type="button" onClick={() => setShowAuthModal(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : (
+        /* Main Companion Body */
+        <>
+          {errorMessage && (
+            <div className="error-message">
+              <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
+              {errorMessage}
+            </div>
+          )}
+
+          {isJob && job ? (
+            <>
+              {/* Job Card */}
+              <div className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="status-badge status-detected">
+                    <CheckCircle size={12} />
+                    <span>Job Posting Detected ({detection.confidence}%)</span>
+                  </div>
+                  {isFromDb && (
+                    <div className="status-badge status-db" title="Served instantly from database cache">
+                      <Database size={11} />
+                      <span>From DB Cache</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="job-title">{job.title}</div>
+
+                <div className="job-meta-row">
+                  <div className="job-meta-item">
+                    <Building size={13} />
+                    <span style={{ fontWeight: 600 }}>{job.company}</span>
+                  </div>
+                  {job.location && (
+                    <div className="job-meta-item">
+                      <MapPin size={13} />
+                      <span>{job.location}</span>
+                    </div>
+                  )}
+                  {job.rawSalary && (
+                    <div className="job-meta-item">
+                      <DollarSign size={13} />
+                      <span>{job.rawSalary}</span>
+                    </div>
+                  )}
+                  {job.workMode && (
+                    <div className="job-meta-item">
+                      <Briefcase size={13} />
+                      <span style={{ textTransform: 'capitalize' }}>{job.workMode}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="btn-group-row">
+                  <button className="btn-secondary" onClick={handleCopyMarkdown}>
+                    <Copy size={13} /> Copy Markdown
+                  </button>
+                  {job.applyUrl && (
+                    <a
+                      href={job.applyUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-secondary"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      <ExternalLink size={13} /> Apply Link
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* AI Match & Ranking Card */}
+              {ranking ? (
+                <div className="card ranking-card">
+                  <div className="score-display-wrapper">
+                    <div>
+                      <div className="skills-label">Candidate Match Score</div>
+                      <div className="score-num" style={{ color: ranking.score >= 0.75 ? '#34d399' : ranking.score >= 0.5 ? '#818cf8' : '#f87171' }}>
+                        {Math.round(ranking.score * 100)}%
+                      </div>
+                    </div>
+                    {ranking.verdict && (
+                      <div className={`verdict-tag verdict-${ranking.verdict.toLowerCase()}`}>
+                        {ranking.verdict}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="explanation-text">{ranking.explanation}</div>
+
+                  {ranking.matchedSkills?.length > 0 && (
+                    <div className="skills-section">
+                      <div className="skills-label">Matched Skills</div>
+                      <div className="chips-wrapper">
+                        {ranking.matchedSkills.map((s, idx) => (
+                          <span key={idx} className="skill-chip skill-chip-matched">
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {ranking.missingSkills?.length > 0 && (
+                    <div className="skills-section">
+                      <div className="skills-label">Skills to Highlight / Gap</div>
+                      <div className="chips-wrapper">
+                        {ranking.missingSkills.map((s, idx) => (
+                          <span key={idx} className="skill-chip skill-chip-missing">
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {ranking.reportMarkdown && (
+                    <div>
+                      <button
+                        className="report-toggle-btn"
+                        onClick={() => setShowReport(!showReport)}
+                      >
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <FileText size={13} /> Strategy Report
+                        </span>
+                        {showReport ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+
+                      {showReport && (
+                        <div className="markdown-report-container">
+                          {ranking.reportMarkdown}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="btn-group-row">
+                    <button
+                      className="btn-secondary"
+                      onClick={() => triggerIngest(true)}
+                      disabled={isRanking}
+                    >
+                      <RefreshCw size={13} className={isRanking ? 'spinning' : ''} />
+                      {isRanking ? 'Re-ranking...' : 'Re-evaluate Match'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Primary CTA to Ingest & Rank */
+                <div className="card">
+                  <button
+                    className="btn-primary"
+                    onClick={() => triggerIngest(false)}
+                    disabled={isRanking}
+                  >
+                    <Sparkles size={15} className={isRanking ? 'spinning' : ''} />
+                    {isRanking ? 'AI Agent Evaluating Match...' : 'Ingest & Rank with Next-Opportunity'}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            /* Non-Job View */
+            <div className="card" style={{ textAlign: 'center', padding: '30px 16px' }}>
+              <div className="status-badge status-unsupported" style={{ margin: '0 auto 10px auto' }}>
+                <AlertTriangle size={13} />
+                <span>No Job Detected</span>
+              </div>
+              <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
+                Navigate to a job posting on LinkedIn, Greenhouse, Lever, Ashby, or company career pages to inspect candidate matching.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};

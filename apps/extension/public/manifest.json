@@ -6,15 +6,19 @@
   "permissions": [
     "activeTab",
     "storage",
-    "clipboardWrite"
+    "clipboardWrite",
+    "sidePanel",
+    "tabs"
   ],
   "host_permissions": [
     "http://localhost:3000/*",
     "http://127.0.0.1:3000/*"
   ],
   "action": {
-    "default_popup": "popup.html",
-    "default_title": "Next-Opportunity Job Companion"
+    "default_title": "Open Next-Opportunity Companion"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
   },
   "background": {
     "service_worker": "background.js",

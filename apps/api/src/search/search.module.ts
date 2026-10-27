@@ -10,7 +10,14 @@ import { StorageModule } from '../storage/storage.module';
 import { DocumentsModule } from '../documents/documents.module';
 
 @Module({
-  imports: [JobSourcesModule, JobsModule, PreferencesModule, RankingModule, StorageModule, DocumentsModule],
+  imports: [
+    JobSourcesModule,
+    JobsModule,
+    PreferencesModule,
+    RankingModule,
+    StorageModule,
+    DocumentsModule,
+  ],
   providers: [SearchService],
   controllers: [SearchController, JobsController],
   exports: [SearchService],

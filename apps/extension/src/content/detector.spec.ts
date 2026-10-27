@@ -50,6 +50,7 @@ describe('detectJobPage & Extractors', () => {
     expect(result.job?.company).toBe('BairesDev');
     expect(result.job?.applyUrl).toBe('https://applicants.bairesdev.com/job/289/283286/apply');
     expect(result.job?.canonicalUrl).toBe('https://www.linkedin.com/jobs/view/4258059731/');
+    expect(result.job?.sourceJobId).toBe('4258059731');
     expect(result.job?.workMode).toBe('remote');
     expect(result.job?.description).toContain('5+ years with React, Node.js, and TypeScript');
   });

@@ -138,10 +138,7 @@ export class ProfileService {
     };
   }
 
-  async updateExperience(
-    id: string,
-    dto: UpdateExperienceDto,
-  ): Promise<CandidateExperience<Date>> {
+  async updateExperience(id: string, dto: UpdateExperienceDto): Promise<CandidateExperience<Date>> {
     const existing = await this.prisma.userExperience.findUnique({
       where: { id },
     });

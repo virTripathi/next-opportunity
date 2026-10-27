@@ -1,17 +1,323 @@
 // Service worker for Next-Opportunity Browser Companion (Manifest V3)
+import {
+  ExtensionJobDetectionResult,
+  ExtensionIngestResponse,
+  ExtractedJobData,
+} from '@next-opportunity/shared-types';
 
-chrome.runtime.onInstalled.addListener(async () => {
-  // Set default settings
-  const current = await chrome.storage.local.get(['apiUrl', 'authToken']);
-  if (!current.apiUrl) {
-    await chrome.storage.local.set({ apiUrl: 'http://localhost:3000' });
-  }
-});
+export type TabPipelineStatus =
+  | 'idle'
+  | 'detecting'
+  | 'detected'
+  | 'not_job'
+  | 'ranking'
+  | 'completed'
+  | 'error';
 
-// Relay messages if needed or listen for badge updates
-chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
-  if (request.type === 'PING') {
-    sendResponse({ status: 'PONG' });
+export interface TabSessionState {
+  tabId: number;
+  url?: string;
+  status: TabPipelineStatus;
+  detection: ExtensionJobDetectionResult | null;
+  saveResult: ExtensionIngestResponse | null;
+  isFromDb?: boolean;
+  error: string | null;
+  updatedAt: number;
+}
+
+const DEFAULT_API_URL = 'http://localhost:3000';
+
+function getSessionStorage() {
+  if (typeof chrome !== 'undefined' && chrome.storage) {
+    return chrome.storage.session || chrome.storage.local;
   }
+  return null;
+}
+
+export async function getTabState(tabId: number): Promise<TabSessionState | null> {
+  const storage = getSessionStorage();
+  if (!storage) return null;
+  const key = `tab_state_${tabId}`;
+  return new Promise((resolve) => {
+    storage.get([key], (res) => {
+      resolve(res?.[key] || null);
+    });
+  });
+}
+
+export async function setTabState(tabId: number, state: Partial<TabSessionState>): Promise<void> {
+  const storage = getSessionStorage();
+  if (!storage) return;
+  const key = `tab_state_${tabId}`;
+  const existing = (await getTabState(tabId)) || {
+    tabId,
+    status: 'idle',
+    detection: null,
+    saveResult: null,
+    error: null,
+    updatedAt: Date.now(),
+  };
+
+  const updated: TabSessionState = {
+    ...existing,
+    ...state,
+    tabId,
+    updatedAt: Date.now(),
+  };
+
+  return new Promise((resolve) => {
+    storage.set({ [key]: updated }, () => resolve());
+  });
+}
+
+export async function clearTabState(tabId: number): Promise<void> {
+  const storage = getSessionStorage();
+  if (!storage) return;
+  const key = `tab_state_${tabId}`;
+  return new Promise((resolve) => {
+    storage.remove([key], () => resolve());
+  });
+}
+
+// Enable Chrome Side Panel API behavior to open sidepanel on action click
+if (typeof chrome !== 'undefined' && chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+  chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .catch((err) => console.warn('Side panel setPanelBehavior not supported or failed:', err));
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onInstalled) {
+  chrome.runtime.onInstalled.addListener(async () => {
+    // Set default settings
+    const current = await chrome.storage.local.get(['apiUrl']);
+    if (!current.apiUrl) {
+      await chrome.storage.local.set({ apiUrl: DEFAULT_API_URL });
+    }
+  });
+}
+
+// Clean up tab state when tab is closed
+if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved) {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    clearTabState(tabId);
+  });
+}
+
+async function refreshTokens(
+  apiUrl: string,
+  currRefreshToken: string,
+): Promise<{ accessToken: string; refreshToken?: string } | null> {
+  try {
+    const res = await fetch(`${apiUrl.replace(/\/$/, '')}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: currRefreshToken }),
+    });
+
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const payload = data.data || data;
+    if (payload.accessToken) {
+      await chrome.storage.local.set({
+        accessToken: payload.accessToken,
+        ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
+      });
+      return payload;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleIngestAndRank(
+  tabId: number,
+  job: ExtractedJobData,
+  forceRerank?: boolean,
+): Promise<ExtensionIngestResponse> {
+  await setTabState(tabId, { status: 'ranking', error: null });
+
+  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken', 'refreshToken']);
+  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
+  let accessToken = stored.accessToken;
+  const refreshToken = stored.refreshToken;
+
+  if (!accessToken) {
+    const err = 'Authentication required. Please sign in to rank jobs.';
+    await setTabState(tabId, { status: 'error', error: err });
+    throw new Error(err);
+  }
+
+  const payload = {
+    sourceJobId: job.sourceJobId || null,
+    canonicalUrl: job.canonicalUrl,
+    applyUrl: job.applyUrl || null,
+    title: job.title,
+    company: job.company,
+    description: job.description || null,
+    location: job.location || null,
+    workMode: job.workMode || null,
+    employmentType: job.employmentType || null,
+    seniority: job.seniority || null,
+    rawSalary: job.rawSalary || null,
+    postedAt: job.postedAt || null,
+    forceRerank: Boolean(forceRerank),
+  };
+
+  let res = await fetch(`${apiUrl}/jobs/user-ingest`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken.trim()}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  // Handle 401 Unauthorized via token rotation
+  if (res.status === 401 && refreshToken) {
+    const refreshed = await refreshTokens(apiUrl, refreshToken);
+    if (refreshed?.accessToken) {
+      accessToken = refreshed.accessToken;
+      res = await fetch(`${apiUrl}/jobs/user-ingest`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken.trim()}`,
+        },
+        body: JSON.stringify(payload),
+      });
+    } else {
+      const err = 'Your session has expired. Please sign in again.';
+      await setTabState(tabId, { status: 'error', error: err });
+      throw new Error(err);
+    }
+  }
+
+  const data = await res.json();
+  if (!res.ok) {
+    const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
+    const formattedError = typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg);
+    await setTabState(tabId, { status: 'error', error: formattedError });
+    throw new Error(formattedError);
+  }
+
+  const ingestResponse: ExtensionIngestResponse = data.data || data;
+  await setTabState(tabId, {
+    status: 'completed',
+    saveResult: ingestResponse,
+    isFromDb: data?.message?.includes('already ranked') || false,
+    error: null,
+  });
+
+  return ingestResponse;
+}
+
+async function handleCheckStatus(
+  tabId: number,
+  job: ExtractedJobData,
+): Promise<{ exists: boolean; saveResult?: ExtensionIngestResponse | null }> {
+  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken', 'refreshToken']);
+  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
+  let accessToken = stored.accessToken;
+  const refreshToken = stored.refreshToken;
+
+  if (!accessToken) {
+    return { exists: false };
+  }
+
+  const params = new URLSearchParams();
+  if (job.canonicalUrl) params.set('url', job.canonicalUrl);
+  if (job.sourceJobId) params.set('sourceJobId', job.sourceJobId);
+  if (job.company) params.set('company', job.company);
+  if (job.title) params.set('title', job.title);
+
+  let res = await fetch(`${apiUrl}/jobs/lookup?${params.toString()}`, {
+    headers: {
+      Authorization: `Bearer ${accessToken.trim()}`,
+    },
+  });
+
+  if (res.status === 401 && refreshToken) {
+    const refreshed = await refreshTokens(apiUrl, refreshToken);
+    if (refreshed?.accessToken) {
+      accessToken = refreshed.accessToken;
+      res = await fetch(`${apiUrl}/jobs/lookup?${params.toString()}`, {
+        headers: {
+          Authorization: `Bearer ${accessToken.trim()}`,
+        },
+      });
+    }
+  }
+
+  if (!res.ok) {
+    return { exists: false };
+  }
+
+  const data = await res.json();
+  const payload = data.data || data;
+
+  if (payload.exists && payload.latestScore) {
+    const saveResult: ExtensionIngestResponse = {
+      success: true,
+      job: payload.job,
+      ranking: payload.latestScore,
+      message: 'Job retrieved from database (already ranked)',
+    };
+
+    await setTabState(tabId, {
+      status: 'completed',
+      saveResult,
+      isFromDb: true,
+      error: null,
+    });
+
+    return { exists: true, saveResult };
+  }
+
+  return { exists: false };
+}
+
+// Relay messages from Side Panel, Popup, or Content Scripts
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+  chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+    if (request.type === 'PING') {
+      sendResponse({ status: 'PONG' });
+      return true;
+    }
+
+  if (request.type === 'GET_TAB_STATE') {
+    getTabState(request.tabId).then((state) => {
+      sendResponse({ success: true, data: state });
+    });
+    return true;
+  }
+
+  if (request.type === 'SET_TAB_DETECTION') {
+    setTabState(request.tabId, {
+      url: request.url,
+      detection: request.detection,
+      status: request.detection?.isJobPage ? 'detected' : 'not_job',
+    }).then(() => {
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+
+  if (request.type === 'CHECK_JOB_STATUS') {
+    handleCheckStatus(request.tabId, request.job)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (request.type === 'START_INGEST_AND_RANK') {
+    handleIngestAndRank(request.tabId, request.job, request.forceRerank)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   return true;
-});
+  });
+}

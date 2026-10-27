@@ -74,7 +74,9 @@ describe('AuthService', () => {
 
   describe('getRegistrationStatus', () => {
     it('should return registrationAllowed=true in community edition when userCount is 0', async () => {
-      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      configService.get.mockImplementation((key: string) =>
+        key === 'APP_EDITION' ? 'community' : 30,
+      );
       prisma.user.count.mockResolvedValue(0);
 
       const status = await service.getRegistrationStatus();
@@ -87,7 +89,9 @@ describe('AuthService', () => {
     });
 
     it('should return registrationAllowed=false in community edition when userCount >= 1', async () => {
-      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      configService.get.mockImplementation((key: string) =>
+        key === 'APP_EDITION' ? 'community' : 30,
+      );
       prisma.user.count.mockResolvedValue(1);
 
       const status = await service.getRegistrationStatus();
@@ -115,7 +119,9 @@ describe('AuthService', () => {
 
   describe('register', () => {
     it('should register a new user in community edition when userCount is 0', async () => {
-      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      configService.get.mockImplementation((key: string) =>
+        key === 'APP_EDITION' ? 'community' : 30,
+      );
       prisma.user.count.mockResolvedValue(0);
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.user.create.mockResolvedValue({
@@ -138,7 +144,9 @@ describe('AuthService', () => {
     });
 
     it('should throw ForbiddenException if userCount >= 1 in community edition', async () => {
-      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      configService.get.mockImplementation((key: string) =>
+        key === 'APP_EDITION' ? 'community' : 30,
+      );
       prisma.user.count.mockResolvedValue(1);
 
       await expect(
@@ -173,7 +181,9 @@ describe('AuthService', () => {
     });
 
     it('should throw ConflictException if email is taken', async () => {
-      configService.get.mockImplementation((key: string) => (key === 'APP_EDITION' ? 'community' : 30));
+      configService.get.mockImplementation((key: string) =>
+        key === 'APP_EDITION' ? 'community' : 30,
+      );
       prisma.user.count.mockResolvedValue(0);
       prisma.user.findUnique.mockResolvedValue({ id: 'existing-id' });
 

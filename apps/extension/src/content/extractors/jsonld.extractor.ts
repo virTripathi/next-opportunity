@@ -108,7 +108,20 @@ function parseJobPostingSchema(item: any, pageUrl: string): ExtractedJobData {
   // Strip raw HTML from description while preserving paragraphs
   const cleanDescription = item.description ? stripHtmlTags(item.description) : null;
 
+  // Identifier / sourceJobId
+  let sourceJobId: string | null = null;
+  if (item.identifier) {
+    if (typeof item.identifier === 'string') {
+      sourceJobId = item.identifier;
+    } else if (typeof item.identifier === 'object' && item.identifier.value) {
+      sourceJobId = String(item.identifier.value);
+    }
+  } else if (item['@id'] && typeof item['@id'] === 'string' && !item['@id'].startsWith('http')) {
+    sourceJobId = item['@id'];
+  }
+
   return {
+    sourceJobId,
     canonicalUrl: item.url || pageUrl,
     applyUrl: item.directApply ? item.url || pageUrl : null,
     title: String(title).trim(),
