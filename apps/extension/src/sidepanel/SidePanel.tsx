@@ -216,7 +216,21 @@ export const SidePanel: React.FC = () => {
       };
       chrome.tabs.onActivated.addListener(tabActivatedListener);
 
-      // 4. Listen to storage changes to reactively update session state
+      // 4. Listen to tab updates (page reloads, in-page navigation)
+      const tabUpdatedListener = (
+        tabId: number,
+        changeInfo: chrome.tabs.TabChangeInfo,
+        tab: chrome.tabs.Tab,
+      ) => {
+        if (tab.active && changeInfo.status === 'complete') {
+          setActiveTabId(tabId);
+          setActiveTabUrl(tab.url || '');
+          scanPage(tabId, tab.url);
+        }
+      };
+      chrome.tabs.onUpdated.addListener(tabUpdatedListener);
+
+      // 5. Listen to storage changes to reactively update session state
       const storageListener = (
         changes: { [key: string]: chrome.storage.StorageChange },
         areaName: string,
@@ -237,6 +251,7 @@ export const SidePanel: React.FC = () => {
 
       return () => {
         chrome.tabs.onActivated.removeListener(tabActivatedListener);
+        chrome.tabs.onUpdated.removeListener(tabUpdatedListener);
         chrome.storage.onChanged.removeListener(storageListener);
       };
     } else {
