@@ -98,6 +98,9 @@ export const AppConfigSchema = z
     // Optional legacy credentials
     OPENAI_API_KEY: z.string().optional(),
     ANTHROPIC_API_KEY: z.string().optional(),
+
+    // Slack Integration (optional)
+    SLACK_WEBHOOK_URL: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.RANKING_PROVIDER === 'gemini' && !data.GEMINI_API_KEY) {

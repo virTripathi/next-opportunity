@@ -5,6 +5,7 @@
   "description": "One-click job data extraction for AI agents and real-time private candidate matching.",
   "permissions": [
     "activeTab",
+    "scripting",
     "storage",
     "clipboardWrite",
     "sidePanel",
@@ -12,7 +13,8 @@
   ],
   "host_permissions": [
     "http://localhost:3000/*",
-    "http://127.0.0.1:3000/*"
+    "http://127.0.0.1:3000/*",
+    "<all_urls>"
   ],
   "action": {
     "default_title": "Open Next-Opportunity Companion"

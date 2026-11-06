@@ -38,6 +38,8 @@ model User {
   refreshTokens RefreshToken[]
   authSessions  AuthSession[]
   savedJobs     Job[]
+  feedbacks     JobFeedback[]
+  missedReports MissedJobReport[]
 }
 
 model RefreshToken {
@@ -268,6 +270,7 @@ model Job {
 
   scores        JobScore[]
   sourceResults SourceRunResult[]
+  feedbacks     JobFeedback[]
 
   @@index([sourceId, sourceJobId])
   @@index([deduplicationKey])
@@ -348,3 +351,47 @@ model JobScore {
   @@index([userId, score])
   @@index([score])
 }
+
+// ---------------------------------------------------------------------------
+// Extension Job Feedback
+// ---------------------------------------------------------------------------
+
+model JobFeedback {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId        String
+  job          Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  feedback     String
+  pageMarkdown String
+  domSnapshot  String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([jobId])
+}
+
+// ---------------------------------------------------------------------------
+// Missing Parser & Unsupported Job Reports (Switch Automation Trigger)
+// ---------------------------------------------------------------------------
+
+model MissedJobReport {
+  id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  url         String
+  domain      String
+  title       String?
+  message     String?
+  domSnapshot String?  // Sanitized DOM / JSON-LD snapshot
+  metadata    String?  // JSON stringified metadata
+  status      String   @default("REPORTED") // REPORTED | IN_PROGRESS | PR_OPENED | RESOLVED | REJECTED
+  prUrl       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([domain])
+  @@index([status])
+  @@index([createdAt])
+}
+

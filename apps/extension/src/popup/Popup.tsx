@@ -20,11 +20,14 @@ import {
   FileText,
   ChevronDown,
   ChevronUp,
+  Send,
+  MessageSquare,
 } from 'lucide-react';
 import {
   ExtensionJobDetectionResult,
   ExtensionIngestResponse,
 } from '@next-opportunity/shared-types';
+import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 
 const DEFAULT_API_URL = 'http://localhost:3000';
 
@@ -55,8 +58,20 @@ export const Popup: React.FC = () => {
   const [saveResult, setSaveResult] = useState<ExtensionIngestResponse | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [showStrategyPreview, setShowStrategyPreview] = useState(false);
+  const [isReportingMissed, setIsReportingMissed] = useState(false);
+  const [includeDomForMissed, setIncludeDomForMissed] = useState(true);
+  const [feedbackEnabled, setFeedbackEnabled] = useState(false);
+  const [feedbackText, setFeedbackText] = useState('');
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+  const [includeDomForFeedback, setIncludeDomForFeedback] = useState(true);
 
   useEffect(() => {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: 'GET_FEEDBACK_CONFIG' }, (res) => {
+        setFeedbackEnabled(Boolean(res?.data?.enabled));
+      });
+    }
+
     // Load stored settings and authenticated session
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(
@@ -175,6 +190,98 @@ ${j.description || 'No description extracted.'}
     navigator.clipboard.writeText(json).then(() => {
       showToast('Copied structured JSON to clipboard!');
     });
+  };
+
+  const handleReportMissedJob = async () => {
+    if (typeof chrome === 'undefined' || !chrome.tabs) return;
+
+    setIsReportingMissed(true);
+
+    let activeTab: chrome.tabs.Tab | undefined;
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      activeTab = tab;
+      if (!activeTab?.url) {
+        const [fallback] = await chrome.tabs.query({ active: true, currentWindow: true });
+        activeTab = fallback;
+      }
+    } catch {
+      // Ignore tab query failure
+    }
+
+    if (!activeTab?.url) {
+      setIsReportingMissed(false);
+      return;
+    }
+
+    let domSnapshot: any = undefined;
+    if (includeDomForMissed && activeTab.id) {
+      domSnapshot = await captureTabDomSnapshot(activeTab.id);
+    }
+
+    chrome.runtime.sendMessage(
+      {
+        type: 'REPORT_MISSED_JOB',
+        payload: {
+          url: activeTab.url,
+          title: activeTab.title,
+          domSnapshot,
+          metadata: {
+            reasons: detection?.reasons || [],
+            confidence: detection?.confidence || 0,
+          },
+        },
+      },
+      (res) => {
+        setIsReportingMissed(false);
+        if (res?.success) {
+          showToast('Reported to engineering team! Thank you.');
+        } else {
+          showToast(res?.error || 'Failed to submit report');
+        }
+      },
+    );
+  };
+
+  const handleSubmitFeedback = async () => {
+    if (!feedbackText.trim() || !saveResult?.job?.id) return;
+    setIsSubmittingFeedback(true);
+
+    let domSnapshot: any = undefined;
+    if (includeDomForFeedback) {
+      domSnapshot = await captureTabDomSnapshot();
+    }
+
+    const j = detection?.job;
+    const pageMarkdown = `# ${saveResult.job.title} at ${saveResult.job.company}
+- **Source**: ${saveResult.job.canonicalUrl}
+- **Location**: ${j?.location || 'Not specified'}
+- **Work Mode**: ${j?.workMode || 'Not specified'}
+
+## Job Description
+${j?.description || 'No description extracted.'}
+`;
+
+    chrome.runtime.sendMessage(
+      {
+        type: 'SUBMIT_JOB_FEEDBACK',
+        payload: {
+          jobId: saveResult.job.id,
+          feedback: feedbackText.trim(),
+          pageMarkdown,
+          domSnapshot,
+        },
+      },
+      (res) => {
+        setIsSubmittingFeedback(false);
+        if (res?.success) {
+          showToast('Feedback submitted to dev team!');
+          setFeedbackText('');
+        } else {
+          showToast(res?.error || 'Failed to submit feedback');
+        }
+      },
+    );
   };
 
   const handleLogin = async (e?: React.FormEvent) => {
@@ -615,6 +722,28 @@ ${j.description || 'No description extracted.'}
               ))}
             </ul>
           </div>
+          {feedbackEnabled && (
+            <div style={{ marginTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '12px' }}>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: '#cbd5e1', cursor: 'pointer', marginBottom: '10px', textAlign: 'left' }}>
+                <input
+                  type="checkbox"
+                  checked={includeDomForMissed}
+                  onChange={(e) => setIncludeDomForMissed(e.target.checked)}
+                  style={{ marginTop: '2px', cursor: 'pointer' }}
+                />
+                <span>Capture page contents for developer reference (uncheck to keep private).</span>
+              </label>
+              <button
+                className="btn-primary"
+                onClick={handleReportMissedJob}
+                disabled={isReportingMissed}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              >
+                <Send size={13} />
+                {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         /* Job Posting Detected */
@@ -852,6 +981,41 @@ ${j.description || 'No description extracted.'}
                       <pre>{saveResult.ranking.reportMarkdown}</pre>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Feedback on Ranking */}
+              {feedbackEnabled && (
+                <div style={{ marginTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '12px' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 600, marginBottom: '6px' }}>
+                    Feedback & Preference Updates
+                  </div>
+                  <textarea
+                    className="input-field"
+                    rows={2}
+                    placeholder="Not satisfied with analysis or want to update preferences? Let us know..."
+                    value={feedbackText}
+                    onChange={(e) => setFeedbackText(e.target.value)}
+                    style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px', width: '100%' }}
+                  />
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer', margin: '4px 0 8px 0', textAlign: 'left' }}>
+                    <input
+                      type="checkbox"
+                      checked={includeDomForFeedback}
+                      onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
+                      style={{ marginTop: '2px', cursor: 'pointer' }}
+                    />
+                    <span>Capture page contents for developer reference (uncheck to keep private).</span>
+                  </label>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={handleSubmitFeedback}
+                    disabled={isSubmittingFeedback || !feedbackText.trim()}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                  >
+                    <MessageSquare size={13} />
+                    <span>{isSubmittingFeedback ? 'Sending...' : 'Submit Feedback'}</span>
+                  </button>
                 </div>
               )}
             </div>

@@ -18,12 +18,15 @@ import {
   ChevronDown,
   ChevronUp,
   Database,
+  Send,
+  MessageSquare,
 } from 'lucide-react';
 import {
   ExtensionJobDetectionResult,
   ExtensionIngestResponse,
 } from '@next-opportunity/shared-types';
 import { TabSessionState } from '../background';
+import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 
 const DEFAULT_API_URL = 'http://localhost:3000';
 
@@ -46,6 +49,16 @@ export const SidePanel: React.FC = () => {
   // Settings & Report UI
   const [showSettings, setShowSettings] = useState(false);
   const [showReport, setShowReport] = useState(false);
+
+  // Feedback & Missed Job State
+  const [feedbackEnabled, setFeedbackEnabled] = useState(false);
+  const [feedbackText, setFeedbackText] = useState('');
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+  const [includeDomForFeedback, setIncludeDomForFeedback] = useState(true);
+  const [missedJobNote, setMissedJobNote] = useState('');
+  const [showMissedJobNote, setShowMissedJobNote] = useState(false);
+  const [isReportingMissed, setIsReportingMissed] = useState(false);
+  const [includeDomForMissed, setIncludeDomForMissed] = useState(true);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -180,8 +193,18 @@ export const SidePanel: React.FC = () => {
     });
   }, [syncTabState]);
 
+  const checkFeedbackConfig = useCallback(() => {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: 'GET_FEEDBACK_CONFIG' }, (res) => {
+        setFeedbackEnabled(Boolean(res?.data?.enabled));
+      });
+    }
+  }, []);
+
   // Load active tab and session on mount
   useEffect(() => {
+    checkFeedbackConfig();
+
     // 1. Load settings & auth tokens from persistent local storage
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(
@@ -374,6 +397,83 @@ ${j.description || 'No description extracted.'}
     });
   };
 
+  const handleReportMissedJob = async () => {
+    if (!activeTabUrl) return;
+    setIsReportingMissed(true);
+
+    let domSnapshot: any = undefined;
+    if (includeDomForMissed) {
+      domSnapshot = await captureTabDomSnapshot(activeTabId || undefined);
+    }
+
+    chrome.runtime.sendMessage(
+      {
+        type: 'REPORT_MISSED_JOB',
+        payload: {
+          url: activeTabUrl,
+          message: missedJobNote.trim() || undefined,
+          domSnapshot,
+          metadata: {
+            reasons: tabState?.detection?.reasons || [],
+            confidence: tabState?.detection?.confidence || 0,
+          },
+        },
+      },
+      (res) => {
+        setIsReportingMissed(false);
+        if (res?.success) {
+          showToast('Reported to engineering team! Thank you.');
+          setMissedJobNote('');
+          setShowMissedJobNote(false);
+        } else {
+          showToast(res?.error || 'Failed to submit report');
+        }
+      },
+    );
+  };
+
+  const handleSubmitFeedback = async () => {
+    const targetJob = job || saveResult?.job;
+    if (!feedbackText.trim() || !saveResult?.job?.id || !targetJob) return;
+    setIsSubmittingFeedback(true);
+
+    let domSnapshot: any = undefined;
+    if (includeDomForFeedback) {
+      domSnapshot = await captureTabDomSnapshot(activeTabId || undefined);
+    }
+
+    const pageMarkdown = `# ${targetJob.title} at ${targetJob.company}
+- **URL**: ${targetJob.canonicalUrl}
+- **Location**: ${('location' in targetJob ? targetJob.location : '') || 'Not specified'}
+- **Work Mode**: ${('workMode' in targetJob ? targetJob.workMode : '') || 'Not specified'}
+- **Salary / Compensation**: ${('rawSalary' in targetJob ? targetJob.rawSalary : '') || 'Not specified'}
+
+## Job Description
+${('description' in targetJob ? targetJob.description : '') || 'No description extracted.'}
+`;
+
+    chrome.runtime.sendMessage(
+      {
+        type: 'SUBMIT_JOB_FEEDBACK',
+        payload: {
+          jobId: saveResult.job.id,
+          feedback: feedbackText.trim(),
+          pageMarkdown,
+          domSnapshot,
+        },
+      },
+      (res) => {
+        setIsSubmittingFeedback(false);
+        if (res?.success) {
+          showToast('Feedback submitted to dev team!');
+          setFeedbackText('');
+        } else {
+          showToast(res?.error || 'Failed to submit feedback');
+        }
+      },
+    );
+  };
+
   const detection = tabState?.detection;
   const isJob = detection?.isJobPage;
   const job = detection?.job;
@@ -461,6 +561,7 @@ ${j.description || 'No description extracted.'}
                   chrome.storage.local.set({ apiUrl }, () => {
                     showToast('Settings saved!');
                     setShowSettings(false);
+                    checkFeedbackConfig();
                   });
                 } else {
                   setShowSettings(false);
@@ -674,6 +775,40 @@ ${j.description || 'No description extracted.'}
                       {isRanking ? 'Re-ranking...' : 'Re-evaluate Match'}
                     </button>
                   </div>
+
+                  {/* Feedback on Ranking */}
+                  {feedbackEnabled && (
+                    <div style={{ marginTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '12px' }}>
+                      <div className="skills-label" style={{ marginBottom: '6px' }}>
+                        Feedback & Preference Updates
+                      </div>
+                      <textarea
+                        className="text-input"
+                        rows={2}
+                        placeholder="Not satisfied with analysis or want to update preferences? Let us know..."
+                        value={feedbackText}
+                        onChange={(e) => setFeedbackText(e.target.value)}
+                        style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
+                      />
+                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer', margin: '4px 0 8px 0', textAlign: 'left' }}>
+                        <input
+                          type="checkbox"
+                          checked={includeDomForFeedback}
+                          onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
+                          style={{ marginTop: '2px', cursor: 'pointer' }}
+                        />
+                        <span>Capture page contents for developer reference (uncheck to keep private).</span>
+                      </label>
+                      <button
+                        className="btn-secondary"
+                        onClick={handleSubmitFeedback}
+                        disabled={isSubmittingFeedback || !feedbackText.trim()}
+                      >
+                        <MessageSquare size={13} />
+                        {isSubmittingFeedback ? 'Sending...' : 'Submit Feedback'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 /* Primary CTA to Ingest & Rank */
@@ -691,14 +826,59 @@ ${j.description || 'No description extracted.'}
             </>
           ) : (
             /* Non-Job View */
-            <div className="card" style={{ textAlign: 'center', padding: '30px 16px' }}>
+            <div className="card" style={{ textAlign: 'center', padding: '24px 16px' }}>
               <div className="status-badge status-unsupported" style={{ margin: '0 auto 10px auto' }}>
                 <AlertTriangle size={13} />
                 <span>No Job Detected</span>
               </div>
-              <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
+              <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: feedbackEnabled ? '14px' : '0' }}>
                 Navigate to a job posting on LinkedIn, Greenhouse, Lever, Ashby, or company career pages to inspect candidate matching.
               </p>
+
+              {feedbackEnabled && (
+                <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '14px' }}>
+                  <p style={{ fontSize: '12px', fontWeight: 600, marginBottom: '8px' }}>
+                    Is this actually a job posting?
+                  </p>
+                  {showMissedJobNote && (
+                    <textarea
+                      className="text-input"
+                      rows={2}
+                      placeholder="Optional note (e.g. description layout, iframe)..."
+                      value={missedJobNote}
+                      onChange={(e) => setMissedJobNote(e.target.value)}
+                      style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
+                    />
+                  )}
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer', margin: '8px auto 12px auto', maxWidth: '280px', textAlign: 'left' }}>
+                    <input
+                      type="checkbox"
+                      checked={includeDomForMissed}
+                      onChange={(e) => setIncludeDomForMissed(e.target.checked)}
+                      style={{ marginTop: '2px', cursor: 'pointer' }}
+                    />
+                    <span>Capture page contents for developer reference (uncheck to keep private).</span>
+                  </label>
+                  <div className="btn-group-row" style={{ justifyContent: 'center' }}>
+                    <button
+                      className="btn-primary"
+                      onClick={handleReportMissedJob}
+                      disabled={isReportingMissed}
+                    >
+                      <Send size={13} />
+                      {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
+                    </button>
+                    {!showMissedJobNote && (
+                      <button
+                        className="btn-secondary"
+                        onClick={() => setShowMissedJobNote(true)}
+                      >
+                        Add Note
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </>

@@ -9,11 +9,15 @@ import { setupSwagger } from './config/swagger.config';
 
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { json, urlencoded } from 'express';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });
+
+  app.use(json({ limit: '10mb' }));
+  app.use(urlencoded({ extended: true, limit: '10mb' }));
 
   // OWASP A05: Security headers via helmet (configured to permit Swagger UI inline assets)
   app.use(

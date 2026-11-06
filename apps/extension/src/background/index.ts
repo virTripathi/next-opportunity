@@ -278,6 +278,76 @@ async function handleCheckStatus(
   return { exists: false };
 }
 
+async function handleReportMissedJob(payload: {
+  url: string;
+  title?: string;
+  message?: string;
+  domSnapshot?: string | Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+}): Promise<{ success: boolean; message: string }> {
+  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken']);
+  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (stored.accessToken) {
+    headers['Authorization'] = `Bearer ${stored.accessToken.trim()}`;
+  }
+
+  const res = await fetch(`${apiUrl}/jobs/missed-job`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message || `Server returned HTTP ${res.status}`);
+  }
+  return data?.data || data;
+}
+
+async function handleSubmitFeedback(payload: {
+  jobId: string;
+  feedback: string;
+  pageMarkdown: string;
+  domSnapshot?: any;
+}): Promise<{ success: boolean; message: string }> {
+  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken']);
+  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
+  if (!stored.accessToken) {
+    throw new Error('Please sign in to submit feedback');
+  }
+
+  const res = await fetch(`${apiUrl}/jobs/feedback`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${stored.accessToken.trim()}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message || `Server returned HTTP ${res.status}`);
+  }
+  return data?.data || data;
+}
+
+async function handleGetFeedbackConfig(): Promise<{ enabled: boolean }> {
+  try {
+    const stored = await chrome.storage.local.get(['apiUrl']);
+    const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
+    const res = await fetch(`${apiUrl}/jobs/feedback-config`);
+    if (res.ok) {
+      const data = await res.json();
+      return { enabled: Boolean(data?.data?.enabled ?? data?.enabled) };
+    }
+    return { enabled: false };
+  } catch {
+    return { enabled: false };
+  }
+}
+
 // Relay messages from Side Panel, Popup, or Content Scripts
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
@@ -315,6 +385,27 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
     handleIngestAndRank(request.tabId, request.job, request.forceRerank)
       .then((res) => sendResponse({ success: true, data: res }))
       .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (request.type === 'REPORT_MISSED_JOB') {
+    handleReportMissedJob(request.payload)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (request.type === 'SUBMIT_JOB_FEEDBACK') {
+    handleSubmitFeedback(request.payload)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (request.type === 'GET_FEEDBACK_CONFIG') {
+    handleGetFeedbackConfig()
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch(() => sendResponse({ success: true, data: { enabled: false } }));
     return true;
   }
 

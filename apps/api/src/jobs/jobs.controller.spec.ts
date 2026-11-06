@@ -6,6 +6,15 @@ import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
 import { DocumentsService } from '../documents/documents.service';
 
+jest.mock('./slack.util', () => {
+  const actual = jest.requireActual('./slack.util');
+  return {
+    ...actual,
+    notifyMissedJob: jest.fn().mockResolvedValue(undefined),
+    notifyJobFeedback: jest.fn().mockResolvedValue(undefined),
+  };
+});
+
 describe('JobsController', () => {
   let controller: JobsController;
   let jobRepository: jest.Mocked<JobRepository>;
@@ -47,6 +56,13 @@ describe('JobsController', () => {
       job: {
         findMany: jest.fn(),
         findFirst: jest.fn(),
+        findUnique: jest.fn(),
+      },
+      user: {
+        findUnique: jest.fn(),
+      },
+      jobFeedback: {
+        create: jest.fn(),
       },
     };
 
@@ -339,6 +355,184 @@ describe('JobsController', () => {
       expect(result[0].id).toBe('job-1');
       expect(result[0].latestScore?.score).toBe(0.85);
       expect(result[0].latestScore?.matchedSkills).toEqual(['Node.js']);
+    });
+  });
+
+  describe('getFeedbackConfig', () => {
+    const originalSlackUrl = process.env.SLACK_WEBHOOK_URL;
+
+    afterEach(() => {
+      process.env.SLACK_WEBHOOK_URL = originalSlackUrl;
+    });
+
+    it('should return enabled: false when SLACK_WEBHOOK_URL is unset', () => {
+      delete process.env.SLACK_WEBHOOK_URL;
+      const res = controller.getFeedbackConfig();
+      expect(res.enabled).toBe(false);
+    });
+
+    it('should return enabled: true when SLACK_WEBHOOK_URL is set', () => {
+      process.env.SLACK_WEBHOOK_URL = 'https://hooks.slack.com/services/mock/webhook';
+      const res = controller.getFeedbackConfig();
+      expect(res.enabled).toBe(true);
+    });
+  });
+
+  describe('reportMissedJob', () => {
+    const originalSlackUrl = process.env.SLACK_WEBHOOK_URL;
+
+    beforeEach(() => {
+      process.env.SLACK_WEBHOOK_URL = 'https://hooks.slack.com/services/mock/webhook';
+      prisma.missedJobReport = {
+        create: jest.fn().mockResolvedValue({ id: 'report-123' }),
+      };
+    });
+
+    afterEach(() => {
+      process.env.SLACK_WEBHOOK_URL = originalSlackUrl;
+    });
+
+    it('should throw BadRequestException if Slack webhook is not configured', async () => {
+      delete process.env.SLACK_WEBHOOK_URL;
+      await expect(
+        controller.reportMissedJob({
+          url: 'https://careers.example.com/job/42',
+        }),
+      ).rejects.toThrow('Reporting missed jobs is disabled because Slack integration is not configured');
+    });
+
+    it('should log and process missed job report successfully when Slack is configured', async () => {
+      const res = await controller.reportMissedJob(
+        {
+          url: 'https://careers.example.com/job/42',
+          title: 'Senior Systems Engineer',
+          message: 'Apply button is in an iframe',
+          metadata: { reasons: ['No apply button'], confidence: 20 },
+        },
+        'user-123',
+        'tester@example.com',
+      );
+
+      expect(res.success).toBe(true);
+      expect(res.message).toContain('notified');
+    });
+
+    it('should reject invalid url with validation error', async () => {
+      await expect(
+        controller.reportMissedJob({
+          url: 'not-a-valid-url',
+        }),
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('submitJobFeedback', () => {
+    const originalSlackUrl = process.env.SLACK_WEBHOOK_URL;
+
+    beforeEach(() => {
+      process.env.SLACK_WEBHOOK_URL = 'https://hooks.slack.com/services/mock/webhook';
+    });
+
+    afterEach(() => {
+      process.env.SLACK_WEBHOOK_URL = originalSlackUrl;
+    });
+
+    it('should throw BadRequestException if Slack webhook is not configured', async () => {
+      delete process.env.SLACK_WEBHOOK_URL;
+      await expect(
+        controller.submitJobFeedback('user-abc', 'user@example.com', {
+          jobId: 'job-123',
+          feedback: 'Score too low',
+          pageMarkdown: '# Markdown',
+        }),
+      ).rejects.toThrow('Feedback is disabled because Slack integration is not configured');
+    });
+
+    it('should save feedback in sqlite schema and return success when Slack is configured', async () => {
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-123',
+        title: 'Backend Engineer',
+        company: 'Stripe',
+        canonicalUrl: 'https://stripe.com/jobs/123',
+      });
+      prisma.jobFeedback.create.mockResolvedValue({
+        id: 'feedback-1',
+        userId: 'user-abc',
+        jobId: 'job-123',
+        feedback: 'Score too low',
+        pageMarkdown: '# Backend Engineer',
+      });
+
+      const res = await controller.submitJobFeedback('user-abc', 'user@example.com', {
+        jobId: 'job-123',
+        feedback: 'Score was too low for my experience',
+        pageMarkdown: '# Backend Engineer at Stripe\n\nJob details...',
+      });
+
+      expect(res.success).toBe(true);
+      expect(prisma.jobFeedback.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user-abc',
+          jobId: 'job-123',
+          feedback: 'Score was too low for my experience',
+          pageMarkdown: '# Backend Engineer at Stripe\n\nJob details...',
+          domSnapshot: null,
+        },
+      });
+    });
+
+    it('should save domSnapshot when provided in feedback', async () => {
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-123',
+        title: 'Backend Engineer',
+        company: 'Stripe',
+        canonicalUrl: 'https://stripe.com/jobs/123',
+      });
+      prisma.jobFeedback.create.mockResolvedValue({
+        id: 'feedback-2',
+        userId: 'user-abc',
+        jobId: 'job-123',
+        feedback: 'Score was accurate',
+        pageMarkdown: '# Backend Engineer',
+      });
+
+      const res = await controller.submitJobFeedback('user-abc', 'user@example.com', {
+        jobId: 'job-123',
+        feedback: 'Score was accurate',
+        pageMarkdown: '# Backend Engineer at Stripe\n\nJob details...',
+        domSnapshot: {
+          htmlSnippet: '<main>Job content</main>',
+          pageUrl: 'https://stripe.com/jobs/123',
+          detectedHeadings: ['Responsibilities'],
+          capturedAt: '2026-11-06T00:00:00.000Z',
+        },
+      });
+
+      expect(res.success).toBe(true);
+      expect(prisma.jobFeedback.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user-abc',
+          jobId: 'job-123',
+          feedback: 'Score was accurate',
+          pageMarkdown: '# Backend Engineer at Stripe\n\nJob details...',
+          domSnapshot: JSON.stringify({
+            htmlSnippet: '<main>Job content</main>',
+            pageUrl: 'https://stripe.com/jobs/123',
+            detectedHeadings: ['Responsibilities'],
+            capturedAt: '2026-11-06T00:00:00.000Z',
+          }),
+        },
+      });
+    });
+
+    it('should reject empty feedback with validation error', async () => {
+      await expect(
+        controller.submitJobFeedback('user-abc', 'user@example.com', {
+          jobId: 'job-123',
+          feedback: '',
+          pageMarkdown: '# Markdown',
+        }),
+      ).rejects.toThrow();
     });
   });
 });

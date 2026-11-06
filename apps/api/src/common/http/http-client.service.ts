@@ -352,15 +352,7 @@ export class HttpClientService {
       return Buffer.from(arrayBuf);
     }
 
-    // Default 'json': try response.json() first if available (for test mocks and native performance)
-    if (typeof response.json === 'function') {
-      try {
-        return (await response.json()) as T;
-      } catch {
-        // Fall back to text if json() failed
-      }
-    }
-
+    // Default 'json': read stream once as text, then parse
     if (typeof response.text === 'function') {
       const text = await response.text();
       if (!text || text.trim() === '') {
@@ -370,6 +362,14 @@ export class HttpClientService {
         return JSON.parse(text) as T;
       } catch {
         return text as unknown as T;
+      }
+    }
+
+    if (typeof response.json === 'function') {
+      try {
+        return (await response.json()) as T;
+      } catch {
+        return {} as T;
       }
     }
 

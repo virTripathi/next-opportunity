@@ -1,11 +1,19 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Logger, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Logger, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Public } from '../auth/decorators/auth.decorators';
 import { JobRepository } from './jobs.repository';
 import { RankingService } from '../ranking/ranking.service';
 import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
 import { ExtensionIngestDto, ExtensionIngestSchema } from './dto/extension-ingest.dto';
+import {
+  MissedJobDto,
+  MissedJobSchema,
+  JobFeedbackDto,
+  JobFeedbackSchema,
+} from './dto/job-feedback.dto';
+import { notifyMissedJob, notifyJobFeedback, isSlackConfigured } from './slack.util';
 import { ExtensionIngestResponse, NormalizedJob } from '@next-opportunity/shared-types';
 import {
   ApiStandardErrorResponse,
@@ -416,5 +424,137 @@ export class JobsController {
           }
         : null,
     }));
+  }
+
+  @Get('feedback-config')
+  @Public()
+  @ApiOperation({
+    summary: 'Check if feedback and missed job reporting features are enabled',
+  })
+  getFeedbackConfig(): { enabled: boolean } {
+    return { enabled: isSlackConfigured() };
+  }
+
+  @Post('missed-job')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Report a page where a job was missed by extension detection',
+  })
+  @ApiBody({ type: MissedJobDto })
+  async reportMissedJob(
+    @Body() body: MissedJobDto,
+    @CurrentUser('id') userId?: string,
+    @CurrentUser('email') userEmail?: string,
+  ): Promise<{ success: boolean; message: string; reportId: string }> {
+    if (!isSlackConfigured()) {
+      throw new BadRequestException(
+        'Reporting missed jobs is disabled because Slack integration is not configured',
+      );
+    }
+
+    const validated = MissedJobSchema.parse(body);
+    this.logger.log(`Missed job reported: ${validated.url}`);
+
+    let domain = 'unknown';
+    try {
+      domain = new URL(validated.url).hostname.replace(/^www\./, '');
+    } catch {
+      domain = validated.url;
+    }
+
+    const domSnapshotStr = typeof validated.domSnapshot === 'string'
+      ? validated.domSnapshot
+      : validated.domSnapshot ? JSON.stringify(validated.domSnapshot) : null;
+
+    let title = validated.title;
+    if (!title && typeof validated.domSnapshot === 'object' && validated.domSnapshot && 'pageTitle' in validated.domSnapshot) {
+      title = (validated.domSnapshot as any).pageTitle as string;
+    }
+
+    const report = await this.prisma.missedJobReport.create({
+      data: {
+        userId: userId ?? null,
+        url: validated.url,
+        domain,
+        title: title ?? null,
+        message: validated.message ?? null,
+        domSnapshot: domSnapshotStr,
+        metadata: validated.metadata ? JSON.stringify(validated.metadata) : null,
+        status: 'REPORTED',
+      },
+    });
+
+    await notifyMissedJob({
+      reportId: report.id,
+      url: validated.url,
+      domain,
+      title,
+      message: validated.message,
+      hasSnapshot: !!domSnapshotStr,
+      metadata: validated.metadata,
+      userEmail,
+    });
+
+    return {
+      success: true,
+      message: 'Missed job reported, persisted, and team notified',
+      reportId: report.id,
+    };
+  }
+
+  @Post('feedback')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Submit candidate feedback and page markdown for an evaluated job',
+  })
+  @ApiBody({ type: JobFeedbackDto })
+  async submitJobFeedback(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('email') userEmail: string,
+    @Body() body: JobFeedbackDto,
+  ): Promise<{ success: boolean; message: string }> {
+    if (!isSlackConfigured()) {
+      throw new BadRequestException(
+        'Feedback is disabled because Slack integration is not configured',
+      );
+    }
+
+    const validated = JobFeedbackSchema.parse(body);
+    this.logger.log(`Job feedback submitted for job ${validated.jobId} by user ${userId}`);
+
+    const job = await this.prisma.job.findUnique({
+      where: { id: validated.jobId },
+      select: { title: true, company: true, canonicalUrl: true },
+    });
+
+    const domSnapshotStr =
+      typeof validated.domSnapshot === 'string'
+        ? validated.domSnapshot
+        : validated.domSnapshot
+          ? JSON.stringify(validated.domSnapshot)
+          : null;
+
+    await this.prisma.jobFeedback.create({
+      data: {
+        userId,
+        jobId: validated.jobId,
+        feedback: validated.feedback.trim(),
+        pageMarkdown: validated.pageMarkdown,
+        domSnapshot: domSnapshotStr,
+      },
+    });
+
+    await notifyJobFeedback({
+      jobTitle: job?.title || 'Unknown Title',
+      company: job?.company || 'Unknown Company',
+      jobUrl: job?.canonicalUrl || '',
+      userEmail: userEmail || userId,
+      feedback: validated.feedback.trim(),
+      pageMarkdown: validated.pageMarkdown,
+      hasSnapshot: Boolean(domSnapshotStr),
+    });
+
+    return { success: true, message: 'Feedback saved and team notified' };
   }
 }

@@ -138,4 +138,18 @@ describe('HttpClientService', () => {
     expect(firstLog).toContain('key=[REDACTED]');
     expect(firstLog).not.toContain('AIzaSyA8B2C4D6E8F0G2H4J6K8L0M2N4P6Q8R0S');
   });
+
+  it('should handle plain text response (like Slack "ok") without throwing unusable body error', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers({ 'content-type': 'text/plain' }),
+      text: jest.fn().mockResolvedValue('ok'),
+    });
+
+    const res = await service.post('https://hooks.slack.com/services/test', { text: 'hello' });
+    expect(res.status).toBe(200);
+    expect(res.data).toBe('ok');
+  });
 });

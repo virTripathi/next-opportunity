@@ -2,6 +2,8 @@
  * Extension-specific types and DTO contracts shared between apps/extension and apps/api.
  */
 
+import { MissedJobDomSnapshot } from './switch';
+
 export type ExtractorSource = 'json-ld' | 'adapter' | 'heuristic' | 'manual';
 
 export interface ExtractedJobData {
@@ -71,3 +73,19 @@ export interface ExtensionIngestResponse {
   } | null;
   message?: string;
 }
+
+export interface MissedJobPayload {
+  url: string;
+  title?: string;
+  message?: string;
+  domSnapshot?: MissedJobDomSnapshot | string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface JobFeedbackPayload {
+  jobId: string;
+  feedback: string;
+  pageMarkdown: string;
+  domSnapshot?: MissedJobDomSnapshot | string;
+}
+
