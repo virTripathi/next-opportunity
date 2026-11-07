@@ -398,7 +398,9 @@ describe('JobsController', () => {
         controller.reportMissedJob({
           url: 'https://careers.example.com/job/42',
         }),
-      ).rejects.toThrow('Reporting missed jobs is disabled because Slack integration is not configured');
+      ).rejects.toThrow(
+        'Reporting missed jobs is disabled because Slack integration is not configured',
+      );
     });
 
     it('should log and process missed job report successfully when Slack is configured', async () => {

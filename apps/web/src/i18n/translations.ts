@@ -14,7 +14,7 @@ export interface Translations {
   styleLabel: string;
   statusOnline: string;
   localFirstBadge: string;
-  
+
   // Page 1: Radar / Job Discovery
   radarTitle: string;
   radarSubtitle: string;
@@ -60,7 +60,7 @@ export interface Translations {
   improvementCardDesc: string;
   btnGenerateTailored: string;
   btnExportReport: string;
-  
+
   // Page 3: Preferences & Profile
   prefTitle: string;
   prefSubtitle: string;
@@ -106,7 +106,6 @@ export const translations: Record<Language, Translations> = {
     styleShadcn: 'Shadcn Minimal',
     styleLabel: 'Design Style',
     statusOnline: 'Live Radar',
-    localFirstBadge: '100% Private & Local',
 
     radarTitle: 'Curated Opportunities',
     radarSubtitle: 'High-signal roles matched against your verified skills, zero spam.',

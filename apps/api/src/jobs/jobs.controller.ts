@@ -1,4 +1,14 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Logger, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/auth.decorators';
@@ -463,12 +473,20 @@ export class JobsController {
       domain = validated.url;
     }
 
-    const domSnapshotStr = typeof validated.domSnapshot === 'string'
-      ? validated.domSnapshot
-      : validated.domSnapshot ? JSON.stringify(validated.domSnapshot) : null;
+    const domSnapshotStr =
+      typeof validated.domSnapshot === 'string'
+        ? validated.domSnapshot
+        : validated.domSnapshot
+          ? JSON.stringify(validated.domSnapshot)
+          : null;
 
     let title = validated.title;
-    if (!title && typeof validated.domSnapshot === 'object' && validated.domSnapshot && 'pageTitle' in validated.domSnapshot) {
+    if (
+      !title &&
+      typeof validated.domSnapshot === 'object' &&
+      validated.domSnapshot &&
+      'pageTitle' in validated.domSnapshot
+    ) {
       title = (validated.domSnapshot as any).pageTitle as string;
     }
 

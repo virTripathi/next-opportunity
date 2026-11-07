@@ -110,4 +110,3 @@ export async function notifyJobFeedback(payload: {
 
   await sendSlackAlert(text, blocks);
 }
-
