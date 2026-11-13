@@ -15,13 +15,21 @@ const GENERIC_PAGE_TITLES = new Set([
  * Universal heuristic extractor for company career pages and arbitrary job boards.
  * Extracts content based on semantic HTML structure and common layout conventions.
  */
-export function extractFromHeuristics(document: Document, pageUrl: string): ExtractedJobData | null {
+export function extractFromHeuristics(
+  document: Document,
+  pageUrl: string,
+): ExtractedJobData | null {
   // 1. Job Title (h1 -> h2 -> document.title)
   let title = '';
 
   const h1 = document.querySelector('h1');
   const h1Text = h1?.textContent?.trim() || '';
-  if (h1Text && h1Text.length >= 3 && h1Text.length <= 200 && !GENERIC_PAGE_TITLES.has(h1Text.toLowerCase())) {
+  if (
+    h1Text &&
+    h1Text.length >= 3 &&
+    h1Text.length <= 200 &&
+    !GENERIC_PAGE_TITLES.has(h1Text.toLowerCase())
+  ) {
     title = h1Text;
   }
 
@@ -39,7 +47,11 @@ export function extractFromHeuristics(document: Document, pageUrl: string): Extr
   if (!title) {
     const docTitle = document.title || '';
     const parts = docTitle.split(/\||–|—|-/);
-    if (parts[0] && parts[0].trim().length >= 4 && !GENERIC_PAGE_TITLES.has(parts[0].trim().toLowerCase())) {
+    if (
+      parts[0] &&
+      parts[0].trim().length >= 4 &&
+      !GENERIC_PAGE_TITLES.has(parts[0].trim().toLowerCase())
+    ) {
       title = parts[0].trim();
     }
   }
@@ -50,7 +62,9 @@ export function extractFromHeuristics(document: Document, pageUrl: string): Extr
 
   // 2. Company Name
   let company = '';
-  const ogSiteName = document.querySelector('meta[property="og:site_name"]')?.getAttribute('content');
+  const ogSiteName = document
+    .querySelector('meta[property="og:site_name"]')
+    ?.getAttribute('content');
   if (ogSiteName) {
     company = ogSiteName.trim();
   }
@@ -125,7 +139,8 @@ export function extractFromHeuristics(document: Document, pageUrl: string): Extr
   const fullTextLower = `${title} ${description || ''}`.toLowerCase();
   if (fullTextLower.includes('remote')) workMode = 'remote';
   else if (fullTextLower.includes('hybrid')) workMode = 'hybrid';
-  else if (fullTextLower.includes('on-site') || fullTextLower.includes('onsite')) workMode = 'onsite';
+  else if (fullTextLower.includes('on-site') || fullTextLower.includes('onsite'))
+    workMode = 'onsite';
 
   // Calculate confidence score (heuristic base: 65)
   let confidence = 50;

@@ -29,7 +29,10 @@ export function extractFromJsonLd(document: Document, pageUrl: string): Extracte
 function findJobPostingObject(obj: any): any | null {
   if (!obj || typeof obj !== 'object') return null;
 
-  if (obj['@type'] === 'JobPosting' || (Array.isArray(obj['@type']) && obj['@type'].includes('JobPosting'))) {
+  if (
+    obj['@type'] === 'JobPosting' ||
+    (Array.isArray(obj['@type']) && obj['@type'].includes('JobPosting'))
+  ) {
     return obj;
   }
 
@@ -52,7 +55,7 @@ function findJobPostingObject(obj: any): any | null {
 
 function parseJobPostingSchema(item: any, pageUrl: string): ExtractedJobData {
   const title = item.title || item.name || '';
-  
+
   // Hiring organization / Company
   let company = '';
   if (typeof item.hiringOrganization === 'string') {
@@ -71,7 +74,9 @@ function parseJobPostingSchema(item: any, pageUrl: string): ExtractedJobData {
       if (typeof addr === 'string') {
         location = addr;
       } else {
-        const parts = [addr.addressLocality, addr.addressRegion, addr.addressCountry].filter(Boolean);
+        const parts = [addr.addressLocality, addr.addressRegion, addr.addressCountry].filter(
+          Boolean,
+        );
         location = parts.join(', ') || null;
       }
     }
@@ -81,7 +86,11 @@ function parseJobPostingSchema(item: any, pageUrl: string): ExtractedJobData {
   let workMode: string | null = null;
   const locationType = String(item.jobLocationType || '').toLowerCase();
   const descLower = String(item.description || '').toLowerCase();
-  if (locationType.includes('telecommute') || location?.toLowerCase().includes('remote') || descLower.includes('fully remote')) {
+  if (
+    locationType.includes('telecommute') ||
+    location?.toLowerCase().includes('remote') ||
+    descLower.includes('fully remote')
+  ) {
     workMode = 'remote';
   } else if (location?.toLowerCase().includes('hybrid') || descLower.includes('hybrid')) {
     workMode = 'hybrid';

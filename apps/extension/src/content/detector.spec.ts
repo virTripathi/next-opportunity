@@ -40,19 +40,126 @@ describe('detectJobPage & Extractors', () => {
       </html>
     `;
 
-    const dom = new JSDOM(html, { url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=4258059731' });
+    const dom = new JSDOM(html, {
+      url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=4258059731',
+    });
     const result = detectJobPage(dom.window.document, dom.window.location.href);
 
     expect(result.isJobPage).toBe(true);
     expect(result.confidence).toBeGreaterThanOrEqual(90);
     expect(result.job).not.toBeNull();
-    expect(result.job?.title).toBe('Fullstack Javascript Engineer (React + Node) - Remote Work | REF#283286');
+    expect(result.job?.title).toBe(
+      'Fullstack Javascript Engineer (React + Node) - Remote Work | REF#283286',
+    );
     expect(result.job?.company).toBe('BairesDev');
     expect(result.job?.applyUrl).toBe('https://applicants.bairesdev.com/job/289/283286/apply');
     expect(result.job?.canonicalUrl).toBe('https://www.linkedin.com/jobs/view/4258059731/');
     expect(result.job?.sourceJobId).toBe('4258059731');
     expect(result.job?.workMode).toBe('remote');
     expect(result.job?.description).toContain('5+ years with React, Node.js, and TypeScript');
+  });
+
+  it('correctly detects and extracts job data from modern LinkedIn scaffold two-pane layout', () => {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>(4) Full Stack Developer Jobs | LinkedIn</title>
+        </head>
+        <body>
+          <div class="scaffold-layout">
+            <div class="scaffold-layout__list">
+              <ul>
+                <li data-occludable-job-id="4480341137">
+                  <div class="job-card-container">
+                    <a class="job-card-list__title--link" href="/jobs/view/4480341137/">
+                      <strong>Full Stack Developer</strong>
+                    </a>
+                    <div class="job-card-container__primary-description">TechCorp</div>
+                    <div class="job-card-container__metadata-item">New York, NY (Hybrid)</div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="scaffold-layout__detail">
+              <div class="job-details-jobs-unified-top-card__container--two-pane">
+                <h1 class="t-24 t-bold inline">
+                  <a href="/jobs/view/4480341137/?trackingId=xyz">Full Stack Developer</a>
+                </h1>
+                <div class="job-details-jobs-unified-top-card__company-name">
+                  <a href="https://www.linkedin.com/company/techcorp/life/">TechCorp</a>
+                </div>
+                <div class="job-details-jobs-unified-top-card__primary-description-container">
+                  <span>New York, NY</span> · <span>3 days ago</span>
+                </div>
+                <div class="jobs-apply-button--top-card">
+                  <button class="jobs-apply-button"><span>Easy Apply</span></button>
+                </div>
+              </div>
+              <div class="jobs-description">
+                <div id="job-details" class="jobs-box__html-content">
+                  <div class="show-more-less-html__markup">
+                    <h2>About the job</h2>
+                    <p>We are looking for a Full Stack Developer with React and Node.js experience to join our core product team.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const dom = new JSDOM(html, {
+      url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=4480341137&eBP=NON_CHARGEABLE_CHANNEL&refId=TSSMlaKLBUN3d4tbFimvEw%3D%3D&trackingId=FP1VWWw%2BM3NlyteHuMaHIw%3D%3D&showHowYouFit=HOW_YOU_FIT&keywords=Full%20Stack%20Developer&origin=QUALIFICATION_LANDING&geoId=90009626',
+    });
+    const result = detectJobPage(dom.window.document, dom.window.location.href);
+
+    expect(result.isJobPage).toBe(true);
+    expect(result.job).not.toBeNull();
+    expect(result.job?.title).toBe('Full Stack Developer');
+    expect(result.job?.company).toBe('TechCorp');
+    expect(result.job?.sourceJobId).toBe('4480341137');
+    expect(result.job?.canonicalUrl).toBe('https://www.linkedin.com/jobs/view/4480341137/');
+    expect(result.job?.description).toContain('Full Stack Developer with React and Node.js');
+  });
+
+  it('correctly handles LinkedIn URLs without protocol prefix (e.g. www.linkedin.com)', () => {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>(4) Full Stack Developer Jobs | LinkedIn</title>
+        </head>
+        <body>
+          <div class="scaffold-layout__detail">
+            <h1 class="t-24 t-bold inline">
+              <a href="/jobs/view/4480341137/">Full Stack Developer</a>
+            </h1>
+            <div class="job-details-jobs-unified-top-card__company-name">
+              <a href="/company/techcorp">TechCorp</a>
+            </div>
+            <div id="job-details">
+              <p>About the job: Excellent typescript position.</p>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const dom = new JSDOM(html, {
+      url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=4480341137',
+    });
+    // Pass raw string without protocol as pageUrl parameter
+    const rawUrl =
+      'www.linkedin.com/jobs/search-results/?currentJobId=4480341137&keywords=Full%20Stack%20Developer';
+    const result = detectJobPage(dom.window.document, rawUrl);
+
+    expect(result.isJobPage).toBe(true);
+    expect(result.job).not.toBeNull();
+    expect(result.job?.sourceJobId).toBe('4480341137');
+    expect(result.job?.title).toBe('Full Stack Developer');
+    expect(result.job?.company).toBe('TechCorp');
   });
 
   it('correctly detects Schema.org JSON-LD job postings', () => {

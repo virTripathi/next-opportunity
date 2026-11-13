@@ -135,8 +135,79 @@ export const SidePanel: React.FC = () => {
       return;
     }
 
+    const processDetection = (detection: ExtensionJobDetectionResult) => {
+      chrome.runtime.sendMessage(
+        {
+          type: 'SET_TAB_DETECTION',
+          tabId,
+          url: tabUrl,
+          detection,
+        },
+        () => {
+          // Proactively check if job is already evaluated in the database
+          if (detection.isJobPage && detection.job) {
+            chrome.runtime.sendMessage(
+              {
+                type: 'CHECK_JOB_STATUS',
+                tabId,
+                job: detection.job,
+              },
+              (statusRes) => {
+                if (statusRes && statusRes.success && statusRes.data?.exists) {
+                  syncTabState(tabId);
+                }
+              },
+            );
+          }
+          syncTabState(tabId);
+        },
+      );
+      setLoading(false);
+    };
+
     chrome.tabs.sendMessage(tabId, { type: 'CHECK_PAGE' }, (response) => {
       if (chrome.runtime.lastError) {
+        // Attempt automatic injection via chrome.scripting if tab is alive
+        if (chrome.scripting?.executeScript) {
+          chrome.scripting
+            .executeScript({
+              target: { tabId },
+              files: ['content.js'],
+            })
+            .then(() => {
+              // Retry once after dynamic script injection
+              chrome.tabs.sendMessage(tabId, { type: 'CHECK_PAGE' }, (retryRes) => {
+                if (chrome.runtime.lastError || !retryRes?.data) {
+                  setTabState({
+                    tabId,
+                    url: tabUrl,
+                    status: 'error',
+                    detection: null,
+                    saveResult: null,
+                    error: 'Please refresh the active webpage to enable job inspection.',
+                    updatedAt: Date.now(),
+                  });
+                  setLoading(false);
+                } else {
+                  processDetection(retryRes.data);
+                }
+              });
+            })
+            .catch(() => {
+              setTabState({
+                tabId,
+                url: tabUrl,
+                status: 'error',
+                detection: null,
+                saveResult: null,
+                error: 'Please refresh the active webpage to enable job inspection.',
+                updatedAt: Date.now(),
+              });
+              setLoading(false);
+            });
+          return;
+        }
+
         setTabState({
           tabId,
           url: tabUrl,
@@ -151,33 +222,7 @@ export const SidePanel: React.FC = () => {
       }
 
       if (response && response.success && response.data) {
-        const detection: ExtensionJobDetectionResult = response.data;
-        chrome.runtime.sendMessage(
-          {
-            type: 'SET_TAB_DETECTION',
-            tabId,
-            url: tabUrl,
-            detection,
-          },
-          () => {
-            // Proactively check if job is already evaluated in the database
-            if (detection.isJobPage && detection.job) {
-              chrome.runtime.sendMessage(
-                {
-                  type: 'CHECK_JOB_STATUS',
-                  tabId,
-                  job: detection.job,
-                },
-                (statusRes) => {
-                  if (statusRes && statusRes.success && statusRes.data?.exists) {
-                    syncTabState(tabId);
-                  }
-                },
-              );
-            }
-            syncTabState(tabId);
-          },
-        );
+        processDetection(response.data);
       } else {
         setTabState({
           tabId,
@@ -188,8 +233,8 @@ export const SidePanel: React.FC = () => {
           error: response?.error || 'Failed to inspect page.',
           updatedAt: Date.now(),
         });
+        setLoading(false);
       }
-      setLoading(false);
     });
   }, [syncTabState]);
 
@@ -220,12 +265,24 @@ export const SidePanel: React.FC = () => {
 
     // 2. Query the current active tab
     if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+      const handleActiveTab = (tab?: chrome.tabs.Tab) => {
+        if (tab && tab.id) {
+          setActiveTabId(tab.id);
+          setActiveTabUrl(tab.url || '');
+          scanPage(tab.id, tab.url);
+        }
+      };
+
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        const current = tabs[0];
-        if (current && current.id) {
-          setActiveTabId(current.id);
-          setActiveTabUrl(current.url || '');
-          scanPage(current.id, current.url);
+        if (tabs && tabs[0]) {
+          handleActiveTab(tabs[0]);
+        } else {
+          // Fallback if currentWindow returns empty when sidepanel has focus
+          chrome.tabs.query({ active: true, lastFocusedWindow: true }, (fallbackTabs) => {
+            if (fallbackTabs && fallbackTabs[0]) {
+              handleActiveTab(fallbackTabs[0]);
+            }
+          });
         }
       });
 
@@ -239,16 +296,22 @@ export const SidePanel: React.FC = () => {
       };
       chrome.tabs.onActivated.addListener(tabActivatedListener);
 
-      // 4. Listen to tab updates (page reloads, in-page navigation)
+      // 4. Listen to tab updates (page reloads and in-page SPA pushState navigation)
+      let updateTimeout: any = null;
       const tabUpdatedListener = (
         tabId: number,
         changeInfo: chrome.tabs.TabChangeInfo,
         tab: chrome.tabs.Tab,
       ) => {
-        if (tab.active && changeInfo.status === 'complete') {
+        if (tab.active && (changeInfo.status === 'complete' || Boolean(changeInfo.url))) {
           setActiveTabId(tabId);
-          setActiveTabUrl(tab.url || '');
-          scanPage(tabId, tab.url);
+          const newUrl = changeInfo.url || tab.url || '';
+          setActiveTabUrl(newUrl);
+          if (updateTimeout) clearTimeout(updateTimeout);
+          // 250ms debounce ensures SPA DOM (React/Ember) has finished rendering the selected job
+          updateTimeout = setTimeout(() => {
+            scanPage(tabId, newUrl);
+          }, 250);
         }
       };
       chrome.tabs.onUpdated.addListener(tabUpdatedListener);
@@ -273,6 +336,7 @@ export const SidePanel: React.FC = () => {
       chrome.storage.onChanged.addListener(storageListener);
 
       return () => {
+        if (updateTimeout) clearTimeout(updateTimeout);
         chrome.tabs.onActivated.removeListener(tabActivatedListener);
         chrome.tabs.onUpdated.removeListener(tabUpdatedListener);
         chrome.storage.onChanged.removeListener(storageListener);
@@ -296,9 +360,15 @@ export const SidePanel: React.FC = () => {
     setLoginError(null);
 
     try {
+      const stored = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local ? await chrome.storage.local.get(['extensionApiKey']) : {};
+      const extensionKey = stored?.extensionApiKey || 'dev-extension-key-32chars-min-security!';
+
       const res = await fetch(`${apiUrl.replace(/\/$/, '')}/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-extension-key': extensionKey,
+        },
         body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
       });
 

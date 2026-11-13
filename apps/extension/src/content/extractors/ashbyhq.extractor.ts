@@ -6,7 +6,7 @@ import { ExtractedJobData } from '@next-opportunity/shared-types';
  */
 export function extractFromAshbyhq(document: Document, pageUrl: string): ExtractedJobData | null {
   const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
-  
+
   for (const script of scripts) {
     try {
       const data = JSON.parse(script.textContent || '');
@@ -23,7 +23,10 @@ export function extractFromAshbyhq(document: Document, pageUrl: string): Extract
               title,
               company,
               description: description || null,
-              location: typeof item.jobLocation === 'string' ? item.jobLocation : item.jobLocation?.address?.addressLocality || null,
+              location:
+                typeof item.jobLocation === 'string'
+                  ? item.jobLocation
+                  : item.jobLocation?.address?.addressLocality || null,
               employmentType: item.employmentType || null,
               postedAt: item.datePosted || null,
               confidence: 0.95,

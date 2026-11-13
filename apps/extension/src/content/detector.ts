@@ -11,6 +11,7 @@ const JOB_URL_PATTERNS = [
   /boards\.greenhouse\.io\/[^/]+\/jobs\/\d+/i,
   /jobs\.lever\.co\/[^/]+\/[a-z0-9-]+/i,
   /linkedin\.com\/jobs\/view\/\d+/i,
+  /linkedin\.com\/jobs\/.*[?&]currentJobId=\d+/i,
   /linkedin\.com\/jobs\/search.*currentJobId=\d+/i,
   /linkedin\.com\/jobs\/collections.*currentJobId=\d+/i,
   /ashbyhq\.com\/[^/]+\/[a-z0-9-]+/i,
@@ -25,7 +26,7 @@ const JOB_HEADING_KEYWORDS = [
   'qualifications',
   'responsibilities',
   'what you will do',
-  'what you\'ll do',
+  "what you'll do",
   'what we are looking for',
   'key responsibilities',
   'minimum qualifications',
@@ -104,7 +105,9 @@ export function detectJobPage(document: Document, pageUrl: string): ExtensionJob
   const multipleCards = document.querySelectorAll(
     '[class*="job-card"], [class*="jobCard"], [data-job-id], .job-search-card',
   );
-  const searchInput = document.querySelector('input[type="search"], input[placeholder*="search" i]');
+  const searchInput = document.querySelector(
+    'input[type="search"], input[placeholder*="search" i]',
+  );
   const hasActiveJobDetails =
     document.querySelector(
       '#job-details, .jobs-search__job-details, #jobDescriptionText, .jobsearch-JobComponent, [data-testid="job-details"], [data-sdui-screen*="JobDetails"], [data-sdui-screen*="SemanticJobDetails"]',

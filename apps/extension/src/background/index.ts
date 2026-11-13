@@ -6,13 +6,7 @@ import {
 } from '@next-opportunity/shared-types';
 
 export type TabPipelineStatus =
-  | 'idle'
-  | 'detecting'
-  | 'detected'
-  | 'not_job'
-  | 'ranking'
-  | 'completed'
-  | 'error';
+  'idle' | 'detecting' | 'detected' | 'not_job' | 'ranking' | 'completed' | 'error';
 
 export interface TabSessionState {
   tabId: number;
@@ -26,6 +20,25 @@ export interface TabSessionState {
 }
 
 const DEFAULT_API_URL = 'http://localhost:3000';
+const DEFAULT_EXTENSION_KEY = 'dev-extension-key-32chars-min-security!';
+
+async function getExtensionHeaders(
+  extraHeaders: Record<string, string> = {},
+): Promise<Record<string, string>> {
+  let stored: { accessToken?: string; extensionApiKey?: string } = {};
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    stored = await chrome.storage.local.get(['accessToken', 'extensionApiKey']);
+  }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-extension-key': stored.extensionApiKey || DEFAULT_EXTENSION_KEY,
+    ...extraHeaders,
+  };
+  if (stored.accessToken && !headers['Authorization']) {
+    headers['Authorization'] = `Bearer ${stored.accessToken.trim()}`;
+  }
+  return headers;
+}
 
 function getSessionStorage() {
   if (typeof chrome !== 'undefined' && chrome.storage) {
@@ -89,9 +102,12 @@ if (typeof chrome !== 'undefined' && chrome.sidePanel && chrome.sidePanel.setPan
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(async () => {
     // Set default settings
-    const current = await chrome.storage.local.get(['apiUrl']);
+    const current = await chrome.storage.local.get(['apiUrl', 'extensionApiKey']);
     if (!current.apiUrl) {
       await chrome.storage.local.set({ apiUrl: DEFAULT_API_URL });
+    }
+    if (!current.extensionApiKey) {
+      await chrome.storage.local.set({ extensionApiKey: DEFAULT_EXTENSION_KEY });
     }
   });
 }
@@ -110,7 +126,7 @@ async function refreshTokens(
   try {
     const res = await fetch(`${apiUrl.replace(/\/$/, '')}/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await getExtensionHeaders(),
       body: JSON.stringify({ refreshToken: currRefreshToken }),
     });
 
@@ -167,10 +183,9 @@ async function handleIngestAndRank(
 
   let res = await fetch(`${apiUrl}/jobs/user-ingest`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+    headers: await getExtensionHeaders({
       Authorization: `Bearer ${accessToken.trim()}`,
-    },
+    }),
     body: JSON.stringify(payload),
   });
 
@@ -181,10 +196,9 @@ async function handleIngestAndRank(
       accessToken = refreshed.accessToken;
       res = await fetch(`${apiUrl}/jobs/user-ingest`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+        headers: await getExtensionHeaders({
           Authorization: `Bearer ${accessToken.trim()}`,
-        },
+        }),
         body: JSON.stringify(payload),
       });
     } else {
@@ -233,9 +247,9 @@ async function handleCheckStatus(
   if (job.title) params.set('title', job.title);
 
   let res = await fetch(`${apiUrl}/jobs/lookup?${params.toString()}`, {
-    headers: {
+    headers: await getExtensionHeaders({
       Authorization: `Bearer ${accessToken.trim()}`,
-    },
+    }),
   });
 
   if (res.status === 401 && refreshToken) {
@@ -243,9 +257,9 @@ async function handleCheckStatus(
     if (refreshed?.accessToken) {
       accessToken = refreshed.accessToken;
       res = await fetch(`${apiUrl}/jobs/lookup?${params.toString()}`, {
-        headers: {
+        headers: await getExtensionHeaders({
           Authorization: `Bearer ${accessToken.trim()}`,
-        },
+        }),
       });
     }
   }
@@ -285,12 +299,9 @@ async function handleReportMissedJob(payload: {
   domSnapshot?: string | Record<string, unknown>;
   metadata?: Record<string, unknown>;
 }): Promise<{ success: boolean; message: string }> {
-  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken']);
+  const stored = await chrome.storage.local.get(['apiUrl']);
   const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (stored.accessToken) {
-    headers['Authorization'] = `Bearer ${stored.accessToken.trim()}`;
-  }
+  const headers = await getExtensionHeaders();
 
   const res = await fetch(`${apiUrl}/jobs/missed-job`, {
     method: 'POST',
@@ -311,18 +322,13 @@ async function handleSubmitFeedback(payload: {
   pageMarkdown: string;
   domSnapshot?: any;
 }): Promise<{ success: boolean; message: string }> {
-  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken']);
+  const stored = await chrome.storage.local.get(['apiUrl']);
   const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
-  if (!stored.accessToken) {
-    throw new Error('Please sign in to submit feedback');
-  }
+  const headers = await getExtensionHeaders();
 
   const res = await fetch(`${apiUrl}/jobs/feedback`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${stored.accessToken.trim()}`,
-    },
+    headers,
     body: JSON.stringify(payload),
   });
 
@@ -356,59 +362,59 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
       return true;
     }
 
-  if (request.type === 'GET_TAB_STATE') {
-    getTabState(request.tabId).then((state) => {
-      sendResponse({ success: true, data: state });
-    });
-    return true;
-  }
+    if (request.type === 'GET_TAB_STATE') {
+      getTabState(request.tabId).then((state) => {
+        sendResponse({ success: true, data: state });
+      });
+      return true;
+    }
 
-  if (request.type === 'SET_TAB_DETECTION') {
-    setTabState(request.tabId, {
-      url: request.url,
-      detection: request.detection,
-      status: request.detection?.isJobPage ? 'detected' : 'not_job',
-    }).then(() => {
-      sendResponse({ success: true });
-    });
-    return true;
-  }
+    if (request.type === 'SET_TAB_DETECTION') {
+      setTabState(request.tabId, {
+        url: request.url,
+        detection: request.detection,
+        status: request.detection?.isJobPage ? 'detected' : 'not_job',
+      }).then(() => {
+        sendResponse({ success: true });
+      });
+      return true;
+    }
 
-  if (request.type === 'CHECK_JOB_STATUS') {
-    handleCheckStatus(request.tabId, request.job)
-      .then((res) => sendResponse({ success: true, data: res }))
-      .catch((err) => sendResponse({ success: false, error: err.message }));
-    return true;
-  }
+    if (request.type === 'CHECK_JOB_STATUS') {
+      handleCheckStatus(request.tabId, request.job)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
 
-  if (request.type === 'START_INGEST_AND_RANK') {
-    handleIngestAndRank(request.tabId, request.job, request.forceRerank)
-      .then((res) => sendResponse({ success: true, data: res }))
-      .catch((err) => sendResponse({ success: false, error: err.message }));
-    return true;
-  }
+    if (request.type === 'START_INGEST_AND_RANK') {
+      handleIngestAndRank(request.tabId, request.job, request.forceRerank)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
 
-  if (request.type === 'REPORT_MISSED_JOB') {
-    handleReportMissedJob(request.payload)
-      .then((res) => sendResponse({ success: true, data: res }))
-      .catch((err) => sendResponse({ success: false, error: err.message }));
-    return true;
-  }
+    if (request.type === 'REPORT_MISSED_JOB') {
+      handleReportMissedJob(request.payload)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
 
-  if (request.type === 'SUBMIT_JOB_FEEDBACK') {
-    handleSubmitFeedback(request.payload)
-      .then((res) => sendResponse({ success: true, data: res }))
-      .catch((err) => sendResponse({ success: false, error: err.message }));
-    return true;
-  }
+    if (request.type === 'SUBMIT_JOB_FEEDBACK') {
+      handleSubmitFeedback(request.payload)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
 
-  if (request.type === 'GET_FEEDBACK_CONFIG') {
-    handleGetFeedbackConfig()
-      .then((res) => sendResponse({ success: true, data: res }))
-      .catch(() => sendResponse({ success: true, data: { enabled: false } }));
-    return true;
-  }
+    if (request.type === 'GET_FEEDBACK_CONFIG') {
+      handleGetFeedbackConfig()
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch(() => sendResponse({ success: true, data: { enabled: false } }));
+      return true;
+    }
 
-  return true;
+    return true;
   });
 }

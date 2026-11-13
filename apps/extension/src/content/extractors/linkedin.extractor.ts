@@ -9,21 +9,29 @@ const GENERIC_TITLES = new Set([
   'jobs',
   'linkedin',
   'feed',
+  'notifications',
+  'messaging',
 ]);
 
 /**
  * Robust extractor for LinkedIn job pages, supporting:
  * 1. Dedicated standalone views (/jobs/view/<jobId>/)
  * 2. Search / collections split-view (/jobs/search-results/?currentJobId=<jobId> or /jobs/search/)
- * 3. LinkedIn's modern SDUI (Server-Driven UI) DOM architecture with obfuscated tokens
+ * 3. Modern LinkedIn Scaffold two-pane layout (.scaffold-layout__detail)
+ * 4. LinkedIn SDUI (Server-Driven UI) DOM architecture with obfuscated tokens
  */
 export function extractFromLinkedIn(document: Document, pageUrl: string): ExtractedJobData | null {
   if (!pageUrl.includes('linkedin.com')) return null;
 
+  const safeUrl =
+    pageUrl.startsWith('http://') || pageUrl.startsWith('https://')
+      ? pageUrl
+      : `https://${pageUrl}`;
+
   // 1. Resolve LinkedIn Job ID and Clean Canonical URL
   let jobId: string | null = null;
   try {
-    const urlObj = new URL(pageUrl);
+    const urlObj = new URL(safeUrl);
     jobId = urlObj.searchParams.get('currentJobId');
     if (!jobId) {
       const match = urlObj.pathname.match(/\/jobs\/view\/(\d+)/i);
@@ -33,23 +41,40 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     // fallback
   }
 
+  if (!jobId) {
+    const regexMatch =
+      safeUrl.match(/[?&]currentJobId=(\d+)/i) || safeUrl.match(/\/jobs\/view\/(\d+)/i);
+    if (regexMatch) jobId = regexMatch[1];
+  }
+
   // 2. Identify the Active Job Details Container
-  // Supports both legacy class names and modern LinkedIn SDUI containers
+  // Supports modern Scaffold layout, legacy class names, and SDUI containers
   const detailsPane: Element =
     document.querySelector('[data-sdui-screen*="JobDetails"]') ||
     document.querySelector('[data-sdui-screen*="SemanticJobDetails"]') ||
+    document.querySelector('.scaffold-layout__detail') ||
     document.querySelector('.jobs-search__job-details') ||
     document.querySelector('.jobs-search__job-details--container') ||
     document.querySelector('.jobs-details__main-content') ||
+    document.querySelector('.job-view-layout') ||
+    document.querySelector('[data-view-name*="job-details"]') ||
+    document.querySelector('[data-view-name="job-full-details"]') ||
+    document.querySelector('.job-details-jobs-unified-top-card__container--two-pane') ||
     document.querySelector('.job-details-jobs-unified-top-card') ||
     document.querySelector('.jobs-details') ||
-    document.querySelector('#job-details')?.closest('div') ||
+    document
+      .querySelector('#job-details')
+      ?.closest(
+        '.scaffold-layout__detail, .jobs-search__job-details, .job-view-layout, .jobs-details, main, [role="main"]',
+      ) ||
     document.body ||
     document.documentElement;
 
   // 3. Extract Job ID from detailsPane link if not found in URL yet
   if (!jobId) {
-    const viewLink = detailsPane.querySelector('a[href*="/jobs/view/"]');
+    const viewLink =
+      detailsPane.querySelector('a[href*="/jobs/view/"]') ||
+      document.querySelector('a[href*="/jobs/view/"]');
     if (viewLink) {
       const match = viewLink.getAttribute('href')?.match(/\/jobs\/view\/(\d+)/i);
       if (match) jobId = match[1];
@@ -59,16 +84,31 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   // 4. Extract Job Title
   let title = '';
 
-  // SDUI & Semantic link title (e.g. <a href=".../jobs/view/4258059731/...">Fullstack Javascript Engineer...</a>)
-  const sduiTitleLink = detailsPane.querySelector('a[href*="/jobs/view/"]');
-  if (sduiTitleLink) {
-    const txt = sduiTitleLink.textContent?.trim();
-    if (txt && !GENERIC_TITLES.has(txt.toLowerCase()) && txt.length > 3) {
-      title = txt;
+  // Direct match: if jobId is known, check link for this specific job in detailsPane or document
+  if (jobId) {
+    const specificJobLink =
+      detailsPane.querySelector(`a[href*="/jobs/view/${jobId}"]`) ||
+      document.querySelector(`.scaffold-layout__detail a[href*="/jobs/view/${jobId}"]`);
+    if (specificJobLink) {
+      const txt = specificJobLink.textContent?.trim();
+      if (txt && !GENERIC_TITLES.has(txt.toLowerCase()) && txt.length > 3) {
+        title = txt;
+      }
     }
   }
 
-  // Legacy title selectors
+  // SDUI & Semantic link title (e.g. <a href=".../jobs/view/4258059731/...">Fullstack Javascript Engineer...</a>)
+  if (!title) {
+    const sduiTitleLink = detailsPane.querySelector('a[href*="/jobs/view/"]');
+    if (sduiTitleLink) {
+      const txt = sduiTitleLink.textContent?.trim();
+      if (txt && !GENERIC_TITLES.has(txt.toLowerCase()) && txt.length > 3) {
+        title = txt;
+      }
+    }
+  }
+
+  // Heading & Class selectors
   if (!title) {
     const titleSelectors = [
       '.job-details-jobs-unified-top-card__job-title',
@@ -79,9 +119,12 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
       '.jobs-details__main-content h2',
       '.jobs-search__job-details h1',
       '.jobs-search__job-details h2',
+      '.scaffold-layout__detail h1',
+      '.job-details-jobs-unified-top-card__container--two-pane h1',
       '.top-card-layout__title',
       'h1.t-24',
       'h2.t-24',
+      'h1.inline',
     ];
 
     for (const sel of titleSelectors) {
@@ -94,8 +137,34 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     }
   }
 
-  // Fallback to document title tags ("Title | Company | LinkedIn")
-  // Note: LinkedIn SPA may have multiple <title> elements in <head>
+  // Fallback to active card in left list if jobId is known
+  if (!title && jobId) {
+    const activeCard =
+      document.querySelector(`[data-occludable-job-id="${jobId}"]`) ||
+      document.querySelector(`[data-job-id="${jobId}"]`) ||
+      document.querySelector(`li[data-occludable-job-id*="${jobId}"]`) ||
+      document.querySelector(`[data-job-id*="${jobId}"]`);
+
+    const cardTitle = activeCard
+      ?.querySelector(
+        '.job-card-list__title, a.job-card-container__link, a.job-card-list__title--link, strong',
+      )
+      ?.textContent?.trim();
+    if (cardTitle && !GENERIC_TITLES.has(cardTitle.toLowerCase()) && cardTitle.length > 3) {
+      title = cardTitle;
+    }
+  }
+
+  // Fallback to first h1 in detailsPane
+  if (!title && detailsPane !== document.body && detailsPane !== document.documentElement) {
+    const h1 = detailsPane.querySelector('h1');
+    const txt = h1?.textContent?.trim();
+    if (txt && !GENERIC_TITLES.has(txt.toLowerCase()) && txt.length > 3) {
+      title = txt;
+    }
+  }
+
+  // Fallback to document title tags ("Title | Company | LinkedIn" or "(n) Title | Company | LinkedIn")
   let titleCompanyFromDoc: { title: string; company: string } | null = null;
   const candidateTitles: string[] = [];
   if (document.title) candidateTitles.push(document.title);
@@ -107,7 +176,9 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   if (ogTitle) candidateTitles.push(ogTitle.trim());
 
   for (const rawTitle of candidateTitles) {
-    const titleMatch = rawTitle.match(/^(.*?)\s*\|\s*([^|]+)\s*\|\s*LinkedIn$/i);
+    // Strip notification badges like "(3) " or "(99+) "
+    const cleaned = rawTitle.replace(/^\(\d+\+?\)\s*/, '').trim();
+    const titleMatch = cleaned.match(/^(.*?)\s*\|\s*([^|]+)\s*\|\s*LinkedIn$/i);
     if (titleMatch) {
       const parsedTitle = titleMatch[1].trim();
       const parsedCompany = titleMatch[2].trim();
@@ -122,26 +193,38 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     title = titleCompanyFromDoc.title;
   }
 
-  // Fallback to active card in left list
-  if (!title && jobId) {
-    const activeCard = document.querySelector(`[data-job-id="${jobId}"]`);
-    const cardTitle = activeCard
-      ?.querySelector('.job-card-list__title, a.job-card-container__link')
-      ?.textContent?.trim();
-    if (cardTitle && !GENERIC_TITLES.has(cardTitle.toLowerCase())) {
-      title = cardTitle;
-    }
-  }
-
   // 5. Extract Company Name
   let company = '';
 
-  // SDUI company link (e.g. <a href="https://www.linkedin.com/company/bairesdev/life/">BairesDev</a>)
-  const sduiCompanyLink = detailsPane.querySelector('a[href*="/company/"]');
-  if (sduiCompanyLink) {
-    const txt = sduiCompanyLink.textContent?.trim();
+  // Top-card company selectors
+  const companySelectors = [
+    '.job-details-jobs-unified-top-card__company-name a',
+    '.job-details-jobs-unified-top-card__company-name',
+    '.jobs-unified-top-card__company-name a',
+    '.jobs-unified-top-card__company-name',
+    '.jobs-details__main-content a[href*="/company/"]',
+    '.jobs-search__job-details a[href*="/company/"]',
+    '.scaffold-layout__detail a[href*="/company/"]',
+    'a[data-tracking-control-name*="company_name"]',
+    '.topcard__flavor--black-link',
+  ];
+  for (const sel of companySelectors) {
+    const el = detailsPane.querySelector(sel);
+    const txt = el?.textContent?.trim();
     if (txt && txt.length > 0 && txt.length < 100) {
       company = txt;
+      break;
+    }
+  }
+
+  // SDUI company link (e.g. <a href="https://www.linkedin.com/company/bairesdev/life/">BairesDev</a>)
+  if (!company) {
+    const sduiCompanyLink = detailsPane.querySelector('a[href*="/company/"]');
+    if (sduiCompanyLink) {
+      const txt = sduiCompanyLink.textContent?.trim();
+      if (txt && txt.length > 0 && txt.length < 100) {
+        company = txt;
+      }
     }
   }
 
@@ -150,7 +233,10 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     const companyAria = detailsPane.querySelector('[aria-label^="Company,"]');
     if (companyAria) {
       const label = companyAria.getAttribute('aria-label') || '';
-      const parsed = label.replace(/^Company,\s*/i, '').replace(/\.$/, '').trim();
+      const parsed = label
+        .replace(/^Company,\s*/i, '')
+        .replace(/\.$/, '')
+        .trim();
       if (parsed) company = parsed;
     }
   }
@@ -160,47 +246,31 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     const logoImg = detailsPane.querySelector('img[alt*="Company logo for"]');
     if (logoImg) {
       const alt = logoImg.getAttribute('alt') || '';
-      const parsed = alt.replace(/^Company logo for,\s*/i, '').replace(/\.$/, '').trim();
+      const parsed = alt
+        .replace(/^Company logo for,\s*/i, '')
+        .replace(/\.$/, '')
+        .trim();
       if (parsed) company = parsed;
     }
   }
 
-  // Legacy company selectors
-  if (!company) {
-    const companySelectors = [
-      '.job-details-jobs-unified-top-card__company-name a',
-      '.job-details-jobs-unified-top-card__company-name',
-      '.jobs-unified-top-card__company-name a',
-      '.jobs-unified-top-card__company-name',
-      '.jobs-details__main-content a[href*="/company/"]',
-      '.jobs-search__job-details a[href*="/company/"]',
-      'a[data-tracking-control-name*="company_name"]',
-      '.topcard__flavor--black-link',
-    ];
-    for (const sel of companySelectors) {
-      const el = detailsPane.querySelector(sel);
-      const txt = el?.textContent?.trim();
-      if (txt && txt.length > 0 && txt.length < 100) {
-        company = txt;
-        break;
-      }
-    }
-  }
-
-  // Fallback to title match
-  if (!company && titleCompanyFromDoc) {
-    company = titleCompanyFromDoc.company;
-  }
-
-  // Fallback to active card
+  // Fallback to active card in left list
   if (!company && jobId) {
-    const activeCard = document.querySelector(`[data-job-id="${jobId}"]`);
+    const activeCard =
+      document.querySelector(`[data-occludable-job-id="${jobId}"]`) ||
+      document.querySelector(`[data-job-id="${jobId}"]`) ||
+      document.querySelector(`li[data-occludable-job-id*="${jobId}"]`) ||
+      document.querySelector(`[data-job-id*="${jobId}"]`);
+
     const cardCompany = activeCard
-      ?.querySelector(
-        '.job-card-container__primary-description, .artdeco-entity-lockup__subtitle',
-      )
+      ?.querySelector('.job-card-container__primary-description, .artdeco-entity-lockup__subtitle')
       ?.textContent?.trim();
     if (cardCompany) company = cardCompany;
+  }
+
+  // Fallback to document title parsed company
+  if (!company && titleCompanyFromDoc) {
+    company = titleCompanyFromDoc.company;
   }
 
   // 6. Extract Location
@@ -228,15 +298,36 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     }
   }
 
-  // Fallback location from bullet lines containing "ago" or "apply"
+  // Fallback to active card location
+  if (!location && jobId) {
+    const activeCard =
+      document.querySelector(`[data-occludable-job-id="${jobId}"]`) ||
+      document.querySelector(`[data-job-id="${jobId}"]`);
+    const cardLoc = activeCard
+      ?.querySelector('.job-card-container__metadata-item')
+      ?.textContent?.trim();
+    if (cardLoc) {
+      location = cardLoc;
+    }
+  }
+
+  // Fallback location from candidate paragraphs containing "ago" or "apply"
   if (!location) {
     const candidateParagraphs = Array.from(detailsPane.querySelectorAll('p, div, span'));
     for (const el of candidateParagraphs) {
       const txt = el.textContent?.trim() || '';
-      if (txt.includes('·') && (txt.includes('ago') || txt.includes('apply') || txt.includes('applicant'))) {
+      if (
+        txt.includes('·') &&
+        (txt.includes('ago') || txt.includes('apply') || txt.includes('applicant'))
+      ) {
         const parts = txt.split('·');
         const first = parts[0]?.trim();
-        if (first && first.length > 2 && first.length < 80 && !first.toLowerCase().includes('job')) {
+        if (
+          first &&
+          first.length > 2 &&
+          first.length < 80 &&
+          !first.toLowerCase().includes('job')
+        ) {
           location = first;
           break;
         }
@@ -253,10 +344,17 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
 
   if (detailsText.includes('remote') || titleLower.includes('remote')) workMode = 'remote';
   else if (detailsText.includes('hybrid') || titleLower.includes('hybrid')) workMode = 'hybrid';
-  else if (detailsText.includes('on-site') || detailsText.includes('onsite') || titleLower.includes('on-site')) workMode = 'onsite';
+  else if (
+    detailsText.includes('on-site') ||
+    detailsText.includes('onsite') ||
+    titleLower.includes('on-site')
+  )
+    workMode = 'onsite';
 
-  if (detailsText.includes('full-time') || detailsText.includes('full time')) employmentType = 'full_time';
-  else if (detailsText.includes('part-time') || detailsText.includes('part time')) employmentType = 'part_time';
+  if (detailsText.includes('full-time') || detailsText.includes('full time'))
+    employmentType = 'full_time';
+  else if (detailsText.includes('part-time') || detailsText.includes('part time'))
+    employmentType = 'part_time';
   else if (detailsText.includes('contract')) employmentType = 'contract';
   else if (detailsText.includes('internship')) employmentType = 'internship';
 
@@ -306,7 +404,7 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
 
   const canonicalUrl = jobId
     ? `https://www.linkedin.com/jobs/view/${jobId}/`
-    : pageUrl.split('?')[0];
+    : safeUrl.split('?')[0];
 
   if (!applyUrl) {
     applyUrl = canonicalUrl;
@@ -319,6 +417,7 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     detailsPane.querySelector('.jobs-description-content__text') ||
     detailsPane.querySelector('.jobs-description__content') ||
     detailsPane.querySelector('.jobs-box__html-content') ||
+    detailsPane.querySelector('.jobs-description') ||
     detailsPane.querySelector('.show-more-less-html__markup');
 
   let description = descEl?.textContent?.trim() || null;
@@ -328,8 +427,16 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     const candidateNodes = Array.from(document.querySelectorAll('h1, h2, h3, h4, p, span, div'));
     for (const node of candidateNodes) {
       const headingText = (node.textContent || '').trim().toLowerCase();
-      if (headingText === 'about the job' || headingText.startsWith('about the job') || headingText === 'about the role') {
-        const container = node.closest('section') || node.closest('article') || node.parentElement?.parentElement || node.parentElement;
+      if (
+        headingText === 'about the job' ||
+        headingText.startsWith('about the job') ||
+        headingText === 'about the role'
+      ) {
+        const container =
+          node.closest('section') ||
+          node.closest('article') ||
+          node.parentElement?.parentElement ||
+          node.parentElement;
         const text = container?.textContent?.trim() || '';
         if (text.length > 100) {
           description = text;
@@ -340,7 +447,10 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   }
 
   if (description) {
-    description = description.replace(/^About the job\s*/i, '').replace(/^About the role\s*/i, '').trim();
+    description = description
+      .replace(/^About the job\s*/i, '')
+      .replace(/^About the role\s*/i, '')
+      .trim();
   }
 
   // Must have a title and (company or description or URL)
