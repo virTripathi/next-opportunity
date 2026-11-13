@@ -1,0 +1,98 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ApplicationTrackerView } from '../components/ApplicationTrackerView';
+import { api } from '../api/client';
+import type { JobApplicationRecord } from '@next-opportunity/shared-types';
+
+vi.mock('../api/client', () => ({
+  api: {
+    getApplications: vi.fn(),
+    updateApplication: vi.fn(),
+    deleteApplication: vi.fn(),
+  },
+}));
+
+describe('ApplicationTrackerView (Kanban Pipeline)', () => {
+  const mockApplications = [
+    {
+      id: 'app-1',
+      userId: 'user-1',
+      jobId: 'job-101',
+      status: 'SAVED',
+      notes: 'Initial bookmark',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      job: {
+        id: 'job-101',
+        title: 'Senior Distributed Systems Architect',
+        company: 'Stripe',
+        location: 'Remote',
+        workMode: 'remote',
+        seniority: 'senior',
+        canonicalUrl: 'https://stripe.com/jobs/101',
+      },
+    },
+    {
+      id: 'app-2',
+      userId: 'user-1',
+      jobId: 'job-102',
+      status: 'APPLIED',
+      notes: 'Applied with tailored resume',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      job: {
+        id: 'job-102',
+        title: 'Staff Fullstack Engineer',
+        company: 'Vercel',
+        location: 'San Francisco, CA',
+        workMode: 'hybrid',
+        seniority: 'staff',
+        canonicalUrl: 'https://vercel.com/careers/102',
+      },
+    },
+  ] as unknown as JobApplicationRecord[];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders all 5 pipeline columns and header badges', async () => {
+    vi.mocked(api.getApplications).mockResolvedValue(mockApplications);
+
+    render(<ApplicationTrackerView />);
+
+    expect(await screen.findByText('Saved / Backlog')).toBeInTheDocument();
+    expect(screen.getAllByText('Applied').length).toBeGreaterThan(0);
+    expect(screen.getByText('Interviewing')).toBeInTheDocument();
+    expect(screen.getByText('Offer Received')).toBeInTheDocument();
+    expect(screen.getByText('Archived / Rejected')).toBeInTheDocument();
+  });
+
+  it('renders application cards in their respective columns', async () => {
+    vi.mocked(api.getApplications).mockResolvedValue(mockApplications);
+
+    render(<ApplicationTrackerView />);
+
+    expect(await screen.findByText(/Senior Distributed Systems Architect/i)).toBeInTheDocument();
+    expect(screen.getByText(/Stripe/i)).toBeInTheDocument();
+    expect(screen.getByText(/Staff Fullstack Engineer/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vercel/i)).toBeInTheDocument();
+  });
+
+  it('filters job cards based on search query', async () => {
+    vi.mocked(api.getApplications).mockResolvedValue(mockApplications);
+
+    render(<ApplicationTrackerView />);
+
+    expect(await screen.findByText(/Senior Distributed Systems Architect/i)).toBeInTheDocument();
+    expect(screen.getByText(/Staff Fullstack Engineer/i)).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText(/Filter by company, role/i);
+    fireEvent.change(searchInput, { target: { value: 'Stripe' } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Senior Distributed Systems Architect/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Staff Fullstack Engineer/i)).not.toBeInTheDocument();
+    });
+  });
+});

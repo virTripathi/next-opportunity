@@ -22,12 +22,16 @@ import { cleanTypography } from '../utils/typography';
 interface GoogleJobRadarViewProps {
   savedJobIds: string[];
   onToggleSaveJob: (id: string) => void;
+  appliedJobIds?: string[];
+  onApplyJob?: (job: any) => void;
   userProfile?: CandidateProfile | null;
 }
 
 export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   savedJobIds,
   onToggleSaveJob,
+  appliedJobIds = [],
+  onApplyJob,
   userProfile,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -807,8 +811,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           onClose={() => setSelectedJobForModal(null)}
           isSaved={savedJobIds.includes(selectedJobForModal.id)}
           onToggleSave={onToggleSaveJob}
-          onApply={() => {}}
-          hasApplied={false}
+          onApply={onApplyJob || (() => {})}
+          hasApplied={appliedJobIds.includes(selectedJobForModal.id)}
         />
       )}
     </div>

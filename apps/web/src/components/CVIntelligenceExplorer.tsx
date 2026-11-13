@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Upload, Sparkles, Award, CheckCircle2, Download, DollarSign } from 'lucide-react';
+import { FileText, Upload, Sparkles, Award, CheckCircle2, Download, DollarSign, Copy } from 'lucide-react';
 import type { CandidateProfile, RankedJobRecord } from '@next-opportunity/shared-types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { Card, CardHeader, CardDescription, CardContent } from './ui/card';
@@ -29,6 +29,8 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
   const [tailorSuccess, setTailorSuccess] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isGeneratingPitch, setIsGeneratingPitch] = useState(false);
+  const [tailoredPitchData, setTailoredPitchData] = useState<{ pitchMarkdown: string; keyStrengths: string[] } | null>(null);
 
   useEffect(() => {
     api.getRankedJobs()
@@ -63,10 +65,30 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
     }
   };
 
-  const handleGenerateTailored = () => {
+  const handleGenerateTailored = async () => {
     if (!selectedTargetJobId) return;
-    setTailorSuccess(true);
-    showToast('Customized pitch generated for selected position!');
+    setIsGeneratingPitch(true);
+    setTailorSuccess(false);
+    try {
+      const data = await api.tailorPitch(selectedTargetJobId);
+      setTailoredPitchData(data);
+      setTailorSuccess(true);
+      showToast('Customized AI pitch generated from your CV & experience notes!');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to generate tailored pitch. Please try again.');
+    } finally {
+      setIsGeneratingPitch(false);
+    }
+  };
+
+  const handleCopyPitch = async () => {
+    if (!tailoredPitchData?.pitchMarkdown) return;
+    try {
+      await navigator.clipboard.writeText(tailoredPitchData.pitchMarkdown);
+      showToast('Copied pitch to clipboard!');
+    } catch {
+      showToast('Failed to copy to clipboard.');
+    }
   };
 
   // Derive intelligence directly from real user profile
@@ -466,37 +488,54 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
             <div style={{ display: 'flex', alignItems: 'flex-end' }}>
               <Button
                 onClick={handleGenerateTailored}
+                disabled={isGeneratingPitch}
                 style={{ width: '100%', height: 40 }}
               >
                 <Sparkles size={15} />
-                Generate Tailored Pitch for {cleanTypography(selectedRankedJob.job?.company || 'Target Company')}
+                {isGeneratingPitch ? 'Synthesizing with AI...' : `Generate Tailored Pitch for ${cleanTypography(selectedRankedJob.job?.company || 'Target Company')}`}
               </Button>
             </div>
           </div>
 
-          {tailorSuccess && (
+          {tailorSuccess && tailoredPitchData && (
             <div style={{
-              padding: 14,
+              padding: 18,
               borderRadius: 'var(--vira-radius-sm, 10px)',
               backgroundColor: 'var(--bg-card-subtle)',
               border: '1px solid rgba(16, 185, 129, 0.3)',
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <Badge variant="green">
-                  <CheckCircle2 size={12} /> Ready
-                </Badge>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Badge variant="green">
+                    <CheckCircle2 size={12} /> AI Tailored Pitch Ready
+                  </Badge>
+                  {tailoredPitchData.keyStrengths?.map((s, idx) => (
+                    <Badge key={idx} variant="purple" style={{ fontSize: '0.72rem' }}>
+                      {s}
+                    </Badge>
+                  ))}
+                </div>
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => showToast('Copied pitch to clipboard!')}
+                  onClick={handleCopyPitch}
                 >
-                  Copy Pitch
+                  <Copy size={13} style={{ marginRight: 4 }} /> Copy Pitch
                 </Button>
               </div>
 
-              <p style={{ fontSize: '0.86rem', color: 'var(--text-main)', lineHeight: 1.55, fontStyle: 'italic' }}>
-                &ldquo;Experienced engineer with proven competencies in {(selectedRankedJob.matchedSkills || []).slice(0, 3).join(', ') || 'modern software engineering'}. Directly aligned with {cleanTypography(selectedRankedJob.job?.company || 'your team')}&rsquo;s {cleanTypography(selectedRankedJob.job?.title || 'open role')} requirements to deliver robust, scalable impact.&rdquo;
-              </p>
+              <div style={{
+                fontSize: '0.9rem',
+                color: 'var(--text-main)',
+                lineHeight: 1.6,
+                whiteSpace: 'pre-line',
+                padding: '12px 16px',
+                borderRadius: 8,
+                backgroundColor: 'var(--bg-card)',
+                border: '1px solid var(--border-subtle)',
+              }}>
+                {tailoredPitchData.pitchMarkdown}
+              </div>
             </div>
           )}
         </Card>

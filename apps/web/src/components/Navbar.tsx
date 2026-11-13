@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Compass, FileText, UserCheck, Sun, Moon, ShieldCheck, ChevronDown, Check, UserCircle, LogOut } from 'lucide-react';
+import { Compass, FileText, UserCheck, Sun, Moon, ChevronDown, Check, UserCircle, LogOut, Briefcase } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 import { Button } from './ui/button';
@@ -32,8 +32,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navItems = [
     { id: 'radar', label: t.navRadar, icon: Compass, count: null },
+    { id: 'tracker', label: 'Tracker', icon: Briefcase, count: savedCount > 0 ? savedCount : null },
     { id: 'cv', label: t.navCV, icon: FileText, count: null },
-    { id: 'preferences', label: t.navPreferences, icon: UserCheck, count: savedCount > 0 ? savedCount : null },
+    { id: 'preferences', label: t.navPreferences, icon: UserCheck, count: null },
   ];
 
   const currentLangObj = languages.find((l) => l.code === language) || languages[0];
@@ -50,7 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         gap: 16,
         flexWrap: 'wrap',
       }}>
-        {/* Brand in Abril Fatface matching vira Logo.jsx */}
+        {/* Brand in Outfit */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
             onClick={() => setActiveTab('radar')}
@@ -62,8 +63,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             }}
           >
             <span
-              className="abril-fatface-regular brand-gradient-text"
-              style={{ fontSize: '1.65rem', lineHeight: 1 }}
+              className="brand-gradient-text"
+              style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.65rem', fontWeight: 800, lineHeight: 1, letterSpacing: '-0.03em' }}
             >
               NEXT
             </span>
@@ -76,10 +77,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               Opportunity
             </span>
           </div>
-
-          <span className="badge-vira badge-purple" style={{ fontSize: '0.72rem' }}>
-            <ShieldCheck size={12} /> {t.localFirstBadge}
-          </span>
         </div>
 
         {/* Center Minimal Navigation Pills */}

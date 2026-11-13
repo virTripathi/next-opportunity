@@ -28,15 +28,18 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
   const [workStyle, setWorkStyle] = useState<'remote' | 'hybrid' | 'onsite'>(
     (userProfile?.targetWorkModes?.[0] as any) || 'remote'
   );
-  const [minSalary, setMinSalary] = useState<number>((userProfile as any)?.minSalary || 120000);
-  const [currency, setCurrency] = useState<'USD' | 'EUR' | 'GBP'>('USD');
-  const [requiresEquity, setRequiresEquity] = useState(true);
-  const [selectedIndustries, setSelectedIndustries] = useState<string[]>([
-    'AI & Intelligent Systems',
-    'Enterprise SaaS',
-  ]);
-  const [stealthMode, setStealthMode] = useState(true);
-  const [localOnlyMode, setLocalOnlyMode] = useState(true);
+  const [targetSeniority, setTargetSeniority] = useState<'entry' | 'mid' | 'senior' | 'lead'>(
+    (userProfile?.targetSeniority?.[0] as any) || 'senior'
+  );
+  const [targetCompensation, setTargetCompensation] = useState<string>(
+    userProfile?.targetCompensation || '$140,000 - $180,000'
+  );
+  const [openToRelocation, setOpenToRelocation] = useState<boolean>(
+    userProfile?.openToRelocation ?? false
+  );
+  const [needsVisaSponsorship, setNeedsVisaSponsorship] = useState<boolean>(
+    userProfile?.needsVisaSponsorship ?? false
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [rankedJobs, setRankedJobs] = useState<RankedJobRecord[]>([]);
 
@@ -53,33 +56,19 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const allIndustries = [
-    'FinTech & Payments',
-    'AI & Intelligent Systems',
-    'Enterprise SaaS',
-    'HealthTech',
-    'Green Energy',
-    'Legal Tech',
-    'E-Commerce & Logistics',
-    'Cybersecurity',
-  ];
-
-  const toggleIndustry = (ind: string) => {
-    if (selectedIndustries.includes(ind)) {
-      setSelectedIndustries(selectedIndustries.filter((i) => i !== ind));
-    } else {
-      setSelectedIndustries([...selectedIndustries, ind]);
-    }
-  };
-
   const handleSave = async () => {
     try {
       await api.updateProfile({
+        name: userProfile?.name || 'Candidate',
         targetWorkModes: [workStyle],
+        targetSeniority: [targetSeniority],
+        targetCompensation: targetCompensation.trim() || undefined,
+        openToRelocation,
+        needsVisaSponsorship,
       });
       showToast('Preferences saved! Radar matching recalibrated.');
-    } catch {
-      showToast('Preferences saved locally.');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save preferences.');
     }
   };
 
@@ -104,7 +93,6 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         salaryRange: '$130,000 - $185,000',
       };
     });
-  const currencySymbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '£';
 
   return (
     <div style={{ maxWidth: 1380, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
@@ -218,7 +206,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           </CardContent>
         </Card>
 
-        {/* Card 2: Workplace Flexibility & Compensation */}
+        {/* Card 2: Workplace Flexibility */}
         <Card>
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -233,7 +221,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           </CardHeader>
 
           <CardContent>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
               {[
                 { id: 'remote', label: '100% Remote', sub: 'Global / EU / US' },
                 { id: 'hybrid', label: 'Hybrid', sub: '1-2 days / wk' },
@@ -265,76 +253,10 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 );
               })}
             </div>
-
-            {/* Compensation Slider */}
-            <div style={{
-              padding: 14,
-              borderRadius: 'var(--vira-radius-sm, 10px)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-subtle)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)' }}>
-                  {t.compTitle}
-                </span>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  {(['USD', 'EUR', 'GBP'] as const).map((curr) => (
-                    <button
-                      key={curr}
-                      onClick={() => setCurrency(curr)}
-                      style={{
-                        border: 'none',
-                        backgroundColor: currency === curr ? 'var(--vira-accent)' : 'var(--bg-card)',
-                        color: currency === curr ? '#ffffff' : 'var(--text-dim)',
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {curr}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#10b981', marginBottom: 6 }}>
-                {currencySymbol}{minSalary.toLocaleString()} <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)', fontWeight: 500 }}>/ year base</span>
-              </div>
-
-              <input
-                type="range"
-                min={100000}
-                max={300000}
-                step={5000}
-                value={minSalary}
-                onChange={(e) => setMinSalary(Number(e.target.value))}
-                style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--vira-accent)' }}
-              />
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-dim)', marginTop: 3 }}>
-                <span>{currencySymbol}100,000</span>
-                <span>{currencySymbol}200,000</span>
-                <span>{currencySymbol}300,000+</span>
-              </div>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, cursor: 'pointer', fontSize: '0.8rem' }}>
-                <input
-                  type="checkbox"
-                  checked={requiresEquity}
-                  onChange={(e) => setRequiresEquity(e.target.checked)}
-                  style={{ accentColor: 'var(--vira-accent)' }}
-                />
-                <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>
-                  Require equity / stock grants in matching criteria
-                </span>
-              </label>
-            </div>
           </CardContent>
         </Card>
 
-        {/* Card 3: Preferred Industries */}
+        {/* Card 3: Target Seniority */}
         <Card>
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -342,98 +264,106 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 <Building size={18} />
               </div>
               <div>
-                <CardTitle>{t.industriesTitle}</CardTitle>
-                <CardDescription>Select domains relevant to your background.</CardDescription>
+                <CardTitle>Target Seniority Level</CardTitle>
+                <CardDescription>Filters roles matching your career progression.</CardDescription>
               </div>
             </div>
           </CardHeader>
 
           <CardContent>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {allIndustries.map((ind) => {
-                const isSelected = selectedIndustries.includes(ind);
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              {[
+                { id: 'entry', label: 'Entry' },
+                { id: 'mid', label: 'Mid-Level' },
+                { id: 'senior', label: 'Senior' },
+                { id: 'lead', label: 'Lead / Staff' },
+              ].map((s) => {
+                const isSelected = targetSeniority === s.id;
                 return (
-                  <button
-                    key={ind}
-                    onClick={() => toggleIndustry(ind)}
-                    className={`filter-chip ${isSelected ? 'active' : ''}`}
+                  <div
+                    key={s.id}
+                    onClick={() => setTargetSeniority(s.id as any)}
+                    style={{
+                      padding: '12px 6px',
+                      borderRadius: 'var(--vira-radius-sm, 10px)',
+                      border: '1.5px solid',
+                      borderColor: isSelected ? '#10b981' : 'var(--border-subtle)',
+                      backgroundColor: isSelected ? 'rgba(16, 185, 129, 0.08)' : 'var(--bg-card-subtle)',
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                      transition: 'all 0.15s ease',
+                    }}
                   >
-                    {isSelected && <CheckCircle2 size={12} />}
-                    {ind}
-                  </button>
+                    <div style={{ fontWeight: 700, fontSize: '0.84rem', color: isSelected ? '#10b981' : 'var(--text-main)' }}>
+                      {s.label}
+                    </div>
+                  </div>
                 );
               })}
             </div>
           </CardContent>
         </Card>
 
-        {/* Card 4: Privacy & Discretion Controls */}
+        {/* Card 4: Target Compensation & Mobility */}
         <Card>
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}>
+              <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b' }}>
                 <EyeOff size={18} />
               </div>
               <div>
-                <CardTitle>{t.privacyTitle}</CardTitle>
-                <CardDescription>Strict zero-cloud security controls.</CardDescription>
+                <CardTitle>Compensation & Mobility Constraints</CardTitle>
+                <CardDescription>Calibrates Stage 3 LLM evaluation score.</CardDescription>
               </div>
             </div>
           </CardHeader>
 
-          <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{
-              padding: '12px 14px',
-              borderRadius: 'var(--vira-radius-sm, 10px)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-main)' }}>
-                  {t.privacyStealth}
-                </div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-dim)', marginTop: 2 }}>
-                  {t.privacyStealthDesc}
-                </div>
-              </div>
-
+          <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+                Target Compensation / Range
+              </label>
               <input
-                type="checkbox"
-                checked={stealthMode}
-                onChange={(e) => setStealthMode(e.target.checked)}
-                style={{ width: 17, height: 17, accentColor: 'var(--vira-accent)', cursor: 'pointer' }}
+                type="text"
+                value={targetCompensation}
+                onChange={(e) => setTargetCompensation(e.target.value)}
+                placeholder="e.g. $140,000 - $180,000 or €100k base"
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-card-subtle)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.88rem',
+                }}
               />
             </div>
 
-            <div style={{
-              padding: '12px 14px',
-              borderRadius: 'var(--vira-radius-sm, 10px)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-main)' }}>
-                  {t.privacyLocalOnly}
-                </div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-dim)', marginTop: 2 }}>
-                  {t.privacyLocalOnlyDesc}
-                </div>
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 4 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.82rem' }}>
+                <input
+                  type="checkbox"
+                  checked={openToRelocation}
+                  onChange={(e) => setOpenToRelocation(e.target.checked)}
+                  style={{ accentColor: 'var(--vira-accent)' }}
+                />
+                <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>
+                  Open to relocation for the right opportunity
+                </span>
+              </label>
 
-              <input
-                type="checkbox"
-                checked={localOnlyMode}
-                onChange={(e) => setLocalOnlyMode(e.target.checked)}
-                style={{ width: 17, height: 17, accentColor: '#10b981', cursor: 'pointer' }}
-              />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.82rem' }}>
+                <input
+                  type="checkbox"
+                  checked={needsVisaSponsorship}
+                  onChange={(e) => setNeedsVisaSponsorship(e.target.checked)}
+                  style={{ accentColor: 'var(--vira-accent)' }}
+                />
+                <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>
+                  Requires visa sponsorship in target hiring jurisdiction
+                </span>
+              </label>
             </div>
           </CardContent>
         </Card>

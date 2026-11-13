@@ -8,6 +8,10 @@ import type {
   AuthUser,
   ApplyExtractionRequest,
   ApplyExtractionResponse,
+  JobApplicationRecord,
+  TrackApplicationDto,
+  UpdateApplicationDto,
+  TailoredPitchResponse,
 } from '@next-opportunity/shared-types';
 
 const API_BASE = '';
@@ -115,7 +119,8 @@ class ApiClient {
       }
       window.dispatchEvent(new CustomEvent('auth:unauthorized'));
 
-      const errorMsg = data.message || 'Authentication credentials missing or expired. Please sign in again.';
+      const errorMsg =
+        data.message || 'Authentication credentials missing or expired. Please sign in again.';
       throw new Error(errorMsg);
     }
 
@@ -160,21 +165,34 @@ class ApiClient {
     return this.request<AuthStatusResponse>('/auth/status');
   }
 
-  async register(payload: { email: string; password?: string; name?: string }): Promise<{ user: AuthUser; accessToken: string; refreshToken?: string }> {
-    const res = await this.request<{ user: AuthUser; accessToken: string; refreshToken?: string }>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+  async register(payload: {
+    email: string;
+    password?: string;
+    name?: string;
+  }): Promise<{ user: AuthUser; accessToken: string; refreshToken?: string }> {
+    const res = await this.request<{ user: AuthUser; accessToken: string; refreshToken?: string }>(
+      '/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
     if (res.accessToken) this.setToken(res.accessToken);
     if (res.refreshToken) this.setRefreshToken(res.refreshToken);
     return res;
   }
 
-  async login(payload: { email: string; password?: string }): Promise<{ user: AuthUser; accessToken: string; refreshToken?: string }> {
-    const res = await this.request<{ user: AuthUser; accessToken: string; refreshToken?: string }>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+  async login(payload: {
+    email: string;
+    password?: string;
+  }): Promise<{ user: AuthUser; accessToken: string; refreshToken?: string }> {
+    const res = await this.request<{ user: AuthUser; accessToken: string; refreshToken?: string }>(
+      '/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
     if (res.accessToken) this.setToken(res.accessToken);
     if (res.refreshToken) this.setRefreshToken(res.refreshToken);
     return res;
@@ -238,7 +256,10 @@ class ApiClient {
     });
   }
 
-  async applyExtraction(documentId: string, payload: ApplyExtractionRequest): Promise<ApplyExtractionResponse> {
+  async applyExtraction(
+    documentId: string,
+    payload: ApplyExtractionRequest,
+  ): Promise<ApplyExtractionResponse> {
     return this.request<ApplyExtractionResponse>(`/documents/${documentId}/apply-extraction`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -258,7 +279,9 @@ class ApiClient {
   }
 
   async getStorageAccounts(): Promise<any[]> {
-    const res = await this.request<{ storageAccounts?: any[] } | any[]>('/documents/storage-accounts');
+    const res = await this.request<{ storageAccounts?: any[] } | any[]>(
+      '/documents/storage-accounts',
+    );
     if (Array.isArray(res)) return res;
     return (res as any)?.storageAccounts || [];
   }
@@ -270,7 +293,11 @@ class ApiClient {
   }
 
   // Job Search & Ranking Endpoints
-  async getRankedJobs(options?: { minScore?: number; limit?: number; offset?: number }): Promise<RankedJobRecord[]> {
+  async getRankedJobs(options?: {
+    minScore?: number;
+    limit?: number;
+    offset?: number;
+  }): Promise<RankedJobRecord[]> {
     const params = new URLSearchParams();
     if (options?.minScore !== undefined) params.append('minScore', options.minScore.toString());
     if (options?.limit !== undefined) params.append('limit', options.limit.toString());
@@ -286,12 +313,55 @@ class ApiClient {
     });
   }
 
-  async getQueueStatus(): Promise<{ pending: number; active: number; completed: number; failed: number }> {
-    return this.request<{ pending: number; active: number; completed: number; failed: number }>('/search/ranking/status');
+  async getQueueStatus(): Promise<{
+    pending: number;
+    active: number;
+    completed: number;
+    failed: number;
+  }> {
+    return this.request<{ pending: number; active: number; completed: number; failed: number }>(
+      '/search/ranking/status',
+    );
   }
 
   async processQueue(): Promise<{ processed: number }> {
     return this.request<{ processed: number }>('/search/ranking/process', {
+      method: 'POST',
+    });
+  }
+
+  // Job Application Tracking Endpoints (CORE-002)
+  async getApplications(status?: string): Promise<JobApplicationRecord[]> {
+    const params = status ? `?status=${encodeURIComponent(status)}` : '';
+    return this.request<JobApplicationRecord[]>(`/jobs/applications${params}`);
+  }
+
+  async trackApplication(payload: TrackApplicationDto): Promise<JobApplicationRecord> {
+    return this.request<JobApplicationRecord>('/jobs/applications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateApplication(
+    id: string,
+    payload: UpdateApplicationDto,
+  ): Promise<JobApplicationRecord> {
+    return this.request<JobApplicationRecord>(`/jobs/applications/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteApplication(id: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(`/jobs/applications/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // AI Tailored Pitch Engine (CORE-003)
+  async tailorPitch(jobId: string): Promise<TailoredPitchResponse> {
+    return this.request<TailoredPitchResponse>(`/jobs/${jobId}/tailor-pitch`, {
       method: 'POST',
     });
   }

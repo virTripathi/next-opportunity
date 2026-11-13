@@ -40,5 +40,19 @@
   },
   "devDependencies": {
     "prettier": "^3.5.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "multer": "^2.5.0",
+      "glob@>=10.2.0 <10.5.0": "^10.5.0",
+      "cross-spawn": "^7.0.6",
+      "body-parser@1": "^1.20.9",
+      "js-yaml@4": "^4.3.2",
+      "picomatch@4": "^4.0.7",
+      "deepmerge-ts": "^8.0.2",
+      "tmp": "^0.2.7",
+      "ajv@^8": "^8.18.0",
+      "qs": "^6.16.1"
+    }
   }
 }

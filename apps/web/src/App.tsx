@@ -6,6 +6,7 @@ import { GoogleJobRadarView } from './components/GoogleJobRadarView';
 import { UserSetupJourney } from './components/UserSetupJourney';
 import { CVIntelligenceExplorer } from './components/CVIntelligenceExplorer';
 import { PreferencesExplorer } from './components/PreferencesExplorer';
+import { ApplicationTrackerView } from './components/ApplicationTrackerView';
 import { JobDetailModal, type JobDetailItem } from './components/JobDetailModal';
 import { AuthPage } from './components/AuthPage';
 import type { AuthStatusResponse, CandidateProfile } from '@next-opportunity/shared-types';
@@ -14,14 +15,8 @@ import { Shield, Database, ExternalLink, Compass } from 'lucide-react';
 
 export const MainAppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('radar');
-  const [savedJobIds, setSavedJobIds] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem('no_saved_jobs');
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
+  const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
   const [detailModalJob, setDetailModalJob] = useState<JobDetailItem | null>(null);
 
   // Authentication & Registration Status State
@@ -90,21 +85,64 @@ export const MainAppContent: React.FC = () => {
     fetchAuthStatus();
     if (user && api.getToken()) {
       checkAndLoadUserProfile(user);
+      loadApplications();
     }
 
     return () => {
       window.removeEventListener('auth:unauthorized', handleUnauthorized);
     };
-  }, []);
+  }, [user]);
 
-  const handleToggleSaveJob = (id: string) => {
-    setSavedJobIds((prev) => {
-      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
-      try {
-        localStorage.setItem('no_saved_jobs', JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+  const loadApplications = async () => {
+    try {
+      const apps = await api.getApplications();
+      const saved = apps.filter((a) => a.status === 'SAVED').map((a) => a.jobId);
+      const applied = apps.filter((a) => a.status !== 'SAVED').map((a) => a.jobId);
+      setSavedJobIds(saved);
+      setAppliedJobIds(applied);
+    } catch (err) {
+      console.warn('Could not load applications from server', err);
+    }
+  };
+
+  const handleToggleSaveJob = async (id: string) => {
+    const isCurrentlySaved = savedJobIds.includes(id);
+    const nextSaved = isCurrentlySaved
+      ? savedJobIds.filter((item) => item !== id)
+      : [...savedJobIds, id];
+    setSavedJobIds(nextSaved);
+
+    try {
+      if (isCurrentlySaved) {
+        const apps = await api.getApplications();
+        const match = apps.find((a) => a.jobId === id);
+        if (match) {
+          await api.deleteApplication(match.id);
+        }
+      } else {
+        await api.trackApplication({ jobId: id, status: 'SAVED' });
+      }
+    } catch (err) {
+      console.warn('Failed to sync saved job to server', err);
+    }
+  };
+
+  const handleApplyJob = async (job: any) => {
+    if (!job?.id) return;
+    setAppliedJobIds((prev) => (prev.includes(job.id) ? prev : [...prev, job.id]));
+    const targetUrl = job.applyUrl || job.canonicalUrl;
+    if (targetUrl) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+    try {
+      await api.trackApplication({
+        jobId: job.id,
+        status: 'APPLIED',
+        appliedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('Failed to track applied job', err);
+    }
   };
 
   const handleLoginSuccess = async (loggedUser: any) => {
@@ -209,8 +247,14 @@ export const MainAppContent: React.FC = () => {
               <GoogleJobRadarView
                 savedJobIds={savedJobIds}
                 onToggleSaveJob={handleToggleSaveJob}
+                appliedJobIds={appliedJobIds}
+                onApplyJob={handleApplyJob}
                 userProfile={userProfile}
               />
+            )}
+
+            {activeTab === 'tracker' && (
+              <ApplicationTrackerView />
             )}
 
             {activeTab === 'cv' && (
@@ -241,8 +285,8 @@ export const MainAppContent: React.FC = () => {
           onClose={() => setDetailModalJob(null)}
           isSaved={savedJobIds.includes(detailModalJob.id)}
           onToggleSave={handleToggleSaveJob}
-          onApply={() => {}}
-          hasApplied={false}
+          onApply={handleApplyJob}
+          hasApplied={appliedJobIds.includes(detailModalJob.id)}
         />
       )}
 

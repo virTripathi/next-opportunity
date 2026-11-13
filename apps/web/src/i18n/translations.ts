@@ -106,6 +106,7 @@ export const translations: Record<Language, Translations> = {
     styleShadcn: 'Shadcn Minimal',
     styleLabel: 'Design Style',
     statusOnline: 'Live Radar',
+    localFirstBadge: '100% Private & Local',
 
     radarTitle: 'Curated Opportunities',
     radarSubtitle: 'High-signal roles matched against your verified skills, zero spam.',

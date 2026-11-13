@@ -1,47 +1,76 @@
-@import url('https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Inter:wght@300;400;500;600;700&display=swap');
-
 /* ───────────────────────────────────────────────
-   Vira Minimal Design Tokens
+   Nextop 75/20/5 Design System Tokens
+   75% Neutral Surfaces | 20% Structure | 5% Accent
 ─────────────────────────────────────────────── */
 :root {
-  --vira-accent:       #7c3aed;  /* Purple-600 */
-  --vira-accent-light: #a855f7;  /* Purple-500 */
-  --vira-accent-glow:  rgba(124, 58, 237, 0.25);
-  --vira-surface:      rgba(255, 255, 255, 0.7);
-  --vira-surface-dark: rgba(15, 10, 30, 0.75);
-  --vira-border:       rgba(124, 58, 237, 0.15);
-  --vira-border-dark:  rgba(168, 85, 247, 0.18);
-  --vira-radius:       1rem;     /* 16px */
-  --vira-radius-sm:    0.625rem; /* 10px */
-  --vira-radius-full:  9999px;
-  --vira-transition:   0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  --vira-shadow:       0 4px 24px rgba(124, 58, 237, 0.12);
-  --vira-shadow-lg:    0 8px 40px rgba(124, 58, 237, 0.2);
+  /* 5% Intentional Accent (Indigo + Teal) */
+  --accent-primary:       #6366f1; /* Indigo-500 */
+  --accent-primary-hover: #4f46e5; /* Indigo-600 */
+  --accent-primary-light: #818cf8; /* Indigo-400 */
+  --accent-glow:          rgba(99, 102, 241, 0.25);
 
-  /* Light Mode (bg-gray-50 & text-black) */
-  --bg-page:           #f9fafb;
-  --bg-card:           rgba(255, 255, 255, 0.9);
-  --bg-card-subtle:    rgba(243, 244, 246, 0.85);
-  --text-main:         #000000;
-  --text-muted:        #374151;
-  --text-dim:          #6b7280;
-  --border-subtle:     rgba(124, 58, 237, 0.14);
-  --border-medium:     rgba(124, 58, 237, 0.25);
-  --shadow-card:       0 4px 20px rgba(124, 58, 237, 0.06);
+  --accent-secondary:       #0d9488; /* Teal-600 */
+  --accent-secondary-light: #14b8a6; /* Teal-500 */
+  --accent-secondary-glow:  rgba(13, 148, 136, 0.22);
+
+  /* Compatibility aliases */
+  --vira-accent:       var(--accent-primary);
+  --vira-accent-light: var(--accent-primary-light);
+  --vira-accent-glow:  var(--accent-glow);
+  --vira-surface:      rgba(255, 255, 255, 0.85);
+  --vira-surface-dark: rgba(17, 24, 39, 0.85);
+  --vira-border:       var(--border-subtle);
+  --vira-border-dark:  var(--border-subtle);
+  --vira-radius:       0.75rem; /* 12px */
+  --vira-radius-sm:    0.5rem;  /* 8px */
+  --vira-radius-full:  9999px;
+  --vira-transition:   0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  --vira-shadow:       0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  --vira-shadow-lg:    0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+
+  /* 75% Neutral Surfaces (Light) */
+  --bg-page:           #f8fafc; /* Slate-50 */
+  --bg-card:           #ffffff; /* Pure white elevation */
+  --bg-card-subtle:    #f1f5f9; /* Slate-100 */
+
+  /* 20% Structure & Boundaries (Light) */
+  --border-subtle:     #e2e8f0; /* Slate-200 */
+  --border-medium:     #cbd5e1; /* Slate-300 */
+  --text-main:         #0f172a; /* Slate-900 (WCAG AAA) */
+  --text-muted:        #334155; /* Slate-700 (WCAG AA) */
+  --text-dim:          #64748b; /* Slate-500 */
+  --shadow-card:       0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .dark,
 [data-theme="dark"] {
-  /* Dark Mode (bg-black & text-white) */
-  --bg-page:           #000000;
-  --bg-card:           rgba(15, 10, 30, 0.88);
-  --bg-card-subtle:    rgba(26, 17, 50, 0.7);
-  --text-main:         #ffffff;
-  --text-muted:        #e5e7eb;
-  --text-dim:          #9ca3af;
-  --border-subtle:     rgba(168, 85, 247, 0.18);
-  --border-medium:     rgba(168, 85, 247, 0.32);
-  --shadow-card:       0 8px 32px rgba(0, 0, 0, 0.6);
+  /* 5% Intentional Accent (Dark contrast calibrated) */
+  --accent-primary:       #818cf8; /* Indigo-400 */
+  --accent-primary-hover: #6366f1; /* Indigo-500 */
+  --accent-primary-light: #a5b4fc; /* Indigo-300 */
+  --accent-glow:          rgba(129, 140, 248, 0.25);
+
+  --accent-secondary:       #14b8a6; /* Teal-500 */
+  --accent-secondary-light: #2dd4bf; /* Teal-400 */
+  --accent-secondary-glow:  rgba(20, 184, 166, 0.25);
+
+  /* Compatibility aliases */
+  --vira-accent:       var(--accent-primary);
+  --vira-accent-light: var(--accent-primary-light);
+  --vira-accent-glow:  var(--accent-glow);
+
+  /* 75% Neutral Surfaces (Dark) */
+  --bg-page:           #090d16; /* Slate-950 canvas */
+  --bg-card:           #111827; /* Gray-900 card elevation */
+  --bg-card-subtle:    #1e293b; /* Slate-800 subtle card */
+
+  /* 20% Structure & Boundaries (Dark) */
+  --border-subtle:     #334155; /* Slate-700 */
+  --border-medium:     #475569; /* Slate-600 */
+  --text-main:         #f8fafc; /* Slate-50 (WCAG AAA) */
+  --text-muted:        #cbd5e1; /* Slate-300 (WCAG AA) */
+  --text-dim:          #94a3b8; /* Slate-400 */
+  --shadow-card:       0 4px 20px rgba(0, 0, 0, 0.5);
 }
 
 * {
@@ -65,18 +94,13 @@ body {
   transition: background-color var(--vira-transition), color var(--vira-transition);
 }
 
-/* ───────────────────────────────────────────────
-   Abril Fatface Brand Font (from vira Logo.jsx)
-─────────────────────────────────────────────── */
-.abril-fatface-regular {
-  font-family: "Abril Fatface", serif;
-  font-weight: 600;
-  font-style: normal;
-  letter-spacing: 0.02em;
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 .brand-gradient-text {
-  background: linear-gradient(135deg, var(--vira-accent) 0%, var(--vira-accent-light) 100%);
+  background: linear-gradient(135deg, #6366f1 0%, #0d9488 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -85,8 +109,8 @@ body {
    Top Navigation Bar (vira-navbar)
 ─────────────────────────────────────────────── */
 .vira-navbar {
-  border-bottom: 1px solid rgba(124, 58, 237, 0.1);
-  background: rgba(255, 255, 255, 0.8);
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   position: sticky;
@@ -97,8 +121,8 @@ body {
 
 .dark .vira-navbar,
 [data-theme="dark"] .vira-navbar {
-  background: rgba(10, 5, 20, 0.85);
-  border-bottom-color: rgba(168, 85, 247, 0.12);
+  background: rgba(9, 13, 22, 0.88);
+  border-bottom-color: var(--border-subtle);
 }
 
 .nav-pill {
@@ -118,43 +142,44 @@ body {
 }
 
 .nav-pill:hover {
-  color: var(--vira-accent);
-  background: rgba(124, 58, 237, 0.06);
+  color: var(--accent-primary);
+  background: rgba(99, 102, 241, 0.08);
 }
 
 .nav-pill.active {
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.15) 0%, rgba(168, 85, 247, 0.1) 100%) !important;
-  color: var(--vira-accent) !important;
+  background: rgba(99, 102, 241, 0.12) !important;
+  color: var(--accent-primary) !important;
   font-weight: 600;
 }
 
 .dark .nav-pill.active,
 [data-theme="dark"] .nav-pill.active {
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.25) 0%, rgba(168, 85, 247, 0.15) 100%) !important;
-  color: var(--vira-accent-light) !important;
+  background: rgba(129, 140, 248, 0.16) !important;
+  color: var(--accent-primary) !important;
 }
 
 /* ───────────────────────────────────────────────
-   Shadcn Component Classes
+   Interactive Cards & Form Controls
 ─────────────────────────────────────────────── */
 .ui-card-interactive {
   cursor: pointer;
+  transition: all var(--vira-transition);
 }
 
 .ui-card-interactive:hover {
   transform: translateY(-2px);
-  border-color: var(--vira-accent);
-  box-shadow: 0 8px 30px var(--vira-accent-glow);
+  border-color: var(--accent-primary);
+  box-shadow: 0 8px 24px var(--accent-glow);
 }
 
 .ui-input:focus {
-  border-color: var(--vira-accent) !important;
-  box-shadow: 0 0 0 3px var(--vira-accent-glow) !important;
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 0 3px var(--accent-glow) !important;
 }
 
 .dark .ui-input:focus {
-  border-color: var(--vira-accent-light) !important;
-  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.25) !important;
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 0 3px var(--accent-glow) !important;
 }
 
 .ui-btn:active {
@@ -167,14 +192,14 @@ body {
 }
 
 .ui-btn-secondary:hover {
-  border-color: var(--vira-accent);
-  color: var(--vira-accent);
-  background: rgba(124, 58, 237, 0.06);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  background: rgba(99, 102, 241, 0.08);
 }
 
 .ui-btn-ghost:hover {
-  color: var(--vira-accent);
-  background: rgba(124, 58, 237, 0.08);
+  color: var(--accent-primary);
+  background: rgba(99, 102, 241, 0.08);
 }
 
 /* ───────────────────────────────────────────────
@@ -196,17 +221,17 @@ body {
 }
 
 .filter-chip:hover {
-  background: rgba(124, 58, 237, 0.06);
-  color: var(--vira-accent);
-  border-color: var(--vira-accent);
+  background: rgba(99, 102, 241, 0.06);
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
   transform: translateY(-1px);
 }
 
 .filter-chip.active {
-  background: linear-gradient(135deg, var(--vira-accent) 0%, var(--vira-accent-light) 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
   color: #fff;
   border-color: transparent;
-  box-shadow: 0 2px 12px var(--vira-accent-glow);
+  box-shadow: 0 2px 10px var(--accent-glow);
 }
 
 /* ───────────────────────────────────────────────
@@ -225,54 +250,24 @@ body {
 }
 
 .search-capsule:focus-within {
-  border-color: var(--vira-accent);
-  box-shadow: 0 0 0 3px var(--vira-accent-glow);
-}
-
-.dark .search-capsule:focus-within {
-  border-color: var(--vira-accent-light);
-  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.25);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-glow);
 }
 
 /* ───────────────────────────────────────────────
-   Animations & Dialog Transitions
-─────────────────────────────────────────────── */
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(14px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.fade-in {
-  animation: fadeIn 0.2s ease-out forwards;
-}
-
-/* ───────────────────────────────────────────────
-   Vira Purple Scrollbars
+   Scrollbars
 ─────────────────────────────────────────────── */
 *::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 *::-webkit-scrollbar-track {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgba(124, 58, 237, 0.2);
+  background: var(--border-medium);
   border-radius: 10px;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(124, 58, 237, 0.45);
-}
-.dark *::-webkit-scrollbar-thumb,
-[data-theme="dark"] *::-webkit-scrollbar-thumb {
-  background: rgba(168, 85, 247, 0.2);
-}
-.dark *::-webkit-scrollbar-thumb:hover,
-[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
-  background: rgba(168, 85, 247, 0.45);
+  background: var(--text-dim);
 }
