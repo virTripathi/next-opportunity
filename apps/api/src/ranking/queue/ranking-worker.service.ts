@@ -187,17 +187,21 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
             const targetUserId = task.userId || preferences.userId;
 
             if (targetUserId) {
-              const profile = await this.prisma.userProfile.findFirst({
-                where: { OR: [{ id: targetUserId }, { userId: targetUserId }] },
+              const profile = await this.prisma.userProfile.findUnique({
+                where: { id: targetUserId },
                 include: {
-                  documents: { where: { isPrimary: true }, take: 1 },
-                  experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
+                  user: {
+                    select: {
+                      documents: { where: { isPrimary: true }, take: 1 },
+                      experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
+                    },
+                  },
                 },
               });
 
               if (profile) {
                 candidateContext = {
-                  userId: profile.userId ?? profile.id,
+                  userId: profile.id,
                   name: profile.name,
                   headline: profile.headline,
                   bio: profile.bio,
@@ -209,8 +213,8 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
                   targetWorkModes: JSON.parse(profile.targetWorkModes || '[]'),
                   targetSeniority: JSON.parse(profile.targetSeniority || '[]'),
                   targetTitles: JSON.parse(profile.targetTitles || '[]'),
-                  cvText: profile.documents[0]?.extractedText,
-                  experienceNotes: profile.experiences
+                  cvText: profile.user?.documents[0]?.extractedText,
+                  experienceNotes: (profile.user?.experiences ?? [])
                     .map((e) => e.notes)
                     .filter((n): n is string => Boolean(n)),
                 };

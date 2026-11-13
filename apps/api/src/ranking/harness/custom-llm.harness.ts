@@ -63,7 +63,7 @@ export class CustomLlmHarness implements LlmHarness {
   private async callGemini<T>(request: LlmCompletionRequest<T>): Promise<T> {
     const apiKey = this.configService.get('GEMINI_API_KEY', { infer: true });
     const model = this.modelName;
-    const timeoutMs = this.configService.get('LLM_TIMEOUT_MS', { infer: true });
+    const timeoutMs = Number(this.configService.get('LLM_TIMEOUT_MS', { infer: true }) ?? 120000);
 
     if (!apiKey) {
       throw new Error('GEMINI_API_KEY is not configured');
@@ -143,16 +143,58 @@ export class CustomLlmHarness implements LlmHarness {
   private async callOllama<T>(request: LlmCompletionRequest<T>): Promise<T> {
     const baseUrl = this.configService.get('OLLAMA_BASE_URL', { infer: true }).replace(/\/+$/, '');
     const model = this.modelName;
-    const timeoutMs = this.configService.get('LLM_TIMEOUT_MS', { infer: true });
+    const timeoutMs = Number(this.configService.get('LLM_TIMEOUT_MS', { infer: true }) ?? 120000);
 
     const endpoint = `${baseUrl}/api/chat`;
+
+    const rankingSchema = {
+      type: 'object',
+      properties: {
+        score: { type: 'number', description: 'Relevance score between 0.0 and 1.0' },
+        verdict: { type: 'string', enum: ['APPLY', 'PRIORITIZE', 'SKIP'] },
+        explanation: { type: 'string' },
+        matchedSkills: { type: 'array', items: { type: 'string' } },
+        missingSkills: { type: 'array', items: { type: 'string' } },
+        suggestedFilename: { type: 'string' },
+        reportMarkdown: { type: 'string' },
+      },
+      required: ['score', 'verdict', 'explanation', 'matchedSkills', 'missingSkills'],
+    };
+
+    const pitchSchema = {
+      type: 'object',
+      properties: {
+        pitchMarkdown: { type: 'string' },
+        keyStrengths: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['pitchMarkdown', 'keyStrengths'],
+    };
+
+    let format: string | Record<string, unknown> = 'json';
+    if (request.responseSchema) {
+      format = this.normalizeJsonSchema(request.responseSchema);
+    } else if (
+      request.systemPrompt.includes('evaluator') ||
+      request.systemPrompt.includes('ranking') ||
+      request.userPrompt.includes('candidatePreferences')
+    ) {
+      format = rankingSchema;
+    } else if (
+      request.systemPrompt.includes('pitch') ||
+      request.userPrompt.includes('pitch')
+    ) {
+      format = pitchSchema;
+    }
 
     const payload = {
       model,
       stream: false,
-      format: 'json',
+      think: false,
+      format,
       options: {
-        temperature: request.temperature ?? 0.2,
+        temperature: request.temperature ?? 0.1,
+        num_predict: 2048,
+        num_ctx: 8192,
       },
       messages: [
         { role: 'system', content: request.systemPrompt },
@@ -164,7 +206,7 @@ export class CustomLlmHarness implements LlmHarness {
 
     try {
       const res = await this.httpClient.post<{
-        message?: { content?: string };
+        message?: { content?: string; thinking?: string };
       }>(endpoint, payload, {
         serviceName: 'Ollama',
         headers: { 'Content-Type': 'application/json' },
@@ -172,8 +214,23 @@ export class CustomLlmHarness implements LlmHarness {
         maxRetries: 1,
       });
 
-      const json = res.data;
-      const rawText = json.message?.content;
+      let json = res.data;
+      if (typeof json === 'string') {
+        try {
+          json = JSON.parse(json);
+        } catch {
+          // keep as string
+        }
+      }
+      let rawText = json?.message?.content ?? (json as any)?.response;
+      if (!rawText && json?.message?.thinking) {
+        const thinking = json.message.thinking;
+        const jsonMatch = thinking.match(/\{[\s\S]*\}/);
+        if (jsonMatch) rawText = jsonMatch[0];
+      }
+      if (!rawText && typeof json === 'string') {
+        rawText = json;
+      }
       if (!rawText) {
         throw new Error('Ollama API response did not contain message content');
       }
@@ -200,7 +257,26 @@ export class CustomLlmHarness implements LlmHarness {
         .replace(/^```\s*/, '')
         .replace(/```$/, '')
         .trim();
-      parsed = JSON.parse(sanitizedJson);
+      try {
+        parsed = JSON.parse(sanitizedJson);
+      } catch (firstErr) {
+        // Attempt clean repair for truncated JSON (e.g. unclosed string, array, or object)
+        try {
+          let repaired = sanitizedJson;
+          if ((repaired.match(/"/g) || []).length % 2 !== 0) {
+            repaired += '"';
+          }
+          const openBrackets = (repaired.match(/\[/g) || []).length;
+          const closeBrackets = (repaired.match(/\]/g) || []).length;
+          for (let i = 0; i < openBrackets - closeBrackets; i++) repaired += ']';
+          const openBraces = (repaired.match(/\{/g) || []).length;
+          const closeBraces = (repaired.match(/\}/g) || []).length;
+          for (let i = 0; i < openBraces - closeBraces; i++) repaired += '}';
+          parsed = JSON.parse(repaired);
+        } catch {
+          throw firstErr;
+        }
+      }
 
       // Handle common LLM wrapper objects (e.g. { evaluation: { score, explanation } }, { extraction: { ... } })
       if (
@@ -235,6 +311,49 @@ export class CustomLlmHarness implements LlmHarness {
         const obj = parsed as Record<string, unknown>;
         obj.explanation = obj.justification ?? obj.reason ?? obj.summary;
       }
+
+      // Normalize score scale and fields if model returned variations
+      if (parsed && typeof parsed === 'object') {
+        const obj = parsed as Record<string, unknown>;
+
+        if (obj.score === undefined) {
+          if (typeof obj.matchScore === 'number' || typeof obj.matchScore === 'string') obj.score = obj.matchScore;
+          else if (typeof obj.rating === 'number' || typeof obj.rating === 'string') obj.score = obj.rating;
+          else if (typeof obj.match_score === 'number' || typeof obj.match_score === 'string') obj.score = obj.match_score;
+        }
+
+        if (typeof obj.score === 'string') {
+          const parsedNum = parseFloat(obj.score);
+          if (!isNaN(parsedNum)) {
+            obj.score = parsedNum;
+          }
+        }
+
+        if (typeof obj.score === 'number') {
+          if (obj.score > 1.0 && obj.score <= 10.0) {
+            obj.score = obj.score / 10.0;
+          } else if (obj.score > 10.0 && obj.score <= 100.0) {
+            obj.score = obj.score / 100.0;
+          }
+        }
+
+        // Normalize verdict
+        if (typeof obj.verdict === 'string') {
+          obj.verdict = obj.verdict.toUpperCase().trim();
+        }
+        if (!obj.verdict || !['APPLY', 'PRIORITIZE', 'SKIP'].includes(obj.verdict as string)) {
+          const s = typeof obj.score === 'number' ? obj.score : 0;
+          obj.verdict = s >= 0.85 ? 'PRIORITIZE' : s >= 0.5 ? 'APPLY' : 'SKIP';
+        }
+
+        // Ensure array fields
+        if (!Array.isArray(obj.matchedSkills)) {
+          obj.matchedSkills = Array.isArray(obj.skills) ? obj.skills : [];
+        }
+        if (!Array.isArray(obj.missingSkills)) {
+          obj.missingSkills = [];
+        }
+      }
     } catch (parseErr: unknown) {
       this.logger.error(`Failed to parse LLM JSON output. Full text was:\n${rawText}`);
       const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
@@ -260,5 +379,29 @@ export class CustomLlmHarness implements LlmHarness {
   private sanitize(text: string, secret?: string): string {
     if (!secret || secret.length < 4) return text;
     return text.split(secret).join('[REDACTED_API_KEY]');
+  }
+
+  /**
+   * Normalizes uppercase JSON Schema type names (e.g. Gemini style STRING, OBJECT)
+   * to standard lowercase types (e.g. string, object) expected by Ollama.
+   */
+  private normalizeJsonSchema(schema: Record<string, unknown>): Record<string, unknown> {
+    const clone = JSON.parse(JSON.stringify(schema));
+    const walk = (node: any) => {
+      if (!node || typeof node !== 'object') return;
+      if (typeof node.type === 'string') {
+        node.type = node.type.toLowerCase();
+      }
+      if (node.properties && typeof node.properties === 'object') {
+        for (const key of Object.keys(node.properties)) {
+          walk(node.properties[key]);
+        }
+      }
+      if (node.items && typeof node.items === 'object') {
+        walk(node.items);
+      }
+    };
+    walk(clone);
+    return clone;
   }
 }
