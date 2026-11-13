@@ -2,14 +2,18 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Logger,
+  NotFoundException,
+  Param,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/auth.decorators';
 import { JobRepository } from './jobs.repository';
@@ -23,6 +27,13 @@ import {
   JobFeedbackDto,
   JobFeedbackSchema,
 } from './dto/job-feedback.dto';
+import {
+  TrackApplicationDto,
+  TrackApplicationSchema,
+  UpdateApplicationDto,
+  UpdateApplicationSchema,
+  TailoredPitchResponseDto,
+} from './dto/job-application.dto';
 import { notifyMissedJob, notifyJobFeedback, isSlackConfigured } from './slack.util';
 import { ExtensionIngestResponse, NormalizedJob } from '@next-opportunity/shared-types';
 import {
@@ -31,6 +42,13 @@ import {
 } from '../common/swagger/api-response.decorator';
 import { CandidateRankingContext, RankingResult } from '../ranking/contracts/ranking-provider';
 import { DocumentsService } from '../documents/documents.service';
+import { LlmHarness } from '../ranking/harness/llm-harness.interface';
+import {
+  buildTailoringSystemPrompt,
+  buildTailoringUserPrompt,
+  CandidateTailoringContext,
+} from '../ranking/prompts/tailoring-prompt';
+import { z } from 'zod';
 import {
   buildDeduplicationKey,
   normalizeJobUrl,
@@ -51,6 +69,7 @@ export class JobsController {
     private readonly preferencesRepository: PreferencesRepository,
     private readonly prisma: PrismaService,
     private readonly documentsService: DocumentsService,
+    private readonly llmHarness: LlmHarness,
   ) {}
 
   @Get('lookup')
@@ -272,17 +291,21 @@ export class JobsController {
 
     // 4. Load candidate profile context (headline, bio, primary CV text)
     let candidateContext: CandidateRankingContext | undefined;
-    const profile = await this.prisma.userProfile.findFirst({
-      where: { OR: [{ id: userId }, { userId }] },
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { id: userId },
       include: {
-        documents: { where: { isPrimary: true }, take: 1 },
-        experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
+        user: {
+          select: {
+            documents: { where: { isPrimary: true }, take: 1 },
+            experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
+          },
+        },
       },
     });
 
     if (profile) {
       candidateContext = {
-        userId: profile.userId ?? profile.id,
+        userId: profile.id,
         name: profile.name,
         headline: profile.headline,
         bio: profile.bio,
@@ -294,8 +317,8 @@ export class JobsController {
         targetWorkModes: JSON.parse(profile.targetWorkModes || '[]'),
         targetSeniority: JSON.parse(profile.targetSeniority || '[]'),
         targetTitles: JSON.parse(profile.targetTitles || '[]'),
-        cvText: profile.documents[0]?.extractedText,
-        experienceNotes: profile.experiences
+        cvText: profile.user?.documents[0]?.extractedText,
+        experienceNotes: (profile.user?.experiences ?? [])
           .map((e) => e.notes)
           .filter((n): n is string => Boolean(n)),
       };
@@ -574,5 +597,224 @@ export class JobsController {
     });
 
     return { success: true, message: 'Feedback saved and team notified' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Persistent Job Application Tracking (CORE-002)
+  // ---------------------------------------------------------------------------
+
+  @Get('applications')
+  @ApiOperation({
+    summary: 'List tracked job applications',
+    description:
+      'Retrieves job applications tracked by the authenticated user with optional status filter.',
+  })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
+  })
+  async getApplications(@CurrentUser('id') userId: string, @Query('status') status?: string) {
+    const applications = await this.prisma.jobApplication.findMany({
+      where: {
+        userId,
+        ...(status ? { status } : {}),
+      },
+      include: {
+        job: true,
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return applications;
+  }
+
+  @Post('applications')
+  @ApiOperation({
+    summary: 'Track a job application',
+    description: 'Saves or updates application status for a specific job.',
+  })
+  async trackApplication(@CurrentUser('id') userId: string, @Body() body: TrackApplicationDto) {
+    const validated = TrackApplicationSchema.parse(body);
+
+    const job = await this.prisma.job.findUnique({
+      where: { id: validated.jobId },
+    });
+
+    if (!job) {
+      throw new NotFoundException(`Job with ID "${validated.jobId}" not found`);
+    }
+
+    const application = await this.prisma.jobApplication.upsert({
+      where: {
+        userId_jobId: {
+          userId,
+          jobId: validated.jobId,
+        },
+      },
+      create: {
+        userId,
+        jobId: validated.jobId,
+        status: validated.status ?? 'SAVED',
+        notes: validated.notes,
+        appliedAt: validated.appliedAt
+          ? new Date(validated.appliedAt)
+          : validated.status === 'APPLIED'
+            ? new Date()
+            : null,
+      },
+      update: {
+        ...(validated.status ? { status: validated.status } : {}),
+        ...(validated.notes !== undefined ? { notes: validated.notes } : {}),
+        ...(validated.appliedAt !== undefined
+          ? { appliedAt: validated.appliedAt ? new Date(validated.appliedAt) : null }
+          : validated.status === 'APPLIED'
+            ? { appliedAt: new Date() }
+            : {}),
+      },
+      include: {
+        job: true,
+      },
+    });
+
+    return application;
+  }
+
+  @Patch('applications/:id')
+  @ApiOperation({
+    summary: 'Update tracked application status or notes',
+    description: 'Updates application tracking metadata such as status, notes, or appliedAt date.',
+  })
+  async updateApplication(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: UpdateApplicationDto,
+  ) {
+    const validated = UpdateApplicationSchema.parse(body);
+
+    const existing = await this.prisma.jobApplication.findUnique({
+      where: { id },
+    });
+
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException(`Application with ID "${id}" not found`);
+    }
+
+    const updated = await this.prisma.jobApplication.update({
+      where: { id },
+      data: {
+        ...(validated.status ? { status: validated.status } : {}),
+        ...(validated.notes !== undefined ? { notes: validated.notes } : {}),
+        ...(validated.appliedAt !== undefined
+          ? { appliedAt: validated.appliedAt ? new Date(validated.appliedAt) : null }
+          : validated.status === 'APPLIED' && !existing.appliedAt
+            ? { appliedAt: new Date() }
+            : {}),
+      },
+      include: {
+        job: true,
+      },
+    });
+
+    return updated;
+  }
+
+  @Delete('applications/:id')
+  @ApiOperation({
+    summary: 'Remove tracked application',
+    description: 'Deletes a job application record from candidate tracker.',
+  })
+  async deleteApplication(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    const existing = await this.prisma.jobApplication.findUnique({
+      where: { id },
+    });
+
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException(`Application with ID "${id}" not found`);
+    }
+
+    await this.prisma.jobApplication.delete({
+      where: { id },
+    });
+
+    return { success: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Genuine AI Tailored Application Pitch (CORE-003)
+  // ---------------------------------------------------------------------------
+
+  @Post(':id/tailor-pitch')
+  @ApiOperation({
+    summary: 'Generate genuine AI tailored application pitch',
+    description:
+      'Synthesizes a 2-paragraph bespoke application pitch grounded in candidate verified CV and experience notes using LlmHarness.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  async tailorPitch(
+    @CurrentUser('id') userId: string,
+    @Param('id') jobId: string,
+  ): Promise<TailoredPitchResponseDto> {
+    const job = await this.prisma.job.findUnique({
+      where: { id: jobId },
+    });
+
+    if (!job) {
+      throw new NotFoundException(`Job with ID "${jobId}" not found`);
+    }
+
+    // Load candidate profile context (CV text & experiences)
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { id: userId },
+      include: {
+        user: {
+          select: {
+            documents: { where: { isPrimary: true }, take: 1 },
+            experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
+          },
+        },
+      },
+    });
+
+    const candidateContext: CandidateTailoringContext = {
+      userId,
+      name: profile?.name || 'Candidate',
+      headline: profile?.headline,
+      bio: profile?.bio,
+      targetTitles: profile?.targetTitles ? JSON.parse(profile.targetTitles) : [],
+      skills: profile?.skills ? JSON.parse(profile.skills) : [],
+      cvText: profile?.user?.documents[0]?.extractedText,
+      experienceNotes: (profile?.user?.experiences ?? [])
+        .map((e) => e.notes)
+        .filter((n): n is string => Boolean(n)),
+    };
+
+    const systemPrompt = buildTailoringSystemPrompt();
+    const userPrompt = buildTailoringUserPrompt(
+      {
+        title: job.title,
+        company: job.company,
+        descriptionSnippet: job.description,
+      },
+      candidateContext,
+    );
+
+    const TailoredPitchSchema = z.object({
+      pitchMarkdown: z.string().min(1),
+      keyStrengths: z.array(z.string()).default([]),
+    });
+
+    const result = await this.llmHarness.generateStructured({
+      systemPrompt,
+      userPrompt,
+      schema: TailoredPitchSchema,
+      temperature: 0.3,
+    });
+
+    return {
+      jobId,
+      pitchMarkdown: result.pitchMarkdown,
+      keyStrengths: result.keyStrengths,
+    };
   }
 }

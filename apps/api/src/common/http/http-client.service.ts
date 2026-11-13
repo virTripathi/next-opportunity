@@ -98,11 +98,11 @@ export class HttpClientService {
   async request<T = unknown>(options: HttpRequestOptions): Promise<HttpResponse<T>> {
     const method = options.method ?? 'GET';
     const serviceName = options.serviceName ? `[${options.serviceName}] ` : '';
-    const timeoutMs = options.timeoutMs ?? HttpClientService.DEFAULT_TIMEOUT_MS;
+    const timeoutMs = Number(options.timeoutMs ?? HttpClientService.DEFAULT_TIMEOUT_MS);
     const isIdempotent = method === 'GET' || method === 'HEAD';
-    const maxRetries = options.maxRetries ?? (isIdempotent ? 3 : 1);
-    const initialDelayMs = options.initialDelayMs ?? HttpClientService.DEFAULT_INITIAL_DELAY_MS;
-    const maxDelayMs = options.maxDelayMs ?? HttpClientService.DEFAULT_MAX_DELAY_MS;
+    const maxRetries = Number(options.maxRetries ?? (isIdempotent ? 3 : 1));
+    const initialDelayMs = Number(options.initialDelayMs ?? HttpClientService.DEFAULT_INITIAL_DELAY_MS);
+    const maxDelayMs = Number(options.maxDelayMs ?? HttpClientService.DEFAULT_MAX_DELAY_MS);
     const responseType = options.responseType ?? 'json';
 
     // 1. Resolve URL with query parameters

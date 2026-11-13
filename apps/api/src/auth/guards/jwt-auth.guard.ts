@@ -1,19 +1,27 @@
 import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
+import { ConfigService } from '@nestjs/config';
 import { IS_PUBLIC_KEY } from '../decorators/auth.decorators';
+import { AppConfig } from '../../config/configuration';
+import { PrismaService } from '../../storage/prisma.service';
 
 /**
  * JwtAuthGuard enforces valid JWT authentication across the application.
  * Routes marked with @Public() bypass this check.
+ * Also supports x-extension-key authentication for unpacked Chrome Extension access.
  */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
-  constructor(private readonly reflector: Reflector) {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly configService: ConfigService<AppConfig, true>,
+    private readonly prisma: PrismaService,
+  ) {
     super();
   }
 
-  canActivate(context: ExecutionContext) {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -23,7 +31,33 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       return true;
     }
 
-    return super.canActivate(context);
+    const request = context.switchToHttp().getRequest();
+    const extensionKey = request.headers['x-extension-key'];
+
+    if (extensionKey) {
+      const configuredKey = this.configService.get('EXTENSION_API_KEY', { infer: true });
+      if (!configuredKey || typeof extensionKey !== 'string' || extensionKey !== configuredKey) {
+        throw new UnauthorizedException('Invalid extension API key');
+      }
+
+      // If valid extension key is provided and no Authorization Bearer header is present,
+      // authenticate as the primary local user for community edition
+      if (!request.headers['authorization']) {
+        const localUser = await this.prisma.user.findFirst({
+          orderBy: { createdAt: 'asc' },
+        });
+        if (localUser) {
+          request.user = {
+            id: localUser.id,
+            email: localUser.email,
+            role: localUser.role,
+          };
+          return true;
+        }
+      }
+    }
+
+    return super.canActivate(context) as Promise<boolean>;
   }
 
   handleRequest(err: any, user: any, _info: any) {

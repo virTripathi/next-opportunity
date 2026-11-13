@@ -35,11 +35,25 @@ async function bootstrap() {
   app.use(cookieParser());
 
   // OWASP A05: Controlled CORS
+  const allowedOrigins = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ];
+
   app.enableCors({
-    origin: true, // Allow requesting origins or configure frontend domain
-    credentials: true, // Allow cookies
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. mobile apps, curl, extension service workers)
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin) || origin.startsWith('chrome-extension://')) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} not allowed by CORS policy`), false);
+    },
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-trace-id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-trace-id', 'x-extension-key'],
   });
 
   const configService = app.get(ConfigService<AppConfig, true>);

@@ -5,6 +5,7 @@ import { RankingService } from '../ranking/ranking.service';
 import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
 import { DocumentsService } from '../documents/documents.service';
+import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 
 jest.mock('./slack.util', () => {
   const actual = jest.requireActual('./slack.util');
@@ -48,6 +49,7 @@ describe('JobsController', () => {
 
     prisma = {
       userProfile: {
+        findUnique: jest.fn(),
         findFirst: jest.fn(),
       },
       jobScore: {
@@ -64,6 +66,13 @@ describe('JobsController', () => {
       jobFeedback: {
         create: jest.fn(),
       },
+      jobApplication: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        upsert: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
     };
 
     const documentsService = {
@@ -74,6 +83,15 @@ describe('JobsController', () => {
       }),
     };
 
+    const mockLlmHarness = {
+      generateStructured: jest.fn().mockResolvedValue({
+        pitchMarkdown: 'Tailored 2-paragraph pitch',
+        keyStrengths: ['TypeScript', 'Distributed Systems'],
+      }),
+      providerName: 'gemini',
+      modelName: 'gemini-2.0-flash',
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [JobsController],
       providers: [
@@ -82,6 +100,7 @@ describe('JobsController', () => {
         { provide: PreferencesRepository, useValue: preferencesRepository },
         { provide: PrismaService, useValue: prisma },
         { provide: DocumentsService, useValue: documentsService },
+        { provide: LlmHarness, useValue: mockLlmHarness },
       ],
     }).compile();
 
@@ -117,13 +136,14 @@ describe('JobsController', () => {
         excludedKeywords: [],
       });
 
-      prisma.userProfile.findFirst.mockResolvedValue({
-        id: 'profile-1',
-        userId: 'user-abc',
+      prisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-abc',
         headline: 'Senior Fullstack Engineer',
         bio: 'Passionate builder',
-        documents: [{ extractedText: '10 years experience with TypeScript and NestJS' }],
-        experiences: [{ notes: 'Led core backend platform' }],
+        user: {
+          documents: [{ extractedText: '10 years experience with TypeScript and NestJS' }],
+          experiences: [{ notes: 'Led core backend platform' }],
+        },
       });
 
       rankingService.rankJob.mockResolvedValue({
@@ -535,6 +555,105 @@ describe('JobsController', () => {
           pageMarkdown: '# Markdown',
         }),
       ).rejects.toThrow();
+    });
+  });
+
+  describe('Application Tracking (CORE-002)', () => {
+    it('should list tracked applications for user', async () => {
+      const mockApps = [
+        { id: 'app-1', userId: 'user-abc', jobId: 'job-1', status: 'SAVED', job: {} },
+      ];
+      prisma.jobApplication.findMany.mockResolvedValue(mockApps);
+
+      const res = await controller.getApplications('user-abc', 'SAVED');
+
+      expect(res).toEqual(mockApps);
+      expect(prisma.jobApplication.findMany).toHaveBeenCalledWith({
+        where: { userId: 'user-abc', status: 'SAVED' },
+        include: { job: true },
+        orderBy: { updatedAt: 'desc' },
+      });
+    });
+
+    it('should track application and upsert record', async () => {
+      prisma.job.findUnique.mockResolvedValue({ id: 'job-1', title: 'Engineer' });
+      prisma.jobApplication.upsert.mockResolvedValue({
+        id: 'app-1',
+        userId: 'user-abc',
+        jobId: 'job-1',
+        status: 'APPLIED',
+      });
+
+      const res = await controller.trackApplication('user-abc', {
+        jobId: 'job-1',
+        status: 'APPLIED',
+        notes: 'Applied on website',
+      });
+
+      expect(res.status).toBe('APPLIED');
+      expect(prisma.jobApplication.upsert).toHaveBeenCalled();
+    });
+
+    it('should update tracked application status and notes', async () => {
+      prisma.jobApplication.findUnique.mockResolvedValue({
+        id: 'app-1',
+        userId: 'user-abc',
+        jobId: 'job-1',
+        status: 'SAVED',
+      });
+      prisma.jobApplication.update.mockResolvedValue({
+        id: 'app-1',
+        userId: 'user-abc',
+        jobId: 'job-1',
+        status: 'INTERVIEWING',
+      });
+
+      const res = await controller.updateApplication('user-abc', 'app-1', {
+        status: 'INTERVIEWING',
+        notes: 'Screen call scheduled',
+      });
+
+      expect(res.status).toBe('INTERVIEWING');
+    });
+
+    it('should delete tracked application', async () => {
+      prisma.jobApplication.findUnique.mockResolvedValue({
+        id: 'app-1',
+        userId: 'user-abc',
+      });
+      prisma.jobApplication.delete.mockResolvedValue({ id: 'app-1' });
+
+      const res = await controller.deleteApplication('user-abc', 'app-1');
+
+      expect(res.success).toBe(true);
+      expect(prisma.jobApplication.delete).toHaveBeenCalledWith({ where: { id: 'app-1' } });
+    });
+  });
+
+  describe('AI Tailored Pitch Engine (CORE-003)', () => {
+    it('should synthesize tailored pitch using LlmHarness', async () => {
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-1',
+        title: 'Principal Backend Architect',
+        company: 'Stripe',
+        description: 'Lead next generation payments engine',
+      });
+
+      prisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-abc',
+        name: 'Alex Developer',
+        headline: 'Staff Engineer',
+        user: {
+          documents: [{ extractedText: 'Extracted CV text with 12 years backend engineering' }],
+          experiences: [{ notes: 'Reduced latency by 40%' }],
+        },
+      });
+
+      const res = await controller.tailorPitch('user-abc', 'job-1');
+
+      expect(res.jobId).toBe('job-1');
+      expect(res.pitchMarkdown).toBe('Tailored 2-paragraph pitch');
+      expect(res.keyStrengths).toEqual(['TypeScript', 'Distributed Systems']);
     });
   });
 });

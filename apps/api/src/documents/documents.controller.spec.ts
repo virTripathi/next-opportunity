@@ -51,6 +51,9 @@ describe('DocumentsController', () => {
       deleteDocument: jest.fn(),
       saveStorageAccount: jest.fn(),
       listStorageAccounts: jest.fn(),
+      disconnectStorageAccount: jest.fn(),
+      decryptOAuthState: jest.fn(),
+      handleGoogleOAuthCallback: jest.fn(),
     } as unknown as jest.Mocked<DocumentsService>;
 
     mockStorageRegistry = {
@@ -148,6 +151,43 @@ describe('DocumentsController', () => {
         }),
       );
       expect(result.status).toBe('success');
+    });
+  });
+
+  describe('disconnectStorageAccount', () => {
+    it('should delegate to documentsService.disconnectStorageAccount', async () => {
+      mockDocumentsService.disconnectStorageAccount.mockResolvedValue({
+        status: 'success',
+        message: 'Storage account "google_drive" successfully disconnected and revoked.',
+      });
+
+      const res = await controller.disconnectStorageAccount('google_drive', 'user-1');
+
+      expect(mockDocumentsService.disconnectStorageAccount).toHaveBeenCalledWith(
+        'user-1',
+        'google_drive',
+      );
+      expect(res.status).toBe('success');
+    });
+  });
+
+  describe('handleGoogleCallback', () => {
+    it('should throw BadRequestException if state is invalid or expired', async () => {
+      mockDocumentsService.decryptOAuthState.mockReturnValue(null);
+
+      const mockReq = { headers: {} } as any;
+      const mockRes = { redirect: jest.fn() } as any;
+
+      await expect(
+        controller.handleGoogleCallback(
+          'auth-code',
+          undefined,
+          'invalid-expired-state',
+          undefined,
+          mockReq,
+          mockRes,
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

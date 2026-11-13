@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import * as crypto from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { DocumentsService } from './documents.service';
 import { PrismaService } from '../storage/prisma.service';
@@ -8,6 +9,7 @@ import { LocalStorageProvider } from './storage/local.storage-provider';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
+import { EncryptionUtil } from '../common/crypto/encryption';
 
 describe('DocumentsService', () => {
   let service: DocumentsService;
@@ -31,6 +33,8 @@ describe('DocumentsService', () => {
       findMany: jest.fn(),
       upsert: jest.fn(),
       updateMany: jest.fn(),
+      update: jest.fn(),
+      deleteMany: jest.fn(),
     },
     userProfile: {
       findUnique: jest.fn(),
@@ -265,6 +269,121 @@ describe('DocumentsService', () => {
       expect(res.status).toBe('success');
       expect(res.account.accountIdentifier).toBe('virat@gmail.com');
       expect(mockPrisma.userStorageAccount.upsert).toHaveBeenCalled();
+    });
+
+    it('should generate HMAC-signed state nonce with TTL and decrypt successfully', async () => {
+      const googleProvider = module.get<GoogleDriveStorageProvider>(GoogleDriveStorageProvider);
+      jest.spyOn(googleProvider, 'getAuthorizationUrl').mockImplementation((_redirect, state) => {
+        return `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`;
+      });
+
+      const authUrl = await service.getGoogleAuthUrl('user-123', 'http://localhost:5173/profile');
+      expect(authUrl).toContain('state=');
+
+      const urlObj = new URL(authUrl);
+      const stateParam = urlObj.searchParams.get('state');
+      expect(stateParam).toBeTruthy();
+
+      const decrypted = service.decryptOAuthState(stateParam!);
+      expect(decrypted).not.toBeNull();
+      expect(decrypted?.userId).toBe('user-123');
+      expect(decrypted?.returnUrl).toBe('http://localhost:5173/profile');
+    });
+
+    it('should reject expired OAuth state (> 10 minutes)', () => {
+      const key = 'test-encryption-key-32-characters-long!';
+
+      const expiredPayload = {
+        userId: 'user-123',
+        returnUrl: 'http://localhost:5173',
+        nonce: 'abcd-1234',
+        expiresAt: Date.now() - 60000, // 1 min ago
+      };
+      const hmac = crypto
+        .createHmac('sha256', key)
+        .update(
+          `${expiredPayload.userId}:${expiredPayload.nonce}:${expiredPayload.expiresAt}:${expiredPayload.returnUrl}`,
+        )
+        .digest('hex');
+      const expiredState = EncryptionUtil.encrypt(
+        JSON.stringify({ ...expiredPayload, sig: hmac }),
+        key,
+      );
+
+      const decrypted = service.decryptOAuthState(expiredState);
+      expect(decrypted).toBeNull();
+    });
+
+    it('should reject tampered HMAC OAuth state', () => {
+      const key = 'test-encryption-key-32-characters-long!';
+
+      const tamperedPayload = {
+        userId: 'user-attacker',
+        returnUrl: 'http://localhost:5173',
+        nonce: 'abcd-1234',
+        expiresAt: Date.now() + 600000,
+        sig: 'bad-hmac-signature-deadbeef',
+      };
+      const tamperedState = EncryptionUtil.encrypt(JSON.stringify(tamperedPayload), key);
+
+      const decrypted = service.decryptOAuthState(tamperedState);
+      expect(decrypted).toBeNull();
+    });
+
+    it('should revoke Google OAuth token and delete storage account record on disconnect', async () => {
+      const key = 'test-encryption-key-32-characters-long!';
+      const googleProvider = module.get<GoogleDriveStorageProvider>(GoogleDriveStorageProvider);
+      const revokeSpy = jest.spyOn(googleProvider, 'revokeToken').mockResolvedValue(undefined);
+
+      const creds = {
+        accessToken: 'ya29.to-revoke',
+        refreshToken: '1//refresh-to-revoke',
+      };
+      const encrypted = EncryptionUtil.encrypt(JSON.stringify(creds), key);
+
+      mockPrisma.userStorageAccount.findFirst.mockResolvedValue({
+        id: 'acc-1',
+        userId: 'user-1',
+        provider: 'google_drive',
+        credentialsEncrypted: encrypted,
+      });
+      mockPrisma.userStorageAccount.deleteMany.mockResolvedValue({ count: 1 });
+
+      const result = await service.disconnectStorageAccount('user-1', 'google_drive');
+
+      expect(result.status).toBe('success');
+      expect(revokeSpy).toHaveBeenCalledWith('1//refresh-to-revoke');
+      expect(mockPrisma.userStorageAccount.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', provider: 'google_drive' },
+      });
+    });
+
+    it('should proactively refresh token if expiry is within 5 minutes and persist to DB', async () => {
+      const googleProvider = module.get<GoogleDriveStorageProvider>(GoogleDriveStorageProvider);
+      jest.spyOn(googleProvider, 'refreshAccessToken').mockResolvedValue({
+        access_token: 'ya29.refreshed-token-proactive',
+        expires_in: 3600,
+      });
+
+      const creds = {
+        accessToken: 'ya29.old-token',
+        refreshToken: '1//valid-refresh',
+        tokenExpiry: new Date(Date.now() + 2 * 60 * 1000), // expiring in 2 minutes (< 5 min)
+        _accountId: 'acc-123',
+      };
+
+      const validToken = await googleProvider.getValidAccessToken(creds);
+
+      expect(validToken).toBe('ya29.refreshed-token-proactive');
+      expect(creds.accessToken).toBe('ya29.refreshed-token-proactive');
+      expect(mockPrisma.userStorageAccount.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'acc-123' },
+          data: expect.objectContaining({
+            credentialsEncrypted: expect.any(String),
+          }),
+        }),
+      );
     });
   });
 

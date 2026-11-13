@@ -53,9 +53,9 @@ export class AuthService {
     dto: RegisterDto,
     meta?: { ip?: string; userAgent?: string },
   ): Promise<AuthResponse> {
+    const userCount = await this.prisma.user.count();
     const edition = this.configService.get('APP_EDITION', { infer: true });
     if (edition !== 'pro') {
-      const userCount = await this.prisma.user.count();
       if (userCount >= 1) {
         this.logger.warn(
           'Blocked registration attempt in AuthService: Community Edition is locked for a single user.',
@@ -86,7 +86,7 @@ export class AuthService {
       data: {
         email: dto.email,
         passwordHash,
-        role: 'user',
+        role: userCount === 0 ? 'admin' : 'user',
         profile: {
           create: {
             name: dto.name,

@@ -11,23 +11,38 @@ export class ProfileService {
    * Retrieves profile by ID or returns the default candidate profile.
    */
   async getProfile(userId = 'default-user'): Promise<CandidateProfile<Date>> {
-    let profile = await this.prisma.userProfile.findFirst({
-      where: {
-        OR: [{ id: userId }, { userId: userId }],
-      },
+    let profile = await this.prisma.userProfile.findUnique({
+      where: { id: userId },
       include: {
-        user: { select: { email: true } },
-        documents: {
-          orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
-        },
-        experiences: {
-          orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
+        user: {
+          select: {
+            email: true,
+            documents: {
+              orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
+            },
+            experiences: {
+              orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
+            },
+          },
         },
       },
     });
 
     if (!profile) {
-      // Auto-initialize default profile for seamless out-of-the-box local usage
+      // Ensure User exists before creating UserProfile to satisfy FK constraint
+      let user = await this.prisma.user.findUnique({ where: { id: userId } });
+      if (!user) {
+        user = await this.prisma.user.upsert({
+          where: { id: userId },
+          update: {},
+          create: {
+            id: userId,
+            email: `${userId}@local.dev`,
+            role: 'user',
+          },
+        });
+      }
+
       profile = await this.prisma.userProfile.create({
         data: {
           id: userId,
@@ -38,9 +53,17 @@ export class ProfileService {
           targetSeniority: JSON.stringify(['senior']),
         },
         include: {
-          user: { select: { email: true } },
-          documents: true,
-          experiences: true,
+          user: {
+            select: {
+              email: true,
+              documents: {
+                orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
+              },
+              experiences: {
+                orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
+              },
+            },
+          },
         },
       });
     }
@@ -72,6 +95,20 @@ export class ProfileService {
       targetCompensation: dto.targetCompensation ?? null,
     };
 
+    // Ensure parent User exists
+    let user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      user = await this.prisma.user.upsert({
+        where: { id: userId },
+        update: {},
+        create: {
+          id: userId,
+          email: `${userId}@local.dev`,
+          role: 'user',
+        },
+      });
+    }
+
     const profile = await this.prisma.userProfile.upsert({
       where: { id: userId },
       create: {
@@ -80,9 +117,17 @@ export class ProfileService {
       },
       update: data,
       include: {
-        user: { select: { email: true } },
-        documents: true,
-        experiences: true,
+        user: {
+          select: {
+            email: true,
+            documents: {
+              orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
+            },
+            experiences: {
+              orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
+            },
+          },
+        },
       },
     });
 
@@ -222,14 +267,19 @@ export class ProfileService {
       createdAt?: Date;
       updatedAt?: Date;
       experiences?: Array<Record<string, unknown> & { skills: string }>;
-      user?: { email: string } | null;
+      user?: {
+        email: string;
+        experiences?: Array<Record<string, unknown> & { skills: string }>;
+        documents?: unknown[];
+      } | null;
       email?: string | null;
     },
   >(raw: T): CandidateProfile<Date> {
+    const rawExperiences = raw.user?.experiences ?? raw.experiences ?? [];
     return {
       ...raw,
       id: raw.id,
-      userId: raw.userId ?? undefined,
+      userId: raw.id,
       name: raw.name,
       email: raw.user?.email ?? raw.email ?? null,
       headline: raw.headline ?? null,
@@ -250,7 +300,7 @@ export class ProfileService {
       targetCompensation: raw.targetCompensation ?? null,
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
-      experiences: (raw.experiences ?? []).map((exp) => ({
+      experiences: rawExperiences.map((exp) => ({
         ...exp,
         skills: this.safeParseJson(exp.skills, []),
       })) as unknown as CandidateExperience<Date>[],

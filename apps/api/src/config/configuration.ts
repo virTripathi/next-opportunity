@@ -28,6 +28,7 @@ export const AppConfigSchema = z
     LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug', 'verbose']).default('log'),
     LOG_FILE_PATH: z.string().default('logs/app.log.json'),
     ENCRYPTION_KEY: z.string().default('local-dev-fallback-key-32chars-min!'),
+    EXTENSION_API_KEY: z.string().default('dev-extension-key-32chars-min-security!'),
     APP_EDITION: z.enum(['community', 'pro']).default('community'),
 
     // Authentication (JWT & Security)
@@ -70,7 +71,7 @@ export const AppConfigSchema = z
     RANKING_PROVIDER: RankingProviderSchema.default('baseline'),
     LLM_HARNESS: LlmHarnessSchema.default('custom'),
     RANKING_FALLBACK_TO_BASELINE: BooleanEnvSchema(true),
-    LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+    LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(180000),
 
     // Ranking Funnel Weights & Thresholds (Stage 2 Coarse Matcher)
     RANKING_WEIGHT_SKILLS: z.coerce.number().min(0).max(1).default(0.45),
@@ -109,6 +110,47 @@ export const AppConfigSchema = z
         path: ['GEMINI_API_KEY'],
         message: 'GEMINI_API_KEY is required when RANKING_PROVIDER is "gemini"',
       });
+    }
+
+    if (data.NODE_ENV === 'production') {
+      const DEFAULT_JWT = 'dev-jwt-secret-min-32-chars-long-security-key!';
+      const DEFAULT_ENC = 'local-dev-fallback-key-32chars-min!';
+      const DEFAULT_EXT = 'dev-extension-key-32chars-min-security!';
+
+      if (!data.JWT_SECRET || data.JWT_SECRET === DEFAULT_JWT || data.JWT_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_SECRET'],
+          message:
+            'JWT_SECRET must be explicitly set with a unique 32+ character secret in production (do not use dev default)',
+        });
+      }
+
+      if (
+        !data.ENCRYPTION_KEY ||
+        data.ENCRYPTION_KEY === DEFAULT_ENC ||
+        data.ENCRYPTION_KEY.length < 32
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ENCRYPTION_KEY'],
+          message:
+            'ENCRYPTION_KEY must be explicitly set with a unique 32+ character key in production (do not use dev default)',
+        });
+      }
+
+      if (
+        !data.EXTENSION_API_KEY ||
+        data.EXTENSION_API_KEY === DEFAULT_EXT ||
+        data.EXTENSION_API_KEY.length < 32
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['EXTENSION_API_KEY'],
+          message:
+            'EXTENSION_API_KEY must be explicitly set with a unique 32+ character key in production (do not use dev default)',
+        });
+      }
     }
   });
 

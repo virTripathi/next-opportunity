@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import * as crypto from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
@@ -295,7 +296,19 @@ export class DocumentsService {
     const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
     let state: string | undefined;
     if (userId || returnUrl) {
-      state = EncryptionUtil.encrypt(JSON.stringify({ userId, returnUrl }), this.encryptionKey);
+      const nonce = crypto.randomBytes(16).toString('hex');
+      const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes TTL
+      const payload = {
+        userId,
+        returnUrl,
+        nonce,
+        expiresAt,
+      };
+      const hmac = crypto
+        .createHmac('sha256', this.encryptionKey)
+        .update(`${userId ?? ''}:${nonce}:${expiresAt}:${returnUrl ?? ''}`)
+        .digest('hex');
+      state = EncryptionUtil.encrypt(JSON.stringify({ ...payload, sig: hmac }), this.encryptionKey);
     }
     return googleProvider.getAuthorizationUrl(redirectUri, state);
   }
@@ -303,7 +316,35 @@ export class DocumentsService {
   decryptOAuthState(state: string): { userId?: string; returnUrl?: string } | null {
     try {
       const decrypted = EncryptionUtil.decrypt(state, this.encryptionKey);
-      return JSON.parse(decrypted);
+      const data = JSON.parse(decrypted) as {
+        userId?: string;
+        returnUrl?: string;
+        nonce?: string;
+        expiresAt?: number;
+        sig?: string;
+      };
+
+      // Check TTL (10-minute validity)
+      if (data.expiresAt && Date.now() > data.expiresAt) {
+        this.logger.warn('OAuth state has expired (10-minute TTL exceeded)');
+        return null;
+      }
+
+      // Verify HMAC signature if nonce, expiresAt, and sig are present
+      if (data.sig && data.nonce && data.expiresAt) {
+        const expectedHmac = crypto
+          .createHmac('sha256', this.encryptionKey)
+          .update(`${data.userId ?? ''}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`)
+          .digest('hex');
+        const sigBuf = Buffer.from(data.sig, 'hex');
+        const expectedBuf = Buffer.from(expectedHmac, 'hex');
+        if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+          this.logger.warn('OAuth state HMAC signature mismatch');
+          return null;
+        }
+      }
+
+      return { userId: data.userId, returnUrl: data.returnUrl };
     } catch (err) {
       this.logger.warn(`Failed to decrypt OAuth state: ${err}`);
       return null;
@@ -411,11 +452,51 @@ export class DocumentsService {
 
     try {
       const decrypted = EncryptionUtil.decrypt(account.credentialsEncrypted, this.encryptionKey);
-      return JSON.parse(decrypted) as Record<string, unknown>;
+      const parsed = JSON.parse(decrypted) as Record<string, unknown>;
+      return {
+        ...parsed,
+        _accountId: account.id,
+        _userId: account.userId,
+      };
     } catch (err) {
       this.logger.error(`Failed to decrypt credentials for provider ${provider}: ${err}`);
       return undefined;
     }
+  }
+
+  async disconnectStorageAccount(userId: string, provider: string) {
+    const account = await this.prisma.userStorageAccount.findFirst({
+      where: { userId, provider },
+    });
+    if (!account) {
+      throw new NotFoundException(`No connected storage account found for provider "${provider}"`);
+    }
+
+    if (provider === 'google_drive') {
+      try {
+        const creds = await this.getDecryptedCredentials(userId, provider);
+        const token =
+          (creds as GoogleDriveCredentials | undefined)?.refreshToken ||
+          (creds as GoogleDriveCredentials | undefined)?.accessToken;
+        if (token) {
+          const googleProvider = this.storageRegistry.get(
+            'google_drive',
+          ) as GoogleDriveStorageProvider;
+          await googleProvider.revokeToken(token);
+        }
+      } catch (err) {
+        this.logger.warn(`Could not revoke credentials for provider ${provider}: ${err}`);
+      }
+    }
+
+    await this.prisma.userStorageAccount.deleteMany({
+      where: { userId, provider },
+    });
+
+    return {
+      status: 'success',
+      message: `Storage account "${provider}" successfully disconnected and revoked.`,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -787,17 +868,15 @@ ${gapsList}
       provider instanceof GoogleDriveStorageProvider &&
       creds?.accessToken
     ) {
-      const rootFolderId = await provider.getOrCreateAppFolder(
-        creds.accessToken,
-        'NextOpportunity',
-      );
+      const validToken = await provider.getValidAccessToken(creds);
+      const rootFolderId = await provider.getOrCreateAppFolder(validToken, 'NextOpportunity');
       const appsFolderId = await provider.getOrCreateAppFolder(
-        creds.accessToken,
+        validToken,
         'Applications',
         rootFolderId,
       );
       const parentFolderId = await provider.getOrCreateAppFolder(
-        creds.accessToken,
+        validToken,
         folderName,
         appsFolderId,
       );
@@ -873,17 +952,15 @@ ${gapsList}
       creds?.accessToken
     ) {
       try {
-        const rootFolderId = await provider.getOrCreateAppFolder(
-          creds.accessToken,
-          'NextOpportunity',
-        );
+        const validToken = await provider.getValidAccessToken(creds);
+        const rootFolderId = await provider.getOrCreateAppFolder(validToken, 'NextOpportunity');
         const appsFolderId = await provider.getOrCreateAppFolder(
-          creds.accessToken,
+          validToken,
           'Applications',
           rootFolderId,
         );
         const parentFolderId = await provider.getOrCreateAppFolder(
-          creds.accessToken,
+          validToken,
           folderName,
           appsFolderId,
         );

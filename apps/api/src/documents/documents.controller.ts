@@ -327,8 +327,11 @@ export class DocumentsController {
 
     if (state) {
       const decrypted = this.documentsService.decryptOAuthState(state);
-      if (decrypted?.userId) userId = decrypted.userId;
-      if (decrypted?.returnUrl) returnUrl = decrypted.returnUrl;
+      if (!decrypted) {
+        throw new BadRequestException('Invalid or expired OAuth state parameter');
+      }
+      if (decrypted.userId) userId = decrypted.userId;
+      if (decrypted.returnUrl) returnUrl = decrypted.returnUrl;
     }
 
     // Fallback: If returnUrl is missing, resolve from referer header or default to frontend origin
@@ -349,7 +352,7 @@ export class DocumentsController {
       throw new UnauthorizedException('Authentication required to link Google Drive');
     }
 
-    const result = await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
+    await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
 
     // OWASP A01: Defend against Open Redirect by validating returnUrl against trusted origins
     const safeTargetUrl =
@@ -622,5 +625,26 @@ export class DocumentsController {
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async listStorageAccounts(@CurrentUser('id') userId: string) {
     return this.documentsService.listStorageAccounts(userId);
+  }
+
+  @Delete('storage-accounts/:provider')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Disconnect storage account and revoke access',
+    description:
+      'Revokes granted OAuth tokens with upstream provider (e.g. Google) and deletes the stored account credentials.',
+  })
+  @ApiParam({ name: 'provider', description: 'Storage provider identifier (e.g., google_drive)' })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Storage account disconnected and revoked successfully',
+  })
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Storage account not found', 'NOT_FOUND')
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async disconnectStorageAccount(
+    @Param('provider') provider: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.documentsService.disconnectStorageAccount(userId, provider);
   }
 }

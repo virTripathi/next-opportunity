@@ -137,26 +137,11 @@ export class PrismaJobRepository implements JobRepository {
   async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobRecord[]> {
     const { userId, minScore, limit = 50, offset = 0 } = options;
 
-    let profileId: string | undefined = undefined;
-    if (userId) {
-      const profile = await this.prisma.userProfile.findFirst({
-        where: { OR: [{ id: userId }, { userId }] },
-        select: { id: true },
-      });
-      if (profile) {
-        profileId = profile.id;
-      }
-    }
-
     const rows = await this.prisma.jobScore.findMany({
       where: {
         ...(userId
           ? {
-              OR: [
-                { userId },
-                ...(profileId && profileId !== userId ? [{ userId: profileId }] : []),
-                { userId: null },
-              ],
+              OR: [{ userId }, { userId: null }],
             }
           : {}),
         ...(minScore !== undefined ? { score: { gte: minScore } } : {}),

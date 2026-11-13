@@ -6,6 +6,11 @@ describe('ProfileService', () => {
   let service: ProfileService;
 
   const mockPrisma = {
+    user: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+      create: jest.fn(),
+    },
     userProfile: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
@@ -23,6 +28,11 @@ describe('ProfileService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrisma.user.findUnique.mockResolvedValue({ id: 'user-1', email: 'virat@example.com' });
+    mockPrisma.user.upsert.mockResolvedValue({
+      id: 'default-user',
+      email: 'default-user@local.dev',
+    });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [ProfileService, { provide: PrismaService, useValue: mockPrisma }],
@@ -33,7 +43,7 @@ describe('ProfileService', () => {
 
   describe('getProfile', () => {
     it('should return deserialized profile when found', async () => {
-      mockPrisma.userProfile.findFirst.mockResolvedValue({
+      mockPrisma.userProfile.findUnique.mockResolvedValue({
         id: 'user-1',
         name: 'Virat Tripathi',
         user: { email: 'virat@example.com' },
@@ -66,7 +76,7 @@ describe('ProfileService', () => {
     });
 
     it('should auto-create default profile if not found', async () => {
-      mockPrisma.userProfile.findFirst.mockResolvedValue(null);
+      mockPrisma.userProfile.findUnique.mockResolvedValue(null);
       mockPrisma.userProfile.create.mockResolvedValue({
         id: 'default-user',
         name: 'Candidate',
@@ -133,7 +143,7 @@ describe('ProfileService', () => {
 
   describe('experiences', () => {
     it('should add work experience with short notes and skills', async () => {
-      mockPrisma.userProfile.findFirst.mockResolvedValue({
+      mockPrisma.userProfile.findUnique.mockResolvedValue({
         id: 'user-1',
         relocationLocations: '[]',
         targetWorkTypes: '[]',

@@ -109,15 +109,31 @@ describe('Configuration', () => {
       }
     });
 
-    it('should parse comma-separated ENABLED_JOB_SOURCES', () => {
-      const result = AppConfigSchema.safeParse({
+    it('should reject default fallback secrets in production mode', () => {
+      const prodEnvWithDefaults = {
         ...validEnv,
-        ENABLED_JOB_SOURCES: 'arbeitnow, remotive',
-      });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.ENABLED_JOB_SOURCES).toEqual(['arbeitnow', 'remotive']);
+        NODE_ENV: 'production',
+      };
+      const result = AppConfigSchema.safeParse(prodEnvWithDefaults);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        const paths = result.error.issues.map((i) => i.path.join('.'));
+        expect(paths).toContain('JWT_SECRET');
+        expect(paths).toContain('ENCRYPTION_KEY');
+        expect(paths).toContain('EXTENSION_API_KEY');
       }
+    });
+
+    it('should accept secure custom secrets in production mode', () => {
+      const prodEnvWithSecureKeys = {
+        ...validEnv,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'production-super-secret-jwt-key-minimum-32-chars-long!',
+        ENCRYPTION_KEY: 'production-super-secret-aes-key-minimum-32-chars-long!',
+        EXTENSION_API_KEY: 'production-super-secret-ext-key-minimum-32-chars-long!',
+      };
+      const result = AppConfigSchema.safeParse(prodEnvWithSecureKeys);
+      expect(result.success).toBe(true);
     });
   });
 

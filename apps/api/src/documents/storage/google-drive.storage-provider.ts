@@ -8,12 +8,17 @@ import {
 } from '../contracts/storage-provider.interface';
 import { HttpClientService } from '../../common/http/http-client.service';
 import { PdfParserService } from '../extraction/pdf-parser.service';
+import { PrismaService } from '../../storage/prisma.service';
+import { EncryptionUtil } from '../../common/crypto/encryption';
 
 export interface GoogleDriveCredentials extends Record<string, unknown> {
   accessToken: string;
   refreshToken?: string;
   tokenExpiry?: string | Date;
   appFolderId?: string;
+  _accountId?: string;
+  _userId?: string;
+  accountId?: string;
 }
 
 /**
@@ -31,6 +36,7 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     private readonly configService: ConfigService<AppConfig, true>,
     @Optional() httpClient?: HttpClientService,
     @Optional() private pdfParser?: PdfParserService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {
     this.httpClient = httpClient ?? new HttpClientService();
     if (!this.pdfParser) {
@@ -148,25 +154,66 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   }
 
   /**
-   * Resolves a valid access token, automatically refreshing if expired.
+   * Resolves a valid access token, automatically refreshing if expiring or expired.
+   * Proactively refreshes when within 5 minutes of expiration and updates UserStorageAccount in DB.
    */
-  private async getValidAccessToken(creds?: Record<string, unknown>): Promise<string> {
+  async getValidAccessToken(creds?: Record<string, unknown>): Promise<string> {
     const credentials = creds as GoogleDriveCredentials | undefined;
     if (!credentials?.accessToken) {
       throw new Error('Google Drive access token is required for storage operations');
     }
 
-    const isExpired =
-      credentials.tokenExpiry && new Date(credentials.tokenExpiry).getTime() < Date.now() + 60000;
+    const expiryTime = credentials.tokenExpiry ? new Date(credentials.tokenExpiry).getTime() : 0;
+    const isExpiringSoon = expiryTime > 0 && expiryTime < Date.now() + 5 * 60 * 1000;
 
-    if (isExpired && credentials.refreshToken) {
-      this.logger.log('Access token expired. Refreshing Google OAuth token...');
+    if (isExpiringSoon && credentials.refreshToken) {
+      this.logger.log('Access token expiring soon or expired. Refreshing Google OAuth token...');
       const refreshed = await this.refreshAccessToken(credentials.refreshToken);
       credentials.accessToken = refreshed.access_token;
       credentials.tokenExpiry = new Date(Date.now() + refreshed.expires_in * 1000);
+
+      const accountId = (credentials._accountId || credentials.accountId) as string | undefined;
+      if (this.prisma && accountId) {
+        try {
+          const encryptionKey = this.configService.get('ENCRYPTION_KEY', { infer: true });
+          const toStore: GoogleDriveCredentials = {
+            accessToken: credentials.accessToken,
+            refreshToken: credentials.refreshToken,
+            tokenExpiry: credentials.tokenExpiry,
+            appFolderId: credentials.appFolderId,
+          };
+          const encrypted = EncryptionUtil.encrypt(JSON.stringify(toStore), encryptionKey);
+          await this.prisma.userStorageAccount.update({
+            where: { id: accountId },
+            data: { credentialsEncrypted: encrypted },
+          });
+          this.logger.log(`Persisted refreshed Google OAuth token for account ${accountId}`);
+        } catch (err) {
+          this.logger.error(`Failed to persist refreshed Google credentials: ${err}`);
+        }
+      }
     }
 
     return credentials.accessToken;
+  }
+
+  /**
+   * Revokes an access or refresh token with Google upstream OAuth server.
+   */
+  async revokeToken(token: string): Promise<void> {
+    try {
+      await this.httpClient.post(
+        `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
+        null,
+        {
+          serviceName: 'Google-TokenRevoke',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        },
+      );
+      this.logger.log('Successfully revoked Google OAuth token');
+    } catch (err) {
+      this.logger.warn(`Failed to revoke Google OAuth token with upstream: ${err}`);
+    }
   }
 
   /**

@@ -251,7 +251,7 @@ export class SearchController {
    * Manually triggers the worker to process a batch of unranked jobs.
    * Restricted to admin users to prevent resource exhaustion / DoS (OWASP A04).
    */
-  @Roles('user')
+  @Roles('admin')
   @Post('ranking/process')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
