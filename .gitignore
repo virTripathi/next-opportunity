@@ -13,9 +13,12 @@ build/
 
 # Database files
 *.db
+*.db-*
 *.sqlite
 *.sqlite3
+*.sqlite-*
 prisma/*.db
+**/prisma/data/
 
 # Logs
 logs/
