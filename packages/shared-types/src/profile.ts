@@ -4,7 +4,8 @@ export type EmploymentType = 'full_time' | 'part_time' | 'b2b' | 'contract' | 'i
 
 export interface CandidateSkill {
   name: string;
-  category?: 'language' | 'framework' | 'database' | 'cloud_devops' | 'architecture' | 'tools' | 'other';
+  category?:
+    'language' | 'framework' | 'database' | 'cloud_devops' | 'architecture' | 'tools' | 'other';
   years?: number;
   contextSnippet?: string;
 }

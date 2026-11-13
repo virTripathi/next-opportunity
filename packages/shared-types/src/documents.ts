@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { WorkMode, Seniority, EmploymentType, CandidateSkill, CandidateExperience, CandidateProfile } from './profile';
+import {
+  WorkMode,
+  Seniority,
+  EmploymentType,
+  CandidateSkill,
+  CandidateExperience,
+  CandidateProfile,
+} from './profile';
 
 export type StorageProviderType = 'google_drive' | 'local';
 

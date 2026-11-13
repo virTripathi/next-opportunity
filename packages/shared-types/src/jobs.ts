@@ -82,3 +82,36 @@ export interface SearchPreferences<TDate = Date | string> {
   createdAt?: TDate;
   updatedAt?: TDate;
 }
+
+export type ApplicationStatus = 'SAVED' | 'APPLIED' | 'INTERVIEWING' | 'OFFERED' | 'REJECTED';
+
+export interface JobApplicationRecord<TDate = Date | string> {
+  id: string;
+  userId: string;
+  jobId: string;
+  status: ApplicationStatus;
+  appliedAt: TDate | null;
+  notes: string | null;
+  createdAt: TDate;
+  updatedAt: TDate;
+  job: JobRecord<TDate>;
+}
+
+export interface TrackApplicationDto {
+  jobId: string;
+  status?: ApplicationStatus;
+  notes?: string;
+  appliedAt?: string | Date;
+}
+
+export interface UpdateApplicationDto {
+  status?: ApplicationStatus;
+  notes?: string;
+  appliedAt?: string | Date;
+}
+
+export interface TailoredPitchResponse {
+  jobId: string;
+  pitchMarkdown: string;
+  keyStrengths: string[];
+}

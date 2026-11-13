@@ -34,12 +34,18 @@ model User {
   updatedAt DateTime @updatedAt
 
   // Relationships
-  profile       UserProfile?
-  refreshTokens RefreshToken[]
-  authSessions  AuthSession[]
-  savedJobs     Job[]
-  feedbacks     JobFeedback[]
-  missedReports MissedJobReport[]
+  profile         UserProfile?
+  refreshTokens   RefreshToken[]
+  authSessions    AuthSession[]
+  savedJobs       Job[]
+  feedbacks       JobFeedback[]
+  missedReports   MissedJobReport[]
+  storageAccounts UserStorageAccount[]
+  documents       UserDocument[]
+  experiences     UserExperience[]
+  preferences     SearchPreferences[]
+  scores          JobScore[]
+  jobApplications JobApplication[]
 }
 
 model RefreshToken {
@@ -75,9 +81,8 @@ model AuthSession {
 // ---------------------------------------------------------------------------
 
 model UserProfile {
-  id       String  @id @default(uuid())
-  userId   String? @unique
-  user     User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String @id
+  user     User   @relation(fields: [id], references: [id], onDelete: Cascade)
   name     String
   headline String? // e.g. "Senior Backend Engineer | Distributed Systems"
   bio      String? // Personal narrative, tone/voice preferences
@@ -106,13 +111,6 @@ model UserProfile {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
-  // Relationships
-  documents       UserDocument[]
-  experiences     UserExperience[]
-  storageAccounts UserStorageAccount[]
-  preferences     SearchPreferences[]
-  scores          JobScore[]
 }
 
 // ---------------------------------------------------------------------------
@@ -121,9 +119,9 @@ model UserProfile {
 // ---------------------------------------------------------------------------
 
 model UserStorageAccount {
-  id     String      @id @default(uuid())
+  id     String @id @default(uuid())
   userId String
-  user   UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   provider          String // "google_drive" | "local"
   accountIdentifier String // Google account email or local alias
@@ -146,9 +144,9 @@ model UserStorageAccount {
 // ---------------------------------------------------------------------------
 
 model UserDocument {
-  id     String      @id @default(uuid())
+  id     String @id @default(uuid())
   userId String
-  user   UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Classification
   type       String // "cv" | "cover_letter_draft" | "portfolio" | "other"
@@ -184,9 +182,9 @@ model UserDocument {
 // ---------------------------------------------------------------------------
 
 model UserExperience {
-  id     String      @id @default(uuid())
+  id     String @id @default(uuid())
   userId String
-  user   UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   type           String  @default("job") // "job" | "project" | "contract" | "open_source"
   title          String // Role or Project Title
@@ -219,9 +217,9 @@ model UserExperience {
 // ---------------------------------------------------------------------------
 
 model SearchPreferences {
-  id     String       @id @default(uuid())
+  id     String @id @default(uuid())
   userId String?
-  user   UserProfile? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
   name   String       @default("default")
 
   // Stored as JSON strings (SQLite has no native JSON column; we serialize/deserialize in the repository)
@@ -271,6 +269,7 @@ model Job {
   scores        JobScore[]
   sourceResults SourceRunResult[]
   feedbacks     JobFeedback[]
+  applications  JobApplication[]
 
   @@index([sourceId, sourceJobId])
   @@index([deduplicationKey])
@@ -327,11 +326,11 @@ model SourceRunResult {
 // ---------------------------------------------------------------------------
 
 model JobScore {
-  id                    String       @id @default(uuid())
+  id                    String   @id @default(uuid())
   jobId                 String
-  job                   Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  job                   Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
   userId                String?
-  user                  UserProfile? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   coarseScore           Float? // Score from Stage 2 Local NLP filter
   score                 Float // 0.0 – 1.0
   explanation           String
@@ -394,4 +393,27 @@ model MissedJobReport {
   @@index([status])
   @@index([createdAt])
 }
+
+// ---------------------------------------------------------------------------
+// Persistent Job Application Tracking Pipeline (CORE-002)
+// ---------------------------------------------------------------------------
+
+model JobApplication {
+  id        String    @id @default(uuid())
+  userId    String
+  jobId     String
+  status    String    @default("SAVED") // SAVED | APPLIED | INTERVIEWING | OFFERED | REJECTED
+  appliedAt DateTime?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId])
+  @@index([jobId])
+  @@index([status])
+}
+
 

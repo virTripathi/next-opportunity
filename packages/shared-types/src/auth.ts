@@ -45,4 +45,3 @@ export interface AuthStatusResponse {
   hasAdmin: boolean;
   userCount: number;
 }
-

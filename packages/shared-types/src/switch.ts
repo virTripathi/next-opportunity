@@ -18,12 +18,7 @@ export interface MissedJobDomSnapshot {
 export type SwitchWorkflowType = 'AUTO_PR_PARSER' | 'FEEDBACK_TRIAGE' | 'SRE_HEALTH_CHECK';
 
 export type SwitchWorkflowStatus =
-  | 'QUEUED'
-  | 'ANALYZING'
-  | 'EXECUTING'
-  | 'WAITING_APPROVAL'
-  | 'COMPLETED'
-  | 'FAILED';
+  'QUEUED' | 'ANALYZING' | 'EXECUTING' | 'WAITING_APPROVAL' | 'COMPLETED' | 'FAILED';
 
 export interface SwitchParserJobRequest {
   id: string;
@@ -53,10 +48,7 @@ export interface SwitchParserJobResult {
 }
 
 export type FeedbackTriageCategory =
-  | 'ONTOLOGY_GAP'
-  | 'PARSER_TRUNCATION'
-  | 'LLM_SCORING_BIAS'
-  | 'USER_MISUNDERSTANDING';
+  'ONTOLOGY_GAP' | 'PARSER_TRUNCATION' | 'LLM_SCORING_BIAS' | 'USER_MISUNDERSTANDING';
 
 export interface SwitchFeedbackTriageRequest {
   jobId: string;
@@ -83,4 +75,3 @@ export interface SwitchFeedbackTriageResult {
   confidence: number;
   slackThreadTs?: string;
 }
-

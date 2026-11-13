@@ -88,4 +88,3 @@ export interface JobFeedbackPayload {
   pageMarkdown: string;
   domSnapshot?: MissedJobDomSnapshot | string;
 }
-
