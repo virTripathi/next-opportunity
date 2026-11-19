@@ -47,6 +47,29 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     if (regexMatch) jobId = regexMatch[1];
   }
 
+  // Active list item card fallback if jobId is not in URL
+  if (!jobId) {
+    const activeCard =
+      document.querySelector('.jobs-search-results-list__list-item--active') ||
+      document.querySelector('.job-card-container--active') ||
+      document.querySelector('.job-card-list--is-active') ||
+      document.querySelector('li.jobs-search-results__list-item--active') ||
+      document.querySelector('[data-occludable-job-id].active') ||
+      document.querySelector('[data-occludable-job-id].selected') ||
+      document.querySelector('li[data-occludable-job-id][aria-current="true"]');
+    if (activeCard) {
+      jobId =
+        activeCard.getAttribute('data-occludable-job-id') ||
+        activeCard.getAttribute('data-job-id') ||
+        activeCard.querySelector('[data-job-id]')?.getAttribute('data-job-id') ||
+        activeCard
+          .querySelector('a[href*="/jobs/view/"]')
+          ?.getAttribute('href')
+          ?.match(/\/jobs\/view\/(\d+)/i)?.[1] ||
+        null;
+    }
+  }
+
   // 2. Identify the Active Job Details Container
   // Supports modern Scaffold layout, legacy class names, and SDUI containers
   const detailsPane: Element =
@@ -71,15 +94,22 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
     document.documentElement;
 
   // 3. Extract Job ID from detailsPane link if not found in URL yet
-  if (!jobId) {
-    const viewLink =
-      detailsPane.querySelector('a[href*="/jobs/view/"]') ||
-      document.querySelector('a[href*="/jobs/view/"]');
-    if (viewLink) {
-      const match = viewLink.getAttribute('href')?.match(/\/jobs\/view\/(\d+)/i);
-      if (match) jobId = match[1];
-    }
+  let detailsPaneJobId: string | null = null;
+  const viewLink =
+    detailsPane.querySelector('a[href*="/jobs/view/"]') ||
+    document.querySelector('.scaffold-layout__detail a[href*="/jobs/view/"]') ||
+    document.querySelector('a[href*="/jobs/view/"]');
+  if (viewLink) {
+    const match = viewLink.getAttribute('href')?.match(/\/jobs\/view\/(\d+)/i);
+    if (match) detailsPaneJobId = match[1];
   }
+
+  if (!jobId && detailsPaneJobId) {
+    jobId = detailsPaneJobId;
+  }
+
+  // Detect whether detailsPane has not yet caught up to the selected jobId
+  const detailsPaneIsStale = Boolean(jobId && detailsPaneJobId && jobId !== detailsPaneJobId);
 
   // 4. Extract Job Title
   let title = '';
@@ -98,18 +128,21 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   }
 
   // SDUI & Semantic link title (e.g. <a href=".../jobs/view/4258059731/...">Fullstack Javascript Engineer...</a>)
-  if (!title) {
+  if (!title && !detailsPaneIsStale) {
     const sduiTitleLink = detailsPane.querySelector('a[href*="/jobs/view/"]');
     if (sduiTitleLink) {
-      const txt = sduiTitleLink.textContent?.trim();
-      if (txt && !GENERIC_TITLES.has(txt.toLowerCase()) && txt.length > 3) {
-        title = txt;
+      const match = sduiTitleLink.getAttribute('href')?.match(/\/jobs\/view\/(\d+)/i);
+      if (!jobId || !match || match[1] === jobId) {
+        const txt = sduiTitleLink.textContent?.trim();
+        if (txt && !GENERIC_TITLES.has(txt.toLowerCase()) && txt.length > 3) {
+          title = txt;
+        }
       }
     }
   }
 
-  // Heading & Class selectors
-  if (!title) {
+  // Heading & Class selectors (only if detailsPane is not stale)
+  if (!title && !detailsPaneIsStale) {
     const titleSelectors = [
       '.job-details-jobs-unified-top-card__job-title',
       '.jobs-unified-top-card__job-title',
@@ -196,8 +229,9 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   // 5. Extract Company Name
   let company = '';
 
-  // Top-card company selectors
-  const companySelectors = [
+  // Top-card company selectors (only if detailsPane is not stale)
+  if (!detailsPaneIsStale) {
+    const companySelectors = [
     '.job-details-jobs-unified-top-card__company-name a',
     '.job-details-jobs-unified-top-card__company-name',
     '.jobs-unified-top-card__company-name a',
@@ -253,6 +287,7 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
       if (parsed) company = parsed;
     }
   }
+  }
 
   // Fallback to active card in left list
   if (!company && jobId) {
@@ -269,31 +304,33 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   }
 
   // Fallback to document title parsed company
-  if (!company && titleCompanyFromDoc) {
+  if (!company && titleCompanyFromDoc && !detailsPaneIsStale) {
     company = titleCompanyFromDoc.company;
   }
 
   // 6. Extract Location
   let location: string | null = null;
-  const locationEl = detailsPane.querySelector('span.l4jgeo');
-  if (locationEl && locationEl.textContent) {
-    location = locationEl.textContent.trim();
-  }
+  if (!detailsPaneIsStale) {
+    const locationEl = detailsPane.querySelector('span.l4jgeo');
+    if (locationEl && locationEl.textContent) {
+      location = locationEl.textContent.trim();
+    }
 
-  if (!location) {
-    const locationSelectors = [
-      '.job-details-jobs-unified-top-card__primary-description-container',
-      '.job-details-jobs-unified-top-card__bullet',
-      '.jobs-unified-top-card__bullet',
-      '.topcard__flavor--bullet',
-    ];
-    for (const sel of locationSelectors) {
-      const el = detailsPane.querySelector(sel);
-      const txt = el?.textContent?.trim();
-      if (txt) {
-        const parts = txt.split(/·|•/);
-        location = parts[0]?.trim() || txt;
-        break;
+    if (!location) {
+      const locationSelectors = [
+        '.job-details-jobs-unified-top-card__primary-description-container',
+        '.job-details-jobs-unified-top-card__bullet',
+        '.jobs-unified-top-card__bullet',
+        '.topcard__flavor--bullet',
+      ];
+      for (const sel of locationSelectors) {
+        const el = detailsPane.querySelector(sel);
+        const txt = el?.textContent?.trim();
+        if (txt) {
+          const parts = txt.split(/·|•/);
+          location = parts[0]?.trim() || txt;
+          break;
+        }
       }
     }
   }
@@ -411,46 +448,49 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   }
 
   // 9. Extract Description
-  const descEl =
-    detailsPane.querySelector('#job-details') ||
-    document.querySelector('#job-details') ||
-    detailsPane.querySelector('.jobs-description-content__text') ||
-    detailsPane.querySelector('.jobs-description__content') ||
-    detailsPane.querySelector('.jobs-box__html-content') ||
-    detailsPane.querySelector('.jobs-description') ||
-    detailsPane.querySelector('.show-more-less-html__markup');
+  let description: string | null = null;
+  if (!detailsPaneIsStale) {
+    const descEl =
+      detailsPane.querySelector('#job-details') ||
+      document.querySelector('#job-details') ||
+      detailsPane.querySelector('.jobs-description-content__text') ||
+      detailsPane.querySelector('.jobs-description__content') ||
+      detailsPane.querySelector('.jobs-box__html-content') ||
+      detailsPane.querySelector('.jobs-description') ||
+      detailsPane.querySelector('.show-more-less-html__markup');
 
-  let description = descEl?.textContent?.trim() || null;
+    description = descEl?.textContent?.trim() || null;
 
-  if (!description) {
-    // Search both detailsPane and document for "About the job" or "About the role" heading
-    const candidateNodes = Array.from(document.querySelectorAll('h1, h2, h3, h4, p, span, div'));
-    for (const node of candidateNodes) {
-      const headingText = (node.textContent || '').trim().toLowerCase();
-      if (
-        headingText === 'about the job' ||
-        headingText.startsWith('about the job') ||
-        headingText === 'about the role'
-      ) {
-        const container =
-          node.closest('section') ||
-          node.closest('article') ||
-          node.parentElement?.parentElement ||
-          node.parentElement;
-        const text = container?.textContent?.trim() || '';
-        if (text.length > 100) {
-          description = text;
-          break;
+    if (!description) {
+      // Search both detailsPane and document for "About the job" or "About the role" heading
+      const candidateNodes = Array.from(document.querySelectorAll('h1, h2, h3, h4, p, span, div'));
+      for (const node of candidateNodes) {
+        const headingText = (node.textContent || '').trim().toLowerCase();
+        if (
+          headingText === 'about the job' ||
+          headingText.startsWith('about the job') ||
+          headingText === 'about the role'
+        ) {
+          const container =
+            node.closest('section') ||
+            node.closest('article') ||
+            node.parentElement?.parentElement ||
+            node.parentElement;
+          const text = container?.textContent?.trim() || '';
+          if (text.length > 100) {
+            description = text;
+            break;
+          }
         }
       }
     }
-  }
 
-  if (description) {
-    description = description
-      .replace(/^About the job\s*/i, '')
-      .replace(/^About the role\s*/i, '')
-      .trim();
+    if (description) {
+      description = description
+        .replace(/^About the job\s*/i, '')
+        .replace(/^About the role\s*/i, '')
+        .trim();
+    }
   }
 
   // Must have a title and (company or description or URL)

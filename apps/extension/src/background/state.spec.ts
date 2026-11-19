@@ -76,4 +76,78 @@ describe('Background Session State Store', () => {
     await clearTabState(99);
     expect(await getTabState(99)).toBeNull();
   });
+
+  it('should clear saveResult and ranking when setting state for a different job', async () => {
+    // 1. Initial job evaluated and ranked
+    await setTabState(10, {
+      status: 'completed',
+      url: 'https://www.linkedin.com/jobs/view/111/',
+      detection: {
+        isJobPage: true,
+        confidence: 95,
+        job: {
+          canonicalUrl: 'https://www.linkedin.com/jobs/view/111/',
+          sourceJobId: '111',
+          title: 'Frontend Engineer',
+          company: 'Acme Corp',
+          confidence: 95,
+          extractor: 'adapter',
+        },
+        reasons: [],
+      },
+      saveResult: {
+        success: true,
+        job: {
+          id: 'job-1',
+          canonicalUrl: 'https://www.linkedin.com/jobs/view/111/',
+          title: 'Frontend Engineer',
+          company: 'Acme Corp',
+          ownerUserId: 'user-1',
+          isNew: false,
+        },
+        ranking: {
+          rankingVersion: '1.0',
+          score: 0.88,
+          verdict: 'STRONG_MATCH',
+          explanation: 'Great match for frontend engineering',
+          matchedSkills: ['React', 'TypeScript'],
+          missingSkills: [],
+        },
+      },
+      isFromDb: false,
+    });
+
+    let state = await getTabState(10);
+    expect(state?.saveResult).not.toBeNull();
+    expect(state?.saveResult?.ranking?.score).toBe(0.88);
+
+    // 2. User changes job on LinkedIn to job 222
+    // State is updated with saveResult: null for the new job
+    await setTabState(10, {
+      status: 'detected',
+      url: 'https://www.linkedin.com/jobs/view/222/',
+      detection: {
+        isJobPage: true,
+        confidence: 95,
+        job: {
+          canonicalUrl: 'https://www.linkedin.com/jobs/view/222/',
+          sourceJobId: '222',
+          title: 'Staff Platform Architect',
+          company: 'Globex Corp',
+          confidence: 95,
+          extractor: 'adapter',
+        },
+        reasons: [],
+      },
+      saveResult: null,
+      isFromDb: false,
+    });
+
+    state = await getTabState(10);
+    expect(state?.detection?.job?.sourceJobId).toBe('222');
+    expect(state?.detection?.job?.title).toBe('Staff Platform Architect');
+    expect(state?.saveResult).toBeNull();
+    expect(state?.isFromDb).toBe(false);
+    expect(state?.status).toBe('detected');
+  });
 });

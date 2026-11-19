@@ -162,6 +162,123 @@ describe('detectJobPage & Extractors', () => {
     expect(result.job?.company).toBe('TechCorp');
   });
 
+  it('handles LinkedIn job change where currentJobId updates to a new job while detailsPane is transitioning', () => {
+    // User was viewing job 11111, then clicked job 22222 in the list.
+    // The URL updated to currentJobId=22222, the active card in the list updated,
+    // but the detailsPane still has the old link for 11111.
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>(4) Full Stack Developer Jobs | LinkedIn</title>
+        </head>
+        <body>
+          <div class="scaffold-layout">
+            <div class="scaffold-layout__list">
+              <ul>
+                <li data-occludable-job-id="11111">
+                  <div class="job-card-container">
+                    <a class="job-card-list__title--link" href="/jobs/view/11111/">
+                      <strong>Old Frontend Job</strong>
+                    </a>
+                    <div class="job-card-container__primary-description">OldCorp</div>
+                  </div>
+                </li>
+                <li data-occludable-job-id="22222" class="jobs-search-results-list__list-item--active">
+                  <div class="job-card-container job-card-container--active">
+                    <a class="job-card-list__title--link" href="/jobs/view/22222/">
+                      <strong>Senior Backend Architect</strong>
+                    </a>
+                    <div class="job-card-container__primary-description">NewCorp</div>
+                    <div class="job-card-container__metadata-item">Seattle, WA</div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="scaffold-layout__detail">
+              <div class="job-details-jobs-unified-top-card__container--two-pane">
+                <h1 class="t-24 t-bold inline">
+                  <a href="/jobs/view/11111/?trackingId=xyz">Old Frontend Job</a>
+                </h1>
+                <div class="job-details-jobs-unified-top-card__company-name">
+                  <a href="/company/oldcorp">OldCorp</a>
+                </div>
+              </div>
+              <div id="job-details">
+                <p>Old frontend job description...</p>
+              </div>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const dom = new JSDOM(html, {
+      url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=22222',
+    });
+    const result = detectJobPage(dom.window.document, dom.window.location.href);
+
+    expect(result.isJobPage).toBe(true);
+    expect(result.job).not.toBeNull();
+    // Must extract the new job 22222 from active card, NOT the stale 11111 from detailsPane
+    expect(result.job?.sourceJobId).toBe('22222');
+    expect(result.job?.canonicalUrl).toBe('https://www.linkedin.com/jobs/view/22222/');
+    expect(result.job?.title).toBe('Senior Backend Architect');
+    expect(result.job?.company).toBe('NewCorp');
+  });
+
+  it('extracts full details when detailsPane catches up to the new jobId on LinkedIn', () => {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>(4) Full Stack Developer Jobs | LinkedIn</title>
+        </head>
+        <body>
+          <div class="scaffold-layout">
+            <div class="scaffold-layout__list">
+              <ul>
+                <li data-occludable-job-id="22222" class="jobs-search-results-list__list-item--active">
+                  <div class="job-card-container job-card-container--active">
+                    <a class="job-card-list__title--link" href="/jobs/view/22222/">
+                      <strong>Senior Backend Architect</strong>
+                    </a>
+                    <div class="job-card-container__primary-description">NewCorp</div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="scaffold-layout__detail">
+              <div class="job-details-jobs-unified-top-card__container--two-pane">
+                <h1 class="t-24 t-bold inline">
+                  <a href="/jobs/view/22222/?trackingId=xyz">Senior Backend Architect</a>
+                </h1>
+                <div class="job-details-jobs-unified-top-card__company-name">
+                  <a href="/company/newcorp">NewCorp</a>
+                </div>
+              </div>
+              <div id="job-details">
+                <p>About the job: Leading cloud architecture with Go and Kubernetes.</p>
+              </div>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const dom = new JSDOM(html, {
+      url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=22222',
+    });
+    const result = detectJobPage(dom.window.document, dom.window.location.href);
+
+    expect(result.isJobPage).toBe(true);
+    expect(result.job).not.toBeNull();
+    expect(result.job?.sourceJobId).toBe('22222');
+    expect(result.job?.title).toBe('Senior Backend Architect');
+    expect(result.job?.company).toBe('NewCorp');
+    expect(result.job?.description).toContain('Leading cloud architecture with Go and Kubernetes');
+  });
+
   it('correctly detects Schema.org JSON-LD job postings', () => {
     const html = `
       <!DOCTYPE html>

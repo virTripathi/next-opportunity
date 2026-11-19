@@ -32,6 +32,10 @@ const DEFAULT_API_URL = 'http://localhost:3000';
 
 export const SidePanel: React.FC = () => {
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
+  const activeTabIdRef = React.useRef<number | null>(null);
+  useEffect(() => {
+    activeTabIdRef.current = activeTabId;
+  }, [activeTabId]);
   const [activeTabUrl, setActiveTabUrl] = useState<string>('');
   const [tabState, setTabState] = useState<TabSessionState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,10 +156,8 @@ export const SidePanel: React.FC = () => {
                 tabId,
                 job: detection.job,
               },
-              (statusRes) => {
-                if (statusRes && statusRes.success && statusRes.data?.exists) {
-                  syncTabState(tabId);
-                }
+              () => {
+                syncTabState(tabId);
               },
             );
           }
@@ -303,7 +305,10 @@ export const SidePanel: React.FC = () => {
         changeInfo: chrome.tabs.TabChangeInfo,
         tab: chrome.tabs.Tab,
       ) => {
-        if (tab.active && (changeInfo.status === 'complete' || Boolean(changeInfo.url))) {
+        if (
+          (tab.active || tabId === activeTabIdRef.current) &&
+          (changeInfo.status === 'complete' || Boolean(changeInfo.url))
+        ) {
           setActiveTabId(tabId);
           const newUrl = changeInfo.url || tab.url || '';
           setActiveTabUrl(newUrl);
@@ -322,6 +327,15 @@ export const SidePanel: React.FC = () => {
         areaName: string,
       ) => {
         if (areaName === 'session' || areaName === 'local') {
+          const currentId = activeTabIdRef.current;
+          if (currentId) {
+            const tabKey = `tab_state_${currentId}`;
+            if (changes[tabKey]?.newValue) {
+              setTabState(changes[tabKey].newValue);
+              return;
+            }
+          }
+
           chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
             const currentTab = tabs[0];
             if (currentTab && currentTab.id) {
@@ -329,6 +343,16 @@ export const SidePanel: React.FC = () => {
               if (changes[tabKey]?.newValue) {
                 setTabState(changes[tabKey].newValue);
               }
+            } else {
+              chrome.tabs.query({ active: true, lastFocusedWindow: true }, (fallbackTabs) => {
+                const fallbackTab = fallbackTabs[0];
+                if (fallbackTab && fallbackTab.id) {
+                  const tabKey = `tab_state_${fallbackTab.id}`;
+                  if (changes[tabKey]?.newValue) {
+                    setTabState(changes[tabKey].newValue);
+                  }
+                }
+              });
             }
           });
         }
@@ -547,11 +571,27 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   const detection = tabState?.detection;
   const isJob = detection?.isJobPage;
   const job = detection?.job;
-  const saveResult = tabState?.saveResult;
+  const rawSaveResult = tabState?.saveResult;
+
+  const isMatchingJob = Boolean(
+    job &&
+      rawSaveResult?.job &&
+      ((job.canonicalUrl &&
+        rawSaveResult.job.canonicalUrl &&
+        job.canonicalUrl === rawSaveResult.job.canonicalUrl) ||
+        (job.title &&
+          rawSaveResult.job.title &&
+          job.title.trim().toLowerCase() === rawSaveResult.job.title.trim().toLowerCase() &&
+          job.company &&
+          rawSaveResult.job.company &&
+          job.company.trim().toLowerCase() === rawSaveResult.job.company.trim().toLowerCase())),
+  );
+
+  const saveResult = isMatchingJob ? rawSaveResult : null;
   const ranking = saveResult?.ranking;
   const isRanking = tabState?.status === 'ranking';
   const errorMessage = tabState?.error;
-  const isFromDb = tabState?.isFromDb;
+  const isFromDb = isMatchingJob ? tabState?.isFromDb : false;
 
   return (
     <div className="sidepanel-container">

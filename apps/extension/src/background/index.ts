@@ -265,6 +265,12 @@ async function handleCheckStatus(
   }
 
   if (!res.ok) {
+    await setTabState(tabId, {
+      status: 'detected',
+      saveResult: null,
+      isFromDb: false,
+      error: null,
+    });
     return { exists: false };
   }
 
@@ -289,6 +295,12 @@ async function handleCheckStatus(
     return { exists: true, saveResult };
   }
 
+  await setTabState(tabId, {
+    status: 'detected',
+    saveResult: null,
+    isFromDb: false,
+    error: null,
+  });
   return { exists: false };
 }
 
@@ -370,13 +382,71 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
     }
 
     if (request.type === 'SET_TAB_DETECTION') {
-      setTabState(request.tabId, {
-        url: request.url,
-        detection: request.detection,
-        status: request.detection?.isJobPage ? 'detected' : 'not_job',
-      }).then(() => {
-        sendResponse({ success: true });
-      });
+      getTabState(request.tabId)
+        .then(async (existing) => {
+          const incomingJob = request.detection?.job;
+          const isSameJob =
+            Boolean(existing?.detection?.job?.canonicalUrl) &&
+            existing?.detection?.job?.canonicalUrl === incomingJob?.canonicalUrl;
+          const isSameSourceId =
+            Boolean(existing?.detection?.job?.sourceJobId) &&
+            existing?.detection?.job?.sourceJobId === incomingJob?.sourceJobId;
+          const keepSaveResult = isSameJob || isSameSourceId;
+
+          await setTabState(request.tabId, {
+            url: request.url,
+            detection: request.detection,
+            status: request.detection?.isJobPage
+              ? keepSaveResult && existing?.saveResult
+                ? 'completed'
+                : 'detected'
+              : 'not_job',
+            saveResult: keepSaveResult ? existing?.saveResult || null : null,
+            isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
+            error: null,
+          });
+        })
+        .then(() => {
+          sendResponse({ success: true });
+        });
+      return true;
+    }
+
+    if (request.type === 'JOB_PAGE_UPDATED') {
+      const tabId = _sender.tab?.id;
+      if (tabId) {
+        const detection: ExtensionJobDetectionResult = request.data;
+        const job = detection?.job;
+        const isJob = Boolean(detection?.isJobPage && job);
+
+        getTabState(tabId).then(async (existing) => {
+          const isSameJob =
+            Boolean(existing?.detection?.job?.canonicalUrl) &&
+            existing?.detection?.job?.canonicalUrl === job?.canonicalUrl;
+          const isSameSourceId =
+            Boolean(existing?.detection?.job?.sourceJobId) &&
+            existing?.detection?.job?.sourceJobId === job?.sourceJobId;
+          const keepSaveResult = isSameJob || isSameSourceId;
+
+          await setTabState(tabId, {
+            url: request.url || _sender.tab?.url,
+            detection,
+            status: isJob
+              ? keepSaveResult && existing?.saveResult
+                ? 'completed'
+                : 'detected'
+              : 'not_job',
+            saveResult: keepSaveResult ? existing?.saveResult || null : null,
+            isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
+            error: null,
+          });
+
+          if (isJob && job && !keepSaveResult) {
+            await handleCheckStatus(tabId, job);
+          }
+        });
+      }
+      sendResponse({ success: true });
       return true;
     }
 
