@@ -72,6 +72,7 @@ export interface ExtensionIngestResponse {
     rankingVersion: string;
   } | null;
   message?: string;
+  rankingError?: string | null;
 }
 
 export interface MissedJobPayload {

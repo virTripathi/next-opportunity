@@ -107,6 +107,9 @@ export class CustomLlmHarness implements LlmHarness {
     let responseText: string;
 
     try {
+      const maxRetries = Number(
+        this.configService.get('RANKING_MAX_RETRIES', { infer: true }) ?? 3,
+      );
       const res = await this.httpClient.post<{
         candidates?: Array<{
           content?: {
@@ -117,7 +120,9 @@ export class CustomLlmHarness implements LlmHarness {
         serviceName: 'Gemini',
         headers: { 'Content-Type': 'application/json' },
         timeoutMs,
-        maxRetries: 1,
+        maxRetries,
+        initialDelayMs: 1500,
+        maxDelayMs: 10000,
       });
 
       const json = res.data;
@@ -129,8 +134,9 @@ export class CustomLlmHarness implements LlmHarness {
       responseText = rawText;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`<-- [Gemini] Request failed: ${this.sanitize(msg, apiKey)}`);
-      throw new Error(`Gemini invocation failed: ${this.sanitize(msg, apiKey)}`);
+      const cleanError = this.formatLlmError('Gemini', msg, apiKey);
+      this.logger.error(`<-- [Gemini] Request failed: ${cleanError}`);
+      throw new Error(cleanError);
     }
 
     return this.parseAndValidate(responseText, request);
@@ -205,13 +211,18 @@ export class CustomLlmHarness implements LlmHarness {
     let responseText: string;
 
     try {
+      const maxRetries = Number(
+        this.configService.get('RANKING_MAX_RETRIES', { infer: true }) ?? 3,
+      );
       const res = await this.httpClient.post<{
         message?: { content?: string; thinking?: string };
       }>(endpoint, payload, {
         serviceName: 'Ollama',
         headers: { 'Content-Type': 'application/json' },
         timeoutMs,
-        maxRetries: 1,
+        maxRetries,
+        initialDelayMs: 1500,
+        maxDelayMs: 10000,
       });
 
       let json = res.data;
@@ -237,8 +248,9 @@ export class CustomLlmHarness implements LlmHarness {
       responseText = rawText;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`<-- [Ollama] Request failed: ${msg}`);
-      throw new Error(`Ollama invocation failed: ${msg}`);
+      const cleanError = this.formatLlmError('Ollama', msg);
+      this.logger.error(`<-- [Ollama] Request failed: ${cleanError}`);
+      throw new Error(cleanError);
     }
 
     return this.parseAndValidate(responseText, request);
@@ -379,6 +391,37 @@ export class CustomLlmHarness implements LlmHarness {
   private sanitize(text: string, secret?: string): string {
     if (!secret || secret.length < 4) return text;
     return text.split(secret).join('[REDACTED_API_KEY]');
+  }
+
+  /**
+   * Formats LLM/HTTP client error messages into human-readable sentences
+   * without raw nested JSON error objects.
+   */
+  private formatLlmError(provider: string, rawMessage: string, apiKey?: string): string {
+    const sanitized = this.sanitize(rawMessage, apiKey);
+    try {
+      const jsonMatch = sanitized.match(/\{[\s\S]*"error"[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        const errObj = parsed.error || parsed;
+        const code = errObj.code || errObj.status;
+        const msg = errObj.message || errObj.detail;
+        if (msg) {
+          return `${provider} request failed${code ? ` (${code})` : ''}: ${msg}`;
+        }
+      }
+    } catch {
+      // Ignore JSON parse failure and use fallback string formatting
+    }
+
+    const cleaned = sanitized
+      .replace(new RegExp(`^\\[?${provider}\\]?\\s*`, 'i'), '')
+      .replace(/^request failed(?:\s+with status\s+(\d+))?:\s*/i, (_m, code) =>
+        code ? `request failed (${code}): ` : 'request failed: ',
+      )
+      .trim();
+
+    return `${provider} request failed: ${cleaned}`;
   }
 
   /**

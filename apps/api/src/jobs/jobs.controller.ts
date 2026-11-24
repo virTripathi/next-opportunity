@@ -114,7 +114,13 @@ export class JobsController {
         where: { deduplicationKey, ownerUserId: userId },
         include: {
           scores: {
-            where: { userId },
+            where: {
+              userId,
+              NOT: [
+                { rankingVersion: { contains: 'fallback' } },
+                { explanation: { startsWith: '[Fallback:' } },
+              ],
+            },
             orderBy: { scoredAt: 'desc' },
             take: 1,
           },
@@ -132,7 +138,13 @@ export class JobsController {
         },
         include: {
           scores: {
-            where: { userId },
+            where: {
+              userId,
+              NOT: [
+                { rankingVersion: { contains: 'fallback' } },
+                { explanation: { startsWith: '[Fallback:' } },
+              ],
+            },
             orderBy: { scoredAt: 'desc' },
             take: 1,
           },
@@ -150,7 +162,13 @@ export class JobsController {
         take: 50,
         include: {
           scores: {
-            where: { userId },
+            where: {
+              userId,
+              NOT: [
+                { rankingVersion: { contains: 'fallback' } },
+                { explanation: { startsWith: '[Fallback:' } },
+              ],
+            },
             orderBy: { scoredAt: 'desc' },
             take: 1,
           },
@@ -240,12 +258,16 @@ export class JobsController {
     // 1. Upsert job into database with ownerUserId scoping
     const { record, isNew } = await this.jobRepository.upsertJob(normalizedJob);
 
-    // 2. Check if an existing score already exists for this job & user
+    // 2. Check if an existing score already exists for this job & user (excluding invalid fallback scores)
     if (!validated.forceRerank) {
       const existingScore = await this.prisma.jobScore.findFirst({
         where: {
           jobId: record.id,
           userId,
+          NOT: [
+            { rankingVersion: { contains: 'fallback' } },
+            { explanation: { startsWith: '[Fallback:' } },
+          ],
         },
         orderBy: { scoredAt: 'desc' },
       });
@@ -275,9 +297,26 @@ export class JobsController {
             reportWebViewUrl: existingScore.reportWebViewUrl ?? null,
             rankingVersion: existingScore.rankingVersion,
           },
+          rankingError: null,
           message: 'Job retrieved from database (already ranked)',
         };
       }
+    }
+
+    // Proactively clean up any stale fallback dummy scores for this job
+    if (typeof this.prisma.jobScore?.deleteMany === 'function') {
+      await this.prisma.jobScore
+        .deleteMany({
+          where: {
+            jobId: record.id,
+            userId,
+            OR: [
+              { rankingVersion: { contains: 'fallback' } },
+              { explanation: { startsWith: '[Fallback:' } },
+            ],
+          },
+        })
+        .catch(() => undefined);
     }
 
     // 3. Load preferences for this user
@@ -327,52 +366,55 @@ export class JobsController {
     // 5. Compute real-time AI match score with concurrency mutex
     const lockKey = `${userId}:${record.id}`;
     let rankingResult: RankingResult | null = null;
+    let rankingError: string | null = null;
 
     if (this.inFlightRankings.has(lockKey)) {
-      rankingResult = await this.inFlightRankings.get(lockKey)!;
+      try {
+        rankingResult = await this.inFlightRankings.get(lockKey)!;
+      } catch (err: unknown) {
+        rankingError = err instanceof Error ? err.message : String(err);
+      }
     } else {
       const rankingPromise = (async () => {
-        let result: RankingResult | null = null;
-        try {
-          result = await this.rankingService.rankJob(normalizedJob, prefs, candidateContext);
+        const result = await this.rankingService.rankJob(normalizedJob, prefs, candidateContext);
 
-          // Save strategy report to user's connected storage (Google Drive or Local)
-          if (result && result.reportMarkdown) {
-            try {
-              const filename =
-                result.suggestedFilename ||
-                `${record.company}_${record.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.md`;
-              const storageRes = await this.documentsService.saveCareerStrategyReport(
-                userId,
-                { id: record.id, title: record.title, company: record.company },
-                filename,
-                result.reportMarkdown,
-              );
-              result.reportStorageProvider = storageRes.storageProvider;
-              result.reportStorageKey = storageRes.storageKey;
-              result.reportWebViewUrl = storageRes.webViewUrl;
-            } catch (saveDocErr: any) {
-              this.logger.warn(`Could not save report file to storage: ${saveDocErr.message}`);
-            }
+        // Save strategy report to user's connected storage (Google Drive or Local)
+        if (result && result.reportMarkdown) {
+          try {
+            const filename =
+              result.suggestedFilename ||
+              `${record.company}_${record.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.md`;
+            const storageRes = await this.documentsService.saveCareerStrategyReport(
+              userId,
+              { id: record.id, title: record.title, company: record.company },
+              filename,
+              result.reportMarkdown,
+            );
+            result.reportStorageProvider = storageRes.storageProvider;
+            result.reportStorageKey = storageRes.storageKey;
+            result.reportWebViewUrl = storageRes.webViewUrl;
+          } catch (saveDocErr: any) {
+            this.logger.warn(`Could not save report file to storage: ${saveDocErr.message}`);
           }
-
-          await this.jobRepository.saveScore(record.id, result, userId);
-        } catch (err: any) {
-          this.logger.warn(`Could not compute ranking for user job ${record.id}: ${err.message}`);
         }
+
+        await this.jobRepository.saveScore(record.id, result, userId);
         return result;
       })();
 
       this.inFlightRankings.set(lockKey, rankingPromise);
       try {
         rankingResult = await rankingPromise;
+      } catch (err: unknown) {
+        rankingError = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Could not compute ranking for user job ${record.id}: ${rankingError}`);
       } finally {
         this.inFlightRankings.delete(lockKey);
       }
     }
 
     return {
-      success: true,
+      success: !rankingError,
       job: {
         id: record.id,
         title: record.title,
@@ -397,9 +439,12 @@ export class JobsController {
             rankingVersion: rankingResult.rankingVersion,
           }
         : null,
-      message: isNew
-        ? 'Job saved and ranked successfully'
-        : 'Job updated and re-ranked successfully',
+      rankingError: rankingError ?? null,
+      message: rankingError
+        ? `Job saved, but AI ranking failed: ${rankingError}`
+        : isNew
+          ? 'Job saved and ranked successfully'
+          : 'Job updated and re-ranked successfully',
     };
   }
 

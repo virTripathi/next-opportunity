@@ -16,6 +16,7 @@ describe('CustomLlmHarness', () => {
       OLLAMA_BASE_URL: 'http://localhost:11434',
       OLLAMA_MODEL: 'llama3.2',
       LLM_TIMEOUT_MS: 5000,
+      RANKING_MAX_RETRIES: 0,
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -103,6 +104,32 @@ describe('CustomLlmHarness', () => {
           schema: testSchema,
         }),
       ).rejects.toThrowError(/\[REDACTED_API_KEY\]/);
+    });
+
+    it('should extract clean human-readable error when Gemini returns nested JSON error (e.g. 503)', async () => {
+      global.fetch = jest.fn().mockImplementation(async () => ({
+        ok: false,
+        status: 503,
+        text: async () =>
+          JSON.stringify({
+            error: {
+              code: 503,
+              message:
+                'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.',
+              status: 'UNAVAILABLE',
+            },
+          }),
+      }));
+
+      await expect(
+        harness.generateStructured({
+          systemPrompt: 'Sys',
+          userPrompt: 'User',
+          schema: testSchema,
+        }),
+      ).rejects.toThrow(
+        'Gemini request failed (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.',
+      );
     });
   });
 

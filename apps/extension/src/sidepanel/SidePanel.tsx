@@ -463,7 +463,7 @@ export const SidePanel: React.FC = () => {
         forceRerank,
       },
       (response) => {
-        if (response && response.success) {
+        if (response && response.success && !response.data?.rankingError) {
           showToast(forceRerank ? 'Job re-ranked successfully!' : 'Job evaluated successfully!');
           syncTabState(activeTabId);
         } else {
@@ -925,11 +925,15 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 <div className="card">
                   <button
                     className="btn-primary"
-                    onClick={() => triggerIngest(false)}
+                    onClick={() => triggerIngest(Boolean(saveResult?.job))}
                     disabled={isRanking}
                   >
                     <Sparkles size={15} className={isRanking ? 'spinning' : ''} />
-                    {isRanking ? 'AI Agent Evaluating Match...' : 'Ingest & Rank with Next-Opportunity'}
+                    {isRanking
+                      ? 'AI Agent Evaluating Match...'
+                      : errorMessage
+                        ? 'Retry Match Evaluation'
+                        : 'Ingest & Rank with Next-Opportunity'}
                   </button>
                 </div>
               )}

@@ -469,8 +469,13 @@ ${j?.description || 'No description extracted.'}
         return;
       }
 
-      setSaveResult(data.data || data);
-      showToast('Job saved and ranked in Next-Opportunity!');
+      const ingestPayload = data.data || data;
+      setSaveResult(ingestPayload);
+      if (ingestPayload.rankingError) {
+        setApiError(ingestPayload.rankingError);
+      } else {
+        showToast('Job saved and ranked in Next-Opportunity!');
+      }
     } catch (err: any) {
       setApiError(
         err.message ||

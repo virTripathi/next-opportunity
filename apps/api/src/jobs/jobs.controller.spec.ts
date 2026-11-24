@@ -54,6 +54,7 @@ describe('JobsController', () => {
       },
       jobScore: {
         findFirst: jest.fn().mockResolvedValue(null),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       job: {
         findMany: jest.fn(),
@@ -214,8 +215,44 @@ describe('JobsController', () => {
           reportWebViewUrl: null,
           rankingVersion: 'model-1.0',
         },
+        rankingError: null,
         message: 'Job saved and ranked successfully',
       });
+    });
+
+    it('should return rankingError and not save score when rankingService fails', async () => {
+      prisma.userProfile.findUnique.mockResolvedValue(null);
+      jobRepository.upsertJob.mockResolvedValue({
+        record: {
+          id: 'job-err-1',
+          title: 'Associate - Full Stack Developer',
+          company: 'Bain & Company',
+          canonicalUrl: 'https://bain.com/careers/107186',
+          applyUrl: null,
+          ownerUserId: 'user-abc',
+        } as any,
+        isNew: true,
+      });
+
+      rankingService.rankJob.mockRejectedValueOnce(
+        new Error(
+          'Gemini request failed (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.',
+        ),
+      );
+
+      const response = await controller.ingestUserJob('user-abc', {
+        canonicalUrl: 'https://bain.com/careers/107186',
+        title: 'Associate - Full Stack Developer',
+        company: 'Bain & Company',
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.ranking).toBeNull();
+      expect(response.rankingError).toBe(
+        'Gemini request failed (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.',
+      );
+      expect(response.message).toContain('AI ranking failed');
+      expect(jobRepository.saveScore).not.toHaveBeenCalled();
     });
 
     it('should throw validation error if URL is invalid', async () => {

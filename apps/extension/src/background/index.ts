@@ -217,12 +217,21 @@ async function handleIngestAndRank(
   }
 
   const ingestResponse: ExtensionIngestResponse = data.data || data;
-  await setTabState(tabId, {
-    status: 'completed',
-    saveResult: ingestResponse,
-    isFromDb: data?.message?.includes('already ranked') || false,
-    error: null,
-  });
+  if (ingestResponse.rankingError) {
+    await setTabState(tabId, {
+      status: 'error',
+      saveResult: ingestResponse,
+      isFromDb: false,
+      error: ingestResponse.rankingError,
+    });
+  } else {
+    await setTabState(tabId, {
+      status: 'completed',
+      saveResult: ingestResponse,
+      isFromDb: data?.message?.includes('already ranked') || false,
+      error: null,
+    });
+  }
 
   return ingestResponse;
 }
@@ -278,21 +287,27 @@ async function handleCheckStatus(
   const payload = data.data || data;
 
   if (payload.exists && payload.latestScore) {
-    const saveResult: ExtensionIngestResponse = {
-      success: true,
-      job: payload.job,
-      ranking: payload.latestScore,
-      message: 'Job retrieved from database (already ranked)',
-    };
+    const isFallbackScore =
+      payload.latestScore.rankingVersion?.includes('fallback') ||
+      payload.latestScore.explanation?.startsWith('[Fallback:');
 
-    await setTabState(tabId, {
-      status: 'completed',
-      saveResult,
-      isFromDb: true,
-      error: null,
-    });
+    if (!isFallbackScore) {
+      const saveResult: ExtensionIngestResponse = {
+        success: true,
+        job: payload.job,
+        ranking: payload.latestScore,
+        message: 'Job retrieved from database (already ranked)',
+      };
 
-    return { exists: true, saveResult };
+      await setTabState(tabId, {
+        status: 'completed',
+        saveResult,
+        isFromDb: true,
+        error: null,
+      });
+
+      return { exists: true, saveResult };
+    }
   }
 
   await setTabState(tabId, {

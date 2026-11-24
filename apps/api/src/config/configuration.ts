@@ -70,7 +70,7 @@ export const AppConfigSchema = z
     // Ranking provider & harness
     RANKING_PROVIDER: RankingProviderSchema.default('baseline'),
     LLM_HARNESS: LlmHarnessSchema.default('custom'),
-    RANKING_FALLBACK_TO_BASELINE: BooleanEnvSchema(true),
+    RANKING_FALLBACK_TO_BASELINE: BooleanEnvSchema(false),
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(180000),
 
     // Ranking Funnel Weights & Thresholds (Stage 2 Coarse Matcher)

@@ -41,7 +41,7 @@ describe('ModelRanker', () => {
 
   beforeEach(async () => {
     mockConfig = {
-      RANKING_FALLBACK_TO_BASELINE: true,
+      RANKING_FALLBACK_TO_BASELINE: false,
     };
 
     mockHarness = {
@@ -106,6 +106,7 @@ describe('ModelRanker', () => {
   });
 
   it('should gracefully fall back to BaselineRanker when model call fails and fallback is enabled', async () => {
+    mockConfig.RANKING_FALLBACK_TO_BASELINE = true;
     mockHarness.generateStructured.mockRejectedValueOnce(
       new Error('Gemini API 429: Resource Exhausted'),
     );
