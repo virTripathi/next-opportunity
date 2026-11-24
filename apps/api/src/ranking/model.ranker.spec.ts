@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { ModelRanker } from './model.ranker';
 import { BaselineRanker } from './baseline.ranker';
+import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
 import { LlmHarness } from './harness/llm-harness.interface';
 import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
@@ -63,6 +64,7 @@ describe('ModelRanker', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ModelRanker,
+        DeterministicScorerService,
         { provide: LlmHarness, useValue: mockHarness },
         { provide: BaselineRanker, useValue: mockBaselineRanker },
         {
@@ -87,7 +89,7 @@ describe('ModelRanker', () => {
 
     const result = await modelRanker.rank(mockJob, mockPreferences);
 
-    expect(result.score).toBe(0.92);
+    expect(result.score).toBe(0.84);
     expect(result.explanation).toBe('Exceptional match with candidate backend skills.');
     expect(result.matchedSkills).toEqual(['TypeScript', 'Node.js', 'NestJS']);
     expect(result.rankingVersion).toBe('gemini-gemini-2.0-flash');
@@ -101,7 +103,7 @@ describe('ModelRanker', () => {
       missingSkills: [],
     });
 
-    const result = await modelRanker.rank(mockJob, mockPreferences);
+    const result = await modelRanker.rank(mockJob, mockPreferences, { totalExperienceYears: 5 });
     expect(result.score).toBe(1.0);
   });
 

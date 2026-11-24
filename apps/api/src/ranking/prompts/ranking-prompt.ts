@@ -1,5 +1,6 @@
 import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
+import type { DeterministicEvaluationResult } from '../funnel/deterministic-scorer.service';
 
 export function buildRankingSystemPrompt(): string {
   return [
@@ -80,6 +81,7 @@ export function buildRankingUserPrompt(
   job: NormalizedJob,
   preferences: SearchPreferences<Date>,
   candidateContext?: CandidateRankingContext,
+  deterministicResult?: DeterministicEvaluationResult,
 ): string {
   // Allow up to 8,000 characters of job description wrapped in isolation tags
   const descriptionText = job.description
@@ -108,6 +110,21 @@ export function buildRankingUserPrompt(
       excludedKeywords: preferences.excludedKeywords,
     },
   };
+
+  if (deterministicResult) {
+    payload.deterministicScoring = {
+      calibratedScore: deterministicResult.finalScore,
+      appliedWeights: deterministicResult.breakdown.appliedWeights,
+      dimensionScores: {
+        experience: deterministicResult.breakdown.experienceScore,
+        skills: deterministicResult.breakdown.skillsScore,
+        title: deterministicResult.breakdown.titleScore,
+        workMode: deterministicResult.breakdown.workModeScore,
+        compensation: deterministicResult.breakdown.compensationScore,
+      },
+      reasoningSummary: deterministicResult.explanation,
+    };
+  }
 
   if (candidateContext) {
     payload.candidateProfile = {

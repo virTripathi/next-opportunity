@@ -1,4 +1,8 @@
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import {
+  NormalizedJob,
+  RankingScoreBreakdown,
+  SearchPreferences,
+} from '@next-opportunity/shared-types';
 
 /**
  * The result produced by a ranking provider for a single job.
@@ -22,6 +26,8 @@ export interface RankingResult {
   reportStorageProvider?: string | null;
   reportStorageKey?: string | null;
   reportWebViewUrl?: string | null;
+  /** Mathematical breakdown across dimensions and user weights */
+  breakdown?: RankingScoreBreakdown | null;
   /** Identifier for the ranking strategy and version used. */
   rankingVersion: string;
 }
@@ -43,6 +49,8 @@ export interface CandidateRankingContext {
   targetTitles?: string[];
   cvText?: string | null;
   experienceNotes?: string[] | null;
+  totalExperienceYears?: number;
+  skillsWithYears?: { name: string; years?: number }[];
 }
 
 /**

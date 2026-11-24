@@ -16,6 +16,7 @@ import { RankingWorkerService } from './queue/ranking-worker.service';
 import { StorageModule } from '../storage/storage.module';
 import { HardFilterService } from './funnel/hard-filter.service';
 import { LocalCoarseMatcher } from './funnel/local-coarse-matcher.service';
+import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
 
 /**
  * RankingModule.
@@ -32,6 +33,7 @@ import { LocalCoarseMatcher } from './funnel/local-coarse-matcher.service';
   providers: [
     HardFilterService,
     LocalCoarseMatcher,
+    DeterministicScorerService,
     BaselineRanker,
     CustomLlmHarness,
     {
@@ -65,6 +67,7 @@ import { LocalCoarseMatcher } from './funnel/local-coarse-matcher.service';
   exports: [
     HardFilterService,
     LocalCoarseMatcher,
+    DeterministicScorerService,
     RankingService,
     RankingProvider,
     BaselineRanker,

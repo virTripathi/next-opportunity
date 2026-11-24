@@ -193,13 +193,32 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
                   user: {
                     select: {
                       documents: { where: { isPrimary: true }, take: 1 },
-                      experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
+                      experiences: {
+                        take: 10,
+                        orderBy: { displayOrder: 'asc' },
+                        select: {
+                          startDate: true,
+                          endDate: true,
+                          isCurrent: true,
+                          notes: true,
+                        },
+                      },
                     },
                   },
                 },
               });
 
               if (profile) {
+                let totalExperienceYears = 0;
+                for (const exp of profile.user?.experiences ?? []) {
+                  if (exp.startDate) {
+                    const start = new Date(exp.startDate).getTime();
+                    const end = exp.endDate ? new Date(exp.endDate).getTime() : Date.now();
+                    const diff = (end - start) / (1000 * 60 * 60 * 24 * 365.25);
+                    if (diff > 0) totalExperienceYears += diff;
+                  }
+                }
+
                 candidateContext = {
                   userId: profile.id,
                   name: profile.name,
@@ -217,6 +236,11 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
                   experienceNotes: (profile.user?.experiences ?? [])
                     .map((e) => e.notes)
                     .filter((n): n is string => Boolean(n)),
+                  totalExperienceYears:
+                    totalExperienceYears > 0
+                      ? Number(totalExperienceYears.toFixed(1))
+                      : undefined,
+                  skillsWithYears: JSON.parse(profile.skills || '[]'),
                 };
               }
             }

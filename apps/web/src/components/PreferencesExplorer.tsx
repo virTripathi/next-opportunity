@@ -1,6 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Building, Heart, Trash2, ExternalLink, User, Briefcase, EyeOff } from 'lucide-react';
-import type { CandidateProfile, RankedJobRecord } from '@next-opportunity/shared-types';
+import {
+  CheckCircle2,
+  Building,
+  Heart,
+  Trash2,
+  ExternalLink,
+  User,
+  Briefcase,
+  EyeOff,
+  Sliders,
+  RotateCcw,
+} from 'lucide-react';
+import {
+  type CandidateProfile,
+  type RankedJobRecord,
+  type RankingWeights,
+} from '@next-opportunity/shared-types';
+
+export const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
+  experience: 0.4,
+  skills: 0.3,
+  title: 0.15,
+  workMode: 0.1,
+  compensation: 0.05,
+};
 import { useLanguage } from '../i18n/LanguageContext';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/card';
 import { Badge } from './ui/badge';
@@ -40,6 +63,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
   const [needsVisaSponsorship, setNeedsVisaSponsorship] = useState<boolean>(
     userProfile?.needsVisaSponsorship ?? false
   );
+  const [weights, setWeights] = useState<RankingWeights>(DEFAULT_RANKING_WEIGHTS);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [rankedJobs, setRankedJobs] = useState<RankedJobRecord[]>([]);
 
@@ -49,7 +73,49 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         if (Array.isArray(data)) setRankedJobs(data);
       })
       .catch((err) => console.warn('Could not load ranked jobs for bookmarks', err));
+
+    api.getPreferences()
+      .then((prefs) => {
+        if (prefs?.rankingWeights) {
+          setWeights(prefs.rankingWeights);
+        }
+      })
+      .catch((err) => console.warn('Could not load user ranking preferences', err));
   }, []);
+
+  const totalWeightPercent = Math.round(
+    (weights.experience +
+      weights.skills +
+      weights.title +
+      weights.workMode +
+      weights.compensation) *
+      100,
+  );
+
+  const handleWeightChange = (dimension: keyof RankingWeights, valuePercent: number) => {
+    const decimal = Math.min(100, Math.max(0, valuePercent)) / 100;
+    setWeights((prev) => ({
+      ...prev,
+      [dimension]: decimal,
+    }));
+  };
+
+  const handleNormalizeWeights = () => {
+    const sum =
+      weights.experience +
+      weights.skills +
+      weights.title +
+      weights.workMode +
+      weights.compensation;
+    const safeSum = sum > 0 ? sum : 1.0;
+    setWeights({
+      experience: Number((weights.experience / safeSum).toFixed(2)),
+      skills: Number((weights.skills / safeSum).toFixed(2)),
+      title: Number((weights.title / safeSum).toFixed(2)),
+      workMode: Number((weights.workMode / safeSum).toFixed(2)),
+      compensation: Number((weights.compensation / safeSum).toFixed(2)),
+    });
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -58,15 +124,22 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
   const handleSave = async () => {
     try {
-      await api.updateProfile({
-        name: userProfile?.name || 'Candidate',
-        targetWorkModes: [workStyle],
-        targetSeniority: [targetSeniority],
-        targetCompensation: targetCompensation.trim() || undefined,
-        openToRelocation,
-        needsVisaSponsorship,
-      });
-      showToast('Preferences saved! Radar matching recalibrated.');
+      await Promise.all([
+        api.updateProfile({
+          name: userProfile?.name || 'Candidate',
+          targetWorkModes: [workStyle],
+          targetSeniority: [targetSeniority],
+          targetCompensation: targetCompensation.trim() || undefined,
+          openToRelocation,
+          needsVisaSponsorship,
+        }),
+        api.updatePreferences({
+          rankingWeights: weights,
+          workModes: [workStyle],
+          seniority: [targetSeniority],
+        }),
+      ]);
+      showToast('Preferences and ranking weights saved! Recalibration active.');
     } catch (err: any) {
       showToast(err.message || 'Failed to save preferences.');
     }
@@ -364,6 +437,179 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   Requires visa sponsorship in target hiring jurisdiction
                 </span>
               </label>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 5: Configurable Ranking Weights */}
+        <Card style={{ gridColumn: '1 / -1' }}>
+          <CardHeader>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(99, 102, 241, 0.1)', color: '#6366f1' }}>
+                  <Sliders size={18} />
+                </div>
+                <div>
+                  <CardTitle>Configurable Ranking Weights</CardTitle>
+                  <CardDescription>
+                    Calibrate the mathematical weights used to score and rank opportunities against your profile.
+                  </CardDescription>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Badge
+                  variant={totalWeightPercent === 100 ? 'green' : 'red'}
+                  style={{ fontSize: '0.82rem', padding: '4px 10px' }}
+                >
+                  Total: {totalWeightPercent}%
+                </Badge>
+                {totalWeightPercent !== 100 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleNormalizeWeights}
+                    style={{ fontSize: '0.75rem', height: '1.75rem' }}
+                  >
+                    <RotateCcw size={12} style={{ marginRight: 4 }} /> Auto-Normalize
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent>
+            {/* Presets */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-dim)' }}>Quick Presets:</span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWeights(DEFAULT_RANKING_WEIGHTS)}
+              >
+                Balanced (40% Exp / 30% Skills)
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setWeights({
+                    experience: 0.5,
+                    skills: 0.25,
+                    title: 0.15,
+                    workMode: 0.1,
+                    compensation: 0,
+                  })
+                }
+              >
+                Experience-First (50% Exp)
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setWeights({
+                    experience: 0.2,
+                    skills: 0.5,
+                    title: 0.15,
+                    workMode: 0.1,
+                    compensation: 0.05,
+                  })
+                }
+              >
+                Skills-First (50% Skills)
+              </Button>
+            </div>
+
+            {/* Weights Sliders Grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+              {[
+                {
+                  id: 'experience' as const,
+                  label: 'Experience & Seniority',
+                  value: Math.round(weights.experience * 100),
+                  desc: 'Pro-rata score for verified years vs. job requirement',
+                  color: '#6366f1',
+                },
+                {
+                  id: 'skills' as const,
+                  label: 'Technical Skills & Stack',
+                  value: Math.round(weights.skills * 100),
+                  desc: 'Overlap between your skills and technologies in the role',
+                  color: '#10b981',
+                },
+                {
+                  id: 'title' as const,
+                  label: 'Role & Title Alignment',
+                  value: Math.round(weights.title * 100),
+                  desc: 'Exact and semantic match with your target titles',
+                  color: '#f59e0b',
+                },
+                {
+                  id: 'workMode' as const,
+                  label: 'Workplace Flexibility',
+                  value: Math.round(weights.workMode * 100),
+                  desc: 'Adherence to remote, hybrid, or onsite preferences',
+                  color: '#ec4899',
+                },
+                {
+                  id: 'compensation' as const,
+                  label: 'Compensation Alignment',
+                  value: Math.round(weights.compensation * 100),
+                  desc: 'Advertised compensation matching your target expectation',
+                  color: '#8b5cf6',
+                },
+              ].map((item) => (
+                <div
+                  key={item.id}
+                  style={{
+                    padding: '14px',
+                    borderRadius: 'var(--vira-radius-sm, 10px)',
+                    border: '1px solid var(--border-subtle)',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                      {item.label}
+                    </span>
+                    <span
+                      style={{
+                        fontWeight: 800,
+                        fontSize: '0.88rem',
+                        color: item.color,
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                        backgroundColor: `${item.color}18`,
+                      }}
+                    >
+                      {item.value}%
+                    </span>
+                  </div>
+
+                  <p style={{ fontSize: '0.74rem', color: 'var(--text-dim)', margin: 0 }}>
+                    {item.desc}
+                  </p>
+
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={item.value}
+                    onChange={(e) => handleWeightChange(item.id, parseInt(e.target.value, 10))}
+                    style={{
+                      width: '100%',
+                      cursor: 'pointer',
+                      accentColor: item.color,
+                      marginTop: 4,
+                    }}
+                  />
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>

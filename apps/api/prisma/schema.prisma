@@ -230,6 +230,7 @@ model SearchPreferences {
   seniority         String @default("[]") // JSON: Seniority[] ("entry"|"mid"|"senior"|"lead"|"any")
   excludedCompanies String @default("[]") // JSON: string[]
   excludedKeywords  String @default("[]") // JSON: string[]
+  rankingWeights    String @default("{\"experience\":0.4,\"skills\":0.3,\"title\":0.15,\"workMode\":0.1,\"compensation\":0.05}") // JSON: RankingWeights
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -333,6 +334,7 @@ model JobScore {
   user                  User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   coarseScore           Float? // Score from Stage 2 Local NLP filter
   score                 Float // 0.0 – 1.0
+  breakdown             String? // JSON: RankingScoreBreakdown
   explanation           String
   matchedSkills         String       @default("[]") // JSON: string[]
   missingSkills         String       @default("[]") // JSON: string[]

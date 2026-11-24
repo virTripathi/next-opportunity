@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { SearchPreferences } from '@next-opportunity/shared-types';
+import {
+  DEFAULT_RANKING_WEIGHTS,
+  RankingWeights,
+  SearchPreferences,
+} from '@next-opportunity/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dto';
 import { PreferencesRepository } from './preferences.repository';
@@ -8,7 +12,7 @@ import { NotFoundError } from '../common/errors';
 /**
  * Prisma-backed implementation of PreferencesRepository.
  *
- * SQLite stores array fields as JSON strings; this class handles
+ * SQLite stores array and object fields as JSON strings; this class handles
  * serialization and deserialization at the persistence boundary.
  */
 @Injectable()
@@ -40,6 +44,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
         seniority: JSON.stringify(dto.seniority ?? []),
         excludedCompanies: JSON.stringify(dto.excludedCompanies ?? []),
         excludedKeywords: JSON.stringify(dto.excludedKeywords ?? []),
+        rankingWeights: JSON.stringify(dto.rankingWeights ?? DEFAULT_RANKING_WEIGHTS),
       },
     });
     return this.toSearchPreferences(row);
@@ -66,6 +71,9 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
         }),
         ...(dto.excludedKeywords !== undefined && {
           excludedKeywords: JSON.stringify(dto.excludedKeywords),
+        }),
+        ...(dto.rankingWeights !== undefined && {
+          rankingWeights: JSON.stringify(dto.rankingWeights),
         }),
       },
     });
@@ -109,6 +117,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
         seniority: [],
         excludedCompanies: [],
         excludedKeywords: [],
+        rankingWeights: DEFAULT_RANKING_WEIGHTS,
       } as SearchPreferencesDto,
       userId,
     );
@@ -125,6 +134,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     seniority: string;
     excludedCompanies: string;
     excludedKeywords: string;
+    rankingWeights?: string | null;
     createdAt: Date;
     updatedAt: Date;
   }): SearchPreferences<Date> {
@@ -139,6 +149,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
       seniority: this.parseJson(row.seniority),
       excludedCompanies: this.parseJson(row.excludedCompanies),
       excludedKeywords: this.parseJson(row.excludedKeywords),
+      rankingWeights: this.parseWeights(row.rankingWeights),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -150,6 +161,27 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
       return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
+    }
+  }
+
+  private parseWeights(value?: string | null): RankingWeights {
+    if (!value) return DEFAULT_RANKING_WEIGHTS;
+    try {
+      const parsed = JSON.parse(value);
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        typeof parsed.experience === 'number' &&
+        typeof parsed.skills === 'number' &&
+        typeof parsed.title === 'number' &&
+        typeof parsed.workMode === 'number' &&
+        typeof parsed.compensation === 'number'
+      ) {
+        return parsed as RankingWeights;
+      }
+      return DEFAULT_RANKING_WEIGHTS;
+    } catch {
+      return DEFAULT_RANKING_WEIGHTS;
     }
   }
 }

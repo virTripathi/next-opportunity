@@ -4,6 +4,8 @@ import type {
   CandidateProfile,
   DocumentExtractionResult,
   RankedJobRecord,
+  SearchPreferences,
+  RankingWeights,
   SearchRunSummary,
   AuthUser,
   ApplyExtractionRequest,
@@ -202,6 +204,20 @@ class ApiClient {
     this.setToken(null);
     this.setRefreshToken(null);
     localStorage.removeItem('no_user');
+  }
+
+  // Search Preferences & Ranking Weights
+  async getPreferences(): Promise<SearchPreferences> {
+    return this.request<SearchPreferences>('/preferences');
+  }
+
+  async updatePreferences(
+    payload: Partial<SearchPreferences> & { rankingWeights?: RankingWeights },
+  ): Promise<SearchPreferences> {
+    return this.request<SearchPreferences>('/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   }
 
   // Profile Endpoints

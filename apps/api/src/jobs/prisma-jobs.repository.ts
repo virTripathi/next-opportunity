@@ -114,6 +114,7 @@ export class PrismaJobRepository implements JobRepository {
       reportStorageKey: result.reportStorageKey ?? null,
       reportWebViewUrl: result.reportWebViewUrl ?? null,
       coarseScore: coarseScore ?? null,
+      breakdown: result.breakdown ? JSON.stringify(result.breakdown) : null,
       scoredAt: new Date(),
     };
 
@@ -172,6 +173,7 @@ export class PrismaJobRepository implements JobRepository {
       reportStorageProvider: row.reportStorageProvider ?? null,
       reportStorageKey: row.reportStorageKey ?? null,
       reportWebViewUrl: row.reportWebViewUrl ?? null,
+      breakdown: row.breakdown ? JSON.parse(row.breakdown) : null,
       rankingVersion: row.rankingVersion,
       scoredAt: row.scoredAt,
       job: toJobRecord(row.job),

@@ -36,4 +36,10 @@ export class PreferencesService {
     const dto = UpdatePreferencesSchema.parse(raw);
     return this.preferencesRepository.update(id, dto);
   }
+
+  async updateForUser(userId: string, raw: unknown): Promise<SearchPreferences<Date>> {
+    const prefs = await this.findOrCreateForUser(userId);
+    const dto = UpdatePreferencesSchema.parse(raw);
+    return this.preferencesRepository.update(prefs.id, dto);
+  }
 }

@@ -166,6 +166,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
       suggestedFilename: rankedJob.suggestedFilename || undefined,
       reportMarkdown: rankedJob.reportMarkdown || undefined,
       reportWebViewUrl: rankedJob.reportWebViewUrl || undefined,
+      breakdown: rankedJob.breakdown || null,
     };
     setSelectedJobForModal(modalJob);
   };

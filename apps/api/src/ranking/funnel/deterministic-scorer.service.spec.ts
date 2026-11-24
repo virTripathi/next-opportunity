@@ -1,0 +1,106 @@
+import { DeterministicScorerService } from './deterministic-scorer.service';
+import { NormalizedJob, SearchPreferences, DEFAULT_RANKING_WEIGHTS } from '@next-opportunity/shared-types';
+
+describe('DeterministicScorerService', () => {
+  let scorer: DeterministicScorerService;
+
+  beforeEach(() => {
+    scorer = new DeterministicScorerService();
+  });
+
+  const baseJob: NormalizedJob = {
+    sourceId: 'fixture',
+    sourceJobId: '1',
+    canonicalUrl: 'https://example.com/job/1',
+    company: 'Acme Corp',
+    title: 'Senior Backend Engineer',
+    description: 'We are looking for a Senior Backend Engineer with 4 to 6 years of experience in TypeScript and PostgreSQL.',
+    location: 'Remote',
+    workMode: 'remote',
+    employmentType: 'full_time',
+    seniority: 'senior',
+    postedAt: new Date(),
+  };
+
+  const basePreferences: SearchPreferences<Date> = {
+    id: 'pref-1',
+    name: 'default',
+    targetTitles: ['Backend Engineer', 'Senior Backend Engineer'],
+    skills: ['TypeScript', 'PostgreSQL', 'Docker'],
+    locations: ['Remote'],
+    workModes: ['remote'],
+    seniority: ['senior'],
+    excludedCompanies: [],
+    excludedKeywords: [],
+    rankingWeights: {
+      experience: 0.50, // 50% weight for experience as in user example
+      skills: 0.25,
+      title: 0.15,
+      workMode: 0.10,
+      compensation: 0.0,
+    },
+  };
+
+  it('correctly scores candidate with 3 years when job requires 4 to 6 years (user scenario)', () => {
+    const result = scorer.evaluate(baseJob, basePreferences, {
+      totalExperienceYears: 3,
+    });
+
+    // Required min is 4. Candidate has 3. Ratio is 3 / 4 = 0.75.
+    expect(result.breakdown.experienceScore).toBe(0.75);
+    // Experience weight is 50%, so contribution from experience is 0.50 * 0.75 = 0.375
+    // Skills match: TypeScript and PostgreSQL found in description -> 2/3 = 0.667. Contribution: 0.25 * 0.667 = 0.1667
+    // Title match: 'Senior Backend Engineer' exact match -> 1.0. Contribution: 0.15 * 1.0 = 0.15
+    // WorkMode: 'remote' exact match -> 1.0. Contribution: 0.10 * 1.0 = 0.10
+    // Total expected: ~0.375 + 0.1667 + 0.15 + 0.10 = ~0.7917
+    expect(result.finalScore).toBeCloseTo(0.7917, 2);
+    expect(result.explanation).toContain('Experience: 75%');
+    expect(result.explanation).toContain('[weight: 50%]');
+  });
+
+  it('gives 1.0 experience score when candidate meets or exceeds required years', () => {
+    const result = scorer.evaluate(baseJob, basePreferences, {
+      totalExperienceYears: 5,
+    });
+
+    expect(result.breakdown.experienceScore).toBe(1.0);
+    expect(result.explanation).toContain('Experience: 100%');
+  });
+
+  it('extracts required years from "5+ years" pattern', () => {
+    const jobWithPlusYears: NormalizedJob = {
+      ...baseJob,
+      description: 'Must have 5+ years of software engineering experience.',
+    };
+    const req = scorer.extractRequiredYears(jobWithPlusYears);
+    expect(req).toEqual({ minYears: 5, maxYears: 8 });
+  });
+
+  it('falls back to seniority tag when no numeric years are present in description', () => {
+    const jobNoYears: NormalizedJob = {
+      ...baseJob,
+      description: 'Exciting backend role working with microservices.',
+      seniority: 'mid',
+    };
+    const req = scorer.extractRequiredYears(jobNoYears);
+    expect(req).toEqual({ minYears: 3, maxYears: 5 });
+  });
+
+  it('normalizes arbitrary user weights to sum to 1.0', () => {
+    const customPreferences: SearchPreferences<Date> = {
+      ...basePreferences,
+      rankingWeights: {
+        experience: 2,
+        skills: 1,
+        title: 1,
+        workMode: 0,
+        compensation: 0,
+      },
+    };
+
+    const result = scorer.evaluate(baseJob, customPreferences, { totalExperienceYears: 4 });
+    expect(result.breakdown.appliedWeights.experience).toBe(0.5);
+    expect(result.breakdown.appliedWeights.skills).toBe(0.25);
+    expect(result.breakdown.appliedWeights.title).toBe(0.25);
+  });
+});

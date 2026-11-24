@@ -29,6 +29,31 @@ export interface JobRecord<TDate = Date | string> extends NormalizedJob<TDate> {
   updatedAt: TDate;
 }
 
+export interface RankingWeights {
+  experience: number;
+  skills: number;
+  title: number;
+  workMode: number;
+  compensation: number;
+}
+
+export const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
+  experience: 0.40,
+  skills: 0.30,
+  title: 0.15,
+  workMode: 0.10,
+  compensation: 0.05,
+};
+
+export interface RankingScoreBreakdown {
+  experienceScore: number;
+  skillsScore: number;
+  titleScore: number;
+  workModeScore: number;
+  compensationScore: number;
+  appliedWeights: RankingWeights;
+}
+
 export interface RankedJobRecord<TDate = Date | string> {
   id: string;
   jobId: string;
@@ -45,6 +70,7 @@ export interface RankedJobRecord<TDate = Date | string> {
   reportStorageKey?: string | null;
   reportStorageProvider?: string | null;
   reportWebViewUrl?: string | null;
+  breakdown?: RankingScoreBreakdown | null;
   scoredAt: TDate;
   job: JobRecord<TDate>;
 }
@@ -79,6 +105,7 @@ export interface SearchPreferences<TDate = Date | string> {
   seniority: (Seniority | string)[];
   excludedCompanies: string[];
   excludedKeywords: string[];
+  rankingWeights?: RankingWeights;
   createdAt?: TDate;
   updatedAt?: TDate;
 }

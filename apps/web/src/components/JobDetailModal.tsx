@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, AlertCircle, MapPin, DollarSign, Heart, ExternalLink, Sparkles, ShieldCheck, Copy, Download, FileText, ChevronDown, ChevronUp } from 'lucide-react';
+import type { RankingScoreBreakdown } from '@next-opportunity/shared-types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { cleanTypography } from '../utils/typography';
 import { Dialog, DialogHeader, DialogTitle, DialogContent, DialogFooter, DialogClose } from './ui/dialog';
@@ -36,6 +37,7 @@ export interface JobDetailItem {
   suggestedFilename?: string;
   reportMarkdown?: string;
   reportWebViewUrl?: string;
+  breakdown?: RankingScoreBreakdown | null;
 }
 
 interface JobDetailModalProps {
@@ -174,6 +176,32 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
           <p style={{ fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.6 }}>
             {cleanTypography(job.matchExplanation)}
           </p>
+
+          {job.breakdown && (
+            <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 8, backgroundColor: 'rgba(99, 102, 241, 0.06)', border: '1px solid rgba(99, 102, 241, 0.15)' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#6366f1', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Weighted Score Breakdown
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 6, fontSize: '0.78rem' }}>
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Experience ({(job.breakdown.appliedWeights.experience * 100).toFixed(0)}%):</span>{' '}
+                  <strong>{(job.breakdown.experienceScore * 100).toFixed(0)}%</strong>
+                </div>
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Skills ({(job.breakdown.appliedWeights.skills * 100).toFixed(0)}%):</span>{' '}
+                  <strong>{(job.breakdown.skillsScore * 100).toFixed(0)}%</strong>
+                </div>
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Title ({(job.breakdown.appliedWeights.title * 100).toFixed(0)}%):</span>{' '}
+                  <strong>{(job.breakdown.titleScore * 100).toFixed(0)}%</strong>
+                </div>
+                <div>
+                  <span style={{ color: 'var(--text-dim)' }}>Work Mode ({(job.breakdown.appliedWeights.workMode * 100).toFixed(0)}%):</span>{' '}
+                  <strong>{(job.breakdown.workModeScore * 100).toFixed(0)}%</strong>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {job.matchedSkills?.map((skill) => (
