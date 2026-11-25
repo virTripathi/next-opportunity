@@ -7,9 +7,10 @@ import {
   ExternalLink,
   User,
   Briefcase,
-  EyeOff,
   Sliders,
   RotateCcw,
+  AlertCircle,
+  FileText,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -24,7 +25,7 @@ export const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
   workMode: 0.1,
   compensation: 0.05,
 };
-import { useLanguage } from '../i18n/LanguageContext';
+
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -37,6 +38,7 @@ interface PreferencesExplorerProps {
   onToggleSaveJob: (id: string) => void;
   onOpenJobDetail: (job: JobDetailItem) => void;
   userProfile?: CandidateProfile | null;
+  onRefreshProfile?: () => void;
 }
 
 export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
@@ -44,37 +46,61 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
   onToggleSaveJob,
   onOpenJobDetail,
   userProfile,
+  onRefreshProfile,
 }) => {
-  const { t } = useLanguage();
+  // Candidate Profile Identity
+  const [candidateName, setCandidateName] = useState(userProfile?.name || '');
+  const [candidateHeadline, setCandidateHeadline] = useState(userProfile?.headline || '');
+  const [candidateBio, setCandidateBio] = useState(userProfile?.bio || '');
 
+  // Career Criteria
   const [searchStatus, setSearchStatus] = useState<'active' | 'open' | 'passive'>('open');
   const [workStyle, setWorkStyle] = useState<'remote' | 'hybrid' | 'onsite'>(
-    (userProfile?.targetWorkModes?.[0] as any) || 'remote'
+    (userProfile?.targetWorkModes?.[0] as any) || 'remote',
   );
   const [targetSeniority, setTargetSeniority] = useState<'entry' | 'mid' | 'senior' | 'lead'>(
-    (userProfile?.targetSeniority?.[0] as any) || 'senior'
+    (userProfile?.targetSeniority?.[0] as any) || 'senior',
   );
   const [targetCompensation, setTargetCompensation] = useState<string>(
-    userProfile?.targetCompensation || '$140,000 - $180,000'
+    userProfile?.targetCompensation || '$140,000 - $180,000',
   );
   const [openToRelocation, setOpenToRelocation] = useState<boolean>(
-    userProfile?.openToRelocation ?? false
+    userProfile?.openToRelocation ?? false,
   );
   const [needsVisaSponsorship, setNeedsVisaSponsorship] = useState<boolean>(
-    userProfile?.needsVisaSponsorship ?? false
+    userProfile?.needsVisaSponsorship ?? false,
   );
+
+  // Weights & Bookmarks
   const [weights, setWeights] = useState<RankingWeights>(DEFAULT_RANKING_WEIGHTS);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [rankedJobs, setRankedJobs] = useState<RankedJobRecord[]>([]);
 
   useEffect(() => {
-    api.getRankedJobs()
+    if (userProfile) {
+      if (userProfile.name) setCandidateName(userProfile.name);
+      if (userProfile.headline) setCandidateHeadline(userProfile.headline);
+      if (userProfile.bio) setCandidateBio(userProfile.bio);
+      if (userProfile.targetWorkModes?.[0]) setWorkStyle(userProfile.targetWorkModes[0] as any);
+      if (userProfile.targetSeniority?.[0]) setTargetSeniority(userProfile.targetSeniority[0] as any);
+      if (userProfile.targetCompensation) setTargetCompensation(userProfile.targetCompensation);
+      if (userProfile.openToRelocation !== undefined) setOpenToRelocation(userProfile.openToRelocation);
+      if (userProfile.needsVisaSponsorship !== undefined) setNeedsVisaSponsorship(userProfile.needsVisaSponsorship);
+    }
+  }, [userProfile]);
+
+  useEffect(() => {
+    api
+      .getRankedJobs()
       .then((data) => {
         if (Array.isArray(data)) setRankedJobs(data);
       })
       .catch((err) => console.warn('Could not load ranked jobs for bookmarks', err));
 
-    api.getPreferences()
+    api
+      .getPreferences()
       .then((prefs) => {
         if (prefs?.rankingWeights) {
           setWeights(prefs.rankingWeights);
@@ -123,10 +149,14 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
   };
 
   const handleSave = async () => {
+    setIsSaving(true);
+    setErrorMsg(null);
     try {
       await Promise.all([
         api.updateProfile({
-          name: userProfile?.name || 'Candidate',
+          name: candidateName.trim() || userProfile?.name || 'Candidate',
+          headline: candidateHeadline.trim() || undefined,
+          bio: candidateBio.trim() || undefined,
           targetWorkModes: [workStyle],
           targetSeniority: [targetSeniority],
           targetCompensation: targetCompensation.trim() || undefined,
@@ -139,9 +169,12 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           seniority: [targetSeniority],
         }),
       ]);
-      showToast('Preferences and ranking weights saved! Recalibration active.');
+      showToast('Career profile and scoring preferences saved successfully.');
+      if (onRefreshProfile) onRefreshProfile();
     } catch (err: any) {
-      showToast(err.message || 'Failed to save preferences.');
+      setErrorMsg(err.message || 'Failed to save career preferences.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -152,7 +185,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
       return {
         id: rj.jobId,
         title: cleanTypography(j?.title || 'Engineering Role'),
-        company: cleanTypography(j?.company || 'Technology Company'),
+        company: cleanTypography(j?.company || 'Company'),
         location: cleanTypography(j?.location || 'Remote'),
         workMode: j?.workMode || 'remote',
         workModeLabel: j?.workMode ? j.workMode.toUpperCase() : 'REMOTE',
@@ -163,70 +196,193 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         missingSkills: rj.missingSkills || [],
         description: cleanTypography(j?.description || ''),
         applyUrl: j?.canonicalUrl,
-        salaryRange: '$130,000 - $185,000',
+        salaryRange: (j as any)?.salaryMin && (j as any)?.salaryMax
+          ? `$${Number((j as any).salaryMin).toLocaleString()} - $${Number((j as any).salaryMax).toLocaleString()}`
+          : 'Competitive Compensation',
       };
     });
 
   return (
-    <div style={{ maxWidth: 1380, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
+    <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
       {/* Toast Notification */}
       {toastMessage && (
-        <div style={{
-          position: 'fixed',
-          bottom: 30,
-          right: 30,
-          zIndex: 2000,
-          backgroundColor: '#10b981',
-          color: '#ffffff',
-          padding: '12px 20px',
-          borderRadius: 'var(--vira-radius-sm, 10px)',
-          boxShadow: 'var(--vira-shadow-lg)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          fontWeight: 600,
-          fontSize: '0.88rem',
-          animation: 'fadeIn 0.2s ease',
-        }}>
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 30,
+            right: 30,
+            zIndex: 2000,
+            backgroundColor: '#10b981',
+            color: '#ffffff',
+            padding: '12px 20px',
+            borderRadius: 8,
+            boxShadow: 'var(--vira-shadow-lg)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontWeight: 600,
+            fontSize: '0.88rem',
+          }}
+        >
           <CheckCircle2 size={18} />
           {toastMessage}
         </div>
       )}
 
       {/* Header */}
-      <div style={{ marginBottom: 28, textAlign: 'center' }}>
-        <h1 style={{ fontSize: '2.1rem', fontWeight: 800, marginBottom: 6, letterSpacing: '-0.02em' }}>
-          {t.prefTitle}
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>
+          Career Profile & Search Preferences
         </h1>
-        <p style={{ fontSize: '0.95rem', color: 'var(--text-dim)', maxWidth: 640, margin: '0 auto' }}>
-          {t.prefSubtitle}
+        <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
+          Configure your professional identity, target career parameters, and mathematical scoring weights.
         </p>
       </div>
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))',
-        gap: 20,
-      }}>
+      {errorMsg && (
+        <div
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            color: '#ef4444',
+            padding: '12px 16px',
+            borderRadius: 8,
+            marginBottom: 20,
+            fontSize: '0.86rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={16} />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            onClick={() => setErrorMsg(null)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#ef4444',
+              cursor: 'pointer',
+              fontWeight: 700,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Section 1: Candidate Identity */}
+      <Card style={{ marginBottom: 20 }}>
+        <CardHeader>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <FileText size={18} style={{ color: 'var(--vira-accent)' }} />
+            <div>
+              <CardTitle>Professional Identity</CardTitle>
+              <CardDescription>Canonical representation of your background for role matching.</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+            <div>
+              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+                Full Name
+              </label>
+              <input
+                type="text"
+                value={candidateName}
+                onChange={(e) => setCandidateName(e.target.value)}
+                placeholder="Your full name"
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-card-subtle)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.86rem',
+                  outline: 'none',
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+                Professional Headline
+              </label>
+              <input
+                type="text"
+                value={candidateHeadline}
+                onChange={(e) => setCandidateHeadline(e.target.value)}
+                placeholder="e.g. Staff Backend Engineer | Distributed Systems"
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-card-subtle)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.86rem',
+                  outline: 'none',
+                }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+              Career Bio / Summary
+            </label>
+            <textarea
+              value={candidateBio}
+              onChange={(e) => setCandidateBio(e.target.value)}
+              placeholder="High-level overview of your background, architectural focus, and impact..."
+              rows={3}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 6,
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-card-subtle)',
+                color: 'var(--text-main)',
+                fontSize: '0.86rem',
+                outline: 'none',
+                resize: 'vertical',
+              }}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Section 2: Preferences Grid */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))',
+          gap: 20,
+          marginBottom: 24,
+        }}
+      >
         {/* Card 1: Search Status */}
         <Card>
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(124, 58, 237, 0.1)', color: 'var(--vira-accent)' }}>
-                <User size={18} />
-              </div>
+              <User size={18} style={{ color: 'var(--vira-accent)' }} />
               <div>
-                <CardTitle>{t.statusTitle}</CardTitle>
-                <CardDescription>Controls discovery frequency and visibility.</CardDescription>
+                <CardTitle>Search Status</CardTitle>
+                <CardDescription>Controls discovery frequency and career posture.</CardDescription>
               </div>
             </div>
           </CardHeader>
 
           <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[
-              { id: 'active', title: t.statusActive, desc: t.statusActiveDesc, badge: 'High Priority', variant: 'green' as const },
-              { id: 'open', title: t.statusOpen, desc: t.statusOpenDesc, badge: 'Selective', variant: 'blue' as const },
-              { id: 'passive', title: t.statusPassive, desc: t.statusPassiveDesc, badge: 'Stealth', variant: 'purple' as const },
+              { id: 'active', title: 'Actively Looking', desc: 'Prioritizes high-match roles for immediate review', badge: 'High Priority', variant: 'green' as const },
+              { id: 'open', title: 'Open to Opportunities', desc: 'Selective matching against target criteria', badge: 'Selective', variant: 'purple' as const },
+              { id: 'passive', title: 'Stealth / Exploring', desc: 'Observing market trends without active application cadence', badge: 'Stealth', variant: 'subtle' as const },
             ].map((st) => {
               const isSelected = searchStatus === st.id;
               return (
@@ -235,10 +391,10 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   onClick={() => setSearchStatus(st.id as any)}
                   style={{
                     padding: '12px 14px',
-                    borderRadius: 'var(--vira-radius-sm, 10px)',
+                    borderRadius: 8,
                     border: '1.5px solid',
                     borderColor: isSelected ? 'var(--vira-accent)' : 'var(--border-subtle)',
-                    backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.08)' : 'var(--bg-card-subtle)',
+                    backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.06)' : 'var(--bg-card-subtle)',
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
                     display: 'flex',
@@ -255,22 +411,24 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                         {st.badge}
                       </Badge>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginTop: 2 }}>
+                    <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginTop: 2, marginBottom: 0 }}>
                       {st.desc}
                     </p>
                   </div>
 
-                  <div style={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: '50%',
-                    border: '2px solid',
-                    borderColor: isSelected ? 'var(--vira-accent)' : 'var(--border-subtle)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: isSelected ? 'var(--vira-accent)' : 'transparent',
-                  }}>
+                  <div
+                    style={{
+                      width: 18,
+                      height: 18,
+                      borderRadius: '50%',
+                      border: '2px solid',
+                      borderColor: isSelected ? 'var(--vira-accent)' : 'var(--border-subtle)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: isSelected ? 'var(--vira-accent)' : 'transparent',
+                    }}
+                  >
                     {isSelected && <div style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#ffffff' }} />}
                   </div>
                 </div>
@@ -283,12 +441,10 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         <Card>
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(124, 58, 237, 0.1)', color: 'var(--vira-accent)' }}>
-                <Briefcase size={18} />
-              </div>
+              <Briefcase size={18} style={{ color: 'var(--vira-accent)' }} />
               <div>
-                <CardTitle>{t.workStyleTitle}</CardTitle>
-                <CardDescription>Filtered strictly during local search.</CardDescription>
+                <CardTitle>Workplace Flexibility</CardTitle>
+                <CardDescription>Filtered during provider search and ranking.</CardDescription>
               </div>
             </div>
           </CardHeader>
@@ -296,9 +452,9 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           <CardContent>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
               {[
-                { id: 'remote', label: '100% Remote', sub: 'Global / EU / US' },
-                { id: 'hybrid', label: 'Hybrid', sub: '1-2 days / wk' },
-                { id: 'onsite', label: 'On-site', sub: 'Hub location' },
+                { id: 'remote', label: '100% Remote', sub: 'Global / Regional' },
+                { id: 'hybrid', label: 'Hybrid', sub: '1-3 days on-site' },
+                { id: 'onsite', label: 'On-site', sub: 'Hub office' },
               ].map((ws) => {
                 const isSelected = workStyle === ws.id;
                 return (
@@ -307,10 +463,10 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     onClick={() => setWorkStyle(ws.id as any)}
                     style={{
                       padding: '14px 10px',
-                      borderRadius: 'var(--vira-radius-sm, 10px)',
+                      borderRadius: 8,
                       border: '1.5px solid',
                       borderColor: isSelected ? 'var(--vira-accent)' : 'var(--border-subtle)',
-                      backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.08)' : 'var(--bg-card-subtle)',
+                      backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.06)' : 'var(--bg-card-subtle)',
                       cursor: 'pointer',
                       textAlign: 'center',
                       transition: 'all 0.15s ease',
@@ -319,7 +475,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     <div style={{ fontWeight: 700, fontSize: '0.86rem', color: isSelected ? 'var(--vira-accent)' : 'var(--text-main)' }}>
                       {ws.label}
                     </div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-dim)', marginTop: 2 }}>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', marginTop: 2 }}>
                       {ws.sub}
                     </div>
                   </div>
@@ -333,9 +489,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         <Card>
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(16, 185, 129, 0.1)', color: '#10b981' }}>
-                <Building size={18} />
-              </div>
+              <Building size={18} style={{ color: '#10b981' }} />
               <div>
                 <CardTitle>Target Seniority Level</CardTitle>
                 <CardDescription>Filters roles matching your career progression.</CardDescription>
@@ -358,7 +512,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     onClick={() => setTargetSeniority(s.id as any)}
                     style={{
                       padding: '12px 6px',
-                      borderRadius: 'var(--vira-radius-sm, 10px)',
+                      borderRadius: 8,
                       border: '1.5px solid',
                       borderColor: isSelected ? '#10b981' : 'var(--border-subtle)',
                       backgroundColor: isSelected ? 'rgba(16, 185, 129, 0.08)' : 'var(--bg-card-subtle)',
@@ -377,16 +531,14 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           </CardContent>
         </Card>
 
-        {/* Card 4: Target Compensation & Mobility */}
+        {/* Card 4: Compensation & Mobility */}
         <Card>
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b' }}>
-                <EyeOff size={18} />
-              </div>
+              <Sliders size={18} style={{ color: '#f59e0b' }} />
               <div>
                 <CardTitle>Compensation & Mobility Constraints</CardTitle>
-                <CardDescription>Calibrates Stage 3 LLM evaluation score.</CardDescription>
+                <CardDescription>Parameters factored during role scoring.</CardDescription>
               </div>
             </div>
           </CardHeader>
@@ -394,13 +546,13 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
-                Target Compensation / Range
+                Target Compensation Range
               </label>
               <input
                 type="text"
                 value={targetCompensation}
                 onChange={(e) => setTargetCompensation(e.target.value)}
-                placeholder="e.g. $140,000 - $180,000 or €100k base"
+                placeholder="e.g. $140,000 - $180,000"
                 style={{
                   width: '100%',
                   padding: '8px 12px',
@@ -408,7 +560,8 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   border: '1px solid var(--border-subtle)',
                   background: 'var(--bg-card-subtle)',
                   color: 'var(--text-main)',
-                  fontSize: '0.88rem',
+                  fontSize: '0.86rem',
+                  outline: 'none',
                 }}
               />
             </div>
@@ -422,7 +575,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   style={{ accentColor: 'var(--vira-accent)' }}
                 />
                 <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>
-                  Open to relocation for the right opportunity
+                  Open to relocation for target opportunity
                 </span>
               </label>
 
@@ -434,7 +587,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   style={{ accentColor: 'var(--vira-accent)' }}
                 />
                 <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>
-                  Requires visa sponsorship in target hiring jurisdiction
+                  Requires visa sponsorship in hiring jurisdiction
                 </span>
               </label>
             </div>
@@ -446,9 +599,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           <CardHeader>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(99, 102, 241, 0.1)', color: '#6366f1' }}>
-                  <Sliders size={18} />
-                </div>
+                <Sliders size={18} style={{ color: '#6366f1' }} />
                 <div>
                   <CardTitle>Configurable Ranking Weights</CardTitle>
                   <CardDescription>
@@ -480,7 +631,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           <CardContent>
             {/* Presets */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-dim)' }}>Quick Presets:</span>
+              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-dim)' }}>Presets:</span>
               <Button
                 variant="outline"
                 size="sm"
@@ -563,7 +714,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   key={item.id}
                   style={{
                     padding: '14px',
-                    borderRadius: 'var(--vira-radius-sm, 10px)',
+                    borderRadius: 8,
                     border: '1px solid var(--border-subtle)',
                     backgroundColor: 'var(--bg-card-subtle)',
                     display: 'flex',
@@ -616,10 +767,10 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
       </div>
 
       {/* Save Button */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
-        <Button size="lg" onClick={handleSave}>
-          <CheckCircle2 size={16} />
-          {t.btnSavePreferences}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+        <Button size="lg" onClick={handleSave} disabled={isSaving}>
+          <CheckCircle2 size={16} style={{ marginRight: 6 }} />
+          {isSaving ? 'Saving...' : 'Save Preferences'}
         </Button>
       </div>
 
@@ -627,25 +778,32 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
       <div style={{ marginTop: 40 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
           <Heart size={18} fill="#ef4444" color="#ef4444" />
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 800 }}>
-            {t.savedJobsTab} ({savedJobs.length})
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
+            Saved Opportunities ({savedJobs.length})
           </h2>
         </div>
 
         {savedJobs.length === 0 ? (
           <Card style={{ padding: '32px', textAlign: 'center', color: 'var(--text-dim)' }}>
-            <p style={{ fontSize: '0.9rem' }}>{t.noSavedJobs}</p>
+            <p style={{ fontSize: '0.9rem', margin: 0 }}>No saved opportunities yet. Explore radar to bookmark roles.</p>
           </Card>
         ) : (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
-            gap: 16,
-          }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+              gap: 16,
+            }}
+          >
             {savedJobs.map((job) => (
               <Card
                 key={job.id}
-                style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+                style={{
+                  padding: '16px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                }}
               >
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -663,7 +821,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     </Button>
                   </div>
 
-                  <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4 }}>
+                  <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4, marginTop: 0 }}>
                     {job.title}
                   </h4>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginBottom: 8 }}>
@@ -674,13 +832,17 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   </div>
                 </div>
 
-                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onOpenJobDetail(job)}
-                  >
-                    <ExternalLink size={13} /> View & Apply
+                <div
+                  style={{
+                    marginTop: 12,
+                    paddingTop: 10,
+                    borderTop: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                  }}
+                >
+                  <Button variant="secondary" size="sm" onClick={() => onOpenJobDetail(job)}>
+                    <ExternalLink size={13} style={{ marginRight: 4 }} /> View & Apply
                   </Button>
                 </div>
               </Card>

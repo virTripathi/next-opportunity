@@ -11,10 +11,11 @@ import { JobDetailModal, type JobDetailItem } from './components/JobDetailModal'
 import { AuthPage } from './components/AuthPage';
 import type { AuthStatusResponse, CandidateProfile } from '@next-opportunity/shared-types';
 import { api } from './api/client';
-import { Shield, Database, ExternalLink, Compass } from 'lucide-react';
+import { ExternalLink, Compass } from 'lucide-react';
+import { useRouter, type AppRoute } from './router/router';
 
 export const MainAppContent: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>('radar');
+  const { route, navigate } = useRouter();
   const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
   const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
   const [detailModalJob, setDetailModalJob] = useState<JobDetailItem | null>(null);
@@ -27,12 +28,12 @@ export const MainAppContent: React.FC = () => {
   });
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [userProfile, setUserProfile] = useState<CandidateProfile | null>(null);
-  const [isOnboarding, setIsOnboarding] = useState<boolean>(false);
   const [isCheckingProfile, setIsCheckingProfile] = useState<boolean>(false);
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(null);
 
   const fetchAuthStatus = () => {
-    api.getAuthStatus()
+    api
+      .getAuthStatus()
       .then((status) => setAuthStatus(status))
       .catch((err) => console.warn('Could not fetch registration status', err));
   };
@@ -53,14 +54,10 @@ export const MainAppContent: React.FC = () => {
       const hasDocs = (profile as any)?.documents && (profile as any).documents.length > 0;
 
       if (!onboardingFlag && !hasSkills && !hasTitles && !hasDocs) {
-        // Start from where user left: user preferences/profile journey is not set
-        setIsOnboarding(true);
-      } else {
-        setIsOnboarding(false);
+        navigate('setup');
       }
     } catch (err: any) {
       console.warn('Profile fetch warning (using local setup state):', err);
-      // If profile request returns 401 or invalid token, reset auth
       if (err.message?.includes('401') || err.message?.includes('Unauthorized')) {
         handleLogout();
       }
@@ -73,10 +70,10 @@ export const MainAppContent: React.FC = () => {
     const handleUnauthorized = () => {
       setUser(null);
       setUserProfile(null);
-      setIsOnboarding(false);
       localStorage.removeItem('no_user');
       setSessionExpiredMsg('Authentication credentials expired. Please sign in again.');
       fetchAuthStatus();
+      navigate('radar');
     };
 
     api.setOnUnauthorized(handleUnauthorized);
@@ -156,16 +153,15 @@ export const MainAppContent: React.FC = () => {
   const handleLogout = () => {
     setUser(null);
     setUserProfile(null);
-    setIsOnboarding(false);
     setSessionExpiredMsg(null);
     localStorage.removeItem('no_user');
     api.logout();
     fetchAuthStatus();
+    navigate('radar');
   };
 
   const handleOnboardingComplete = async () => {
-    setIsOnboarding(false);
-    setActiveTab('radar');
+    navigate('radar');
     if (user) {
       localStorage.setItem(`no_onboarding_completed_${user.id}`, 'true');
       await checkAndLoadUserProfile(user);
@@ -190,60 +186,66 @@ export const MainAppContent: React.FC = () => {
   // Profile resolution state
   if (isCheckingProfile && !userProfile) {
     return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'var(--bg-page)',
-        flexDirection: 'column',
-        gap: 16,
-      }}>
-        <div style={{
-          width: 44,
-          height: 44,
-          borderRadius: '50%',
-          border: '3px solid var(--border-subtle)',
-          borderTopColor: 'var(--vira-accent, #7c3aed)',
-          animation: 'spin 0.8s linear infinite',
-        }} />
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'var(--bg-page)',
+          flexDirection: 'column',
+          gap: 16,
+        }}
+      >
+        <div
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: '50%',
+            border: '3px solid var(--border-subtle)',
+            borderTopColor: 'var(--vira-accent, #7c3aed)',
+            animation: 'spin 0.8s linear infinite',
+          }}
+        />
         <span style={{ fontSize: '0.9rem', color: 'var(--text-dim)', fontWeight: 600 }}>
-          Calibrating candidate intelligence session...
+          Loading candidate profile...
         </span>
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: 'var(--bg-page)' }}>
-      {/* Top Header / Navigation */}
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        minHeight: '100vh',
+        backgroundColor: 'var(--bg-page)',
+      }}
+    >
+      {/* Top Header / Navigation with synchronized URL routing */}
       <Navbar
-        activeTab={isOnboarding ? '' : activeTab}
-        setActiveTab={(tab) => {
-          setIsOnboarding(false);
-          setActiveTab(tab);
-        }}
+        activeTab={route === 'setup' ? '' : route}
+        setActiveTab={(tab) => navigate(tab as AppRoute)}
         savedCount={savedJobIds.length}
         user={user}
         authStatus={authStatus}
         onOpenAuth={() => {}}
         onLogout={handleLogout}
-        onStartOnboarding={() => setIsOnboarding(true)}
+        onStartOnboarding={() => navigate('setup')}
       />
 
       {/* Main Content Area */}
       <main style={{ flex: 1, paddingBottom: 60 }}>
-        {/* Onboarding Setup Journey (Requirement 1, 2, 3) */}
-        {isOnboarding ? (
+        {route === 'setup' ? (
           <UserSetupJourney
             user={user}
             initialProfile={userProfile}
             onComplete={handleOnboardingComplete}
           />
         ) : (
-          /* Main Authenticated Dashboard */
           <>
-            {activeTab === 'radar' && (
+            {route === 'radar' && (
               <GoogleJobRadarView
                 savedJobIds={savedJobIds}
                 onToggleSaveJob={handleToggleSaveJob}
@@ -253,11 +255,9 @@ export const MainAppContent: React.FC = () => {
               />
             )}
 
-            {activeTab === 'tracker' && (
-              <ApplicationTrackerView />
-            )}
+            {route === 'tracker' && <ApplicationTrackerView />}
 
-            {activeTab === 'cv' && (
+            {route === 'cv' && (
               <CVIntelligenceExplorer
                 userProfile={userProfile}
                 user={user}
@@ -265,12 +265,13 @@ export const MainAppContent: React.FC = () => {
               />
             )}
 
-            {activeTab === 'preferences' && (
+            {route === 'preferences' && (
               <PreferencesExplorer
                 savedJobIds={savedJobIds}
                 onToggleSaveJob={handleToggleSaveJob}
                 onOpenJobDetail={(job) => setDetailModalJob(job)}
                 userProfile={userProfile}
+                onRefreshProfile={() => checkAndLoadUserProfile(user)}
               />
             )}
           </>
@@ -291,42 +292,37 @@ export const MainAppContent: React.FC = () => {
       )}
 
       {/* Clean Minimal Footer */}
-      <footer style={{
-        backgroundColor: 'var(--bg-card)',
-        borderTop: '1px solid var(--border-subtle)',
-        padding: '20px 24px',
-        color: 'var(--text-dim)',
-        fontSize: '0.8rem',
-      }}>
-        <div style={{
-          maxWidth: 1380,
-          margin: '0 auto',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 16,
-        }}>
+      <footer
+        style={{
+          backgroundColor: 'var(--bg-card)',
+          borderTop: '1px solid var(--border-subtle)',
+          padding: '16px 24px',
+          color: 'var(--text-dim)',
+          fontSize: '0.8rem',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 1380,
+            margin: '0 auto',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 16,
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#10b981', fontWeight: 600 }}>
-              <Shield size={14} />
-              Local-First Zero-Data Leakage Architecture
-            </span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Database size={14} color="var(--vira-accent)" />
-              SQLite Embedded DB
-            </span>
+            {user && (
+              <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>
+                Signed in as {user.name || user.email}
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            {user && (
-              <span style={{ color: 'var(--vira-accent)', fontWeight: 600 }}>
-                Logged in as {user.name || user.email}
-              </span>
-            )}
-
             <button
-              onClick={() => setIsOnboarding(true)}
+              onClick={() => navigate('setup')}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -339,7 +335,7 @@ export const MainAppContent: React.FC = () => {
               }}
             >
               <Compass size={13} color="var(--vira-accent)" />
-              Setup Journey Wizard
+              Setup Wizard
             </button>
 
             <span>Next-Opportunity v0.2.0</span>
@@ -347,7 +343,13 @@ export const MainAppContent: React.FC = () => {
               href="http://127.0.0.1:3000/docs"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: 'var(--text-dim)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}
+              style={{
+                color: 'var(--text-dim)',
+                textDecoration: 'none',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
             >
               API Docs <ExternalLink size={12} />
             </a>

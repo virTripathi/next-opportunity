@@ -1,8 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Upload, Sparkles, Award, CheckCircle2, Download, DollarSign, Copy } from 'lucide-react';
-import type { CandidateProfile, RankedJobRecord } from '@next-opportunity/shared-types';
-import { useLanguage } from '../i18n/LanguageContext';
-import { Card, CardHeader, CardDescription, CardContent } from './ui/card';
+import {
+  FileText,
+  Upload,
+  Sparkles,
+  Award,
+  CheckCircle2,
+  Copy,
+  Plus,
+  Trash2,
+  AlertCircle,
+  Briefcase,
+  Target,
+} from 'lucide-react';
+import type { CandidateProfile, CandidateSkill, RankedJobRecord } from '@next-opportunity/shared-types';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { api } from '../api/client';
@@ -16,31 +27,43 @@ interface CVIntelligenceExplorerProps {
 
 export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
   userProfile,
-  user,
   onRefreshProfile,
 }) => {
-  const { t } = useLanguage();
   const [activeFileName, setActiveFileName] = useState<string>(() => {
-    return (userProfile as any)?.documents?.[0]?.originalName || 'Local_Resume.pdf';
+    return (userProfile as any)?.documents?.[0]?.originalName || 'Primary_Resume.pdf';
   });
-  const [isTailoringOpen, setIsTailoringOpen] = useState(false);
   const [rankedJobs, setRankedJobs] = useState<RankedJobRecord[]>([]);
   const [selectedTargetJobId, setSelectedTargetJobId] = useState<string>('');
-  const [tailorSuccess, setTailorSuccess] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isGeneratingPitch, setIsGeneratingPitch] = useState(false);
-  const [tailoredPitchData, setTailoredPitchData] = useState<{ pitchMarkdown: string; keyStrengths: string[] } | null>(null);
+  const [tailoredPitchData, setTailoredPitchData] = useState<{
+    pitchMarkdown: string;
+    keyStrengths: string[];
+  } | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Skill editing state
+  const [newSkillName, setNewSkillName] = useState('');
+  const [newSkillYears, setNewSkillYears] = useState(3);
+  const [isAddingSkill, setIsAddingSkill] = useState(false);
+
+  // Title editing state
+  const [newTitleName, setNewTitleName] = useState('');
+  const [isAddingTitle, setIsAddingTitle] = useState(false);
 
   useEffect(() => {
-    api.getRankedJobs()
+    api
+      .getRankedJobs()
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           setRankedJobs(data);
           setSelectedTargetJobId(data[0].jobId);
         }
       })
-      .catch((err) => console.warn('Could not fetch jobs for tailoring', err));
+      .catch((err) => {
+        console.warn('Could not fetch jobs for tailoring', err);
+      });
   }, []);
 
   const showToast = (msg: string) => {
@@ -53,29 +76,103 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
       const file = e.target.files[0];
       setActiveFileName(file.name);
       setIsUploading(true);
+      setErrorMsg(null);
       try {
         await api.uploadDocument(file, file.name);
-        showToast(`Analyzed ${file.name} locally. Market score recalibrated!`);
+        showToast(`Uploaded and parsed ${file.name}`);
         if (onRefreshProfile) onRefreshProfile();
       } catch (err: any) {
-        showToast(err.message || 'Error processing document');
+        setErrorMsg(err.message || 'Error processing document');
       } finally {
         setIsUploading(false);
       }
     }
   };
 
+  const handleAddSkill = async () => {
+    if (!newSkillName.trim()) return;
+    const currentSkills = userProfile?.skills || [];
+    const skillExists = currentSkills.some(
+      (s) => s.name.toLowerCase() === newSkillName.trim().toLowerCase(),
+    );
+    if (skillExists) {
+      setErrorMsg(`Skill "${newSkillName}" already exists.`);
+      return;
+    }
+
+    const updatedSkills: CandidateSkill[] = [
+      ...currentSkills,
+      { name: newSkillName.trim(), years: newSkillYears },
+    ];
+
+    try {
+      await api.updateProfile({ skills: updatedSkills });
+      setNewSkillName('');
+      setIsAddingSkill(false);
+      showToast('Skill added to profile');
+      if (onRefreshProfile) onRefreshProfile();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to add skill.');
+    }
+  };
+
+  const handleRemoveSkill = async (skillIndex: number) => {
+    const currentSkills = userProfile?.skills || [];
+    const updatedSkills = currentSkills.filter((_, idx) => idx !== skillIndex);
+
+    try {
+      await api.updateProfile({ skills: updatedSkills });
+      showToast('Skill removed');
+      if (onRefreshProfile) onRefreshProfile();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to remove skill.');
+    }
+  };
+
+  const handleAddTitle = async () => {
+    if (!newTitleName.trim()) return;
+    const currentTitles = userProfile?.targetTitles || [];
+    if (currentTitles.includes(newTitleName.trim())) {
+      setErrorMsg(`Target title "${newTitleName}" already exists.`);
+      return;
+    }
+
+    const updatedTitles = [...currentTitles, newTitleName.trim()];
+
+    try {
+      await api.updateProfile({ targetTitles: updatedTitles });
+      setNewTitleName('');
+      setIsAddingTitle(false);
+      showToast('Target title added');
+      if (onRefreshProfile) onRefreshProfile();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to add target title.');
+    }
+  };
+
+  const handleRemoveTitle = async (titleIndex: number) => {
+    const currentTitles = userProfile?.targetTitles || [];
+    const updatedTitles = currentTitles.filter((_, idx) => idx !== titleIndex);
+
+    try {
+      await api.updateProfile({ targetTitles: updatedTitles });
+      showToast('Target title removed');
+      if (onRefreshProfile) onRefreshProfile();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to remove target title.');
+    }
+  };
+
   const handleGenerateTailored = async () => {
     if (!selectedTargetJobId) return;
     setIsGeneratingPitch(true);
-    setTailorSuccess(false);
+    setErrorMsg(null);
     try {
       const data = await api.tailorPitch(selectedTargetJobId);
       setTailoredPitchData(data);
-      setTailorSuccess(true);
-      showToast('Customized AI pitch generated from your CV & experience notes!');
+      showToast('Generated tailored application pitch.');
     } catch (err: any) {
-      showToast(err.message || 'Failed to generate tailored pitch. Please try again.');
+      setErrorMsg(err.message || 'Failed to generate tailored pitch.');
     } finally {
       setIsGeneratingPitch(false);
     }
@@ -85,323 +182,372 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
     if (!tailoredPitchData?.pitchMarkdown) return;
     try {
       await navigator.clipboard.writeText(tailoredPitchData.pitchMarkdown);
-      showToast('Copied pitch to clipboard!');
+      showToast('Copied pitch to clipboard.');
     } catch {
-      showToast('Failed to copy to clipboard.');
+      setErrorMsg('Failed to copy to clipboard.');
     }
   };
 
-  // Derive intelligence directly from real user profile
   const skills = userProfile?.skills || [];
   const targetTitles = userProfile?.targetTitles || [];
-  const minSalary = (userProfile as any)?.minSalary || 120000;
-  const maxSalary = Math.round(minSalary * 1.35);
-
-  const readinessScore = skills.length > 0 ? Math.min(96, Math.max(65, 55 + skills.length * 4)) : 50;
-  const selectedRankedJob = rankedJobs.find((j) => j.jobId === selectedTargetJobId) || rankedJobs[0];
+  const selectedRankedJob =
+    rankedJobs.find((j) => j.jobId === selectedTargetJobId) || rankedJobs[0];
 
   return (
-    <div style={{ maxWidth: 1380, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
+    <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
       {/* Toast Notification */}
       {toastMessage && (
-        <div style={{
-          position: 'fixed',
-          bottom: 30,
-          right: 30,
-          zIndex: 2000,
-          backgroundColor: '#10b981',
-          color: '#ffffff',
-          padding: '12px 20px',
-          borderRadius: 'var(--vira-radius-sm, 10px)',
-          boxShadow: 'var(--vira-shadow-lg)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          fontWeight: 600,
-          fontSize: '0.88rem',
-          animation: 'fadeIn 0.2s ease',
-        }}>
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 30,
+            right: 30,
+            zIndex: 2000,
+            backgroundColor: '#10b981',
+            color: '#ffffff',
+            padding: '12px 20px',
+            borderRadius: 8,
+            boxShadow: 'var(--vira-shadow-lg)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontWeight: 600,
+            fontSize: '0.88rem',
+          }}
+        >
           <CheckCircle2 size={18} />
           {toastMessage}
         </div>
       )}
 
       {/* Header */}
-      <div style={{ marginBottom: 28, textAlign: 'center' }}>
-        <h1 style={{ fontSize: '2.1rem', fontWeight: 800, marginBottom: 6, letterSpacing: '-0.02em' }}>
-          {t.cvTitle}
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>
+          CV Intelligence & Skill Alignment
         </h1>
-        <p style={{ fontSize: '0.95rem', color: 'var(--text-dim)', maxWidth: 660, margin: '0 auto' }}>
-          {t.cvSubtitle}
+        <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
+          Inspect verified candidate profile competencies and analyze skill alignment against target roles.
         </p>
       </div>
 
-      {/* Active Document Card */}
-      <Card style={{ marginBottom: 24, padding: '1.25rem 1.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+      {errorMsg && (
+        <div
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            color: '#ef4444',
+            padding: '12px 16px',
+            borderRadius: 8,
+            marginBottom: 20,
+            fontSize: '0.86rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={16} />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            onClick={() => setErrorMsg(null)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#ef4444',
+              cursor: 'pointer',
+              fontWeight: 700,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Primary Document Summary Card */}
+      <Card style={{ marginBottom: 20, padding: '16px 20px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 16,
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{
-              width: 44,
-              height: 44,
-              borderRadius: 'var(--vira-radius-sm, 10px)',
-              backgroundColor: 'rgba(124, 58, 237, 0.1)',
-              color: 'var(--vira-accent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '1px solid var(--border-subtle)',
-              flexShrink: 0,
-            }}>
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 8,
+                backgroundColor: 'rgba(124, 58, 237, 0.08)',
+                color: 'var(--vira-accent)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: '1px solid var(--border-subtle)',
+                flexShrink: 0,
+              }}
+            >
               <FileText size={22} />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 700 }}>{activeFileName}</h3>
-                <Badge variant="green">
-                  <CheckCircle2 size={11} /> {skills.length > 0 ? 'Verified' : 'Ready for Upload'}
+                <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>{activeFileName}</h3>
+                <Badge variant={skills.length > 0 ? 'green' : 'subtle'}>
+                  {skills.length > 0 ? 'Parsed & Verified' : 'Awaiting Document Upload'}
                 </Badge>
               </div>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginTop: 2 }}>
-                {t.cvUploadDesc} • Zero Cloud Leakage
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: 2, marginBottom: 0 }}>
+                {skills.length} verified technical skills extracted from profile
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <label className="ui-btn ui-btn-secondary" style={{ cursor: isUploading ? 'not-allowed' : 'pointer', padding: '0.45rem 0.9rem', fontSize: '0.8rem' }}>
-              <Upload size={14} />
-              <span>{isUploading ? 'Parsing...' : t.btnUploadNew}</span>
-              <input type="file" accept=".pdf,.docx,.txt" style={{ display: 'none' }} onChange={handleFileUpload} disabled={isUploading} />
-            </label>
-
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => showToast('Full analysis report exported to PDF.')}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <label
+              className="ui-btn ui-btn-secondary"
+              style={{
+                cursor: isUploading ? 'not-allowed' : 'pointer',
+                padding: '6px 14px',
+                fontSize: '0.84rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                borderRadius: 6,
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-card-subtle)',
+                color: 'var(--text-main)',
+              }}
             >
-              <Download size={14} />
-              {t.btnExportReport}
-            </Button>
+              <Upload size={14} />
+              <span>{isUploading ? 'Parsing document...' : 'Upload New Resume'}</span>
+              <input
+                type="file"
+                accept=".pdf,.docx,.txt"
+                style={{ display: 'none' }}
+                onChange={handleFileUpload}
+                disabled={isUploading}
+              />
+            </label>
           </div>
         </div>
       </Card>
 
-      {/* Market Readiness & Compensation Grid */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-        gap: 20,
-        marginBottom: 24,
-      }}>
-        {/* Score Card */}
-        <Card style={{ padding: '1.5rem', display: 'flex', alignItems: 'center', gap: 24 }}>
-          <div style={{
-            width: 90,
-            height: 90,
-            borderRadius: '50%',
-            background: `conic-gradient(var(--vira-accent) 0% ${readinessScore}%, var(--border-subtle) ${readinessScore}% 100%)`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            boxShadow: '0 4px 16px var(--vira-accent-glow)',
-          }}>
-            <div style={{
-              width: 74,
-              height: 74,
-              borderRadius: '50%',
-              backgroundColor: 'var(--bg-card)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-              <span className="abril-fatface-regular brand-gradient-text" style={{ fontSize: '1.6rem', lineHeight: 1 }}>
-                {readinessScore}
-              </span>
-              <span style={{ fontSize: '0.62rem', color: 'var(--text-dim)', fontWeight: 600 }}>/ 100</span>
-            </div>
-          </div>
-
-          <div>
-            <Badge variant="purple" style={{ marginBottom: 6 }}>
-              <Award size={12} /> {t.overallScoreTitle}
-            </Badge>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: 4 }}>
-              {targetTitles.length > 0 ? cleanTypography(targetTitles[0]) : (user?.name ? `${user.name}'s Profile` : 'Target Professional')}
-            </h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)', marginTop: 4 }}>
-              Calibrated against {skills.length} extracted competencies and live provider listings.
-            </p>
-          </div>
-        </Card>
-
-        {/* Target Benchmark Card */}
-        <Card style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-          <div>
-            <Badge variant="green" style={{ marginBottom: 6 }}>
-              <DollarSign size={12} /> {t.salaryCardTitle}
-            </Badge>
-            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#10b981', marginTop: 4 }}>
-              ${minSalary.toLocaleString()} - ${maxSalary.toLocaleString()}
-            </div>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)', marginTop: 4 }}>
-              {t.salaryCardDesc}
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <CheckCircle2 size={13} color="#10b981" /> Based on live market queries
-            </span>
-            <span>•</span>
-            <span>Target Compensation Band</span>
-          </div>
-        </Card>
-      </div>
-
-      {/* 4 Pillars Grid */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
-        gap: 20,
-        marginBottom: 28,
-      }}>
-        {/* Pillar 1: Core Strengths */}
+      {/* Grid: Skills Matrix + Target Roles */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
+          gap: 20,
+          marginBottom: 24,
+        }}
+      >
+        {/* Verified Skills Matrix */}
         <Card>
-          <CardHeader>
+          <CardHeader style={{ paddingBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Badge variant="green">
-                <CheckCircle2 size={12} /> {t.strengthCardTitle}
-              </Badge>
-              <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)' }}>{targetTitles.length} Roles Targeted</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Award size={18} style={{ color: 'var(--vira-accent)' }} />
+                <CardTitle style={{ fontSize: '1rem' }}>Extracted Skills Matrix</CardTitle>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsAddingSkill(!isAddingSkill)}
+                style={{ height: 28, fontSize: '0.78rem' }}
+              >
+                <Plus size={13} style={{ marginRight: 4 }} />
+                {isAddingSkill ? 'Cancel' : 'Add Skill'}
+              </Button>
             </div>
-            <CardDescription style={{ marginTop: 4 }}>
-              {t.strengthCardDesc}
+            <CardDescription>
+              Technical competencies used to score opportunities and evaluate role match.
             </CardDescription>
           </CardHeader>
 
-          <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {targetTitles.length > 0 ? (
-              targetTitles.map((title, i) => (
-                <div
-                  key={i}
+          <CardContent>
+            {isAddingSkill && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: 10,
+                  marginBottom: 12,
+                  borderRadius: 6,
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <input
+                  type="text"
+                  placeholder="Skill name (e.g. Go, Kubernetes)"
+                  value={newSkillName}
+                  onChange={(e) => setNewSkillName(e.target.value)}
                   style={{
-                    padding: '10px 14px',
-                    borderRadius: 'var(--vira-radius-sm, 10px)',
-                    backgroundColor: 'var(--bg-card-subtle)',
+                    flex: 1,
+                    padding: '6px 10px',
+                    fontSize: '0.82rem',
+                    borderRadius: 6,
                     border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-page)',
+                    color: 'var(--text-main)',
+                    outline: 'none',
                   }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-main)' }}>
-                      {cleanTypography(title)}
-                    </span>
-                    <Badge variant="subtle" style={{ fontSize: '0.65rem', padding: '1px 6px' }}>
-                      Target Role
-                    </Badge>
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-                    Position configured in candidate preferences for live provider matching.
-                  </p>
-                </div>
-              ))
-            ) : (
-              <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
-                No target titles set yet. Configure target titles during setup or in Preferences.
+                />
+                <input
+                  type="number"
+                  min="1"
+                  max="40"
+                  value={newSkillYears}
+                  onChange={(e) => setNewSkillYears(parseInt(e.target.value, 10) || 1)}
+                  style={{
+                    width: 70,
+                    padding: '6px 8px',
+                    fontSize: '0.82rem',
+                    borderRadius: 6,
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-page)',
+                    color: 'var(--text-main)',
+                    outline: 'none',
+                  }}
+                  title="Years of experience"
+                />
+                <Button size="sm" onClick={handleAddSkill} style={{ height: 32, fontSize: '0.78rem' }}>
+                  Save
+                </Button>
+              </div>
+            )}
+
+            {skills.length === 0 ? (
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>
+                No skills detected yet. Upload your resume or add skills manually.
               </p>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+                  gap: 8,
+                  maxHeight: 320,
+                  overflowY: 'auto',
+                }}
+              >
+                {skills.map((sk, index) => (
+                  <div
+                    key={sk.name}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      backgroundColor: 'var(--bg-card-subtle)',
+                      border: '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-main)' }}>
+                        {sk.name}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                        {sk.years ? `${sk.years} yrs exp` : 'Verified'}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleRemoveSkill(index)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'var(--text-dim)',
+                        padding: 2,
+                      }}
+                      title="Remove skill"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </CardContent>
         </Card>
 
-        {/* Pillar 2: High-Impact Optimizations & Pitch Tool */}
+        {/* Target Job Titles */}
         <Card>
-          <CardHeader>
+          <CardHeader style={{ paddingBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Badge variant="purple">
-                <Sparkles size={12} /> Live Opportunity Tailoring
-              </Badge>
-              <Badge variant="subtle" style={{ fontSize: '0.7rem' }}>Adaptive</Badge>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Target size={18} style={{ color: '#10b981' }} />
+                <CardTitle style={{ fontSize: '1rem' }}>Target Role Titles</CardTitle>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsAddingTitle(!isAddingTitle)}
+                style={{ height: 28, fontSize: '0.78rem' }}
+              >
+                <Plus size={13} style={{ marginRight: 4 }} />
+                {isAddingTitle ? 'Cancel' : 'Add Title'}
+              </Button>
             </div>
-            <CardDescription style={{ marginTop: 4 }}>
-              {t.improvementCardDesc}
+            <CardDescription>
+              Roles matched against provider listings during radar evaluation.
             </CardDescription>
           </CardHeader>
 
-          <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: 'var(--vira-radius-sm, 10px)',
-                backgroundColor: 'var(--bg-card-subtle)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-main)', marginBottom: 4 }}>
-                Targeted Pitch Generator
-              </div>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-                Generates a customized application pitch tailored directly to any ranked job discovered in Radar.
-              </p>
-            </div>
-
-            {/* 1-Click Tailoring CTA */}
-            <div style={{
-              marginTop: 10,
-              padding: 12,
-              borderRadius: 'var(--vira-radius-sm, 10px)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Pitch Tailoring Engine</div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-dim)' }}>
-                  {rankedJobs.length > 0 ? `${rankedJobs.length} live ranked positions available` : 'Search jobs in Radar to enable live tailoring'}
-                </div>
-              </div>
-              <Button
-                size="sm"
-                onClick={() => setIsTailoringOpen(!isTailoringOpen)}
-                style={{ flexShrink: 0 }}
-                disabled={rankedJobs.length === 0}
-              >
-                <Sparkles size={13} />
-                {isTailoringOpen ? 'Hide Tool' : t.btnGenerateTailored}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Pillar 3: Verified Skills Matrix */}
-        <Card style={{ gridColumn: '1 / -1' }}>
-          <CardHeader>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Badge variant="purple">
-                <Award size={12} /> {t.skillsCardTitle}
-              </Badge>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-                {skills.length} Extracted Skills
-              </span>
-            </div>
-          </CardHeader>
-
           <CardContent>
-            {skills.length > 0 ? (
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                gap: 10,
-              }}>
-                {skills.map((sk) => (
+            {isAddingTitle && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: 10,
+                  marginBottom: 12,
+                  borderRadius: 6,
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <input
+                  type="text"
+                  placeholder="Target title (e.g. Staff Backend Engineer)"
+                  value={newTitleName}
+                  onChange={(e) => setNewTitleName(e.target.value)}
+                  style={{
+                    flex: 1,
+                    padding: '6px 10px',
+                    fontSize: '0.82rem',
+                    borderRadius: 6,
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-page)',
+                    color: 'var(--text-main)',
+                    outline: 'none',
+                  }}
+                />
+                <Button size="sm" onClick={handleAddTitle} style={{ height: 32, fontSize: '0.78rem' }}>
+                  Save
+                </Button>
+              </div>
+            )}
+
+            {targetTitles.length === 0 ? (
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>
+                No target titles set yet. Add titles to target relevant roles.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {targetTitles.map((title, i) => (
                   <div
-                    key={sk.name}
+                    key={i}
                     style={{
                       padding: '10px 12px',
-                      borderRadius: 'var(--vira-radius-sm, 10px)',
+                      borderRadius: 6,
                       backgroundColor: 'var(--bg-card-subtle)',
                       border: '1px solid var(--border-subtle)',
                       display: 'flex',
@@ -409,137 +555,240 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                       justifyContent: 'space-between',
                     }}
                   >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>{sk.name}</div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-dim)' }}>Technical Competency</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Briefcase size={14} style={{ color: 'var(--text-dim)' }} />
+                      <span style={{ fontWeight: 600, fontSize: '0.86rem' }}>
+                        {cleanTypography(title)}
+                      </span>
                     </div>
-                    {sk.years ? (
-                      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--vira-accent)' }}>
-                        {sk.years}y
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
-                        Verified
-                      </span>
-                    )}
+                    <button
+                      onClick={() => handleRemoveTitle(i)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'var(--text-dim)',
+                        padding: 2,
+                      }}
+                      title="Remove title"
+                    >
+                      <Trash2 size={13} />
+                    </button>
                   </div>
                 ))}
               </div>
-            ) : (
-              <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>
-                No skills detected yet. Upload your CV to extract and calibrate your verified skill profile.
-              </p>
             )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Tailoring Tool */}
-      {isTailoringOpen && selectedRankedJob && (
-        <Card style={{ padding: '1.5rem', border: '1px solid var(--vira-accent)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(124, 58, 237, 0.1)', color: 'var(--vira-accent)' }}>
-                <Sparkles size={18} />
-              </div>
-              <div>
-                <h4 style={{ fontSize: '1rem', fontWeight: 700 }}>AI Executive Tailoring Engine</h4>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
-                  Generates an ATS-optimized summary aligned with target opportunity requirements.
-                </p>
-              </div>
-            </div>
-
-            <Button variant="ghost" size="sm" onClick={() => setIsTailoringOpen(false)}>
-              Close
-            </Button>
+      {/* Live Match Alignment & Tailored Pitch Section */}
+      <Card style={{ padding: '20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+          <div>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0 }}>
+              Live Opportunity Alignment & Pitch Generator
+            </h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
+              Inspect match score, verified skill overlap, and missing competencies for any opportunity discovered in Radar.
+            </p>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14, marginBottom: 16 }}>
-            <div>
-              <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 6, display: 'block' }}>
-                SELECT TARGET POSITION
-              </label>
+          {rankedJobs.length > 0 && (
+            <div style={{ minWidth: 280 }}>
               <select
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: 'var(--vira-radius-sm, 10px)',
-                  border: '1px solid var(--border-subtle)',
-                  backgroundColor: 'var(--bg-card)',
-                  color: 'var(--text-main)',
-                  fontSize: '0.86rem',
-                  outline: 'none',
-                }}
                 value={selectedTargetJobId}
                 onChange={(e) => {
                   setSelectedTargetJobId(e.target.value);
-                  setTailorSuccess(false);
+                  setTailoredPitchData(null);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.84rem',
+                  outline: 'none',
                 }}
               >
                 {rankedJobs.map((rj) => (
                   <option key={rj.jobId} value={rj.jobId}>
-                    {cleanTypography(rj.job?.title || 'Job')} — {cleanTypography(rj.job?.company || 'Company')} ({Math.round(rj.score * 100)}% Match)
+                    {cleanTypography(rj.job?.title || 'Job')} • {cleanTypography(rj.job?.company || 'Company')} ({Math.round(rj.score * 100)}%)
                   </option>
                 ))}
               </select>
             </div>
+          )}
+        </div>
 
-            <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+        {selectedRankedJob ? (
+          <div>
+            {/* Opportunity Breakdown */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                gap: 16,
+                padding: '16px',
+                borderRadius: 8,
+                backgroundColor: 'var(--bg-card-subtle)',
+                border: '1px solid var(--border-subtle)',
+                marginBottom: 16,
+              }}
+            >
+              <div>
+                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Target Opportunity
+                </span>
+                <div style={{ fontWeight: 700, fontSize: '0.96rem', marginTop: 2 }}>
+                  {cleanTypography(selectedRankedJob.job?.title || 'Role')}
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
+                  {cleanTypography(selectedRankedJob.job?.company || 'Company')}
+                  {selectedRankedJob.job?.location && ` • ${selectedRankedJob.job.location}`}
+                </div>
+              </div>
+
+              <div>
+                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Calculated Match Score
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                  <span style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--vira-accent)' }}>
+                    {Math.round(selectedRankedJob.score * 100)}%
+                  </span>
+                  <Badge variant={selectedRankedJob.score >= 0.75 ? 'green' : 'subtle'}>
+                    {selectedRankedJob.score >= 0.75 ? 'Strong Match' : 'Moderate Match'}
+                  </Badge>
+                </div>
+              </div>
+
+              <div>
+                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Matched Skills
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                  {selectedRankedJob.matchedSkills && selectedRankedJob.matchedSkills.length > 0 ? (
+                    selectedRankedJob.matchedSkills.map((s, i) => (
+                      <Badge key={i} variant="green" style={{ fontSize: '0.72rem' }}>
+                        {s}
+                      </Badge>
+                    ))
+                  ) : (
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>None identified</span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Missing / Gap Competencies
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                  {selectedRankedJob.missingSkills && selectedRankedJob.missingSkills.length > 0 ? (
+                    selectedRankedJob.missingSkills.map((s, i) => (
+                      <Badge key={i} variant="subtle" style={{ fontSize: '0.72rem' }}>
+                        {s}
+                      </Badge>
+                    ))
+                  ) : (
+                    <span style={{ fontSize: '0.78rem', color: '#10b981' }}>Full technical alignment</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {selectedRankedJob.explanation && (
+              <p
+                style={{
+                  fontSize: '0.84rem',
+                  color: 'var(--text-dim)',
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  padding: '10px 14px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  marginBottom: 16,
+                  lineHeight: 1.5,
+                }}
+              >
+                <strong>Evaluation Rationale:</strong> {cleanTypography(selectedRankedJob.explanation)}
+              </p>
+            )}
+
+            {/* Pitch Generation Trigger */}
+            <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 16 }}>
               <Button
                 onClick={handleGenerateTailored}
                 disabled={isGeneratingPitch}
-                style={{ width: '100%', height: 40 }}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
               >
-                <Sparkles size={15} />
-                {isGeneratingPitch ? 'Synthesizing with AI...' : `Generate Tailored Pitch for ${cleanTypography(selectedRankedJob.job?.company || 'Target Company')}`}
+                <Sparkles size={14} />
+                <span>
+                  {isGeneratingPitch
+                    ? 'Generating tailored application pitch...'
+                    : `Generate Pitch for ${cleanTypography(selectedRankedJob.job?.company || 'Role')}`}
+                </span>
               </Button>
             </div>
-          </div>
 
-          {tailorSuccess && tailoredPitchData && (
-            <div style={{
-              padding: 18,
-              borderRadius: 'var(--vira-radius-sm, 10px)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Badge variant="green">
-                    <CheckCircle2 size={12} /> AI Tailored Pitch Ready
-                  </Badge>
-                  {tailoredPitchData.keyStrengths?.map((s, idx) => (
-                    <Badge key={idx} variant="purple" style={{ fontSize: '0.72rem' }}>
-                      {s}
-                    </Badge>
-                  ))}
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleCopyPitch}
+            {/* Rendered Tailored Pitch */}
+            {tailoredPitchData && (
+              <div
+                style={{
+                  marginTop: 16,
+                  padding: 16,
+                  borderRadius: 8,
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: 10,
+                  }}
                 >
-                  <Copy size={13} style={{ marginRight: 4 }} /> Copy Pitch
-                </Button>
-              </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Tailored Pitch</span>
+                    {tailoredPitchData.keyStrengths?.map((str, idx) => (
+                      <Badge key={idx} variant="purple" style={{ fontSize: '0.7rem' }}>
+                        {str}
+                      </Badge>
+                    ))}
+                  </div>
 
-              <div style={{
-                fontSize: '0.9rem',
-                color: 'var(--text-main)',
-                lineHeight: 1.6,
-                whiteSpace: 'pre-line',
-                padding: '12px 16px',
-                borderRadius: 8,
-                backgroundColor: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
-              }}>
-                {tailoredPitchData.pitchMarkdown}
+                  <Button variant="secondary" size="sm" onClick={handleCopyPitch}>
+                    <Copy size={13} style={{ marginRight: 4 }} /> Copy
+                  </Button>
+                </div>
+
+                <div
+                  style={{
+                    fontSize: '0.86rem',
+                    lineHeight: 1.6,
+                    whiteSpace: 'pre-line',
+                    padding: '12px',
+                    borderRadius: 6,
+                    backgroundColor: 'var(--bg-card)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-main)',
+                  }}
+                >
+                  {tailoredPitchData.pitchMarkdown}
+                </div>
               </div>
-            </div>
-          )}
-        </Card>
-      )}
+            )}
+          </div>
+        ) : (
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)', textAlign: 'center', padding: '20px 0' }}>
+            No ranked opportunities available yet. Run a search in Explore Opportunities to evaluate role alignment.
+          </p>
+        )}
+      </Card>
     </div>
   );
 };

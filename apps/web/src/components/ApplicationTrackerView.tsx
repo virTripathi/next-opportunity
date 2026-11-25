@@ -11,6 +11,9 @@ import {
   Check,
   RefreshCw,
   Search,
+  AlertCircle,
+  Clock,
+  Layers,
 } from 'lucide-react';
 import type { ApplicationStatus, JobApplicationRecord } from '@next-opportunity/shared-types';
 import { api } from '../api/client';
@@ -24,20 +27,24 @@ const STATUS_COLUMNS: {
   title: string;
   icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
   badgeVariant: 'default' | 'purple' | 'green' | 'red' | 'subtle';
+  borderAccent: string;
 }[] = [
-  { id: 'SAVED', title: 'Saved / Backlog', icon: Bookmark, badgeVariant: 'default' },
-  { id: 'APPLIED', title: 'Applied', icon: Send, badgeVariant: 'purple' },
-  { id: 'INTERVIEWING', title: 'Interviewing', icon: Calendar, badgeVariant: 'purple' },
-  { id: 'OFFERED', title: 'Offer Received', icon: Award, badgeVariant: 'green' },
-  { id: 'REJECTED', title: 'Archived / Rejected', icon: XCircle, badgeVariant: 'subtle' },
+  { id: 'SAVED', title: 'Saved / Backlog', icon: Bookmark, badgeVariant: 'default', borderAccent: 'var(--border-subtle)' },
+  { id: 'APPLIED', title: 'Applied', icon: Send, badgeVariant: 'purple', borderAccent: 'var(--vira-accent)' },
+  { id: 'INTERVIEWING', title: 'Interviewing', icon: Calendar, badgeVariant: 'purple', borderAccent: '#8b5cf6' },
+  { id: 'OFFERED', title: 'Offer Received', icon: Award, badgeVariant: 'green', borderAccent: '#10b981' },
+  { id: 'REJECTED', title: 'Archived / Rejected', icon: XCircle, badgeVariant: 'subtle', borderAccent: 'var(--border-subtle)' },
 ];
 
 export const ApplicationTrackerView: React.FC = () => {
   const [applications, setApplications] = useState<JobApplicationRecord[]>([]);
-  const [, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
   const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<ApplicationStatus | null>(null);
+  const [draggingAppId, setDraggingAppId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fetchApplications = async () => {
@@ -65,7 +72,7 @@ export const ApplicationTrackerView: React.FC = () => {
       });
       setApplications((prev) => prev.map((item) => (item.id === appId ? updated : item)));
     } catch (err: any) {
-      alert(err.message || 'Failed to update application status.');
+      setErrorMsg(err.message || 'Failed to update application status.');
     }
   };
 
@@ -77,18 +84,56 @@ export const ApplicationTrackerView: React.FC = () => {
       setApplications((prev) => prev.map((item) => (item.id === appId ? updated : item)));
       setEditingNotesId(null);
     } catch (err: any) {
-      alert(err.message || 'Failed to save notes.');
+      setErrorMsg(err.message || 'Failed to save notes.');
     }
   };
 
   const handleDelete = async (appId: string) => {
-    if (!confirm('Are you sure you want to remove this job from your tracker?')) return;
     try {
       await api.deleteApplication(appId);
       setApplications((prev) => prev.filter((item) => item.id !== appId));
+      setConfirmDeleteId(null);
     } catch (err: any) {
-      alert(err.message || 'Failed to delete application.');
+      setErrorMsg(err.message || 'Failed to delete application.');
     }
+  };
+
+  // HTML5 Drag and Drop handlers
+  const handleDragStart = (e: React.DragEvent, appId: string) => {
+    e.dataTransfer.setData('text/plain', appId);
+    setDraggingAppId(appId);
+  };
+
+  const handleDragEnd = () => {
+    setDraggingAppId(null);
+    setDragOverColumn(null);
+  };
+
+  const handleDragOver = (e: React.DragEvent, colId: ApplicationStatus) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverColumn !== colId) {
+      setDragOverColumn(colId);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent, colId: ApplicationStatus) => {
+    e.preventDefault();
+    if (dragOverColumn === colId) {
+      setDragOverColumn(null);
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent, targetStatus: ApplicationStatus) => {
+    e.preventDefault();
+    setDragOverColumn(null);
+    const appId = e.dataTransfer.getData('text/plain') || draggingAppId;
+    if (!appId) return;
+
+    const currentApp = applications.find((a) => a.id === appId);
+    if (!currentApp || currentApp.status === targetStatus) return;
+
+    await handleStatusChange(appId, targetStatus);
   };
 
   const filteredApps = applications.filter((app) => {
@@ -100,37 +145,46 @@ export const ApplicationTrackerView: React.FC = () => {
     return title.includes(term) || company.includes(term) || notes.includes(term);
   });
 
+  const activePipelineCount = applications.filter(
+    (a) => a.status === 'APPLIED' || a.status === 'INTERVIEWING',
+  ).length;
+  const offersCount = applications.filter((a) => a.status === 'OFFERED').length;
+
   return (
-    <div style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
-      {/* Header */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 16,
-        marginBottom: 24,
-      }}>
+    <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
+      {/* Header and Controls */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 16,
+          marginBottom: 20,
+        }}
+      >
         <div>
-          <h1 style={{ fontSize: '2rem', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: 4 }}>
+          <h1 style={{ fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>
             Application Tracker
           </h1>
-          <p style={{ fontSize: '0.92rem', color: 'var(--text-dim)' }}>
-            Real-time, persistent tracking for all your job pursuits with local SQLite durability.
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
+            Manage and track candidate applications across each stage of your hiring pipeline.
           </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {/* Search bar */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            backgroundColor: 'var(--bg-card)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 8,
-            padding: '6px 12px',
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: 'var(--bg-card)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 8,
+              padding: '6px 12px',
+            }}
+          >
             <Search size={15} style={{ color: 'var(--text-dim)' }} />
             <input
               type="text"
@@ -143,61 +197,167 @@ export const ApplicationTrackerView: React.FC = () => {
                 background: 'transparent',
                 color: 'var(--text-main)',
                 fontSize: '0.86rem',
-                width: 180,
+                width: 200,
               }}
             />
           </div>
 
-          <Button variant="secondary" size="sm" onClick={fetchApplications}>
-            <RefreshCw size={14} style={{ marginRight: 6 }} /> Refresh
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={fetchApplications}
+            disabled={isLoading}
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            <RefreshCw size={14} style={{ animation: isLoading ? 'spin 1s linear infinite' : 'none' }} />
+            <span>Refresh</span>
           </Button>
         </div>
       </div>
 
+      {/* Pipeline Metrics Overview */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+          gap: 12,
+          marginBottom: 24,
+        }}
+      >
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: 8,
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Layers size={18} style={{ color: 'var(--text-dim)' }} />
+            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Total Pursuits</span>
+          </div>
+          <span style={{ fontSize: '1.2rem', fontWeight: 800 }}>{applications.length}</span>
+        </div>
+
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: 8,
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Clock size={18} style={{ color: 'var(--vira-accent)' }} />
+            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Active in Pipeline</span>
+          </div>
+          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--vira-accent)' }}>
+            {activePipelineCount}
+          </span>
+        </div>
+
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: 8,
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Award size={18} style={{ color: '#10b981' }} />
+            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Offers Received</span>
+          </div>
+          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981' }}>{offersCount}</span>
+        </div>
+      </div>
+
       {errorMsg && (
-        <div style={{
-          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-          color: '#ef4444',
-          padding: '12px 16px',
-          borderRadius: 8,
-          marginBottom: 20,
-          fontSize: '0.88rem',
-        }}>
-          {errorMsg}
+        <div
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            color: '#ef4444',
+            padding: '12px 16px',
+            borderRadius: 8,
+            marginBottom: 20,
+            fontSize: '0.86rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={16} />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            onClick={() => setErrorMsg(null)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#ef4444',
+              cursor: 'pointer',
+              fontWeight: 700,
+            }}
+          >
+            ×
+          </button>
         </div>
       )}
 
-      {/* Kanban Board */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-        gap: 16,
-        alignItems: 'start',
-      }}>
+      {/* Kanban Board with Drag & Drop */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: 16,
+          alignItems: 'start',
+        }}
+      >
         {STATUS_COLUMNS.map((col) => {
           const colApps = filteredApps.filter((a) => a.status === col.id);
           const Icon = col.icon;
+          const isOver = dragOverColumn === col.id;
 
           return (
             <div
               key={col.id}
+              onDragOver={(e) => handleDragOver(e, col.id)}
+              onDragLeave={(e) => handleDragLeave(e, col.id)}
+              onDrop={(e) => handleDrop(e, col.id)}
               style={{
-                backgroundColor: 'var(--bg-card-subtle)',
+                backgroundColor: isOver ? 'rgba(124, 58, 237, 0.05)' : 'var(--bg-card-subtle)',
                 borderRadius: 12,
-                border: '1px solid var(--border-subtle)',
+                border: isOver ? '2px dashed var(--vira-accent)' : '1px solid var(--border-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
-                minHeight: 500,
+                minHeight: 520,
+                transition: 'all 0.15s ease',
               }}
             >
               {/* Column Header */}
-              <div style={{
-                padding: '12px 16px',
-                borderBottom: '1px solid var(--border-subtle)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}>
+              <div
+                style={{
+                  padding: '12px 16px',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: 'var(--bg-card)',
+                  borderTopLeftRadius: 11,
+                  borderTopRightRadius: 11,
+                }}
+              >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Icon size={16} style={{ color: 'var(--text-dim)' }} />
                   <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>{col.title}</span>
@@ -210,178 +370,235 @@ export const ApplicationTrackerView: React.FC = () => {
               {/* Cards List */}
               <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
                 {colApps.length === 0 ? (
-                  <div style={{
-                    textAlign: 'center',
-                    padding: '30px 12px',
-                    color: 'var(--text-dim)',
-                    fontSize: '0.82rem',
-                    fontStyle: 'italic',
-                  }}>
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      padding: '40px 12px',
+                      color: 'var(--text-dim)',
+                      fontSize: '0.82rem',
+                    }}
+                  >
                     No applications in {col.title}
                   </div>
                 ) : (
-                  colApps.map((app) => (
-                    <Card
-                      key={app.id}
-                      style={{
-                        padding: 14,
-                        boxShadow: 'var(--vira-shadow-sm)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                      }}
-                    >
-                      {/* Job Header */}
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.92rem', marginBottom: 2 }}>
-                          {cleanTypography(app.job?.title || 'Unknown Title')}
-                        </div>
-                        <div style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
-                          {cleanTypography(app.job?.company || 'Company')}
-                          {app.job?.location && ` • ${app.job.location}`}
-                        </div>
-                      </div>
+                  colApps.map((app) => {
+                    const isDragging = draggingAppId === app.id;
+                    const isDeleting = confirmDeleteId === app.id;
 
-                      {/* Work Mode & Dates */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        {app.job?.workMode && (
-                          <Badge variant="subtle" style={{ fontSize: '0.68rem' }}>
-                            {app.job.workMode}
-                          </Badge>
-                        )}
-                        {app.appliedAt && (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
-                            Applied: {new Date(app.appliedAt).toLocaleDateString()}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Personal Notes */}
-                      {editingNotesId === app.id ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <textarea
-                            value={notesDraft}
-                            onChange={(e) => setNotesDraft(e.target.value)}
-                            placeholder="Add notes, recruiter contacts, interview dates..."
-                            rows={3}
-                            style={{
-                              width: '100%',
-                              padding: 8,
-                              fontSize: '0.82rem',
-                              borderRadius: 6,
-                              border: '1px solid var(--border-subtle)',
-                              background: 'var(--bg-page)',
-                              color: 'var(--text-main)',
-                              resize: 'vertical',
-                            }}
-                          />
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setEditingNotesId(null)}
-                              style={{ height: 26, fontSize: '0.75rem' }}
-                            >
-                              Cancel
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() => handleSaveNotes(app.id)}
-                              style={{ height: 26, fontSize: '0.75rem' }}
-                            >
-                              <Check size={12} style={{ marginRight: 4 }} /> Save
-                            </Button>
+                    return (
+                      <Card
+                        key={app.id}
+                        draggable={!isDeleting && editingNotesId !== app.id}
+                        onDragStart={(e) => handleDragStart(e, app.id)}
+                        onDragEnd={handleDragEnd}
+                        style={{
+                          padding: 14,
+                          boxShadow: 'var(--vira-shadow-sm)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10,
+                          cursor: editingNotesId === app.id ? 'default' : 'grab',
+                          opacity: isDragging ? 0.4 : 1,
+                          borderLeft: `3px solid ${col.borderAccent}`,
+                        }}
+                      >
+                        {/* Job Header */}
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.92rem', marginBottom: 2 }}>
+                            {cleanTypography(app.job?.title || 'Job Application')}
+                          </div>
+                          <div style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
+                            {cleanTypography(app.job?.company || 'Company')}
+                            {app.job?.location && ` • ${app.job.location}`}
                           </div>
                         </div>
-                      ) : (
+
+                        {/* Metadata Tags */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          {app.job?.workMode && (
+                            <Badge variant="subtle" style={{ fontSize: '0.68rem', textTransform: 'capitalize' }}>
+                              {app.job.workMode}
+                            </Badge>
+                          )}
+                          {app.appliedAt && (
+                            <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                              Applied: {new Date(app.appliedAt).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Personal Notes */}
+                        {editingNotesId === app.id ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <textarea
+                              value={notesDraft}
+                              onChange={(e) => setNotesDraft(e.target.value)}
+                              placeholder="Add recruiter contacts, salary details, interview schedule..."
+                              rows={3}
+                              style={{
+                                width: '100%',
+                                padding: 8,
+                                fontSize: '0.82rem',
+                                borderRadius: 6,
+                                border: '1px solid var(--border-subtle)',
+                                background: 'var(--bg-page)',
+                                color: 'var(--text-main)',
+                                resize: 'vertical',
+                                outline: 'none',
+                              }}
+                            />
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setEditingNotesId(null)}
+                                style={{ height: 26, fontSize: '0.75rem' }}
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => handleSaveNotes(app.id)}
+                                style={{ height: 26, fontSize: '0.75rem' }}
+                              >
+                                <Check size={12} style={{ marginRight: 4 }} /> Save
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            onClick={() => {
+                              setEditingNotesId(app.id);
+                              setNotesDraft(app.notes || '');
+                            }}
+                            style={{
+                              fontSize: '0.78rem',
+                              color: app.notes ? 'var(--text-main)' : 'var(--text-dim)',
+                              backgroundColor: 'var(--bg-card-subtle)',
+                              padding: '6px 8px',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              minHeight: 28,
+                            }}
+                            title="Click to edit notes"
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {app.notes || 'Add notes or interview schedule...'}
+                            </span>
+                            <Edit3 size={11} style={{ opacity: 0.6, flexShrink: 0, marginLeft: 4 }} />
+                          </div>
+                        )}
+
+                        {/* Delete Confirmation Banner */}
+                        {isDeleting && (
+                          <div
+                            style={{
+                              padding: '8px 10px',
+                              borderRadius: 6,
+                              backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                              border: '1px solid rgba(239, 68, 68, 0.2)',
+                              fontSize: '0.78rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 6,
+                            }}
+                          >
+                            <span>Remove this application from tracking?</span>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setConfirmDeleteId(null)}
+                                style={{ height: 24, fontSize: '0.72rem', padding: '0 8px' }}
+                              >
+                                Keep
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => handleDelete(app.id)}
+                                style={{
+                                  height: 24,
+                                  fontSize: '0.72rem',
+                                  padding: '0 8px',
+                                  backgroundColor: '#ef4444',
+                                  color: '#fff',
+                                }}
+                              >
+                                Confirm Delete
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Action Row */}
                         <div
-                          onClick={() => {
-                            setEditingNotesId(app.id);
-                            setNotesDraft(app.notes || '');
-                          }}
                           style={{
-                            fontSize: '0.78rem',
-                            color: app.notes ? 'var(--text-main)' : 'var(--text-dim)',
-                            backgroundColor: 'var(--bg-card-subtle)',
-                            padding: '6px 8px',
-                            borderRadius: 6,
-                            cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            minHeight: 28,
-                          }}
-                          title="Click to edit notes"
-                        >
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {app.notes || 'Click to add notes...'}
-                          </span>
-                          <Edit3 size={11} style={{ opacity: 0.6, flexShrink: 0, marginLeft: 4 }} />
-                        </div>
-                      )}
-
-                      {/* Action Row */}
-                      <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        borderTop: '1px solid var(--border-subtle)',
-                        paddingTop: 8,
-                        marginTop: 4,
-                      }}>
-                        {/* Status Mover Dropdown */}
-                        <select
-                          value={app.status}
-                          onChange={(e) => handleStatusChange(app.id, e.target.value as ApplicationStatus)}
-                          style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                            padding: '3px 6px',
-                            borderRadius: 6,
-                            border: '1px solid var(--border-subtle)',
-                            backgroundColor: 'var(--bg-page)',
-                            color: 'var(--text-main)',
-                            cursor: 'pointer',
+                            borderTop: '1px solid var(--border-subtle)',
+                            paddingTop: 8,
+                            marginTop: 2,
                           }}
                         >
-                          {STATUS_COLUMNS.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              Move to: {c.title}
-                            </option>
-                          ))}
-                        </select>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {app.job?.canonicalUrl && (
-                            <a
-                              href={app.job.applyUrl || app.job.canonicalUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{ color: 'var(--text-dim)', display: 'flex', alignItems: 'center' }}
-                              title="Open original job posting"
-                            >
-                              <ExternalLink size={14} />
-                            </a>
-                          )}
-                          <button
-                            onClick={() => handleDelete(app.id)}
+                          {/* Stage Transition Selector */}
+                          <select
+                            value={app.status}
+                            onChange={(e) => handleStatusChange(app.id, e.target.value as ApplicationStatus)}
                             style={{
-                              background: 'none',
-                              border: 'none',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              padding: '3px 6px',
+                              borderRadius: 6,
+                              border: '1px solid var(--border-subtle)',
+                              backgroundColor: 'var(--bg-page)',
+                              color: 'var(--text-main)',
                               cursor: 'pointer',
-                              color: 'var(--text-dim)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              padding: 2,
+                              outline: 'none',
                             }}
-                            title="Remove from tracker"
                           >
-                            <Trash2 size={14} style={{ color: '#ef4444' }} />
-                          </button>
+                            {STATUS_COLUMNS.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                Move to: {c.title}
+                              </option>
+                            ))}
+                          </select>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            {app.job?.canonicalUrl && (
+                              <a
+                                href={app.job.applyUrl || app.job.canonicalUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ color: 'var(--text-dim)', display: 'flex', alignItems: 'center' }}
+                                title="Open original job posting"
+                              >
+                                <ExternalLink size={14} />
+                              </a>
+                            )}
+                            <button
+                              onClick={() => setConfirmDeleteId(app.id)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: 'var(--text-dim)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                padding: 2,
+                              }}
+                              title="Delete from tracker"
+                            >
+                              <Trash2 size={14} style={{ color: 'var(--text-dim)' }} />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    </Card>
-                  ))
+                      </Card>
+                    );
+                  })
                 )}
               </div>
             </div>
