@@ -11,10 +11,10 @@ import {
   Sliders,
   RotateCcw,
 } from 'lucide-react';
-import {
-  type CandidateProfile,
-  type RankedJobRecord,
-  type RankingWeights,
+import type {
+  CandidateProfile,
+  RankedJobRecord,
+  RankingWeights,
 } from '@next-opportunity/shared-types';
 
 export const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
