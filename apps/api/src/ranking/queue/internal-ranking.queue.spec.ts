@@ -107,4 +107,50 @@ describe('InternalRankingQueue', () => {
     expect(status.pending).toBe(0);
     expect(queue.isQueued('job-done')).toBe(false);
   });
+
+  it('should defer task without incrementing retry attempt count', async () => {
+    await queue.enqueue('job-defer');
+    const [task] = await queue.dequeue(1);
+    expect(task.attempt).toBe(0);
+
+    const runAt = new Date(Date.now() + 3600000); // 1 hour from now
+    await queue.defer(task, runAt, 'Quota exceeded');
+
+    const status = await queue.getStatus();
+    expect(status.inFlight).toBe(0);
+    expect(status.pending).toBe(1);
+    expect(status.deadLetter).toBe(0);
+    expect(queue.isQueued('job-defer')).toBe(true);
+
+    type QueueInternal = { pendingTasks: RankingTask[] };
+    const [deferred] = (queue as unknown as QueueInternal).pendingTasks;
+    expect(deferred.attempt).toBe(0); // must NOT increment attempt count
+    expect(deferred.nextRunAt).toEqual(runAt);
+
+    // Immediate dequeue must not return deferred task
+    const ready = await queue.dequeue(1);
+    expect(ready).toHaveLength(0);
+  });
+
+  it('should pause queue until specified timestamp and resume after expiry', async () => {
+    await queue.enqueue('job-1');
+    const pauseExpiry = new Date(Date.now() + 5000);
+    queue.pauseUntil(pauseExpiry, 'Rate limited');
+
+    expect(queue.isPaused()).toBe(true);
+    const status = await queue.getStatus();
+    expect(status.pausedUntil).toEqual(pauseExpiry);
+
+    // When paused, dequeue returns 0 tasks
+    const tasksWhilePaused = await queue.dequeue(5);
+    expect(tasksWhilePaused).toHaveLength(0);
+
+    // After pause timestamp has passed
+    queue.pauseUntil(new Date(Date.now() - 1000));
+    expect(queue.isPaused()).toBe(false);
+
+    const tasksAfterResume = await queue.dequeue(5);
+    expect(tasksAfterResume).toHaveLength(1);
+    expect(tasksAfterResume[0].jobId).toBe('job-1');
+  });
 });

@@ -18,6 +18,7 @@ export interface QueueStatus {
   pending: number;
   inFlight: number;
   deadLetter: number;
+  pausedUntil?: Date | null;
 }
 
 /**
@@ -54,6 +55,15 @@ export abstract class RankingQueue {
 
   /** Mark a task as completed successfully and remove from in-flight */
   abstract complete(task: RankingTask): Promise<void>;
+
+  /** Defer an in-flight task to a future timestamp without consuming a retry attempt */
+  abstract defer(task: RankingTask, runAt: Date, reason?: string): Promise<void>;
+
+  /** Pause queue dequeueing until the specified timestamp (e.g. daily quota replenishment) */
+  abstract pauseUntil(date: Date, reason?: string): void;
+
+  /** Check if the queue is currently in a paused state */
+  abstract isPaused(): boolean;
 
   /** Get metrics on pending, in-flight, and dead-letter tasks */
   abstract getStatus(): Promise<QueueStatus>;

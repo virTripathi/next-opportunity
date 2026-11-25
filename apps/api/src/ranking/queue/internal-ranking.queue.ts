@@ -18,6 +18,7 @@ export class InternalRankingQueue implements RankingQueue {
   private readonly inFlightTasks = new Map<string, RankingTask>();
   private readonly deadLetterTasks: RankingTask[] = [];
   private readonly queuedJobIds = new Set<string>();
+  private pausedUntil: Date | null = null;
 
   private taskCounter = 0;
 
@@ -77,7 +78,39 @@ export class InternalRankingQueue implements RankingQueue {
     }
   }
 
+  pauseUntil(date: Date, reason?: string): void {
+    this.pausedUntil = date;
+    this.logger.warn(
+      `Ranking queue paused until ${date.toISOString()}${reason ? `: ${reason}` : ''}`,
+    );
+  }
+
+  isPaused(): boolean {
+    if (!this.pausedUntil) return false;
+    if (Date.now() >= this.pausedUntil.getTime()) {
+      this.pausedUntil = null;
+      return false;
+    }
+    return true;
+  }
+
+  async defer(task: RankingTask, runAt: Date, reason?: string): Promise<void> {
+    this.inFlightTasks.delete(task.id);
+    const deferredTask: RankingTask = {
+      ...task,
+      nextRunAt: runAt,
+    };
+    this.pendingTasks.push(deferredTask);
+    this.logger.warn(
+      `Deferred ranking task ${task.id} (job "${task.jobId}") until ${runAt.toISOString()}${reason ? `: ${reason}` : ''}`,
+    );
+  }
+
   async dequeue(batchSize: number): Promise<RankingTask[]> {
+    if (this.isPaused()) {
+      return [];
+    }
+
     const now = Date.now();
     const readyTasks: RankingTask[] = [];
 
@@ -136,6 +169,7 @@ export class InternalRankingQueue implements RankingQueue {
       pending: this.pendingTasks.length,
       inFlight: this.inFlightTasks.size,
       deadLetter: this.deadLetterTasks.length,
+      pausedUntil: this.pausedUntil && this.isPaused() ? this.pausedUntil : null,
     };
   }
 }

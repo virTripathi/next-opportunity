@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { CustomLlmHarness } from './custom-llm.harness';
+import { LlmQuotaExceededError } from './llm-quota-exceeded.error';
 
 describe('CustomLlmHarness', () => {
   let harness: CustomLlmHarness;
@@ -130,6 +131,45 @@ describe('CustomLlmHarness', () => {
       ).rejects.toThrow(
         'Gemini request failed (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.',
       );
+    });
+
+    it('should throw LlmQuotaExceededError on 429 Quota Exceeded and avoid retries', async () => {
+      let fetchCallCount = 0;
+      global.fetch = jest.fn().mockImplementation(async () => {
+        fetchCallCount++;
+        return {
+          ok: false,
+          status: 429,
+          text: async () =>
+            JSON.stringify({
+              error: {
+                code: 429,
+                message:
+                  'You exceeded your current quota, please check your plan and billing details. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 500, model: gemini-2.0-flash, description: Generate content requests per day limit exceeded on Free Tier.\nPlease retry in 15h10m7.541237819s.',
+                status: 'RESOURCE_EXHAUSTED',
+              },
+            }),
+        };
+      });
+
+      let caughtError: unknown;
+      try {
+        await harness.generateStructured({
+          systemPrompt: 'Sys',
+          userPrompt: 'User',
+          schema: testSchema,
+        });
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(LlmQuotaExceededError);
+      const quotaErr = caughtError as LlmQuotaExceededError;
+      expect(quotaErr.provider).toBe('gemini');
+      expect(quotaErr.model).toBe('gemini-2.0-flash');
+      expect(quotaErr.retryAfterMs).toBe(54607541);
+      // HttpClientService must NOT retry daily quota exhaustion
+      expect(fetchCallCount).toBe(1);
     });
   });
 

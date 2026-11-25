@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { LlmCompletionRequest, LlmHarness } from './llm-harness.interface';
 import { HttpClientService } from '../../common/http/http-client.service';
+import { LlmQuotaExceededError, parseQuotaExceeded } from './llm-quota-exceeded.error';
 
 /**
  * CustomLlmHarness — zero-dependency LLM orchestration harness using HttpClientService.
@@ -136,6 +137,18 @@ export class CustomLlmHarness implements LlmHarness {
       const msg = err instanceof Error ? err.message : String(err);
       const cleanError = this.formatLlmError('Gemini', msg, apiKey);
       this.logger.error(`<-- [Gemini] Request failed: ${cleanError}`);
+
+      const quotaInfo = parseQuotaExceeded(cleanError);
+      if (quotaInfo) {
+        throw new LlmQuotaExceededError(
+          cleanError,
+          'gemini',
+          model,
+          quotaInfo.resetAt,
+          quotaInfo.retryAfterMs,
+        );
+      }
+
       throw new Error(cleanError);
     }
 
@@ -250,6 +263,18 @@ export class CustomLlmHarness implements LlmHarness {
       const msg = err instanceof Error ? err.message : String(err);
       const cleanError = this.formatLlmError('Ollama', msg);
       this.logger.error(`<-- [Ollama] Request failed: ${cleanError}`);
+
+      const quotaInfo = parseQuotaExceeded(cleanError);
+      if (quotaInfo) {
+        throw new LlmQuotaExceededError(
+          cleanError,
+          'ollama',
+          model,
+          quotaInfo.resetAt,
+          quotaInfo.retryAfterMs,
+        );
+      }
+
       throw new Error(cleanError);
     }
 

@@ -11,6 +11,7 @@ import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
 import { PrismaService } from '../../storage/prisma.service';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
+import { LlmQuotaExceededError } from '../harness/llm-quota-exceeded.error';
 
 /**
  * RankingWorkerService — background queue worker that processes unranked jobs with 3-stage funnel.
@@ -98,6 +99,11 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       return 0;
     }
 
+    if (this.queue.isPaused()) {
+      this.logger.debug('Ranking worker is paused due to quota exhaustion; skipping tick.');
+      return 0;
+    }
+
     this.isProcessing = true;
     let processedCount = 0;
 
@@ -162,8 +168,10 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`Processing batch of ${tasks.length} ranking task(s)...`);
 
       // 3. Process Stage 3 Deep AI ranking with candidate CV context
-      for (const task of tasks) {
+      for (let i = 0; i < tasks.length; i++) {
+        const task = tasks[i];
         const traceId = task.traceId || RequestContext.generateTraceId('rank');
+        let quotaError: LlmQuotaExceededError | null = null;
 
         await RequestContext.run({ traceId, source: 'worker' }, async () => {
           try {
@@ -263,11 +271,36 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               `Ranked job "${job.title}" (${job.company}) -> score: ${rankingResult.score.toFixed(2)} [${rankingResult.rankingVersion}]`,
             );
           } catch (err: unknown) {
+            if (err instanceof LlmQuotaExceededError) {
+              quotaError = err;
+              this.logger.warn(
+                `Quota exceeded during ranking for job "${task.jobId}" (${err.provider}/${err.model}). Reset at: ${err.resetAt.toISOString()}`,
+              );
+              await this.queue.defer(task, err.resetAt, `Quota exceeded: ${err.message}`);
+              return;
+            }
+
             const error = err instanceof Error ? err : new Error(String(err));
             this.logger.warn(`Error ranking job "${task.jobId}": ${error.message}`);
             await this.queue.retry(task, error);
           }
         });
+
+        if (quotaError) {
+          const qErr: LlmQuotaExceededError = quotaError;
+          for (let j = i + 1; j < tasks.length; j++) {
+            await this.queue.defer(
+              tasks[j],
+              qErr.resetAt,
+              `Quota exceeded by batch predecessor (${qErr.provider}/${qErr.model})`,
+            );
+          }
+          this.queue.pauseUntil(
+            qErr.resetAt,
+            `Quota exceeded for ${qErr.provider}/${qErr.model}`,
+          );
+          break;
+        }
       }
     } finally {
       this.isProcessing = false;

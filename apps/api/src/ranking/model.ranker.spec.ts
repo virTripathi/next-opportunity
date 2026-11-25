@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ModelRanker } from './model.ranker';
 import { BaselineRanker } from './baseline.ranker';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
+import { LlmQuotaExceededError } from './harness/llm-quota-exceeded.error';
 import { LlmHarness } from './harness/llm-harness.interface';
 import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
@@ -129,6 +130,22 @@ describe('ModelRanker', () => {
     await expect(modelRanker.rank(mockJob, mockPreferences)).rejects.toThrow(
       'Connection refused to Ollama',
     );
+    expect(mockBaselineRanker.rank).not.toHaveBeenCalled();
+  });
+
+  it('should rethrow LlmQuotaExceededError without falling back to BaselineRanker even if fallback is enabled', async () => {
+    mockConfig.RANKING_FALLBACK_TO_BASELINE = true;
+
+    const quotaErr = new LlmQuotaExceededError(
+      'Daily limit exceeded',
+      'gemini',
+      'gemini-2.0-flash',
+      new Date(Date.now() + 50000),
+      50000,
+    );
+    mockHarness.generateStructured.mockRejectedValueOnce(quotaErr);
+
+    await expect(modelRanker.rank(mockJob, mockPreferences)).rejects.toThrow(LlmQuotaExceededError);
     expect(mockBaselineRanker.rank).not.toHaveBeenCalled();
   });
 });

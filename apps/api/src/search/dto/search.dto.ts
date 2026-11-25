@@ -188,6 +188,12 @@ export class RankingQueueStatusDto {
     description: 'Number of permanently failed jobs in dead letter queue',
   })
   deadLetterCount!: number;
+
+  @ApiPropertyOptional({
+    example: '2026-11-26T08:00:00.000Z',
+    description: 'Timestamp until which ranking queue is paused due to rate/quota limits',
+  })
+  pausedUntil?: Date | null;
 }
 
 export class RankingProcessResultDto {

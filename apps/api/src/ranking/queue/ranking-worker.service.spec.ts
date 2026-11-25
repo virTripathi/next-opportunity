@@ -10,6 +10,7 @@ import { JobRecord, SearchPreferences } from '@next-opportunity/shared-types';
 import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
 import { PrismaService } from '../../storage/prisma.service';
+import { LlmQuotaExceededError } from '../harness/llm-quota-exceeded.error';
 
 describe('RankingWorkerService', () => {
   let worker: RankingWorkerService;
@@ -74,6 +75,9 @@ describe('RankingWorkerService', () => {
       dequeue: jest.fn().mockResolvedValue([]),
       retry: jest.fn().mockResolvedValue(undefined),
       complete: jest.fn().mockResolvedValue(undefined),
+      defer: jest.fn().mockResolvedValue(undefined),
+      pauseUntil: jest.fn(),
+      isPaused: jest.fn().mockReturnValue(false),
       getStatus: jest.fn().mockResolvedValue({ pending: 0, inFlight: 0, deadLetter: 0 }),
     };
 
@@ -192,6 +196,57 @@ describe('RankingWorkerService', () => {
     const count = await worker.processNextBatch();
 
     expect(count).toBe(0);
+    expect(mockQueue.dequeue).not.toHaveBeenCalled();
+  });
+
+  it('should defer task and pause queue when LlmQuotaExceededError is thrown', async () => {
+    const task1: RankingTask = {
+      id: 'task-1',
+      jobId: 'job-1',
+      attempt: 0,
+      maxRetries: 3,
+      createdAt: new Date(),
+      nextRunAt: new Date(),
+    };
+    const task2: RankingTask = {
+      id: 'task-2',
+      jobId: 'job-2',
+      attempt: 0,
+      maxRetries: 3,
+      createdAt: new Date(),
+      nextRunAt: new Date(),
+    };
+
+    mockQueue.dequeue.mockResolvedValueOnce([task1, task2]);
+    const resetAt = new Date(Date.now() + 54000000); // 15 hours
+    const quotaError = new LlmQuotaExceededError(
+      'Daily limit exceeded',
+      'gemini',
+      'gemini-3.5-flash-lite',
+      resetAt,
+      54000000,
+    );
+    mockRankingService.rankJob.mockRejectedValueOnce(quotaError);
+
+    const count = await worker.processNextBatch();
+
+    expect(count).toBe(0);
+    // Task 1 should be deferred, NOT retried (no retry count increment)
+    expect(mockQueue.retry).not.toHaveBeenCalled();
+    expect(mockQueue.defer).toHaveBeenCalledWith(task1, resetAt, expect.stringContaining('Quota exceeded'));
+    // Task 2 (remaining in batch) should also be deferred to resetAt
+    expect(mockQueue.defer).toHaveBeenCalledWith(task2, resetAt, expect.stringContaining('Quota exceeded by batch predecessor'));
+    // Queue should be paused until resetAt
+    expect(mockQueue.pauseUntil).toHaveBeenCalledWith(resetAt, expect.stringContaining('gemini/gemini-3.5-flash-lite'));
+  });
+
+  it('should skip batch processing tick if queue is currently paused', async () => {
+    mockQueue.isPaused.mockReturnValue(true);
+
+    const count = await worker.processNextBatch();
+
+    expect(count).toBe(0);
+    expect(mockJobRepository.findUnranked).not.toHaveBeenCalled();
     expect(mockQueue.dequeue).not.toHaveBeenCalled();
   });
 });

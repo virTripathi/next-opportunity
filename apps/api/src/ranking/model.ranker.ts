@@ -12,6 +12,7 @@ import { LlmHarness } from './harness/llm-harness.interface';
 import { BaselineRanker } from './baseline.ranker';
 import { buildRankingSystemPrompt, buildRankingUserPrompt } from './prompts/ranking-prompt';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
+import { LlmQuotaExceededError } from './harness/llm-quota-exceeded.error';
 
 /**
  * ModelRanker — ranks job opportunities combining deterministic weight-based scoring
@@ -77,6 +78,10 @@ export class ModelRanker implements RankingProvider {
         rankingVersion: `${this.harness.providerName}-${this.harness.modelName}`,
       };
     } catch (err: unknown) {
+      if (err instanceof LlmQuotaExceededError) {
+        throw err;
+      }
+
       const errorMsg = err instanceof Error ? err.message : String(err);
 
       if (fallbackEnabled) {

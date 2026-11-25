@@ -181,7 +181,14 @@ export class HttpClientService {
         }
 
         const sanitizedErrorText = DataRedactor.redactString(rawErrorText);
-        const isRetryable = this.isRetryableResponse(response.status, options, attempt, maxRetries);
+        const isRetryable = this.isRetryableResponse(
+          response.status,
+          options,
+          attempt,
+          maxRetries,
+          response,
+          sanitizedErrorText,
+        );
 
         if (isRetryable && attempt < maxRetries) {
           const delayMs = this.calculateBackoff(attempt, initialDelayMs, maxDelayMs, response);
@@ -282,13 +289,24 @@ export class HttpClientService {
     options: HttpRequestOptions,
     attempt: number,
     maxRetries: number,
+    response?: Response,
+    errorText?: string,
   ): boolean {
     if (attempt >= maxRetries) {
       return false;
     }
 
     if (options.retryCondition) {
-      return options.retryCondition(null, attempt, { status } as Response);
+      return options.retryCondition(errorText ? new Error(errorText) : null, attempt, response);
+    }
+
+    // Daily quota exhaustion (429 with Quota exceeded / RESOURCE_EXHAUSTED) is not retryable in short HTTP window
+    if (
+      status === 429 &&
+      errorText &&
+      /quota exceeded|exceeded your current quota|RESOURCE_EXHAUSTED/i.test(errorText)
+    ) {
+      return false;
     }
 
     // Rate limited (429) or Server Errors (500, 502, 503, 504)
