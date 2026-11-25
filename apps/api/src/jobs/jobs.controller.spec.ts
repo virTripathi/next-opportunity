@@ -6,6 +6,7 @@ import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
 import { DocumentsService } from '../documents/documents.service';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
+import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
 
 jest.mock('./slack.util', () => {
   const actual = jest.requireActual('./slack.util');
@@ -253,6 +254,43 @@ describe('JobsController', () => {
       );
       expect(response.message).toContain('AI ranking failed');
       expect(jobRepository.saveScore).not.toHaveBeenCalled();
+    });
+
+    it('should return quotaExceeded: true when LlmQuotaExceededError is thrown', async () => {
+      const resetAt = new Date(Date.now() + 54000000);
+      jobRepository.upsertJob.mockResolvedValueOnce({
+        record: {
+          id: 'job-quota',
+          title: 'Staff Engineer',
+          company: 'Acme',
+          canonicalUrl: 'https://example.com/job',
+          applyUrl: null,
+          ownerUserId: 'user-abc',
+        } as any,
+        isNew: true,
+      });
+
+      rankingService.rankJob.mockRejectedValueOnce(
+        new LlmQuotaExceededError(
+          'Gemini quota exceeded',
+          'gemini',
+          'gemini-3.5-flash-lite',
+          resetAt,
+          54000000,
+        ),
+      );
+
+      const response = await controller.ingestUserJob('user-abc', {
+        canonicalUrl: 'https://example.com/job',
+        title: 'Staff Engineer',
+        company: 'Acme',
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.ranking).toBeNull();
+      expect(response.quotaExceeded).toBe(true);
+      expect(response.quotaResetAt).toBe(resetAt.toISOString());
+      expect(response.message).toContain('Daily AI ranking quota reached');
     });
 
     it('should throw validation error if URL is invalid', async () => {

@@ -64,6 +64,7 @@ export const Popup: React.FC = () => {
   const [feedbackText, setFeedbackText] = useState('');
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
   const [includeDomForFeedback, setIncludeDomForFeedback] = useState(true);
+  const [storedQuotaResetAt, setStoredQuotaResetAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
@@ -75,13 +76,21 @@ export const Popup: React.FC = () => {
     // Load stored settings and authenticated session
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(
-        ['apiUrl', 'accessToken', 'refreshToken', 'userEmail', 'userId'],
+        ['apiUrl', 'accessToken', 'refreshToken', 'userEmail', 'userId', 'rankingQuotaResetAt'],
         (res) => {
           if (res.apiUrl) setApiUrl(res.apiUrl);
           if (res.accessToken) setAccessToken(res.accessToken);
           if (res.refreshToken) setRefreshToken(res.refreshToken);
           if (res.userEmail && res.userId) {
             setUser({ id: res.userId, email: res.userEmail });
+          }
+          if (res.rankingQuotaResetAt) {
+            const resetTime = new Date(res.rankingQuotaResetAt).getTime();
+            if (Date.now() < resetTime) {
+              setStoredQuotaResetAt(res.rankingQuotaResetAt);
+            } else {
+              chrome.storage.local.remove(['rankingQuotaResetAt']);
+            }
           }
         },
       );
@@ -827,35 +836,79 @@ ${j?.description || 'No description extracted.'}
           </div>
 
           {/* Action 2: Send & Rank with Next-Opportunity */}
-          <div className="action-group">
-            <div className="section-label">Next-Opportunity Matching</div>
-            <button
-              id="save-and-rank-btn"
-              className="btn btn-primary"
-              onClick={handleSaveToNextOpportunity}
-              disabled={isSaving}
-            >
-              {isSaving ? (
-                <>
-                  <RefreshCw size={14} className="spinning" />
-                  <span>Ingesting & Scoring...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles size={14} />
-                  <span>Save & Rank for My Profile</span>
-                </>
-              )}
-            </button>
-          </div>
+          {(() => {
+            const quotaResetAt = saveResult?.quotaResetAt || storedQuotaResetAt;
+            const isQuotaExceeded = Boolean(
+              (quotaResetAt && new Date(quotaResetAt).getTime() > Date.now()) ||
+                saveResult?.quotaExceeded ||
+                (apiError &&
+                  /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(apiError)),
+            );
 
-          {/* Real API Error Message */}
-          {apiError && (
-            <div className="alert-box danger">
-              <strong>Server Error</strong>
-              <span>{apiError}</span>
-            </div>
-          )}
+            const getQuotaRemainingText = (resetAtStr?: string | null): string => {
+              if (!resetAtStr) return '';
+              const diffMs = new Date(resetAtStr).getTime() - Date.now();
+              if (diffMs <= 0) return '';
+              const hours = Math.floor(diffMs / (3600 * 1000));
+              const minutes = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
+              if (hours > 0) return ` (in ~${hours}h ${minutes}m)`;
+              if (minutes > 0) return ` (in ~${minutes}m)`;
+              return '';
+            };
+
+            return (
+              <>
+                <div className="action-group">
+                  <div className="section-label">Next-Opportunity Matching</div>
+                  <button
+                    id="save-and-rank-btn"
+                    className="btn btn-primary"
+                    onClick={handleSaveToNextOpportunity}
+                    disabled={isSaving || isQuotaExceeded}
+                    style={isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+                  >
+                    {isSaving ? (
+                      <>
+                        <RefreshCw size={14} className="spinning" />
+                        <span>Ingesting & Scoring...</span>
+                      </>
+                    ) : isQuotaExceeded ? (
+                      <>
+                        <Sparkles size={14} />
+                        <span>Daily AI Quota Reached</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={14} />
+                        <span>Save & Rank for My Profile</span>
+                      </>
+                    )}
+                  </button>
+                  {isQuotaExceeded && (
+                    <p
+                      style={{
+                        margin: '6px 0 0 0',
+                        fontSize: '11px',
+                        color: 'var(--text-muted)',
+                        textAlign: 'center',
+                      }}
+                    >
+                      Daily AI ranking quota reached. Evaluations will resume tomorrow
+                      {getQuotaRemainingText(quotaResetAt)}.
+                    </p>
+                  )}
+                </div>
+
+                {/* Real API Error Message */}
+                {apiError && !isQuotaExceeded && (
+                  <div className="alert-box danger">
+                    <strong>Server Error</strong>
+                    <span>{apiError}</span>
+                  </div>
+                )}
+              </>
+            );
+          })()}
 
           {/* Ranking Match Results */}
           {saveResult?.ranking && (

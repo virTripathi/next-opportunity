@@ -73,6 +73,8 @@ export interface ExtensionIngestResponse {
   } | null;
   message?: string;
   rankingError?: string | null;
+  quotaExceeded?: boolean;
+  quotaResetAt?: string | null;
 }
 
 export interface MissedJobPayload {

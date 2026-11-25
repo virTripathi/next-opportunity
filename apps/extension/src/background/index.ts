@@ -17,6 +17,8 @@ export interface TabSessionState {
   isFromDb?: boolean;
   error: string | null;
   updatedAt: number;
+  quotaExceeded?: boolean;
+  quotaResetAt?: string | null;
 }
 
 const DEFAULT_API_URL = 'http://localhost:3000';
@@ -218,11 +220,26 @@ async function handleIngestAndRank(
 
   const ingestResponse: ExtensionIngestResponse = data.data || data;
   if (ingestResponse.rankingError) {
+    const isQuota =
+      Boolean(ingestResponse.quotaExceeded) ||
+      /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(
+        ingestResponse.rankingError,
+      );
+    const quotaResetAt = ingestResponse.quotaResetAt || null;
+
+    if (isQuota && typeof chrome !== 'undefined' && chrome.storage?.local) {
+      await chrome.storage.local.set({
+        rankingQuotaResetAt: quotaResetAt || new Date(Date.now() + 86400000).toISOString(),
+      });
+    }
+
     await setTabState(tabId, {
       status: 'error',
       saveResult: ingestResponse,
       isFromDb: false,
       error: ingestResponse.rankingError,
+      quotaExceeded: isQuota,
+      quotaResetAt,
     });
   } else {
     await setTabState(tabId, {
@@ -230,6 +247,8 @@ async function handleIngestAndRank(
       saveResult: ingestResponse,
       isFromDb: data?.message?.includes('already ranked') || false,
       error: null,
+      quotaExceeded: false,
+      quotaResetAt: null,
     });
   }
 
@@ -286,6 +305,12 @@ async function handleCheckStatus(
   const data = await res.json();
   const payload = data.data || data;
 
+  const quotaResetAt = payload?.rankingPausedUntil || null;
+  const isQuota = Boolean(quotaResetAt && new Date(quotaResetAt).getTime() > Date.now());
+  if (isQuota && typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await chrome.storage.local.set({ rankingQuotaResetAt: quotaResetAt });
+  }
+
   if (payload.exists && payload.latestScore) {
     const isFallbackScore =
       payload.latestScore.rankingVersion?.includes('fallback') ||
@@ -297,6 +322,8 @@ async function handleCheckStatus(
         job: payload.job,
         ranking: payload.latestScore,
         message: 'Job retrieved from database (already ranked)',
+        quotaExceeded: isQuota,
+        quotaResetAt,
       };
 
       await setTabState(tabId, {
@@ -304,6 +331,8 @@ async function handleCheckStatus(
         saveResult,
         isFromDb: true,
         error: null,
+        quotaExceeded: isQuota,
+        quotaResetAt,
       });
 
       return { exists: true, saveResult };
@@ -315,6 +344,8 @@ async function handleCheckStatus(
     saveResult: null,
     isFromDb: false,
     error: null,
+    quotaExceeded: isQuota,
+    quotaResetAt,
   });
   return { exists: false };
 }

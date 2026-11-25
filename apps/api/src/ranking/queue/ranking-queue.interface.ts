@@ -65,6 +65,9 @@ export abstract class RankingQueue {
   /** Check if the queue is currently in a paused state */
   abstract isPaused(): boolean;
 
+  /** Get the timestamp until which the queue is paused, or null if active */
+  abstract getPausedUntil(): Date | null;
+
   /** Get metrics on pending, in-flight, and dead-letter tasks */
   abstract getStatus(): Promise<QueueStatus>;
 

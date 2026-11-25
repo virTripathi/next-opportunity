@@ -94,6 +94,15 @@ export class InternalRankingQueue implements RankingQueue {
     return true;
   }
 
+  getPausedUntil(): Date | null {
+    if (!this.pausedUntil) return null;
+    if (Date.now() >= this.pausedUntil.getTime()) {
+      this.pausedUntil = null;
+      return null;
+    }
+    return this.pausedUntil;
+  }
+
   async defer(task: RankingTask, runAt: Date, reason?: string): Promise<void> {
     this.inFlightTasks.delete(task.id);
     const deferredTask: RankingTask = {

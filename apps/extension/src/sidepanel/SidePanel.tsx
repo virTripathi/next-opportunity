@@ -63,6 +63,23 @@ export const SidePanel: React.FC = () => {
   const [showMissedJobNote, setShowMissedJobNote] = useState(false);
   const [isReportingMissed, setIsReportingMissed] = useState(false);
   const [includeDomForMissed, setIncludeDomForMissed] = useState(true);
+  const [storedQuotaResetAt, setStoredQuotaResetAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(['rankingQuotaResetAt'], (result) => {
+        if (result.rankingQuotaResetAt) {
+          const resetTime = new Date(result.rankingQuotaResetAt).getTime();
+          if (Date.now() < resetTime) {
+            setStoredQuotaResetAt(result.rankingQuotaResetAt);
+          } else {
+            chrome.storage.local.remove(['rankingQuotaResetAt']);
+            setStoredQuotaResetAt(null);
+          }
+        }
+      });
+    }
+  }, [tabState]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -593,6 +610,25 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   const errorMessage = tabState?.error;
   const isFromDb = isMatchingJob ? tabState?.isFromDb : false;
 
+  const quotaResetAt = tabState?.quotaResetAt || storedQuotaResetAt;
+  const isQuotaExceeded = Boolean(
+    (quotaResetAt && new Date(quotaResetAt).getTime() > Date.now()) ||
+      tabState?.quotaExceeded ||
+      (errorMessage &&
+        /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(errorMessage)),
+  );
+
+  const getQuotaRemainingText = (resetAtStr?: string | null): string => {
+    if (!resetAtStr) return '';
+    const diffMs = new Date(resetAtStr).getTime() - Date.now();
+    if (diffMs <= 0) return '';
+    const hours = Math.floor(diffMs / (3600 * 1000));
+    const minutes = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
+    if (hours > 0) return ` (in ~${hours}h ${minutes}m)`;
+    if (minutes > 0) return ` (in ~${minutes}m)`;
+    return '';
+  };
+
   return (
     <div className="sidepanel-container">
       {/* Header */}
@@ -741,7 +777,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
       ) : (
         /* Main Companion Body */
         <>
-          {errorMessage && (
+          {errorMessage && !isQuotaExceeded && (
             <div className="error-message">
               <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
               {errorMessage}
@@ -878,11 +914,17 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                   <div className="btn-group-row">
                     <button
                       className="btn-secondary"
-                      onClick={() => triggerIngest(true)}
-                      disabled={isRanking}
+                      onClick={() => !isQuotaExceeded && triggerIngest(true)}
+                      disabled={isRanking || isQuotaExceeded}
+                      style={isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+                      title={isQuotaExceeded ? 'Daily AI ranking quota reached' : undefined}
                     >
                       <RefreshCw size={13} className={isRanking ? 'spinning' : ''} />
-                      {isRanking ? 'Re-ranking...' : 'Re-evaluate Match'}
+                      {isRanking
+                        ? 'Re-ranking...'
+                        : isQuotaExceeded
+                          ? 'Daily Quota Reached'
+                          : 'Re-evaluate Match'}
                     </button>
                   </div>
 
@@ -925,16 +967,32 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 <div className="card">
                   <button
                     className="btn-primary"
-                    onClick={() => triggerIngest(Boolean(saveResult?.job))}
-                    disabled={isRanking}
+                    onClick={() => !isQuotaExceeded && triggerIngest(Boolean(saveResult?.job))}
+                    disabled={isRanking || isQuotaExceeded}
+                    style={isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
                   >
                     <Sparkles size={15} className={isRanking ? 'spinning' : ''} />
                     {isRanking
                       ? 'AI Agent Evaluating Match...'
-                      : errorMessage
-                        ? 'Retry Match Evaluation'
-                        : 'Ingest & Rank with Next-Opportunity'}
+                      : isQuotaExceeded
+                        ? 'Daily AI Quota Reached'
+                        : errorMessage
+                          ? 'Retry Match Evaluation'
+                          : 'Ingest & Rank with Next-Opportunity'}
                   </button>
+                  {isQuotaExceeded && (
+                    <p
+                      style={{
+                        margin: '8px 0 0 0',
+                        fontSize: '11px',
+                        color: 'var(--text-muted)',
+                        textAlign: 'center',
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      Daily AI ranking quota reached. Evaluations will resume tomorrow{getQuotaRemainingText(quotaResetAt)}.
+                    </p>
+                  )}
                 </div>
               )}
             </>

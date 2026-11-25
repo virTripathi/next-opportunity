@@ -78,6 +78,7 @@ describe('RankingWorkerService', () => {
       defer: jest.fn().mockResolvedValue(undefined),
       pauseUntil: jest.fn(),
       isPaused: jest.fn().mockReturnValue(false),
+      getPausedUntil: jest.fn().mockReturnValue(null),
       getStatus: jest.fn().mockResolvedValue({ pending: 0, inFlight: 0, deadLetter: 0 }),
     };
 

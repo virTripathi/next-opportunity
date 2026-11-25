@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Logger,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -43,6 +44,8 @@ import {
 import { CandidateRankingContext, RankingResult } from '../ranking/contracts/ranking-provider';
 import { DocumentsService } from '../documents/documents.service';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
+import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
+import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
 import {
   buildTailoringSystemPrompt,
   buildTailoringUserPrompt,
@@ -70,6 +73,7 @@ export class JobsController {
     private readonly prisma: PrismaService,
     private readonly documentsService: DocumentsService,
     private readonly llmHarness: LlmHarness,
+    @Optional() private readonly rankingQueue?: RankingQueue,
   ) {}
 
   @Get('lookup')
@@ -181,7 +185,14 @@ export class JobsController {
     }
 
     if (!jobRecord) {
-      return { exists: false, job: null, latestScore: null };
+      return {
+        exists: false,
+        job: null,
+        latestScore: null,
+        ...(this.rankingQueue?.isPaused()
+          ? { rankingPausedUntil: this.rankingQueue.getPausedUntil()?.toISOString() ?? null }
+          : {}),
+      };
     }
 
     const latest = jobRecord.scores?.[0];
@@ -211,6 +222,9 @@ export class JobsController {
             scoredAt: latest.scoredAt,
           }
         : null,
+      ...(this.rankingQueue?.isPaused()
+        ? { rankingPausedUntil: this.rankingQueue.getPausedUntil()?.toISOString() ?? null }
+        : {}),
     };
   }
 
@@ -367,11 +381,23 @@ export class JobsController {
     const lockKey = `${userId}:${record.id}`;
     let rankingResult: RankingResult | null = null;
     let rankingError: string | null = null;
+    let quotaExceeded = false;
+    let quotaResetAt: string | null = null;
 
     if (this.inFlightRankings.has(lockKey)) {
       try {
         rankingResult = await this.inFlightRankings.get(lockKey)!;
       } catch (err: unknown) {
+        if (err instanceof LlmQuotaExceededError) {
+          quotaExceeded = true;
+          quotaResetAt = err.resetAt.toISOString();
+          if (this.rankingQueue) {
+            this.rankingQueue.pauseUntil(
+              err.resetAt,
+              `User ingest quota exceeded for ${err.provider}/${err.model}`,
+            );
+          }
+        }
         rankingError = err instanceof Error ? err.message : String(err);
       }
     } else {
@@ -406,6 +432,16 @@ export class JobsController {
       try {
         rankingResult = await rankingPromise;
       } catch (err: unknown) {
+        if (err instanceof LlmQuotaExceededError) {
+          quotaExceeded = true;
+          quotaResetAt = err.resetAt.toISOString();
+          if (this.rankingQueue) {
+            this.rankingQueue.pauseUntil(
+              err.resetAt,
+              `User ingest quota exceeded for ${err.provider}/${err.model}`,
+            );
+          }
+        }
         rankingError = err instanceof Error ? err.message : String(err);
         this.logger.warn(`Could not compute ranking for user job ${record.id}: ${rankingError}`);
       } finally {
@@ -440,8 +476,11 @@ export class JobsController {
           }
         : null,
       rankingError: rankingError ?? null,
+      ...(quotaExceeded ? { quotaExceeded: true, quotaResetAt } : {}),
       message: rankingError
-        ? `Job saved, but AI ranking failed: ${rankingError}`
+        ? quotaExceeded
+          ? 'Daily AI ranking quota reached. Evaluations will resume tomorrow.'
+          : `Job saved, but AI ranking failed: ${rankingError}`
         : isNew
           ? 'Job saved and ranked successfully'
           : 'Job updated and re-ranked successfully',
