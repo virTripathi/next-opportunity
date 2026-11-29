@@ -1,18 +1,33 @@
 // Service worker for Next-Opportunity Browser Companion (Manifest V3)
 import {
+  BindOutreachTargetRequest,
   ExtensionJobDetectionResult,
   ExtensionIngestResponse,
+  ExtensionProfileDetectionResult,
   ExtractedJobData,
+  ExtractedProfileData,
+  OutreachTargetRecord,
+  ResolveProfileResponse,
+  UpdateOutreachTargetRequest,
 } from '@next-opportunity/shared-types';
 
 export type TabPipelineStatus =
-  'idle' | 'detecting' | 'detected' | 'not_job' | 'ranking' | 'completed' | 'error';
+  | 'idle'
+  | 'detecting'
+  | 'detected'
+  | 'not_job'
+  | 'ranking'
+  | 'completed'
+  | 'error';
 
 export interface TabSessionState {
   tabId: number;
   url?: string;
   status: TabPipelineStatus;
   detection: ExtensionJobDetectionResult | null;
+  profileDetection?: ExtensionProfileDetectionResult | null;
+  outreachResolve?: ResolveProfileResponse | null;
+  outreachError?: string | null;
   saveResult: ExtensionIngestResponse | null;
   isFromDb?: boolean;
   error: string | null;
@@ -94,7 +109,6 @@ export async function clearTabState(tabId: number): Promise<void> {
   });
 }
 
-// Enable Chrome Side Panel API behavior to open sidepanel on action click
 if (typeof chrome !== 'undefined' && chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
   chrome.sidePanel
     .setPanelBehavior({ openPanelOnActionClick: true })
@@ -103,7 +117,6 @@ if (typeof chrome !== 'undefined' && chrome.sidePanel && chrome.sidePanel.setPan
 
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(async () => {
-    // Set default settings
     const current = await chrome.storage.local.get(['apiUrl', 'extensionApiKey']);
     if (!current.apiUrl) {
       await chrome.storage.local.set({ apiUrl: DEFAULT_API_URL });
@@ -114,7 +127,6 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onInstalle
   });
 }
 
-// Clean up tab state when tab is closed
 if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved) {
   chrome.tabs.onRemoved.addListener((tabId) => {
     clearTabState(tabId);
@@ -147,6 +159,44 @@ async function refreshTokens(
   } catch {
     return null;
   }
+}
+
+async function authorizedExtensionFetch<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken', 'refreshToken']);
+  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
+  let accessToken = stored.accessToken as string | undefined;
+  const refreshToken = stored.refreshToken as string | undefined;
+
+  const doFetch = async (token?: string) =>
+    fetch(`${apiUrl}${path}`, {
+      ...init,
+      headers: await getExtensionHeaders(
+        token ? { Authorization: `Bearer ${token.trim()}` } : {},
+      ),
+    });
+
+  let res = await doFetch(accessToken);
+
+  if (res.status === 401 && refreshToken) {
+    const refreshed = await refreshTokens(apiUrl, refreshToken);
+    if (refreshed?.accessToken) {
+      accessToken = refreshed.accessToken;
+      res = await doFetch(accessToken);
+    } else {
+      throw new Error('Your session has expired. Please sign in again.');
+    }
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
+    throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+  }
+
+  return (data.data ?? data) as T;
 }
 
 async function handleIngestAndRank(
@@ -191,7 +241,6 @@ async function handleIngestAndRank(
     body: JSON.stringify(payload),
   });
 
-  // Handle 401 Unauthorized via token rotation
   if (res.status === 401 && refreshToken) {
     const refreshed = await refreshTokens(apiUrl, refreshToken);
     if (refreshed?.accessToken) {
@@ -350,6 +399,105 @@ async function handleCheckStatus(
   return { exists: false };
 }
 
+async function handleResolveProfile(
+  tabId: number,
+  profile: ExtractedProfileData,
+): Promise<ResolveProfileResponse | null> {
+  try {
+    const params = new URLSearchParams({
+      profileUrl: profile.profileUrl,
+      platform: profile.platform,
+    });
+    if (profile.fullName) params.set('fullName', profile.fullName);
+    if (profile.headline) params.set('headline', profile.headline);
+    if (profile.company) params.set('company', profile.company);
+    if (profile.connectionDegree) params.set('connectionDegree', profile.connectionDegree);
+    if (profile.hasConnectButton !== undefined) {
+      params.set('hasConnectButton', String(profile.hasConnectButton));
+    }
+    if (profile.hasMessageButton !== undefined) {
+      params.set('hasMessageButton', String(profile.hasMessageButton));
+    }
+
+    const resolved = await authorizedExtensionFetch<ResolveProfileResponse>(
+      `/outreach/resolve?${params.toString()}`,
+    );
+    await setTabState(tabId, {
+      outreachResolve: resolved,
+      outreachError: null,
+    });
+    return resolved;
+  } catch (err: any) {
+    await setTabState(tabId, {
+      outreachError: err.message || 'Failed to resolve outreach context',
+    });
+    return null;
+  }
+}
+
+async function handleBindTarget(
+  tabId: number,
+  body: BindOutreachTargetRequest,
+): Promise<OutreachTargetRecord> {
+  const target = await authorizedExtensionFetch<OutreachTargetRecord>('/outreach/targets/bind', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+  const existingState = await getTabState(tabId);
+  if (existingState?.profileDetection?.profile) {
+    await handleResolveProfile(tabId, existingState.profileDetection.profile);
+  }
+  return target;
+}
+
+async function handleUpdateTarget(
+  tabId: number,
+  targetId: string,
+  body: UpdateOutreachTargetRequest,
+): Promise<OutreachTargetRecord> {
+  const target = await authorizedExtensionFetch<OutreachTargetRecord>(
+    `/outreach/targets/${encodeURIComponent(targetId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    },
+  );
+
+  const existingState = await getTabState(tabId);
+  if (existingState?.profileDetection?.profile) {
+    await handleResolveProfile(tabId, existingState.profileDetection.profile);
+  }
+  return target;
+}
+
+async function handleObservedSend(
+  tabId: number,
+  kind: 'connect_sent' | 'referral_sent',
+  profile: ExtractedProfileData,
+): Promise<OutreachTargetRecord> {
+  const existingState = await getTabState(tabId);
+  const resolved = existingState?.outreachResolve;
+
+  const jobApplicationId =
+    resolved?.target?.jobApplicationId ??
+    (resolved?.matchedApplications?.length === 1
+      ? resolved.matchedApplications[0].jobApplicationId
+      : undefined);
+
+  return handleBindTarget(tabId, {
+    profileUrl: profile.profileUrl,
+    platform: profile.platform,
+    fullName: profile.fullName,
+    headline: profile.headline,
+    company: profile.company,
+    externalHandle: profile.externalHandle,
+    jobApplicationId,
+    status: kind === 'connect_sent' ? 'CONNECT_SENT' : 'REFERRAL_SENT',
+    connectionDegree: profile.connectionDegree,
+  });
+}
+
 async function handleReportMissedJob(payload: {
   url: string;
   title?: string;
@@ -357,21 +505,10 @@ async function handleReportMissedJob(payload: {
   domSnapshot?: string | Record<string, unknown>;
   metadata?: Record<string, unknown>;
 }): Promise<{ success: boolean; message: string }> {
-  const stored = await chrome.storage.local.get(['apiUrl']);
-  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
-  const headers = await getExtensionHeaders();
-
-  const res = await fetch(`${apiUrl}/jobs/missed-job`, {
+  return authorizedExtensionFetch('/jobs/missed-job', {
     method: 'POST',
-    headers,
     body: JSON.stringify(payload),
   });
-
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.message || `Server returned HTTP ${res.status}`);
-  }
-  return data?.data || data;
 }
 
 async function handleSubmitFeedback(payload: {
@@ -380,21 +517,10 @@ async function handleSubmitFeedback(payload: {
   pageMarkdown: string;
   domSnapshot?: any;
 }): Promise<{ success: boolean; message: string }> {
-  const stored = await chrome.storage.local.get(['apiUrl']);
-  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
-  const headers = await getExtensionHeaders();
-
-  const res = await fetch(`${apiUrl}/jobs/feedback`, {
+  return authorizedExtensionFetch('/jobs/feedback', {
     method: 'POST',
-    headers,
     body: JSON.stringify(payload),
   });
-
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.message || `Server returned HTTP ${res.status}`);
-  }
-  return data?.data || data;
 }
 
 async function handleGetFeedbackConfig(): Promise<{ enabled: boolean }> {
@@ -412,7 +538,6 @@ async function handleGetFeedbackConfig(): Promise<{ enabled: boolean }> {
   }
 }
 
-// Relay messages from Side Panel, Popup, or Content Scripts
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
     if (request.type === 'PING') {
@@ -439,9 +564,17 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
             existing?.detection?.job?.sourceJobId === incomingJob?.sourceJobId;
           const keepSaveResult = isSameJob || isSameSourceId;
 
+          const profileDetection = request.profileDetection as
+            | ExtensionProfileDetectionResult
+            | undefined;
+
           await setTabState(request.tabId, {
             url: request.url,
             detection: request.detection,
+            ...(profileDetection !== undefined ? { profileDetection } : {}),
+            ...(!profileDetection?.isProfilePage
+              ? { outreachResolve: null, outreachError: null }
+              : {}),
             status: request.detection?.isJobPage
               ? keepSaveResult && existing?.saveResult
                 ? 'completed'
@@ -451,6 +584,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
             isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
             error: null,
           });
+
+          if (profileDetection?.isProfilePage && profileDetection.profile) {
+            await handleResolveProfile(request.tabId, profileDetection.profile);
+          }
         })
         .then(() => {
           sendResponse({ success: true });
@@ -493,6 +630,59 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
         });
       }
       sendResponse({ success: true });
+      return true;
+    }
+
+    if (request.type === 'PROFILE_PAGE_UPDATED') {
+      const tabId = _sender.tab?.id;
+      if (tabId) {
+        const profileDetection = request.data as ExtensionProfileDetectionResult;
+        setTabState(tabId, {
+          url: request.url || _sender.tab?.url,
+          profileDetection,
+          ...(!profileDetection?.isProfilePage
+            ? { outreachResolve: null, outreachError: null }
+            : {}),
+        }).then(async () => {
+          if (profileDetection?.isProfilePage && profileDetection.profile) {
+            await handleResolveProfile(tabId, profileDetection.profile);
+          }
+        });
+      }
+      sendResponse({ success: true });
+      return true;
+    }
+
+    if (request.type === 'RESOLVE_OUTREACH_PROFILE') {
+      handleResolveProfile(request.tabId, request.profile)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
+
+    if (request.type === 'BIND_OUTREACH_TARGET') {
+      handleBindTarget(request.tabId, request.payload)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
+
+    if (request.type === 'UPDATE_OUTREACH_TARGET') {
+      handleUpdateTarget(request.tabId, request.targetId, request.payload)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
+
+    if (request.type === 'OUTREACH_SEND_OBSERVED') {
+      const tabId = _sender.tab?.id || request.tabId;
+      if (tabId && request.profile) {
+        handleObservedSend(tabId, request.kind, request.profile)
+          .then((res) => sendResponse({ success: true, data: res }))
+          .catch((err) => sendResponse({ success: false, error: err.message }));
+      } else {
+        sendResponse({ success: false, error: 'Missing tab or profile context' });
+      }
       return true;
     }
 

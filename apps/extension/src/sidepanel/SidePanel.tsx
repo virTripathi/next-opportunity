@@ -24,9 +24,11 @@ import {
 import {
   ExtensionJobDetectionResult,
   ExtensionIngestResponse,
+  ExtensionProfileDetectionResult,
 } from '@next-opportunity/shared-types';
 import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
+import { OutreachProfileCard } from './OutreachProfileCard';
 
 const DEFAULT_API_URL = 'http://localhost:3000';
 
@@ -156,13 +158,17 @@ export const SidePanel: React.FC = () => {
       return;
     }
 
-    const processDetection = (detection: ExtensionJobDetectionResult) => {
+    const processDetection = (
+      detection: ExtensionJobDetectionResult,
+      profileDetection?: ExtensionProfileDetectionResult,
+    ) => {
       chrome.runtime.sendMessage(
         {
           type: 'SET_TAB_DETECTION',
           tabId,
           url: tabUrl,
           detection,
+          profileDetection,
         },
         () => {
           // Proactively check if job is already evaluated in the database
@@ -208,7 +214,7 @@ export const SidePanel: React.FC = () => {
                   });
                   setLoading(false);
                 } else {
-                  processDetection(retryRes.data);
+                  processDetection(retryRes.data, retryRes.profileDetection);
                 }
               });
             })
@@ -241,7 +247,7 @@ export const SidePanel: React.FC = () => {
       }
 
       if (response && response.success && response.data) {
-        processDetection(response.data);
+        processDetection(response.data, response.profileDetection);
       } else {
         setTabState({
           tabId,
@@ -443,9 +449,18 @@ export const SidePanel: React.FC = () => {
         });
       }
 
-      // Automatically proceed to rank job if detected
+      // Automatically proceed to rank job or resolve outreach profile if detected
       if (activeTabId && tabState?.detection?.job) {
         triggerIngest(false);
+      } else if (activeTabId && tabState?.profileDetection?.profile) {
+        chrome.runtime.sendMessage(
+          {
+            type: 'RESOLVE_OUTREACH_PROFILE',
+            tabId: activeTabId,
+            profile: tabState.profileDetection.profile,
+          },
+          () => syncTabState(activeTabId),
+        );
       }
     } catch (err: any) {
       setLoginError(err.message || 'Unable to connect to Next-Opportunity auth service.');
@@ -586,7 +601,9 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   };
 
   const detection = tabState?.detection;
+  const profileDetection = tabState?.profileDetection;
   const isJob = detection?.isJobPage;
+  const isProfile = Boolean(profileDetection?.isProfilePage && profileDetection?.profile);
   const job = detection?.job;
   const rawSaveResult = tabState?.saveResult;
 
@@ -996,6 +1013,15 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 </div>
               )}
             </>
+          ) : isProfile && profileDetection ? (
+            <OutreachProfileCard
+              tabId={activeTabId}
+              profileDetection={profileDetection}
+              resolved={tabState?.outreachResolve ?? null}
+              outreachError={tabState?.outreachError ?? null}
+              onSyncTabState={syncTabState}
+              onShowToast={showToast}
+            />
           ) : (
             /* Non-Job View */
             <div className="card" style={{ textAlign: 'center', padding: '24px 16px' }}>

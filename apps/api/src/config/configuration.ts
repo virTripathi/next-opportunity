@@ -102,6 +102,17 @@ export const AppConfigSchema = z
 
     // Slack Integration (optional)
     SLACK_WEBHOOK_URL: z.string().optional(),
+
+    // Two-Job Outreach Pipeline Scheduling
+    OUTREACH_JOBS_ENABLED: BooleanEnvSchema(true),
+    OUTREACH_MORNING_HOUR: z.coerce.number().int().min(0).max(23).default(8),
+    OUTREACH_MORNING_MINUTE: z.coerce.number().int().min(0).max(59).default(0),
+    OUTREACH_EVENING_HOUR: z.coerce.number().int().min(0).max(23).default(17),
+    OUTREACH_EVENING_MINUTE: z.coerce.number().int().min(0).max(59).default(0),
+    OUTREACH_TIMEZONE: z
+      .string()
+      .default(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'),
+    OUTREACH_DAILY_BATCH_LIMIT: z.coerce.number().int().min(1).max(50).default(15),
   })
   .superRefine((data, ctx) => {
     if (data.RANKING_PROVIDER === 'gemini' && !data.GEMINI_API_KEY) {

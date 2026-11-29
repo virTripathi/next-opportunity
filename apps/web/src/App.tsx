@@ -7,6 +7,7 @@ import { UserSetupJourney } from './components/UserSetupJourney';
 import { CVIntelligenceExplorer } from './components/CVIntelligenceExplorer';
 import { PreferencesExplorer } from './components/PreferencesExplorer';
 import { ApplicationTrackerView } from './components/ApplicationTrackerView';
+import { OutreachHubView } from './components/OutreachHubView';
 import { JobDetailModal, type JobDetailItem } from './components/JobDetailModal';
 import { AuthPage } from './components/AuthPage';
 import type { AuthStatusResponse, CandidateProfile } from '@next-opportunity/shared-types';
@@ -256,6 +257,8 @@ export const MainAppContent: React.FC = () => {
             )}
 
             {route === 'tracker' && <ApplicationTrackerView />}
+
+            {route === 'outreach' && <OutreachHubView />}
 
             {route === 'cv' && (
               <CVIntelligenceExplorer

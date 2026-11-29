@@ -32,6 +32,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { DocumentsService } from './documents.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { PdfParserService } from './extraction/pdf-parser.service';
+import { GmailOAuthService } from '../outreach/services/gmail-oauth.service';
 import {
   CreateDocumentDto,
   CreateDocumentSchema,
@@ -113,6 +114,7 @@ export class DocumentsController {
     private readonly documentsService: DocumentsService,
     private readonly storageRegistry: StorageProviderRegistry,
     @Optional() private readonly pdfParser?: PdfParserService,
+    @Optional() private readonly gmailOAuthService?: GmailOAuthService,
   ) {}
 
   @Post('create')
@@ -324,6 +326,7 @@ export class DocumentsController {
 
     let userId = currentUserId;
     let returnUrl: string | undefined;
+    let purpose: 'google_drive' | 'google_gmail' | undefined;
 
     if (state) {
       const decrypted = this.documentsService.decryptOAuthState(state);
@@ -332,6 +335,7 @@ export class DocumentsController {
       }
       if (decrypted.userId) userId = decrypted.userId;
       if (decrypted.returnUrl) returnUrl = decrypted.returnUrl;
+      purpose = (decrypted as { purpose?: 'google_drive' | 'google_gmail' }).purpose;
     }
 
     // Fallback: If returnUrl is missing, resolve from referer header or default to frontend origin
@@ -349,10 +353,17 @@ export class DocumentsController {
     }
 
     if (!userId) {
-      throw new UnauthorizedException('Authentication required to link Google Drive');
+      throw new UnauthorizedException('Authentication required to link Google account');
     }
 
-    await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
+    if (purpose === 'google_gmail') {
+      if (!this.gmailOAuthService) {
+        throw new BadRequestException('Gmail OAuth service is unavailable');
+      }
+      await this.gmailOAuthService.handleCallback(userId, code, redirectUri);
+    } else {
+      await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
+    }
 
     // OWASP A01: Defend against Open Redirect by validating returnUrl against trusted origins
     const safeTargetUrl =
@@ -362,7 +373,10 @@ export class DocumentsController {
 
     try {
       const target = new URL(safeTargetUrl);
-      target.searchParams.set('drive_connected', 'true');
+      target.searchParams.set(
+        purpose === 'google_gmail' ? 'gmail_connected' : 'drive_connected',
+        'true',
+      );
       return res.redirect(target.toString());
     } catch {
       return res.redirect(safeTargetUrl);

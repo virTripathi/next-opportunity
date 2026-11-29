@@ -34,18 +34,23 @@ model User {
   updatedAt DateTime @updatedAt
 
   // Relationships
-  profile         UserProfile?
-  refreshTokens   RefreshToken[]
-  authSessions    AuthSession[]
-  savedJobs       Job[]
-  feedbacks       JobFeedback[]
-  missedReports   MissedJobReport[]
-  storageAccounts UserStorageAccount[]
-  documents       UserDocument[]
-  experiences     UserExperience[]
-  preferences     SearchPreferences[]
-  scores          JobScore[]
-  jobApplications JobApplication[]
+  profile                UserProfile?
+  refreshTokens          RefreshToken[]
+  authSessions           AuthSession[]
+  savedJobs              Job[]
+  feedbacks              JobFeedback[]
+  missedReports          MissedJobReport[]
+  storageAccounts        UserStorageAccount[]
+  documents              UserDocument[]
+  experiences            UserExperience[]
+  preferences            SearchPreferences[]
+  scores                 JobScore[]
+  jobApplications        JobApplication[]
+  outreachCampaigns      OutreachCampaign[]
+  outreachTargets        OutreachTarget[]
+  networkConnections     NetworkConnection[]
+  gmailProcessedMessages GmailProcessedMessage[]
+  gmailSyncState         GmailSyncState?
 }
 
 model RefreshToken {
@@ -123,7 +128,7 @@ model UserStorageAccount {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  provider          String // "google_drive" | "local"
+  provider          String // "google_drive" | "google_gmail" | "local"
   accountIdentifier String // Google account email or local alias
   isDefault         Boolean @default(true)
 
@@ -401,21 +406,139 @@ model MissedJobReport {
 // ---------------------------------------------------------------------------
 
 model JobApplication {
-  id        String    @id @default(uuid())
-  userId    String
-  jobId     String
-  status    String    @default("SAVED") // SAVED | APPLIED | INTERVIEWING | OFFERED | REJECTED
-  appliedAt DateTime?
-  notes     String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  id               String            @id @default(uuid())
+  userId           String
+  jobId            String
+  status           String            @default("SAVED") // SAVED | APPLIED | INTERVIEWING | OFFERED | REJECTED
+  appliedAt        DateTime?
+  notes            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job              Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  outreachCampaign OutreachCampaign?
+  outreachTargets  OutreachTarget[]
 
   @@unique([userId, jobId])
   @@index([userId])
   @@index([jobId])
   @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Two-Job Human-in-the-Loop Outreach Pipeline
+// ---------------------------------------------------------------------------
+
+model OutreachCampaign {
+  id                  String           @id @default(uuid())
+  userId              String
+  user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobApplicationId    String           @unique
+  jobApplication      JobApplication   @relation(fields: [jobApplicationId], references: [id], onDelete: Cascade)
+  externalJobId       String?
+  searchUrlsJson      String           @default("{}") // JSON: SearchUrlsByPlatform
+  genericConnectDraft String?
+  genericXDraft       String?
+  batchDate           String?
+  notifiedAt          DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  targets             OutreachTarget[]
+
+  @@index([userId, batchDate])
+}
+
+model OutreachTarget {
+  id                 String            @id @default(uuid())
+  userId             String
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignId         String?
+  campaign           OutreachCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  jobApplicationId   String?
+  jobApplication     JobApplication?   @relation(fields: [jobApplicationId], references: [id], onDelete: SetNull)
+  platform           String            // "linkedin" | "x" | "gmail"
+  profileUrl         String
+  externalHandle     String?
+  fullName           String
+  normalizedName     String
+  headline           String?
+  company            String?
+  roleTitle          String?
+  persona            String?           // "engineer" | "em" | "recruiter"
+  email              String?
+  status             String            @default("APPLIED") // APPLIED | CONNECT_SENT | CONNECTED | REFERRAL_SENT | REPLIED | SKIPPED
+  matchConfidence    String            @default("exact") // exact | company_fallback | needs_review
+  connectNoteDraft   String?
+  xOutreachDraft     String?
+  referralDraft      String?
+  gmailThreadId      String?
+  lastError          String?
+  connectSentAt      DateTime?
+  connectedAt        DateTime?
+  referralNotifiedAt DateTime?
+  referralSentAt     DateTime?
+  repliedAt          DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@unique([userId, profileUrl])
+  @@index([userId, status])
+  @@index([userId, normalizedName])
+  @@index([jobApplicationId])
+}
+
+model NetworkConnection {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform          String   @default("linkedin")
+  profileUrl        String
+  externalHandle    String?
+  fullName          String
+  normalizedName    String
+  headline          String?
+  company           String?
+  normalizedCompany String?
+  lastSeenAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([userId, profileUrl])
+  @@index([userId, normalizedCompany])
+  @@index([userId, normalizedName])
+}
+
+model GmailProcessedMessage {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gmailMessageId String
+  gmailThreadId  String?
+  category       String    // application_confirmation | rejection | linkedin_acceptance | linkedin_reply | gmail_sent | gmail_reply | ignored
+  subject        String?
+  sender         String?
+  receivedAt     DateTime?
+  linkedEntityId String?
+  summary        String?
+  processedAt    DateTime  @default(now())
+
+  @@unique([userId, gmailMessageId])
+  @@index([userId, category])
+  @@index([gmailThreadId])
+}
+
+model GmailSyncState {
+  id                String    @id @default(uuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastMorningRunAt  DateTime?
+  lastEveningRunAt  DateTime?
+  lastMorningStatus String?
+  lastEveningStatus String?
+  lastMorningError  String?
+  lastEveningError  String?
+  lastSyncedEmailAt DateTime?
+  updatedAt         DateTime  @updatedAt
 }
 
 

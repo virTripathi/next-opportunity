@@ -10,6 +10,7 @@ describe('Router & Path Resolution', () => {
     expect(getRouteFromPath('/')).toBe('radar');
     expect(getRouteFromPath('/radar')).toBe('radar');
     expect(getRouteFromPath('/tracker')).toBe('tracker');
+    expect(getRouteFromPath('/outreach')).toBe('outreach');
     expect(getRouteFromPath('/cv-intelligence')).toBe('cv');
     expect(getRouteFromPath('/cv')).toBe('cv');
     expect(getRouteFromPath('/career-profile')).toBe('preferences');
@@ -22,6 +23,7 @@ describe('Router & Path Resolution', () => {
   it('provides canonical URLs for each view', () => {
     expect(ROUTE_PATHS.radar).toBe('/radar');
     expect(ROUTE_PATHS.tracker).toBe('/tracker');
+    expect(ROUTE_PATHS.outreach).toBe('/outreach');
     expect(ROUTE_PATHS.cv).toBe('/cv-intelligence');
     expect(ROUTE_PATHS.preferences).toBe('/career-profile');
     expect(ROUTE_PATHS.setup).toBe('/setup');

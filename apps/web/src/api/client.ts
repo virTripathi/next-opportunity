@@ -14,6 +14,10 @@ import type {
   TrackApplicationDto,
   UpdateApplicationDto,
   TailoredPitchResponse,
+  OutreachQueueResponse,
+  OutreachJobRunResult,
+  OutreachTargetRecord,
+  UpdateOutreachTargetRequest,
 } from '@next-opportunity/shared-types';
 
 const API_BASE = '';
@@ -379,6 +383,44 @@ class ApiClient {
   async tailorPitch(jobId: string): Promise<TailoredPitchResponse> {
     return this.request<TailoredPitchResponse>(`/jobs/${jobId}/tailor-pitch`, {
       method: 'POST',
+    });
+  }
+
+  // Two-Job Outreach Pipeline
+  async getOutreachQueue(): Promise<OutreachQueueResponse> {
+    return this.request<OutreachQueueResponse>('/outreach/queue');
+  }
+
+  async runMorningOutreach(): Promise<OutreachJobRunResult> {
+    return this.request<OutreachJobRunResult>('/outreach/jobs/morning/run', {
+      method: 'POST',
+    });
+  }
+
+  async runEveningOutreach(): Promise<OutreachJobRunResult> {
+    return this.request<OutreachJobRunResult>('/outreach/jobs/evening/run', {
+      method: 'POST',
+    });
+  }
+
+  async getGmailAuthUrl(returnUrl?: string): Promise<{ url: string }> {
+    const query = returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : '';
+    return this.request<{ url: string }>(`/outreach/gmail/auth-url${query}`);
+  }
+
+  async disconnectGmail(): Promise<{ disconnected: boolean }> {
+    return this.request<{ disconnected: boolean }>('/outreach/gmail', {
+      method: 'DELETE',
+    });
+  }
+
+  async updateOutreachTarget(
+    id: string,
+    payload: UpdateOutreachTargetRequest,
+  ): Promise<OutreachTargetRecord> {
+    return this.request<OutreachTargetRecord>(`/outreach/targets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     });
   }
 }

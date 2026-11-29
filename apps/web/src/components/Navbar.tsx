@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Compass, FileText, UserCheck, Sun, Moon, ChevronDown, Check, UserCircle, LogOut, Briefcase } from 'lucide-react';
+import { Compass, FileText, UserCheck, Sun, Moon, ChevronDown, Check, UserCircle, LogOut, Briefcase, Send } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 import { Button } from './ui/button';
@@ -33,6 +33,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems = [
     { id: 'radar', label: t.navRadar, icon: Compass, count: null },
     { id: 'tracker', label: 'Tracker', icon: Briefcase, count: savedCount > 0 ? savedCount : null },
+    { id: 'outreach', label: 'Outreach', icon: Send, count: null },
     { id: 'cv', label: t.navCV, icon: FileText, count: null },
     { id: 'preferences', label: t.navPreferences, icon: UserCheck, count: null },
   ];

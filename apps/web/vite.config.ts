@@ -20,6 +20,7 @@ export default defineConfig({
       '/documents': 'http://127.0.0.1:3000',
       '/search': 'http://127.0.0.1:3000',
       '/jobs': 'http://127.0.0.1:3000',
+      '/outreach': 'http://127.0.0.1:3000',
       '/health': 'http://127.0.0.1:3000',
     },
   },

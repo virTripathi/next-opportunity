@@ -1,0 +1,187 @@
+import { BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { OutreachJobsService } from './outreach-jobs.service';
+import { ApplicationEmailParser } from '../parsers/application-email.parser';
+import { LinkedInEmailParser } from '../parsers/linkedin-email.parser';
+import { OutreachDraftGenerator } from '../engine/outreach-draft.generator';
+import { PeopleSearchUrlBuilder } from '../engine/people-search-url.builder';
+import { NetworkConnectionsService } from './network-connections.service';
+import { OutreachService } from './outreach.service';
+
+describe('OutreachJobsService', () => {
+  const mockPrisma: any = {
+    gmailSyncState: { findUnique: jest.fn(), upsert: jest.fn() },
+    gmailProcessedMessage: { findUnique: jest.fn(), create: jest.fn() },
+    job: { upsert: jest.fn() },
+    jobApplication: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
+    outreachCampaign: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      create: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    outreachTarget: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      upsert: jest.fn(),
+    },
+    networkConnection: {
+      upsert: jest.fn(),
+      findMany: jest.fn(),
+    },
+    userProfile: { findUnique: jest.fn() },
+  };
+
+  const mockConfig = {
+    get: jest.fn((key: string) => {
+      if (key === 'RANKING_PROVIDER') return 'baseline';
+      if (key === 'OUTREACH_DAILY_BATCH_LIMIT') return 15;
+      if (key === 'OUTREACH_TIMEZONE') return 'UTC';
+      return undefined;
+    }),
+  } as unknown as ConfigService<any, true>;
+
+  const mockGmailOAuth: any = {
+    getConnectionStatus: jest.fn(),
+    getValidAccessToken: jest.fn(),
+  };
+
+  const mockGmailClient: any = {
+    listMessages: jest.fn(),
+    getMessage: jest.fn(),
+  };
+
+  let jobsService: OutreachJobsService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPrisma.userProfile.findUnique.mockResolvedValue({
+      id: 'user-1',
+      name: 'Alex',
+      headline: 'Backend Engineer',
+      bio: null,
+      skills: '["Node.js"]',
+      user: { documents: [], experiences: [] },
+    });
+
+    mockPrisma.networkConnection.upsert.mockResolvedValue({
+      id: 'conn-1',
+      userId: 'user-1',
+      platform: 'linkedin',
+      profileUrl: 'https://www.linkedin.com/in/manish-sharma',
+      externalHandle: 'manish-sharma',
+      fullName: 'Manish Sharma',
+      headline: 'Software Engineer at Stripe',
+      company: 'Stripe',
+      lastSeenAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    mockPrisma.networkConnection.findMany.mockResolvedValue([]);
+
+    const appParser = new ApplicationEmailParser(mockConfig);
+    const liParser = new LinkedInEmailParser(mockConfig);
+    const draftGen = new OutreachDraftGenerator(mockPrisma, mockConfig);
+    const networkConnections = new NetworkConnectionsService(mockPrisma);
+    const outreachSvc = new OutreachService(
+      mockPrisma,
+      new PeopleSearchUrlBuilder(),
+      draftGen,
+      mockGmailOAuth,
+      networkConnections,
+    );
+
+    jobsService = new OutreachJobsService(
+      mockPrisma,
+      mockConfig,
+      mockGmailOAuth,
+      mockGmailClient,
+      appParser,
+      liParser,
+      draftGen,
+      outreachSvc,
+      networkConnections,
+    );
+  });
+
+  it('fails truthfully on evening sync when Gmail is not connected', async () => {
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({ connected: false, email: null });
+
+    await expect(jobsService.runEveningSync('user-1')).rejects.toThrow(BadRequestException);
+    expect(mockPrisma.gmailSyncState.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ lastEveningStatus: 'failed' }),
+      }),
+    );
+  });
+
+  it('uses company fallback in Job 2 to move unrecorded Slack-sent contacts straight to CONNECTED', async () => {
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({
+      connected: true,
+      email: 'alex@gmail.com',
+    });
+    mockGmailOAuth.getValidAccessToken.mockResolvedValue('ya29.token');
+    mockGmailClient.listMessages.mockResolvedValue([{ id: 'gm-1', threadId: 'thr-1' }]);
+    mockGmailClient.getMessage.mockResolvedValue({
+      id: 'gm-1',
+      threadId: 'thr-1',
+      from: 'LinkedIn <invitations@linkedin.com>',
+      to: 'alex@gmail.com',
+      subject: 'Manish Sharma accepted your invitation',
+      snippet: 'Manish Sharma Software Engineer at Stripe',
+      textBody: 'Manish Sharma\nSoftware Engineer at Stripe',
+      links: ['https://www.linkedin.com/in/manish-sharma'],
+      receivedAt: new Date('2026-11-29T17:00:00Z'),
+      labelIds: ['INBOX'],
+    });
+    mockPrisma.gmailProcessedMessage.findUnique.mockResolvedValue(null);
+    mockPrisma.outreachTarget.findFirst.mockResolvedValue(null);
+    mockPrisma.jobApplication.findMany.mockResolvedValue([
+      {
+        id: 'app-1',
+        status: 'APPLIED',
+        job: {
+          id: 'job-1',
+          company: 'Stripe',
+          title: 'Backend Engineer',
+          sourceJobId: 'REQ-101',
+          canonicalUrl: 'https://stripe.com/jobs/101',
+        },
+        outreachCampaign: { id: 'camp-1' },
+      },
+    ]);
+    mockPrisma.outreachTarget.upsert.mockResolvedValue({ id: 'target-99' });
+    mockPrisma.outreachTarget.findMany.mockResolvedValue([]);
+
+    const result = await jobsService.runEveningSync('user-1');
+
+    expect(result.processedEmails).toBe(1);
+    expect(result.createdOrUpdated).toBe(1);
+    expect(mockPrisma.outreachTarget.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          fullName: 'Manish Sharma',
+          status: 'CONNECTED',
+          matchConfidence: 'company_fallback',
+          jobApplicationId: 'app-1',
+        }),
+      }),
+    );
+    expect(mockPrisma.networkConnection.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          profileUrl: 'https://www.linkedin.com/in/manish-sharma',
+          fullName: 'Manish Sharma',
+          company: 'Stripe',
+        }),
+      }),
+    );
+  });
+});
