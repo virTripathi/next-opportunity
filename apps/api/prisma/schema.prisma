@@ -46,6 +46,11 @@ model User {
   preferences     SearchPreferences[]
   scores          JobScore[]
   jobApplications JobApplication[]
+  autofillProfile    CandidateAutofillProfile?
+  educations         CandidateEducation[]
+  certifications     CandidateCertification[]
+  languages          CandidateLanguage[]
+  applicationAnswers ApplicationAnswer[]
 }
 
 model RefreshToken {
@@ -210,6 +215,107 @@ model UserExperience {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Extended Candidate Autofill Profile, Education, Certifications & Languages
+// ---------------------------------------------------------------------------
+
+model CandidateAutofillProfile {
+  userId               String    @id
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName            String
+  middleName           String?
+  lastName             String
+  preferredName        String?
+  mobilePhone          String?
+  homePhone            String?
+  addressLine1         String?
+  addressLine2         String?
+  city                 String?
+  stateProvince        String?
+  postalCode           String?
+  countryCode          String?
+  linkedinUrl          String?
+  githubUrl            String?
+  portfolioUrl         String?
+  noticePeriodDays     Int?
+  earliestStartDate    DateTime?
+  salaryExpectationMin Int?
+  salaryExpectationMax Int?
+  salaryCurrency       String?
+  salaryPeriod         String?
+  workAuthByCountry    String    @default("{}") // JSON: Record<countryCode, { authorized, requiresSponsorship }>
+  eeoEncrypted         String?   // AES-256-GCM encrypted JSON: OptionalEeoPreferences
+  preferredDocFormat   String    @default("pdf")
+  updatedAt            DateTime  @updatedAt
+}
+
+model CandidateEducation {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution  String
+  degree       String?
+  fieldOfStudy String?
+  gpa          String?
+  startDate    DateTime?
+  endDate      DateTime?
+  isCurrent    Boolean   @default(false)
+  displayOrder Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model CandidateCertification {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  authority     String?
+  credentialId  String?
+  issueDate     DateTime?
+  expiryDate    DateTime?
+  credentialUrl String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model CandidateLanguage {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language    String
+  proficiency String   @default("fluent") // native | fluent | professional | intermediate | basic
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ApplicationAnswer {
+  id                 String   @id @default(uuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  normalizedQuestion String
+  questionText       String
+  canonicalSlot      String?
+  answerText         String
+  answerFormat       String   @default("text") // "text" | "option" | "boolean"
+  source             String   @default("manual") // "ai_draft" | "manual" | "saved_answer"
+  jobTitle           String?
+  company            String?
+  usageCount         Int      @default(1)
+  lastUsedAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([userId, normalizedQuestion])
+  @@index([userId, updatedAt])
 }
 
 // ---------------------------------------------------------------------------

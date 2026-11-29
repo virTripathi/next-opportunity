@@ -3,6 +3,7 @@ import { StorageModule } from '../storage/storage.module';
 import { RankingModule } from '../ranking/ranking.module';
 import { ProfileModule } from '../profile/profile.module';
 import { PreferencesModule } from '../preferences/preferences.module';
+import { AutofillSyncModule } from '../autofill/autofill-sync.module';
 import { DocumentsService } from './documents.service';
 import { DocumentsController } from './documents.controller';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
@@ -15,7 +16,7 @@ import { DocumentIntelligenceService } from './extraction/document-intelligence.
 import { PdfParserService } from './extraction/pdf-parser.service';
 
 @Module({
-  imports: [StorageModule, RankingModule, ProfileModule, PreferencesModule],
+  imports: [StorageModule, RankingModule, ProfileModule, PreferencesModule, AutofillSyncModule],
   controllers: [DocumentsController],
   providers: [
     DocumentsService,

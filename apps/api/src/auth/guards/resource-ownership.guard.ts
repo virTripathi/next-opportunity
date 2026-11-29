@@ -6,8 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { RESOURCE_TYPE_KEY } from '../decorators/auth.decorators';
+import { OwnedResourceType, RESOURCE_TYPE_KEY } from '../decorators/auth.decorators';
 import { PrismaService } from '../../storage/prisma.service';
+
+interface OwnedRecord {
+  userId: string | null;
+}
 
 /**
  * ResourceOwnershipGuard protects against Broken Object Level Authorization (BOLA/IDOR).
@@ -21,7 +25,7 @@ export class ResourceOwnershipGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const resourceType = this.reflector.getAllAndOverride<string>(RESOURCE_TYPE_KEY, [
+    const resourceType = this.reflector.getAllAndOverride<OwnedResourceType>(RESOURCE_TYPE_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -47,38 +51,48 @@ export class ResourceOwnershipGuard implements CanActivate {
       return true;
     }
 
-    let isOwner = false;
+    const lookupTable: Record<OwnedResourceType, { label: string; find: () => Promise<OwnedRecord | null> }> = {
+      document: {
+        label: 'Document',
+        find: () => this.prisma.userDocument.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+      },
+      experience: {
+        label: 'Experience',
+        find: () => this.prisma.userExperience.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+      },
+      preference: {
+        label: 'Preference',
+        find: () => this.prisma.searchPreferences.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+      },
+      education: {
+        label: 'Education',
+        find: () => this.prisma.candidateEducation.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+      },
+      certification: {
+        label: 'Certification',
+        find: () => this.prisma.candidateCertification.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+      },
+      language: {
+        label: 'Language',
+        find: () => this.prisma.candidateLanguage.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+      },
+      applicationAnswer: {
+        label: 'ApplicationAnswer',
+        find: () => this.prisma.applicationAnswer.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+      },
+    };
 
-    if (resourceType === 'document') {
-      const doc = await this.prisma.userDocument.findUnique({
-        where: { id: resourceId },
-        select: { userId: true },
-      });
-      if (!doc) {
-        throw new NotFoundException(`Document with ID "${resourceId}" not found`);
-      }
-      isOwner = doc.userId === user.id;
-    } else if (resourceType === 'experience') {
-      const exp = await this.prisma.userExperience.findUnique({
-        where: { id: resourceId },
-        select: { userId: true },
-      });
-      if (!exp) {
-        throw new NotFoundException(`Experience with ID "${resourceId}" not found`);
-      }
-      isOwner = exp.userId === user.id;
-    } else if (resourceType === 'preference') {
-      const pref = await this.prisma.searchPreferences.findUnique({
-        where: { id: resourceId },
-        select: { userId: true },
-      });
-      if (!pref) {
-        throw new NotFoundException(`Preference with ID "${resourceId}" not found`);
-      }
-      isOwner = pref.userId === user.id;
+    const entry = lookupTable[resourceType];
+    if (!entry) {
+      throw new ForbiddenException('Unsupported resource ownership check');
     }
 
-    if (!isOwner) {
+    const record = await entry.find();
+    if (!record) {
+      throw new NotFoundException(`${entry.label} with ID "${resourceId}" not found`);
+    }
+
+    if (record.userId !== user.id) {
       throw new ForbiddenException(
         'Access denied: You do not have permission to access or modify this resource',
       );

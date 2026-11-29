@@ -71,6 +71,53 @@ export const ExtractedExperienceSchema = z.object({
 });
 export type ExtractedExperience = z.infer<typeof ExtractedExperienceSchema>;
 
+export const ExtractedEducationSchema = z.object({
+  institution: z.string().min(1),
+  degree: z.string().optional(),
+  fieldOfStudy: z.string().optional(),
+  gpa: z.string().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  isCurrent: z.boolean().optional(),
+});
+export type ExtractedEducation = z.infer<typeof ExtractedEducationSchema>;
+
+export const ExtractedCertificationSchema = z.object({
+  name: z.string().min(1),
+  authority: z.string().optional(),
+  credentialId: z.string().optional(),
+  issueDate: z.string().optional(),
+});
+export type ExtractedCertification = z.infer<typeof ExtractedCertificationSchema>;
+
+export const ExtractedLanguageSchema = z.object({
+  language: z.string().min(1),
+  proficiency: z.enum(['native', 'fluent', 'professional', 'intermediate', 'basic']).optional(),
+});
+export type ExtractedLanguage = z.infer<typeof ExtractedLanguageSchema>;
+
+export const ExtractedAutofillContactSchema = z.object({
+  firstName: z.string().optional(),
+  middleName: z.string().optional(),
+  lastName: z.string().optional(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+  city: z.string().optional(),
+  stateProvince: z.string().optional(),
+  countryCode: z.string().optional(),
+  postalCode: z.string().optional(),
+  linkedinUrl: z.string().optional(),
+  githubUrl: z.string().optional(),
+  portfolioUrl: z.string().optional(),
+  noticePeriodDays: z.number().int().nonnegative().optional(),
+  currentCompensation: z.string().optional(),
+  targetCompensation: z.string().optional(),
+  salaryCurrency: z.string().optional(),
+  salaryPeriod: z.enum(['annual', 'monthly', 'hourly']).optional(),
+  citizenship: z.string().optional(),
+});
+export type ExtractedAutofillContact = z.infer<typeof ExtractedAutofillContactSchema>;
+
 export const RawExtractedDataSchema = z.object({
   headline: z.string().optional(),
   bioSummary: z.string().optional(),
@@ -79,6 +126,10 @@ export const RawExtractedDataSchema = z.object({
   inferredSeniority: z.array(SeniorityEnum).default([]),
   inferredWorkModes: z.array(WorkModeEnum).default([]),
   experiences: z.array(ExtractedExperienceSchema).default([]),
+  autofillContact: ExtractedAutofillContactSchema.optional(),
+  educations: z.array(ExtractedEducationSchema).optional(),
+  certifications: z.array(ExtractedCertificationSchema).optional(),
+  languages: z.array(ExtractedLanguageSchema).optional(),
 });
 export type RawExtractedData = z.infer<typeof RawExtractedDataSchema>;
 
@@ -104,6 +155,10 @@ export const DocumentExtractionResultSchema = z.object({
   inferredSeniority: z.array(SeniorityEnum),
   inferredWorkModes: z.array(WorkModeEnum),
   experiences: z.array(ExtractedExperienceSchema),
+  autofillContact: ExtractedAutofillContactSchema.optional(),
+  educations: z.array(ExtractedEducationSchema).optional(),
+  certifications: z.array(ExtractedCertificationSchema).optional(),
+  languages: z.array(ExtractedLanguageSchema).optional(),
   diff: ExtractionDiffSchema,
 });
 export type DocumentExtractionResult = z.infer<typeof DocumentExtractionResultSchema>;

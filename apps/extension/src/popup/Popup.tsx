@@ -69,6 +69,7 @@ export const Popup: React.FC = () => {
   useEffect(() => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
       chrome.runtime.sendMessage({ type: 'GET_FEEDBACK_CONFIG' }, (res) => {
+        if (chrome.runtime.lastError) return;
         setFeedbackEnabled(Boolean(res?.data?.enabled));
       });
     }
@@ -242,11 +243,12 @@ ${j.description || 'No description extracted.'}
         },
       },
       (res) => {
+        const runtimeErr = chrome.runtime.lastError?.message;
         setIsReportingMissed(false);
-        if (res?.success) {
+        if (!runtimeErr && res?.success) {
           showToast('Reported to engineering team! Thank you.');
         } else {
-          showToast(res?.error || 'Failed to submit report');
+          showToast(runtimeErr || res?.error || 'Failed to submit report');
         }
       },
     );
@@ -282,12 +284,13 @@ ${j?.description || 'No description extracted.'}
         },
       },
       (res) => {
+        const runtimeErr = chrome.runtime.lastError?.message;
         setIsSubmittingFeedback(false);
-        if (res?.success) {
+        if (!runtimeErr && res?.success) {
           showToast('Feedback submitted to dev team!');
           setFeedbackText('');
         } else {
-          showToast(res?.error || 'Failed to submit feedback');
+          showToast(runtimeErr || res?.error || 'Failed to submit feedback');
         }
       },
     );

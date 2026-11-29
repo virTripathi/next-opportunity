@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { getTabState, setTabState, clearTabState } from './index';
+import { getTabState, setTabState, clearTabState, handleRuntimeMessage } from './index';
 
 describe('Background Session State Store', () => {
   let mockStorageData: Record<string, any> = {};
@@ -149,5 +149,59 @@ describe('Background Session State Store', () => {
     expect(state?.saveResult).toBeNull();
     expect(state?.isFromDb).toBe(false);
     expect(state?.status).toBe('detected');
+  });
+
+  it('returns false for unknown messages and handles offline fetch cleanly in JOB_PAGE_UPDATED', async () => {
+    const unknownResp = vi.fn();
+    expect(handleRuntimeMessage({ type: 'UNKNOWN_MESSAGE' }, {}, unknownResp)).toBe(false);
+    expect(unknownResp).not.toHaveBeenCalled();
+
+    const pingResp = vi.fn();
+    expect(handleRuntimeMessage({ type: 'PING' }, {}, pingResp)).toBe(false);
+    expect(pingResp).toHaveBeenCalledWith({ status: 'PONG' });
+
+    // Simulate offline API server during passive JOB_PAGE_UPDATED lookup
+    (globalThis as any).chrome.storage.local = {
+      get: vi.fn().mockResolvedValue({ accessToken: 'test-token', apiUrl: 'http://localhost:3000' }),
+    };
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+    try {
+      const jobPayload = {
+        canonicalUrl: 'https://boards.greenhouse.io/acme/jobs/77',
+        sourceJobId: '77',
+        title: 'Backend Engineer',
+        company: 'Acme',
+        confidence: 95,
+        extractor: 'adapter' as const,
+      };
+
+      const updateResp = await new Promise<any>((resolve) => {
+        const isAsync = handleRuntimeMessage(
+          {
+            type: 'JOB_PAGE_UPDATED',
+            url: jobPayload.canonicalUrl,
+            data: { isJobPage: true, confidence: 95, job: jobPayload, reasons: [] },
+          },
+          { tab: { id: 7, url: jobPayload.canonicalUrl } as chrome.tabs.Tab },
+          resolve,
+        );
+        expect(isAsync).toBe(true);
+      });
+      expect(updateResp).toEqual({ success: true });
+
+      const statusResp = await new Promise<any>((resolve) => {
+        const isAsync = handleRuntimeMessage(
+          { type: 'CHECK_JOB_STATUS', tabId: 7, job: jobPayload },
+          {},
+          resolve,
+        );
+        expect(isAsync).toBe(true);
+      });
+      expect(statusResp).toEqual({ success: false, error: 'Failed to fetch' });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

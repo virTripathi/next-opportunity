@@ -2,14 +2,14 @@ import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
-import { IS_PUBLIC_KEY } from '../decorators/auth.decorators';
+import { IS_PUBLIC_KEY, REQUIRE_STRICT_JWT_KEY } from '../decorators/auth.decorators';
 import { AppConfig } from '../../config/configuration';
 import { PrismaService } from '../../storage/prisma.service';
 
 /**
  * JwtAuthGuard enforces valid JWT authentication across the application.
  * Routes marked with @Public() bypass this check.
- * Also supports x-extension-key authentication for unpacked Chrome Extension access.
+ * Supports x-extension-key fallback unless @RequireStrictJwt() is applied.
  */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -31,10 +31,15 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       return true;
     }
 
+    const requireStrictJwt = this.reflector.getAllAndOverride<boolean>(REQUIRE_STRICT_JWT_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
     const request = context.switchToHttp().getRequest();
     const extensionKey = request.headers['x-extension-key'];
 
-    if (extensionKey) {
+    if (!requireStrictJwt && extensionKey) {
       const configuredKey = this.configService.get('EXTENSION_API_KEY', { infer: true });
       if (!configuredKey || typeof extensionKey !== 'string' || extensionKey !== configuredKey) {
         throw new UnauthorizedException('Invalid extension API key');

@@ -1,6 +1,11 @@
 import type {
   ApiResponse,
   AuthStatusResponse,
+  AutofillProfileBundle,
+  CandidateAutofillProfileData,
+  CandidateCertificationItem,
+  CandidateEducationItem,
+  CandidateLanguageItem,
   CandidateProfile,
   DocumentExtractionResult,
   RankedJobRecord,
@@ -380,6 +385,71 @@ class ApiClient {
     return this.request<TailoredPitchResponse>(`/jobs/${jobId}/tailor-pitch`, {
       method: 'POST',
     });
+  }
+
+  // Autofill Extended Profile & Credentials Endpoints
+  async getAutofillProfileBundle(): Promise<AutofillProfileBundle> {
+    return this.request<AutofillProfileBundle>('/autofill/profile-bundle');
+  }
+
+  async updateAutofillProfile(
+    payload: CandidateAutofillProfileData,
+  ): Promise<AutofillProfileBundle> {
+    return this.request<AutofillProfileBundle>('/autofill/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async createEducation(
+    payload: Omit<CandidateEducationItem, 'id' | 'userId'>,
+  ): Promise<CandidateEducationItem> {
+    return this.request<CandidateEducationItem>('/autofill/education', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteEducation(id: string): Promise<void> {
+    await this.request<void>(`/autofill/education/${id}`, { method: 'DELETE' });
+  }
+
+  async createCertification(
+    payload: Omit<CandidateCertificationItem, 'id' | 'userId'>,
+  ): Promise<CandidateCertificationItem> {
+    return this.request<CandidateCertificationItem>('/autofill/certifications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteCertification(id: string): Promise<void> {
+    await this.request<void>(`/autofill/certifications/${id}`, { method: 'DELETE' });
+  }
+
+  async createLanguage(
+    payload: Omit<CandidateLanguageItem, 'id' | 'userId'>,
+  ): Promise<CandidateLanguageItem> {
+    return this.request<CandidateLanguageItem>('/autofill/languages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteLanguage(id: string): Promise<void> {
+    await this.request<void>(`/autofill/languages/${id}`, { method: 'DELETE' });
+  }
+
+  async syncAutofillFromCv(
+    documentId?: string,
+  ): Promise<{ syncReport: any; bundle: AutofillProfileBundle }> {
+    return this.request<{ syncReport: any; bundle: AutofillProfileBundle }>(
+      '/autofill/sync-from-cv',
+      {
+        method: 'POST',
+        body: JSON.stringify(documentId ? { documentId } : {}),
+      },
+    );
   }
 }
 

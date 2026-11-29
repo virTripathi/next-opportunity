@@ -138,6 +138,10 @@ export class ReconciliationService {
       inferredSeniority: extracted.inferredSeniority,
       inferredWorkModes: extracted.inferredWorkModes,
       experiences: extracted.experiences,
+      autofillContact: extracted.autofillContact,
+      educations: extracted.educations,
+      certifications: extracted.certifications,
+      languages: extracted.languages,
       diff,
     };
   }

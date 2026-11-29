@@ -28,7 +28,8 @@ Rules:
 5. Infer seniority ("entry" | "mid" | "senior" | "lead") and preferred work modes ("remote" | "hybrid" | "onsite").
 6. Extract career experience history with company, dates, bullet summary, and skills used in that role.
 7. Headline should be concise: e.g. "Senior Backend Engineer | Distributed Systems & Kafka".
-8. bioSummary should be a 2-3 sentence narrative highlighting core strengths and technical passion.`;
+8. bioSummary should be a 2-3 sentence narrative highlighting core strengths and technical passion.
+9. Extract autofillContact (firstName, lastName, email, phone, city, countryCode as ISO 2-letter code, linkedinUrl, githubUrl, portfolioUrl, noticePeriodDays, currentCompensation, targetCompensation, citizenship) plus educations, certifications, and languages whenever explicitly present in the CV.`;
 
     const seedHint =
       heuristicSeed && heuristicSeed.skills.length > 0
@@ -93,6 +94,67 @@ Extract the structured candidate data now in valid JSON format.`;
             required: ['title'],
           },
         },
+        autofillContact: {
+          type: 'OBJECT',
+          properties: {
+            firstName: { type: 'STRING' },
+            middleName: { type: 'STRING' },
+            lastName: { type: 'STRING' },
+            email: { type: 'STRING' },
+            phone: { type: 'STRING' },
+            city: { type: 'STRING' },
+            stateProvince: { type: 'STRING' },
+            countryCode: { type: 'STRING' },
+            postalCode: { type: 'STRING' },
+            linkedinUrl: { type: 'STRING' },
+            githubUrl: { type: 'STRING' },
+            portfolioUrl: { type: 'STRING' },
+            noticePeriodDays: { type: 'NUMBER' },
+            currentCompensation: { type: 'STRING' },
+            targetCompensation: { type: 'STRING' },
+            citizenship: { type: 'STRING' },
+          },
+        },
+        educations: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              institution: { type: 'STRING' },
+              degree: { type: 'STRING' },
+              fieldOfStudy: { type: 'STRING' },
+              gpa: { type: 'STRING' },
+              startDate: { type: 'STRING' },
+              endDate: { type: 'STRING' },
+              isCurrent: { type: 'BOOLEAN' },
+            },
+            required: ['institution'],
+          },
+        },
+        certifications: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              authority: { type: 'STRING' },
+              credentialId: { type: 'STRING' },
+              issueDate: { type: 'STRING' },
+            },
+            required: ['name'],
+          },
+        },
+        languages: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              language: { type: 'STRING' },
+              proficiency: { type: 'STRING' },
+            },
+            required: ['language'],
+          },
+        },
       },
       required: ['skills', 'targetTitles', 'inferredSeniority', 'inferredWorkModes'],
     };
@@ -126,6 +188,25 @@ Extract the structured candidate data now in valid JSON format.`;
         ...s,
         category: normalizeCategory(s.category as string | undefined),
       }));
+    }
+
+    // Strip nulls on optional nested LLM objects so Zod .optional() validates cleanly
+    const stripNulls = (obj: Record<string, unknown>): Record<string, unknown> => {
+      const cleaned: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        if (v !== null && v !== undefined && v !== '') cleaned[k] = v;
+      }
+      return cleaned;
+    };
+    if (raw.autofillContact && typeof raw.autofillContact === 'object') {
+      raw.autofillContact = stripNulls(raw.autofillContact as Record<string, unknown>);
+    }
+    for (const key of ['educations', 'certifications', 'languages'] as const) {
+      if (Array.isArray(raw[key])) {
+        raw[key] = (raw[key] as Array<Record<string, unknown>>)
+          .filter((item) => item && typeof item === 'object')
+          .map(stripNulls);
+      }
     }
 
     return RawExtractedDataSchema.parse(raw);

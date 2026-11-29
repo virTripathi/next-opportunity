@@ -105,4 +105,40 @@ Mar 2019 - Dec 2021 | Munich (Hybrid)
     expect(result.inferredWorkModes).toEqual([]);
     expect(result.experiences).toEqual([]);
   });
+
+  it('extracts autofill contact details, notice period, compensation, education, certifications, and languages', () => {
+    const fullCv = `
+# Virat Tripathi
+Bengaluru, India | +91 9876543210 | virat@example.com
+https://www.linkedin.com/in/virattripathi | https://github.com/virattripathi | https://virat.dev
+Notice Period: 30 days | Expected CTC: 2800000 INR
+
+## Education
+- B.Tech in Computer Science - NIT Karnataka (2017 - 2021) CGPA: 8.9/10
+
+## Certifications
+- AWS Certified Solutions Architect - Amazon Web Services
+
+## Languages
+- English (Native), Hindi (Fluent)
+`;
+    const result = service.extract(fullCv);
+    expect(result.autofillContact?.firstName).toBe('Virat');
+    expect(result.autofillContact?.lastName).toBe('Tripathi');
+    expect(result.autofillContact?.email).toBe('virat@example.com');
+    expect(result.autofillContact?.phone).toContain('9876543210');
+    expect(result.autofillContact?.city).toBe('Bengaluru');
+    expect(result.autofillContact?.countryCode).toBe('IN');
+    expect(result.autofillContact?.linkedinUrl).toBe('https://www.linkedin.com/in/virattripathi');
+    expect(result.autofillContact?.githubUrl).toBe('https://github.com/virattripathi');
+    expect(result.autofillContact?.portfolioUrl).toBe('https://virat.dev');
+    expect(result.autofillContact?.noticePeriodDays).toBe(30);
+    expect(result.autofillContact?.salaryCurrency).toBe('INR');
+    expect(result.educations?.length).toBe(1);
+    expect(result.educations?.[0].institution).toContain('NIT Karnataka');
+    expect(result.educations?.[0].degree).toBe('B.Tech');
+    expect(result.certifications?.length).toBe(1);
+    expect(result.certifications?.[0].name).toBe('AWS Certified Solutions Architect');
+    expect(result.languages?.map((l) => l.language)).toEqual(['English', 'Hindi']);
+  });
 });

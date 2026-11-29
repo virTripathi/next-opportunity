@@ -32,6 +32,7 @@ import { Button } from './ui/button';
 import { api } from '../api/client';
 import { cleanTypography } from '../utils/typography';
 import type { JobDetailItem } from './JobDetailModal';
+import { AutofillProfileSection } from './AutofillProfileSection';
 
 interface PreferencesExplorerProps {
   savedJobIds: string[];
@@ -773,6 +774,9 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           {isSaving ? 'Saving...' : 'Save Preferences'}
         </Button>
       </div>
+
+      {/* Browser Autofill Profile Section */}
+      <AutofillProfileSection />
 
       {/* Bookmarked Jobs Section */}
       <div style={{ marginTop: 40 }}>

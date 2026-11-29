@@ -27,6 +27,7 @@ import {
 } from '@next-opportunity/shared-types';
 import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
+import { AutofillPanel } from './AutofillPanel';
 
 const DEFAULT_API_URL = 'http://localhost:3000';
 
@@ -53,6 +54,9 @@ export const SidePanel: React.FC = () => {
   // Settings & Report UI
   const [showSettings, setShowSettings] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [activeMode, setActiveMode] = useState<'match' | 'autofill'>('match');
+  const [scanningAutofill, setScanningAutofill] = useState(false);
+  const [autofillError, setAutofillError] = useState<string | null>(null);
 
   // Feedback & Missed Job State
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
@@ -101,8 +105,48 @@ export const SidePanel: React.FC = () => {
     }
   }, []);
 
+  const scanAutofill = useCallback(
+    (
+      targetTabId?: number,
+      options: { manualOverride?: boolean; refreshProfile?: boolean } = {},
+    ) => {
+      const resolvedTabId = targetTabId ?? activeTabIdRef.current;
+      if (!resolvedTabId || typeof chrome === 'undefined' || !chrome.runtime) return;
+
+      setScanningAutofill(true);
+      setAutofillError(null);
+
+      chrome.runtime.sendMessage(
+        {
+          type: 'SCAN_TAB_AUTOFILL',
+          tabId: resolvedTabId,
+          manualOverride: options.manualOverride,
+          refreshProfile: options.refreshProfile,
+        },
+        (res) => {
+          const runtimeError = chrome.runtime.lastError?.message;
+          setScanningAutofill(false);
+          if (!runtimeError && res?.success && res.data) {
+            if (
+              (res.data.gate?.isJobApplicationForm ||
+                (res.data.pendingSaveAnswers?.answers?.length ?? 0) > 0) &&
+              !options.refreshProfile
+            ) {
+              setActiveMode('autofill');
+            }
+            syncTabState(resolvedTabId);
+          } else {
+            setAutofillError(runtimeError || res?.error || 'Failed to scan application form');
+          }
+        },
+      );
+    },
+    [syncTabState],
+  );
+
   const scanPage = useCallback((tabId: number, tabUrl?: string) => {
     setLoading(true);
+    setActiveMode('match');
 
     if (typeof chrome === 'undefined' || !chrome.tabs) {
       // Mock environment for development
@@ -179,6 +223,7 @@ export const SidePanel: React.FC = () => {
             );
           }
           syncTabState(tabId);
+          scanAutofill(tabId);
         },
       );
       setLoading(false);
@@ -443,9 +488,12 @@ export const SidePanel: React.FC = () => {
         });
       }
 
-      // Automatically proceed to rank job if detected
-      if (activeTabId && tabState?.detection?.job) {
-        triggerIngest(false);
+      // Automatically proceed to rank job if detected, and refresh autofill profile
+      if (activeTabId) {
+        scanAutofill(activeTabId, { refreshProfile: true });
+        if (tabState?.detection?.job) {
+          triggerIngest(false);
+        }
       }
     } catch (err: any) {
       setLoginError(err.message || 'Unable to connect to Next-Opportunity auth service.');
@@ -456,6 +504,9 @@ export const SidePanel: React.FC = () => {
 
   const handleLogout = async () => {
     setUser(null);
+    if (typeof chrome !== 'undefined' && chrome.runtime) {
+      chrome.runtime.sendMessage({ type: 'CLEAR_AUTOFILL_CACHE' });
+    }
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
     }
@@ -777,7 +828,42 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
       ) : (
         /* Main Companion Body */
         <>
-          {errorMessage && !isQuotaExceeded && (
+          <div className="mode-tabs-bar">
+            <button
+              className={`mode-tab-btn ${activeMode === 'match' ? 'active' : ''}`}
+              onClick={() => setActiveMode('match')}
+            >
+              Job Match
+            </button>
+            <button
+              className={`mode-tab-btn ${activeMode === 'autofill' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveMode('autofill');
+                if (activeTabId) scanAutofill(activeTabId);
+              }}
+            >
+              Autofill
+              {tabState?.autofill?.gate?.isJobApplicationForm ||
+              (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
+                ? ' •'
+                : ''}
+            </button>
+          </div>
+
+          {activeMode === 'autofill' ? (
+            <AutofillPanel
+              tabId={activeTabId}
+              user={user}
+              autofillState={tabState?.autofill}
+              scanning={scanningAutofill}
+              error={autofillError}
+              onScanAutofill={(opts) => scanAutofill(activeTabId ?? undefined, opts)}
+              onRequireSignIn={() => setShowAuthModal(true)}
+              onToast={showToast}
+            />
+          ) : (
+            <>
+              {errorMessage && !isQuotaExceeded && (
             <div className="error-message">
               <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
               {errorMessage}
@@ -1052,6 +1138,8 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 </div>
               )}
             </div>
+          )}
+            </>
           )}
         </>
       )}
