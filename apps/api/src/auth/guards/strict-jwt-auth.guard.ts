@@ -11,7 +11,9 @@ export class StrictJwtAuthGuard extends AuthGuard('jwt') {
     if (err || !user) {
       throw err instanceof Error
         ? err
-        : new UnauthorizedException('Bearer JWT authentication is required for autofill PII routes');
+        : new UnauthorizedException(
+            'Bearer JWT authentication is required for autofill PII routes',
+          );
     }
     return user;
   }

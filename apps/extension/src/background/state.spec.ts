@@ -162,7 +162,9 @@ describe('Background Session State Store', () => {
 
     // Simulate offline API server during passive JOB_PAGE_UPDATED lookup
     (globalThis as any).chrome.storage.local = {
-      get: vi.fn().mockResolvedValue({ accessToken: 'test-token', apiUrl: 'http://localhost:3000' }),
+      get: vi
+        .fn()
+        .mockResolvedValue({ accessToken: 'test-token', apiUrl: 'http://localhost:3000' }),
     };
     const origFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));

@@ -51,34 +51,73 @@ export class ResourceOwnershipGuard implements CanActivate {
       return true;
     }
 
-    const lookupTable: Record<OwnedResourceType, { label: string; find: () => Promise<OwnedRecord | null> }> = {
+    const lookupTable: Record<
+      OwnedResourceType,
+      { label: string; find: () => Promise<OwnedRecord | null> }
+    > = {
       document: {
         label: 'Document',
-        find: () => this.prisma.userDocument.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+        find: () =>
+          this.prisma.userDocument.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
       },
       experience: {
         label: 'Experience',
-        find: () => this.prisma.userExperience.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+        find: () =>
+          this.prisma.userExperience.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
       },
       preference: {
         label: 'Preference',
-        find: () => this.prisma.searchPreferences.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+        find: () =>
+          this.prisma.searchPreferences.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
       },
       education: {
         label: 'Education',
-        find: () => this.prisma.candidateEducation.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+        find: () =>
+          this.prisma.candidateEducation.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
       },
       certification: {
         label: 'Certification',
-        find: () => this.prisma.candidateCertification.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+        find: () =>
+          this.prisma.candidateCertification.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
       },
       language: {
         label: 'Language',
-        find: () => this.prisma.candidateLanguage.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+        find: () =>
+          this.prisma.candidateLanguage.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
       },
       applicationAnswer: {
         label: 'ApplicationAnswer',
-        find: () => this.prisma.applicationAnswer.findUnique({ where: { id: resourceId }, select: { userId: true } }),
+        find: () =>
+          this.prisma.applicationAnswer.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
+      },
+      outreach_target: {
+        label: 'Outreach target',
+        find: () =>
+          this.prisma.outreachTarget.findUnique({
+            where: { id: resourceId },
+            select: { userId: true },
+          }),
       },
     };
 

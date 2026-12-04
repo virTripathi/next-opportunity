@@ -246,6 +246,17 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     return res.data;
   }
 
+  private sanitizeDriveId(storageKey: string): string {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(storageKey)) {
+      throw new BadRequestException('Invalid Google Drive file identifier');
+    }
+    return encodeURIComponent(storageKey);
+  }
+
+  private escapeDriveQueryLiteral(value: string): string {
+    return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  }
+
   /**
    * Finds or creates a dedicated "NextOpportunity" application folder on the user's Drive.
    */
@@ -254,9 +265,12 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     folderName = 'NextOpportunity',
     parentFolderId?: string,
   ): Promise<string> {
-    const parentConstraint = parentFolderId ? ` and '${parentFolderId}' in parents` : '';
+    const safeFolderName = this.escapeDriveQueryLiteral(folderName);
+    const parentConstraint = parentFolderId
+      ? ` and '${this.escapeDriveQueryLiteral(this.sanitizeDriveId(parentFolderId))}' in parents`
+      : '';
     const query = encodeURIComponent(
-      `mimeType = 'application/vnd.google-apps.folder' and name = '${folderName}' and trashed = false${parentConstraint}`,
+      `mimeType = 'application/vnd.google-apps.folder' and name = '${safeFolderName}' and trashed = false${parentConstraint}`,
     );
 
     try {
@@ -364,9 +378,10 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   }
 
   async download(storageKey: string, credentials?: Record<string, unknown>): Promise<Buffer> {
+    const safeId = this.sanitizeDriveId(storageKey);
     const token = await this.getValidAccessToken(credentials);
     const res = await this.httpClient.get<Buffer>(
-      `https://www.googleapis.com/drive/v3/files/${storageKey}?alt=media`,
+      `https://www.googleapis.com/drive/v3/files/${safeId}?alt=media`,
       {
         serviceName: 'Google-Drive',
         headers: { Authorization: `Bearer ${token}` },
@@ -382,11 +397,12 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     mimeType: string,
     credentials?: Record<string, unknown>,
   ): Promise<string> {
+    const safeId = this.sanitizeDriveId(storageKey);
     const token = await this.getValidAccessToken(credentials);
 
     if (mimeType === 'application/vnd.google-apps.document') {
       const exportRes = await this.httpClient.get<string>(
-        `https://www.googleapis.com/drive/v3/files/${storageKey}/export?mimeType=text/plain`,
+        `https://www.googleapis.com/drive/v3/files/${safeId}/export?mimeType=text/plain`,
         {
           serviceName: 'Google-Drive',
           headers: { Authorization: `Bearer ${token}` },
@@ -434,9 +450,10 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   }
 
   async delete(storageKey: string, credentials?: Record<string, unknown>): Promise<void> {
+    const safeId = this.sanitizeDriveId(storageKey);
     const token = await this.getValidAccessToken(credentials);
     try {
-      await this.httpClient.delete(`https://www.googleapis.com/drive/v3/files/${storageKey}`, {
+      await this.httpClient.delete(`https://www.googleapis.com/drive/v3/files/${safeId}`, {
         serviceName: 'Google-Drive',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -450,6 +467,7 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   }
 
   async getViewerUrl(storageKey: string): Promise<string> {
-    return `https://drive.google.com/file/d/${storageKey}/view`;
+    const safeId = this.sanitizeDriveId(storageKey);
+    return `https://drive.google.com/file/d/${safeId}/view`;
   }
 }

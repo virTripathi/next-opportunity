@@ -422,7 +422,12 @@ export class HeuristicExtractorService {
       },
       {
         name: 'certifications',
-        pattern: buildPattern(['certifications', 'certificates', 'licenses', 'licenses and certifications']),
+        pattern: buildPattern([
+          'certifications',
+          'certificates',
+          'licenses',
+          'licenses and certifications',
+        ]),
       },
       {
         name: 'languages',
@@ -758,7 +763,10 @@ export class HeuristicExtractorService {
 
     // Name from top header lines (strip leading markdown headings)
     for (const rawLine of headerLines.slice(0, 4)) {
-      const candidate = rawLine.replace(/^#{1,4}\s*/, '').split(/[|•]/)[0].trim();
+      const candidate = rawLine
+        .replace(/^#{1,4}\s*/, '')
+        .split(/[|•]/)[0]
+        .trim();
       if (
         candidate &&
         !/[@\d:/]/.test(candidate) &&
@@ -776,7 +784,8 @@ export class HeuristicExtractorService {
       }
     }
 
-    const emailMatch = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(headerText) ||
+    const emailMatch =
+      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(headerText) ||
       /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(text);
     if (emailMatch) {
       contact.email = emailMatch[0].trim();
@@ -793,7 +802,9 @@ export class HeuristicExtractorService {
       }
     }
 
-    const linkedinMatch = /((?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_-]+)/i.exec(text);
+    const linkedinMatch = /((?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_-]+)/i.exec(
+      text,
+    );
     if (linkedinMatch) {
       contact.linkedinUrl = linkedinMatch[1].startsWith('http')
         ? linkedinMatch[1]
@@ -829,7 +840,8 @@ export class HeuristicExtractorService {
         if (!seg || seg.toLowerCase() === extractedFullName) continue;
         const hasExplicitLabel = /^(?:location|address|based\s+in|city)\s*:/i.test(seg);
         const parsedLoc = parseLocationCityAndCountry(seg);
-        const isStructuredLocation = hasExplicitLabel || seg.includes(',') || Boolean(parsedLoc.countryCode);
+        const isStructuredLocation =
+          hasExplicitLabel || seg.includes(',') || Boolean(parsedLoc.countryCode);
         if (!isStructuredLocation) continue;
         if (parsedLoc.city || parsedLoc.countryCode) {
           if (parsedLoc.city && !contact.city) contact.city = parsedLoc.city;
@@ -841,12 +853,15 @@ export class HeuristicExtractorService {
       if (contact.city && contact.countryCode) break;
     }
 
-    const noticeMatch = /\bnotice\s*period[:\s-]+(?:(\d{1,3})\s*days?|immediate(?:ly)?)\b/i.exec(text);
+    const noticeMatch = /\bnotice\s*period[:\s-]+(?:(\d{1,3})\s*days?|immediate(?:ly)?)\b/i.exec(
+      text,
+    );
     if (noticeMatch) {
       contact.noticePeriodDays = noticeMatch[1] ? parseInt(noticeMatch[1], 10) : 0;
     }
 
-    const targetCompMatch = /\b(?:expected|target)\s*(?:ctc|salary|compensation)[:\s-]+([^\n|;]+)/i.exec(text);
+    const targetCompMatch =
+      /\b(?:expected|target)\s*(?:ctc|salary|compensation)[:\s-]+([^\n|;]+)/i.exec(text);
     if (targetCompMatch) {
       contact.targetCompensation = targetCompMatch[1].trim();
       const parsed = parseCompensationSummary(contact.targetCompensation);
@@ -928,7 +943,10 @@ export class HeuristicExtractorService {
     const lines = certSection
       .split('\n')
       .map((l) => l.replace(/^#{0,3}\s*[-*]?\s*/, '').trim())
-      .filter((l) => l && !/^(certifications?|certificates?|licenses?(?: and certifications?)?)$/i.test(l));
+      .filter(
+        (l) =>
+          l && !/^(certifications?|certificates?|licenses?(?: and certifications?)?)$/i.test(l),
+      );
 
     return lines.slice(0, 10).map((line) => {
       const parts = line.split(/\s*[-–|]\s*/);
@@ -949,9 +967,10 @@ export class HeuristicExtractorService {
 
     const results: ExtractedLanguage[] = [];
     for (const token of cleaned) {
-      const match = /^([A-Za-z][A-Za-z\s]{1,30}?)(?:\s*[-:(]\s*(native|bilingual|fluent|professional|intermediate|basic)\)?|$)/i.exec(
-        token,
-      );
+      const match =
+        /^([A-Za-z][A-Za-z\s]{1,30}?)(?:\s*[-:(]\s*(native|bilingual|fluent|professional|intermediate|basic)\)?|$)/i.exec(
+          token,
+        );
       if (!match) continue;
       const lang = match[1].trim();
       const rawProf = (match[2] || '').toLowerCase();

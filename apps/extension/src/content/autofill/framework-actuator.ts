@@ -54,7 +54,8 @@ function setNativeControlValue(
   }
 
   // Reset React's internal value tracker when present so controlled inputs register updates
-  const tracker = (el as unknown as { _valueTracker?: { setValue: (v: string) => void } })._valueTracker;
+  const tracker = (el as unknown as { _valueTracker?: { setValue: (v: string) => void } })
+    ._valueTracker;
   if (tracker?.setValue) {
     tracker.setValue('');
   }
@@ -122,7 +123,9 @@ function matchSelectOption(select: HTMLSelectElement, target: string): HTMLOptio
 }
 
 function findMatchingRadio(container: HTMLElement, target: string): HTMLInputElement | null {
-  const isSingleRadio = container.tagName.toLowerCase() === 'input' && container.getAttribute('type')?.toLowerCase() === 'radio';
+  const isSingleRadio =
+    container.tagName.toLowerCase() === 'input' &&
+    container.getAttribute('type')?.toLowerCase() === 'radio';
   const radios = isSingleRadio
     ? [container as HTMLInputElement]
     : (Array.from(container.querySelectorAll('input[type="radio"]')) as HTMLInputElement[]);
@@ -134,13 +137,19 @@ function findMatchingRadio(container: HTMLElement, target: string): HTMLInputEle
     const id = r.getAttribute('id');
     const explicitLabel = id
       ? normalizeToken(
-          r.ownerDocument.querySelector(`label[for="${escapeCssIdentifier(id, r.ownerDocument)}"]`)?.textContent || '',
+          r.ownerDocument.querySelector(`label[for="${escapeCssIdentifier(id, r.ownerDocument)}"]`)
+            ?.textContent || '',
         )
       : '';
     const parentLabel = normalizeToken(r.closest('label')?.textContent || '');
     const aria = normalizeToken(r.getAttribute('aria-label') || '');
 
-    if (aliases.has(rVal) || aliases.has(explicitLabel) || aliases.has(parentLabel) || aliases.has(aria)) {
+    if (
+      aliases.has(rVal) ||
+      aliases.has(explicitLabel) ||
+      aliases.has(parentLabel) ||
+      aliases.has(aria)
+    ) {
       return r;
     }
   }
@@ -154,7 +163,9 @@ function matchMenuOptionElement(optionEls: HTMLElement[], target: string): HTMLE
 
   for (const opt of optionEls) {
     const optText = normalizeToken(opt.textContent || opt.getAttribute('aria-label') || '');
-    const optVal = normalizeToken(opt.getAttribute('data-value') || opt.getAttribute('value') || '');
+    const optVal = normalizeToken(
+      opt.getAttribute('data-value') || opt.getAttribute('value') || '',
+    );
     if (aliases.has(optText) || (optVal && aliases.has(optVal))) {
       return opt;
     }
@@ -333,9 +344,11 @@ function executeSyncInstruction(
     }
 
     const view = getElementView(fileInput);
-    const DtCtor = (view as unknown as { DataTransfer?: typeof DataTransfer }).DataTransfer ??
+    const DtCtor =
+      (view as unknown as { DataTransfer?: typeof DataTransfer }).DataTransfer ??
       (typeof DataTransfer !== 'undefined' ? DataTransfer : undefined);
-    const FileCtor = (view as unknown as { File?: typeof File }).File ??
+    const FileCtor =
+      (view as unknown as { File?: typeof File }).File ??
       (typeof File !== 'undefined' ? File : undefined);
 
     if (!DtCtor || !FileCtor) {
@@ -371,7 +384,12 @@ function executeSyncInstruction(
 
     return fileInput.files && fileInput.files.length > 0
       ? { fieldKey: instr.fieldKey, label, status: 'filled' }
-      : { fieldKey: instr.fieldKey, label, status: 'failed', reason: 'File attachment did not persist' };
+      : {
+          fieldKey: instr.fieldKey,
+          label,
+          status: 'failed',
+          reason: 'File attachment did not persist',
+        };
   }
 
   if (tag === 'input' || tag === 'textarea') {
@@ -425,7 +443,7 @@ async function fillCustomCombobox(
   if (!matchedOption && tag === 'input') {
     const inputEl = el as HTMLInputElement;
     setNativeControlValue(inputEl, instr.value);
-    inputEl.dispatchEvent(new (view.Event)('input', { bubbles: true }));
+    inputEl.dispatchEvent(new view.Event('input', { bubbles: true }));
     for (let attempt = 0; attempt < 4; attempt++) {
       await sleep(50);
       const optionEls = extractMenuOptionElements(
@@ -471,14 +489,27 @@ export function executeAutofill(
 
   for (const instr of instructions) {
     const label = labelLookup.get(instr.fieldKey) || instr.fieldKey;
-    if (instr.safetyCategory === 'legal_declaration' || instr.safetyCategory === 'sensitive_blocked') {
-      skipped.push({ fieldKey: instr.fieldKey, label, status: 'skipped', reason: 'Safety policy gate' });
+    if (
+      instr.safetyCategory === 'legal_declaration' ||
+      instr.safetyCategory === 'sensitive_blocked'
+    ) {
+      skipped.push({
+        fieldKey: instr.fieldKey,
+        label,
+        status: 'skipped',
+        reason: 'Safety policy gate',
+      });
       continue;
     }
 
     const el = elementMap.get(instr.fieldKey);
     if (!el) {
-      failed.push({ fieldKey: instr.fieldKey, label, status: 'failed', reason: 'Element no longer in DOM' });
+      failed.push({
+        fieldKey: instr.fieldKey,
+        label,
+        status: 'failed',
+        reason: 'Element no longer in DOM',
+      });
       continue;
     }
 
@@ -507,14 +538,27 @@ export async function executeAutofillAsync(
 
   for (const instr of instructions) {
     const label = labelLookup.get(instr.fieldKey) || instr.fieldKey;
-    if (instr.safetyCategory === 'legal_declaration' || instr.safetyCategory === 'sensitive_blocked') {
-      skipped.push({ fieldKey: instr.fieldKey, label, status: 'skipped', reason: 'Safety policy gate' });
+    if (
+      instr.safetyCategory === 'legal_declaration' ||
+      instr.safetyCategory === 'sensitive_blocked'
+    ) {
+      skipped.push({
+        fieldKey: instr.fieldKey,
+        label,
+        status: 'skipped',
+        reason: 'Safety policy gate',
+      });
       continue;
     }
 
     const el = elementMap.get(instr.fieldKey);
     if (!el) {
-      failed.push({ fieldKey: instr.fieldKey, label, status: 'failed', reason: 'Element no longer in DOM' });
+      failed.push({
+        fieldKey: instr.fieldKey,
+        label,
+        status: 'failed',
+        reason: 'Element no longer in DOM',
+      });
       continue;
     }
 

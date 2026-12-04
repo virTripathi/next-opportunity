@@ -1,7 +1,6 @@
 import {
   parseRetryDurationToMs,
   parseQuotaExceeded,
-  getNextUtcMidnight,
   LlmQuotaExceededError,
 } from './llm-quota-exceeded.error';
 

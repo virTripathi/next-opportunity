@@ -19,7 +19,7 @@ async function bootstrap() {
   app.use(json({ limit: '10mb' }));
   app.use(urlencoded({ extended: true, limit: '10mb' }));
 
-  // OWASP A05: Security headers via helmet (configured to permit Swagger UI inline assets)
+  // OWASP A05: Security headers via helmet (configured to permit Swagger UI local assets)
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -27,38 +27,84 @@ async function bootstrap() {
           defaultSrc: [`'self'`],
           styleSrc: [`'self'`, `'unsafe-inline'`],
           imgSrc: [`'self'`, 'data:', 'validator.swagger.io'],
-          scriptSrc: [`'self'`, `'unsafe-inline'`, `https:`],
+          scriptSrc: [`'self'`, `'unsafe-inline'`],
+          objectSrc: [`'none'`],
+          frameAncestors: [`'none'`],
         },
       },
     }),
   );
   app.use(cookieParser());
 
+  // Trust reverse proxy headers (Render/Vercel/Cloudflare) for rate limiting & secure cookies
+  const expressApp = app.getHttpAdapter().getInstance();
+  if (typeof expressApp?.set === 'function') {
+    expressApp.set('trust proxy', 1);
+  }
+
+  const configService = app.get(ConfigService<AppConfig, true>);
+
   // OWASP A05: Controlled CORS
-  const allowedOrigins = [
+  const allowedOrigins = new Set<string>([
     'http://localhost:5173',
     'http://127.0.0.1:5173',
     'http://localhost:5174',
     'http://127.0.0.1:5174',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
-  ];
+  ]);
+
+  const frontendUrl = configService.get('FRONTEND_URL', { infer: true });
+  if (frontendUrl) {
+    try {
+      allowedOrigins.add(new URL(frontendUrl).origin);
+    } catch {
+      allowedOrigins.add(frontendUrl.replace(/\/+$/, ''));
+    }
+  }
+
+  const corsOrigins = configService.get('CORS_ORIGINS', { infer: true }) ?? [];
+  for (const origin of corsOrigins) {
+    try {
+      allowedOrigins.add(new URL(origin).origin);
+    } catch {
+      allowedOrigins.add(origin.replace(/\/+$/, ''));
+    }
+  }
+
+  const allowedExtensionIds = configService.get('EXTENSION_ALLOWED_IDS', { infer: true }) ?? [];
+  for (const extId of allowedExtensionIds) {
+    allowedOrigins.add(`chrome-extension://${extId}`);
+  }
+  const nodeEnv = configService.get('NODE_ENV', { infer: true });
 
   app.enableCors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. mobile apps, curl, extension service workers)
       if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin) || origin.startsWith('chrome-extension://')) {
+      if (allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      if (
+        nodeEnv !== 'production' &&
+        allowedExtensionIds.length === 0 &&
+        origin.startsWith('chrome-extension://')
+      ) {
         return callback(null, true);
       }
       return callback(new Error(`Origin ${origin} not allowed by CORS policy`), false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-trace-id', 'x-extension-key'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-trace-id',
+      'x-extension-key',
+      'x-switch-key',
+    ],
   });
 
-  const configService = app.get(ConfigService<AppConfig, true>);
   const host = configService.get('HOST', { infer: true });
   const port = configService.get('PORT', { infer: true });
   const logLevel = configService.get('LOG_LEVEL', { infer: true });

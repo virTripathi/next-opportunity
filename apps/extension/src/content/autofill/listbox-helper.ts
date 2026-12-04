@@ -33,9 +33,10 @@ export function findAssociatedMenuContainers(
   const add = (candidate: Element | null | undefined) => {
     if (!candidate || !isElementNode(candidate)) return;
     const antDropdown = candidate.closest('.ant-select-dropdown');
-    const resolved = antDropdown && !antDropdown.classList.contains('ant-select-dropdown-hidden')
-      ? antDropdown
-      : candidate;
+    const resolved =
+      antDropdown && !antDropdown.classList.contains('ant-select-dropdown-hidden')
+        ? antDropdown
+        : candidate;
     if (seen.has(resolved)) return;
     if (
       resolved.classList.contains('iti__country-list') &&
@@ -72,7 +73,9 @@ export function findAssociatedMenuContainers(
   }
 
   if (preExistingMenus) {
-    for (const candidate of Array.from(doc.querySelectorAll<HTMLElement>(MENU_CONTAINER_SELECTOR))) {
+    for (const candidate of Array.from(
+      doc.querySelectorAll<HTMLElement>(MENU_CONTAINER_SELECTOR),
+    )) {
       if (!preExistingMenus.has(candidate)) {
         add(candidate);
       }
@@ -87,7 +90,9 @@ export function findAssociatedMenuContainers(
           scope.querySelectorAll<HTMLElement>(DIFF_MENU_FALLBACK_SELECTOR),
         )) {
           if (preExistingMenus.has(candidate) || candidate.contains(trigger)) continue;
-          const items = candidate.querySelectorAll('li, button, [role="option"], [role="menuitem"]');
+          const items = candidate.querySelectorAll(
+            'li, button, [role="option"], [role="menuitem"]',
+          );
           if (items.length >= 2 && items.length <= 250) {
             add(candidate);
           }
@@ -166,7 +171,9 @@ export function extractReactSelectDisplayValue(el: HTMLElement): string {
 }
 
 export function findFabricSelectElement(el: HTMLElement): HTMLSelectElement | null {
-  const fabric = el.closest('[data-fabric-component="Select"]')?.querySelector<HTMLSelectElement>('select');
+  const fabric = el
+    .closest('[data-fabric-component="Select"]')
+    ?.querySelector<HTMLSelectElement>('select');
   if (fabric) return fabric;
 
   if (el.tagName.toLowerCase() === 'button' || el.getAttribute('role') === 'button') {

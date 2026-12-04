@@ -27,29 +27,6 @@ import {
   UpsertAutofillProfileInput,
 } from './dto/autofill-profile.dto';
 
-function splitFullName(fullName?: string | null): {
-  firstName: string;
-  middleName: string | null;
-  lastName: string;
-} {
-  const cleaned = (fullName || '').trim();
-  if (!cleaned || cleaned === 'Candidate') {
-    return { firstName: '', middleName: null, lastName: '' };
-  }
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) {
-    return { firstName: parts[0], middleName: null, lastName: '' };
-  }
-  if (parts.length === 2) {
-    return { firstName: parts[0], middleName: null, lastName: parts[1] };
-  }
-  return {
-    firstName: parts[0],
-    middleName: parts.slice(1, -1).join(' '),
-    lastName: parts[parts.length - 1],
-  };
-}
-
 @Injectable()
 export class AutofillService {
   constructor(
@@ -71,7 +48,10 @@ export class AutofillService {
     const derivedName = splitCandidateFullName(fullName);
     const stored = user.autofillProfile;
 
-    const profileLocations = this.safeParseJson<string[]>(user.profile?.targetLocations || '[]', []);
+    const profileLocations = this.safeParseJson<string[]>(
+      user.profile?.targetLocations || '[]',
+      [],
+    );
     const prefLocations = this.safeParseJson<string[]>(
       user.preferences?.[0]?.locations || '[]',
       [],
@@ -197,8 +177,8 @@ export class AutofillService {
       input.eeoPreferences &&
       Boolean(
         input.eeoPreferences.gender ||
-          input.eeoPreferences.veteranStatus ||
-          input.eeoPreferences.disabilityStatus,
+        input.eeoPreferences.veteranStatus ||
+        input.eeoPreferences.disabilityStatus,
       );
 
     const eeoEncrypted = hasEeoChoice
@@ -278,10 +258,7 @@ export class AutofillService {
     return this.repository.listApplicationAnswers(userId);
   }
 
-  async saveApplicationAnswersBatch(
-    userId: string,
-    input: BatchSaveApplicationAnswersDtoInput,
-  ) {
+  async saveApplicationAnswersBatch(userId: string, input: BatchSaveApplicationAnswersDtoInput) {
     const deduped = new Map<
       string,
       {

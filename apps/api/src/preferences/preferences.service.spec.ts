@@ -1,3 +1,4 @@
+import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PreferencesService } from './preferences.service';
 import { PreferencesRepository } from './preferences.repository';
@@ -30,9 +31,7 @@ describe('PreferencesService & Controller', () => {
       findDefault: jest.fn().mockResolvedValue(mockPref),
       findById: jest.fn().mockResolvedValue(mockPref),
       create: jest.fn().mockResolvedValue(mockPref),
-      update: jest.fn().mockImplementation((id, dto) =>
-        Promise.resolve({ ...mockPref, ...dto }),
-      ),
+      update: jest.fn().mockImplementation((id, dto) => Promise.resolve({ ...mockPref, ...dto })),
       findOrCreateDefault: jest.fn().mockResolvedValue(mockPref),
       findOrCreateForUser: jest.fn().mockResolvedValue(mockPref),
       findByUserId: jest.fn().mockResolvedValue(mockPref),
@@ -40,10 +39,7 @@ describe('PreferencesService & Controller', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PreferencesController],
-      providers: [
-        PreferencesService,
-        { provide: PreferencesRepository, useValue: mockRepo },
-      ],
+      providers: [PreferencesService, { provide: PreferencesRepository, useValue: mockRepo }],
     }).compile();
 
     service = module.get<PreferencesService>(PreferencesService);
@@ -58,21 +54,31 @@ describe('PreferencesService & Controller', () => {
 
   it('updates ranking weights successfully', async () => {
     const updatedWeights = {
-      experience: 0.50,
+      experience: 0.5,
       skills: 0.25,
       title: 0.15,
-      workMode: 0.10,
+      workMode: 0.1,
       compensation: 0.0,
     };
 
-    const result = await controller.updatePreferences(
-      { rankingWeights: updatedWeights },
-      'user-1',
-    );
+    const result = await controller.updatePreferences({ rankingWeights: updatedWeights }, 'user-1');
 
-    expect(mockRepo.update).toHaveBeenCalledWith('pref-1', expect.objectContaining({
-      rankingWeights: updatedWeights,
-    }));
+    expect(mockRepo.update).toHaveBeenCalledWith(
+      'pref-1',
+      expect.objectContaining({
+        rankingWeights: updatedWeights,
+      }),
+    );
     expect(result.rankingWeights).toEqual(updatedWeights);
+  });
+
+  it('rejects unauthenticated requests without falling back to default-user', async () => {
+    await expect(controller.getPreferences(undefined as any)).rejects.toThrow(
+      UnauthorizedException,
+    );
+    await expect(controller.updatePreferences({}, '' as any)).rejects.toThrow(
+      UnauthorizedException,
+    );
+    await expect(service.findOrCreateForUser('' as any)).rejects.toThrow(UnauthorizedException);
   });
 });

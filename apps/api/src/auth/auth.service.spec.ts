@@ -9,6 +9,7 @@ import * as argon2 from 'argon2';
 describe('AuthService', () => {
   let service: AuthService;
   let prisma: {
+    $transaction: jest.Mock;
     user: {
       findUnique: jest.Mock;
       create: jest.Mock;
@@ -31,6 +32,7 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     prisma = {
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
       user: {
         findUnique: jest.fn(),
         create: jest.fn(),
@@ -272,6 +274,57 @@ describe('AuthService', () => {
         where: { familyId: 'family-abc' },
         data: { isRevoked: true },
       });
+    });
+
+    it('rejects refreshTokens if the account is disabled (isActive=false)', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: 'token-active',
+        userId: 'user-disabled',
+        familyId: 'family-xyz',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() + 100000),
+        user: { id: 'user-disabled', email: 'disabled@example.com', role: 'user', isActive: false },
+      });
+
+      await expect(service.refreshTokens('valid-token-disabled-user')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+
+  describe('Security checks on register and login', () => {
+    it('executes register count+create inside a Serializable transaction', async () => {
+      prisma.user.count.mockResolvedValue(0);
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue({
+        id: 'user-1',
+        email: 'tx@example.com',
+        role: 'admin',
+        profile: { name: 'Tx User' },
+      });
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      await service.register({ email: 'tx@example.com', password: 'Password123', name: 'Tx User' });
+
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: 'Serializable',
+      });
+    });
+
+    it('rejects login when user.isActive is false', async () => {
+      const passwordHash = await argon2.hash('Password123');
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-disabled',
+        email: 'disabled@example.com',
+        passwordHash,
+        isActive: false,
+        failedLoginCount: 0,
+        lockedUntil: null,
+      });
+
+      await expect(
+        service.login({ email: 'disabled@example.com', password: 'Password123' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

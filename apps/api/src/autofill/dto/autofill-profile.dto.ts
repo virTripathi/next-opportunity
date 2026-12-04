@@ -1,14 +1,25 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { HttpUrlSchema } from '@next-opportunity/shared-types';
 
 const optionalTrimmedString = z.preprocess(
-  (val) => (typeof val === 'string' && val.trim() === '' ? null : typeof val === 'string' ? val.trim() : val),
+  (val) =>
+    typeof val === 'string' && val.trim() === ''
+      ? null
+      : typeof val === 'string'
+        ? val.trim()
+        : val,
   z.string().nullable().optional(),
 );
 
 const optionalUrlString = z.preprocess(
-  (val) => (typeof val === 'string' && val.trim() === '' ? null : typeof val === 'string' ? val.trim() : val),
-  z.string().url('Must be a valid URL starting with http:// or https://').nullable().optional(),
+  (val) =>
+    typeof val === 'string' && val.trim() === ''
+      ? null
+      : typeof val === 'string'
+        ? val.trim()
+        : val,
+  HttpUrlSchema.nullable().optional(),
 );
 
 const optionalDateInput = z.preprocess(
@@ -216,7 +227,9 @@ export class UpdateCertificationDto extends CreateCertificationDto {}
 
 export const LanguageSchema = z.object({
   language: z.string().trim().min(1, 'Language is required'),
-  proficiency: z.enum(['native', 'fluent', 'professional', 'intermediate', 'basic']).default('fluent'),
+  proficiency: z
+    .enum(['native', 'fluent', 'professional', 'intermediate', 'basic'])
+    .default('fluent'),
 });
 
 export const UpdateLanguageSchema = LanguageSchema.partial();
@@ -228,7 +241,10 @@ export class CreateLanguageDto {
   @ApiProperty({ example: 'English' })
   language!: string;
 
-  @ApiPropertyOptional({ enum: ['native', 'fluent', 'professional', 'intermediate', 'basic'], default: 'fluent' })
+  @ApiPropertyOptional({
+    enum: ['native', 'fluent', 'professional', 'intermediate', 'basic'],
+    default: 'fluent',
+  })
   proficiency?: 'native' | 'fluent' | 'professional' | 'intermediate' | 'basic';
 }
 

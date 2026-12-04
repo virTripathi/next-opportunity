@@ -4,6 +4,14 @@ import { resolve } from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@next-opportunity/shared-types': resolve(
+        __dirname,
+        '../../packages/shared-types/src/index.ts',
+      ),
+    },
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

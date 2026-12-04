@@ -1,3 +1,4 @@
+import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProfileService } from './profile.service';
 import { PrismaService } from '../storage/prisma.service';
@@ -183,6 +184,13 @@ describe('ProfileService', () => {
       expect(created.title).toBe('Lead Architect');
       expect(created.skills).toEqual(['NestJS', 'PostgreSQL', 'Redis']);
       expect(created.notes).toContain('50% p99 latency cut');
+    });
+
+    it('rejects missing userId with UnauthorizedException instead of default-user fallback', async () => {
+      await expect(service.getProfile(undefined as any)).rejects.toThrow(UnauthorizedException);
+      await expect(service.upsertProfile('', { name: 'Hacker' })).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 });

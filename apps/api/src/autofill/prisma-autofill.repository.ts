@@ -169,7 +169,9 @@ export class PrismaAutofillRepository extends AutofillRepository {
         ...(data.authority !== undefined ? { authority: data.authority ?? null } : {}),
         ...(data.credentialId !== undefined ? { credentialId: data.credentialId ?? null } : {}),
         ...(data.issueDate !== undefined ? { issueDate: parseOptionalDate(data.issueDate) } : {}),
-        ...(data.expiryDate !== undefined ? { expiryDate: parseOptionalDate(data.expiryDate) } : {}),
+        ...(data.expiryDate !== undefined
+          ? { expiryDate: parseOptionalDate(data.expiryDate) }
+          : {}),
         ...(data.credentialUrl !== undefined ? { credentialUrl: data.credentialUrl ?? null } : {}),
       },
     });

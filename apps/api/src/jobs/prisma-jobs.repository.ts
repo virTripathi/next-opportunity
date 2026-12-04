@@ -57,15 +57,29 @@ export class PrismaJobRepository implements JobRepository {
     return { record: toJobRecord(created), isNew: true };
   }
 
-  async findById(id: string): Promise<JobRecord | null> {
-    const row = await this.prisma.job.findUnique({ where: { id } });
+  async findById(id: string, userId?: string): Promise<JobRecord | null> {
+    const row = userId
+      ? await this.prisma.job.findFirst({
+          where: {
+            id,
+            OR: [{ ownerUserId: userId }, { ownerUserId: null }],
+          },
+        })
+      : await this.prisma.job.findUnique({ where: { id } });
     return row ? toJobRecord(row) : null;
   }
 
   async findAll(options: FindJobsOptions = {}): Promise<JobRecord[]> {
-    const { limit = 50, offset = 0, sourceId } = options;
+    const { limit = 50, offset = 0, sourceId, userId } = options;
+    const where: Record<string, unknown> = {};
+    if (sourceId) {
+      where.sourceId = sourceId;
+    }
+    if (userId) {
+      where.OR = [{ ownerUserId: userId }, { ownerUserId: null }];
+    }
     const rows = await this.prisma.job.findMany({
-      where: sourceId ? { sourceId } : undefined,
+      where: Object.keys(where).length > 0 ? where : undefined,
       take: Math.min(limit, 200), // Hard cap to prevent accidental full-table dumps
       skip: offset,
       orderBy: { firstSeenAt: 'desc' },

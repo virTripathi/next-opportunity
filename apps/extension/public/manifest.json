@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "One-click job data extraction for AI agents and real-time private candidate matching.",
   "permissions": ["activeTab", "scripting", "storage", "clipboardWrite", "sidePanel", "tabs"],
-  "host_permissions": ["http://localhost:3000/*", "http://127.0.0.1:3000/*", "<all_urls>"],
+  "host_permissions": ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
   "action": {
     "default_title": "Open Next-Opportunity Companion"
   },
@@ -17,7 +17,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": ["https://*/*", "http://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle",
       "all_frames": true,

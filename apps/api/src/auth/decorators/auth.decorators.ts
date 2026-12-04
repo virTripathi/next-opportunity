@@ -27,7 +27,8 @@ export type OwnedResourceType =
   | 'education'
   | 'certification'
   | 'language'
-  | 'applicationAnswer';
+  | 'applicationAnswer'
+  | 'outreach_target';
 /**
  * Decorator to specify resource type for ownership verification.
  */

@@ -15,7 +15,10 @@ import {
 } from '../../sidepanel/SearchableOptionInput';
 import { isProposalReady } from '../../sidepanel/AutofillPanel';
 import { extractSubmittableAnswers, isSubmitActionButton } from './submit-capture';
-import type { AutofillProfileBundle, AutofillSuggestionOrigin } from '@next-opportunity/shared-types';
+import type {
+  AutofillProfileBundle,
+  AutofillSuggestionOrigin,
+} from '@next-opportunity/shared-types';
 
 const SAMPLE_BUNDLE: AutofillProfileBundle<string> = {
   email: 'virat@example.com',
@@ -67,14 +70,17 @@ const SAMPLE_BUNDLE: AutofillProfileBundle<string> = {
 
 describe('Zero-Token Job-Application Form Gate', () => {
   it('excludes e-commerce checkout forms under <all_urls> with zero score', () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <form>
         <input type="text" autocomplete="cc-name" name="cardholder" />
         <input type="text" autocomplete="cc-number" name="cardNumber" />
         <input type="text" autocomplete="cc-csc" name="cvv" />
         <button type="submit">Pay Now</button>
       </form>
-    `, { url: 'https://shop.example.com/checkout' });
+    `,
+      { url: 'https://shop.example.com/checkout' },
+    );
 
     const gate = detectJobApplicationForm(dom.window.document, dom.window.location.href);
     expect(gate.isJobApplicationForm).toBe(false);
@@ -82,60 +88,82 @@ describe('Zero-Token Job-Application Form Gate', () => {
   });
 
   it('excludes login/auth forms and marks ATS login walls without triggering autofill', () => {
-    const genericLogin = new JSDOM(`
+    const genericLogin = new JSDOM(
+      `
       <form>
         <input type="email" autocomplete="email" />
         <input type="password" autocomplete="current-password" />
         <button type="submit">Sign In</button>
       </form>
-    `, { url: 'https://app.example.com/login' });
+    `,
+      { url: 'https://app.example.com/login' },
+    );
 
-    const genericGate = detectJobApplicationForm(genericLogin.window.document, genericLogin.window.location.href);
+    const genericGate = detectJobApplicationForm(
+      genericLogin.window.document,
+      genericLogin.window.location.href,
+    );
     expect(genericGate.isJobApplicationForm).toBe(false);
     expect(genericGate.isAuthWall).toBe(false);
 
-    const workdayLogin = new JSDOM(`
+    const workdayLogin = new JSDOM(
+      `
       <form data-automation-id="signInForm">
         <input type="email" data-automation-id="email" />
         <input type="password" data-automation-id="password" />
         <button type="submit">Sign In</button>
       </form>
-    `, { url: 'https://cargill.wd5.myworkdayjobs.com/en-US/Cargill/login' });
+    `,
+      { url: 'https://cargill.wd5.myworkdayjobs.com/en-US/Cargill/login' },
+    );
 
-    const wdGate = detectJobApplicationForm(workdayLogin.window.document, workdayLogin.window.location.href);
+    const wdGate = detectJobApplicationForm(
+      workdayLogin.window.document,
+      workdayLogin.window.location.href,
+    );
     expect(wdGate.isJobApplicationForm).toBe(false);
     expect(wdGate.isAuthWall).toBe(true);
     expect(wdGate.atsPlatform).toBe('workday');
   });
 
   it('excludes generic contact-us forms', () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <form>
         <label>Your Name <input type="text" name="name" /></label>
         <label>Email <input type="email" name="email" /></label>
         <label>Message <textarea name="message"></textarea></label>
         <button type="submit">Send Message</button>
       </form>
-    `, { url: 'https://agency.example.com/contact' });
+    `,
+      { url: 'https://agency.example.com/contact' },
+    );
 
     const gate = detectJobApplicationForm(dom.window.document, dom.window.location.href);
     expect(gate.isJobApplicationForm).toBe(false);
   });
 
   it('detects Greenhouse, Lever, Ashby, and generic career forms with resume upload', () => {
-    const greenhouse = new JSDOM(`
+    const greenhouse = new JSDOM(
+      `
       <form id="application_form">
         <input name="job_application[first_name]" type="text" />
         <input name="job_application[last_name]" type="text" />
         <input type="file" name="resume" />
       </form>
-    `, { url: 'https://boards.greenhouse.io/vercel/jobs/123' });
+    `,
+      { url: 'https://boards.greenhouse.io/vercel/jobs/123' },
+    );
 
-    const ghGate = detectJobApplicationForm(greenhouse.window.document, greenhouse.window.location.href);
+    const ghGate = detectJobApplicationForm(
+      greenhouse.window.document,
+      greenhouse.window.location.href,
+    );
     expect(ghGate.isJobApplicationForm).toBe(true);
     expect(ghGate.atsPlatform).toBe('greenhouse');
 
-    const bespokeCareer = new JSDOM(`
+    const bespokeCareer = new JSDOM(
+      `
       <form>
         <label for="cv">Resume / CV</label>
         <input id="cv" type="file" />
@@ -143,15 +171,21 @@ describe('Zero-Token Job-Application Form Gate', () => {
         <label>Are you authorized to work? <input type="text" name="work_auth" /></label>
         <button type="submit">Submit Application</button>
       </form>
-    `, { url: 'https://acme.io/careers/apply' });
+    `,
+      { url: 'https://acme.io/careers/apply' },
+    );
 
-    const bespokeGate = detectJobApplicationForm(bespokeCareer.window.document, bespokeCareer.window.location.href);
+    const bespokeGate = detectJobApplicationForm(
+      bespokeCareer.window.document,
+      bespokeCareer.window.location.href,
+    );
     expect(bespokeGate.isJobApplicationForm).toBe(true);
     expect(bespokeGate.score).toBeGreaterThanOrEqual(60);
   });
 
   it('excludes LinkedIn navigation/search/footer language controls even with an active job breadcrumb and <main> job prose', () => {
-    const linkedinPage = new JSDOM(`
+    const linkedinPage = new JSDOM(
+      `
       <!doctype html><html><body>
         <header>
           <input type="text" placeholder="Search" aria-label="Search" />
@@ -168,7 +202,9 @@ describe('Zero-Token Job-Application Form Gate', () => {
           <select id="lang-select"><option value="en">English</option></select>
         </footer>
       </body></html>
-    `, { url: 'https://www.linkedin.com/jobs/view/123456/' }).window.document;
+    `,
+      { url: 'https://www.linkedin.com/jobs/view/123456/' },
+    ).window.document;
 
     const gate = detectJobApplicationForm(
       linkedinPage,
@@ -186,7 +222,8 @@ describe('Zero-Token Job-Application Form Gate', () => {
 
 describe('DOM Scanner, Classifier & Framework Actuator', () => {
   it('traverses open Shadow DOM, skips hidden honeypots, protects legal/EEO policies, fills and undoes', () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <form id="app">
         <label for="fn">First Name</label>
         <input id="fn" type="text" autocomplete="given-name" required />
@@ -221,7 +258,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
         <label><input id="legal" type="checkbox" /> I certify and agree to the applicant acknowledgement declaration</label>
         <div id="shadow-host"></div>
       </form>
-    `, { url: 'https://jobs.lever.co/acme/123' });
+    `,
+      { url: 'https://jobs.lever.co/acme/123' },
+    );
 
     const doc = dom.window.document;
     const host = doc.getElementById('shadow-host')!;
@@ -294,7 +333,8 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
   });
 
   it('detects, excludes honeypots/readOnly, and classifies BambooHR career application fields', () => {
-    const doc = new JSDOM(`
+    const doc = new JSDOM(
+      `
       <!doctype html><html><body>
         <form id="job-application-form" novalidate>
           <div data-fabric-component="LayoutBox" aria-hidden="true">
@@ -390,7 +430,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
           <button type="submit" form="job-application-form">Submit Application</button>
         </div>
       </body></html>
-    `, { url: 'https://founderslaw.bamboohr.com/careers/95' }).window.document;
+    `,
+      { url: 'https://founderslaw.bamboohr.com/careers/95' },
+    ).window.document;
 
     const gate = detectJobApplicationForm(doc, 'https://founderslaw.bamboohr.com/careers/95');
     expect(gate.isJobApplicationForm).toBe(true);
@@ -403,7 +445,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
     expect(names).not.toContain('g-recaptcha-response');
 
     const classified = classifyScannedFields(fields);
-    const bySlot = new Map(classified.filter((f) => f.canonicalSlot).map((f) => [f.canonicalSlot!, f]));
+    const bySlot = new Map(
+      classified.filter((f) => f.canonicalSlot).map((f) => [f.canonicalSlot!, f]),
+    );
     expect(bySlot.get('firstName')?.label).toContain('First Name');
     expect(bySlot.get('lastName')?.label).toContain('Last Name');
     expect(bySlot.get('email')?.label).toContain('Email');
@@ -424,14 +468,17 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
   });
 
   it('rejects MyGreenhouse search listing when Apply modal is closed, and scopes cleanly to open Apply modal', () => {
-    const searchOnlyDoc = new JSDOM(`
+    const searchOnlyDoc = new JSDOM(
+      `
       <!doctype html><html><body>
         <input class="input" aria-label="Search for a job title" value="laravel" />
         <label id=":r4:-label" for=":r4:">Location</label>
         <input class="select__input" id="react-select-2-input" role="combobox" aria-labelledby=":r4:-label" />
         <button type="button">Search</button>
       </body></html>
-    `, { url: 'https://my.greenhouse.io/jobs/search?query=laravel' }).window.document;
+    `,
+      { url: 'https://my.greenhouse.io/jobs/search?query=laravel' },
+    ).window.document;
 
     const searchGate = detectJobApplicationForm(
       searchOnlyDoc,
@@ -440,7 +487,8 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
     expect(searchGate.isJobApplicationForm).toBe(false);
     expect(searchGate.atsPlatform).toBe('generic');
 
-    const modalDoc = new JSDOM(`
+    const modalDoc = new JSDOM(
+      `
       <!doctype html><html><body>
         <input class="input" aria-label="Search for a job title" placeholder="Search for a job title" value="laravel" />
         <label id=":r4:-label" for=":r4:">Location</label>
@@ -471,7 +519,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
           </form>
         </div>
       </body></html>
-    `, { url: 'https://my.greenhouse.io/jobs/search?query=laravel' }).window.document;
+    `,
+      { url: 'https://my.greenhouse.io/jobs/search?query=laravel' },
+    ).window.document;
 
     const modalGate = detectJobApplicationForm(
       modalDoc,
@@ -515,7 +565,8 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
   });
 
   it('probes lazy custom combobox options, filters searchable option lists, and actuates selection', async () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <!doctype html><html><body>
         <form id="job-application-form">
           <div>
@@ -541,7 +592,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
           </div>
         </form>
       </body></html>
-    `, { url: 'https://founderslaw.bamboohr.com/careers/95' });
+    `,
+      { url: 'https://founderslaw.bamboohr.com/careers/95' },
+    );
 
     const doc = dom.window.document;
     const toggleBtn = doc.getElementById('county-toggle') as HTMLButtonElement;
@@ -597,10 +650,10 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
     expect(doc.getElementById('fab-menu59')).toBeNull();
 
     // Searchable option list filtering & resolution
-    expect(filterSelectableOptions(countyOptions, 'karn').map((o) => o.label)).toEqual(['Karnataka']);
-    expect(
-      resolveSelectedOption([{ value: 'IN', label: 'India' }], 'India')?.value,
-    ).toBe('IN');
+    expect(filterSelectableOptions(countyOptions, 'karn').map((o) => o.label)).toEqual([
+      'Karnataka',
+    ]);
+    expect(resolveSelectedOption([{ value: 'IN', label: 'India' }], 'India')?.value).toBe('IN');
 
     // Scan and asynchronously actuate both custom combobox controls
     const scan = scanDocumentFormFields(doc, 0);
@@ -631,7 +684,8 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
   });
 
   it('detects Zoho Recruit, resolves ancestor/Shadow-DOM labels without opaque IDs, disambiguates prefix dropdowns, and classifies fields', () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <!doctype html><html><body>
         <form id="rec-form_web">
           <div class="crc-form-row">
@@ -707,7 +761,11 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
           </div>
         </form>
       </body></html>
-    `, { url: 'https://airdonex.zohorecruit.in/jobs/Careers/172070000000628003/Full-Stack-Developer' });
+    `,
+      {
+        url: 'https://airdonex.zohorecruit.in/jobs/Careers/172070000000628003/Full-Stack-Developer',
+      },
+    );
 
     const doc = dom.window.document;
     // Also verify Shadow DOM host label resolution
@@ -765,14 +823,19 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
     expect(proposals.find((p) => p.label === 'Phone Country Code')?.canonicalSlot).toBeNull();
     expect(proposals.find((p) => p.label === 'Country')?.proposedValue).toBe('India');
     expect(proposals.find((p) => p.label === 'Current Employer')?.proposedValue).toBe('Acme Cloud');
-    expect(proposals.find((p) => p.label === 'LinkedIn')?.proposedValue).toBe('https://www.linkedin.com/in/virat');
+    expect(proposals.find((p) => p.label === 'LinkedIn')?.proposedValue).toBe(
+      'https://www.linkedin.com/in/virat',
+    );
     expect(proposals.find((p) => p.label === 'Experience in Years')?.proposedValue).toBe('4');
     // 2800000 annual / 12 = 233333 monthly
-    expect(proposals.find((p) => p.label === 'Expected Salary (Per Month)')?.proposedValue).toBe('233333');
+    expect(proposals.find((p) => p.label === 'Expected Salary (Per Month)')?.proposedValue).toBe(
+      '233333',
+    );
   });
 
   it('supports Manatal (careers-page.com) resume upload with multiple CVs, disambiguates sponsorship & salary blocks, and blocks terms checkbox', async () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <!doctype html><html><body>
         <form class="job-application-form">
           <div class="field-row">
@@ -842,7 +905,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
           <button type="submit">Apply now</button>
         </form>
       </body></html>
-    `, { url: 'https://syfe.careers-page.com/jobs/e181d074-0e2b-4587-a480-476dfa6a7c71/apply' });
+    `,
+      { url: 'https://syfe.careers-page.com/jobs/e181d074-0e2b-4587-a480-476dfa6a7c71/apply' },
+    );
 
     const doc = dom.window.document;
     const gate = detectJobApplicationForm(
@@ -968,7 +1033,8 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
   });
 
   it('reuses saved ApplicationAnswer entries deterministically and captures live AI/manual answers on submission', () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <form id="app_form">
         <div>
           <label for="first_name">First Name</label>
@@ -988,7 +1054,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
         </div>
         <button id="submit_btn" type="submit">Apply now</button>
       </form>
-    `, { url: 'https://syfe.careers-page.com/jobs/123/apply' });
+    `,
+      { url: 'https://syfe.careers-page.com/jobs/123/apply' },
+    );
 
     const doc = dom.window.document;
     const bundleWithAnswers: AutofillProfileBundle<string> = {
@@ -997,7 +1065,8 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
         {
           id: 'ans-1',
           userId: 'u1',
-          normalizedQuestion: 'please share an example of how you ve leveraged ai in your day to day',
+          normalizedQuestion:
+            'please share an example of how you ve leveraged ai in your day to day',
           questionText: "Please share an example of how you've leveraged AI in your day to day",
           canonicalSlot: null,
           answerText: 'Automated code triage pipelines using structured LLM outputs.',
@@ -1011,7 +1080,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
     const proposals = buildDeterministicProposals(classified, bundleWithAnswers);
 
     const aiQProposal = proposals.find((p) => p.label.includes('leveraged AI'));
-    expect(aiQProposal?.proposedValue).toBe('Automated code triage pipelines using structured LLM outputs.');
+    expect(aiQProposal?.proposedValue).toBe(
+      'Automated code triage pipelines using structured LLM outputs.',
+    );
     expect(aiQProposal?.confidenceTier).toBe('HIGH');
     expect(aiQProposal?.suggestionOrigin).toBe('saved_answer');
     expect(isProposalReady(aiQProposal!)).toBe(true);
@@ -1041,12 +1112,15 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
       'Why are you excited about this role?',
     ]);
     // Must capture final live edited DOM value and exclude firstName & legal terms checkbox
-    expect(captured[0].answerText).toBe('Built structured LLM triage bots cutting review time by 40%.');
+    expect(captured[0].answerText).toBe(
+      'Built structured LLM triage bots cutting review time by 40%.',
+    );
     expect(captured[0].source).toBe('ai_draft');
   });
 
   it('detects custom React/Tailwind dropdown buttons (Role/Level) and transparent overlay selects while ignoring + Add action buttons', async () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <form>
         <div class="grid">
           <div><label for="fn">* First name</label><input id="fn" type="text" /></div>
@@ -1082,7 +1156,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
         </div>
         <button id="continue_btn" type="button">Continue to Details</button>
       </form>
-    `, { url: 'https://master.gtemas.com/contact' });
+    `,
+      { url: 'https://master.gtemas.com/contact' },
+    );
 
     const doc = dom.window.document;
     const roleBtn = doc.getElementById('role_btn') as HTMLButtonElement;
@@ -1126,7 +1202,8 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
   });
 
   it('scans Ant Design v5 Select comboboxes (type="search", readonly, opacity:0), extracts display value, probes portal options, and selects', async () => {
-    const dom = new JSDOM(`
+    const dom = new JSDOM(
+      `
       <form id="gte-form-contact">
         <div class="ant-col ant-col-12">
           <div class="ant-form-item">
@@ -1162,7 +1239,9 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
           </div>
         </div>
       </form>
-    `, { url: 'https://master.gtemas.com/contact' });
+    `,
+      { url: 'https://master.gtemas.com/contact' },
+    );
 
     const doc = dom.window.document;
     const selector = doc.querySelector('.ant-select-selector') as HTMLElement;

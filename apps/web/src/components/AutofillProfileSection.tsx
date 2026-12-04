@@ -83,7 +83,9 @@ export const AutofillProfileSection: React.FC = () => {
 
   // Language quick add
   const [langName, setLangName] = useState('');
-  const [langLevel, setLangLevel] = useState<'native' | 'fluent' | 'professional' | 'intermediate' | 'basic'>('fluent');
+  const [langLevel, setLangLevel] = useState<
+    'native' | 'fluent' | 'professional' | 'intermediate' | 'basic'
+  >('fluent');
 
   const hydrateFromBundle = (data: AutofillProfileBundle) => {
     setBundle(data);
@@ -288,19 +290,37 @@ export const AutofillProfileSection: React.FC = () => {
   return (
     <Card style={{ marginTop: 24, marginBottom: 24 }}>
       <CardHeader>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <UserCheck size={18} style={{ color: 'var(--vira-accent)' }} />
             <div>
               <CardTitle>Browser Autofill Profile</CardTitle>
               <CardDescription>
-                Structured contact, address, credentials, and optional disclosure preferences used by the browser extension.
+                Structured contact, address, credentials, and optional disclosure preferences used
+                by the browser extension.
               </CardDescription>
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {statusMsg && (
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#10b981', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span
+                style={{
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  color: '#10b981',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
                 <CheckCircle2 size={14} /> {statusMsg}
               </span>
             )}
@@ -320,16 +340,32 @@ export const AutofillProfileSection: React.FC = () => {
 
       <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {errorMsg && (
-          <div style={{ padding: '10px 12px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', fontSize: '0.84rem' }}>
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 6,
+              background: 'rgba(239, 68, 68, 0.1)',
+              color: '#ef4444',
+              fontSize: '0.84rem',
+            }}
+          >
             {errorMsg}
           </div>
         )}
 
         {loading ? (
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>Loading autofill profile...</p>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
+            Loading autofill profile...
+          </p>
         ) : (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: 12,
+              }}
+            >
               <div>
                 <label style={labelStyle}>First Name *</label>
                 <input
@@ -402,7 +438,9 @@ export const AutofillProfileSection: React.FC = () => {
                   placeholder="IN, US, GB..."
                   maxLength={2}
                   value={profile.countryCode || ''}
-                  onChange={(e) => setProfile((p) => ({ ...p, countryCode: e.target.value.toUpperCase() }))}
+                  onChange={(e) =>
+                    setProfile((p) => ({ ...p, countryCode: e.target.value.toUpperCase() }))
+                  }
                 />
               </div>
               <div>
@@ -449,7 +487,13 @@ export const AutofillProfileSection: React.FC = () => {
                 </span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: 12,
+                }}
+              >
                 <div>
                   <label style={labelStyle}>Gender (Optional)</label>
                   <select
@@ -458,7 +502,10 @@ export const AutofillProfileSection: React.FC = () => {
                     onChange={(e) =>
                       setProfile((p) => ({
                         ...p,
-                        eeoPreferences: { ...(p.eeoPreferences || {}), gender: e.target.value || null },
+                        eeoPreferences: {
+                          ...(p.eeoPreferences || {}),
+                          gender: e.target.value || null,
+                        },
                       }))
                     }
                   >
@@ -508,13 +555,23 @@ export const AutofillProfileSection: React.FC = () => {
                     }
                   >
                     <option value="">Leave blank (ask per form)</option>
-                    <option value="No, I do not have a disability">No, I do not have a disability</option>
+                    <option value="No, I do not have a disability">
+                      No, I do not have a disability
+                    </option>
                     <option value="Yes, I have a disability">Yes, I have a disability</option>
                     <option value="I do not wish to answer">I do not wish to answer</option>
                   </select>
                 </div>
 
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', paddingTop: 22 }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: '0.82rem',
+                    paddingTop: 22,
+                  }}
+                >
                   <input
                     type="checkbox"
                     checked={workAuthAuthorized}
@@ -532,20 +589,56 @@ export const AutofillProfileSection: React.FC = () => {
             </div>
 
             {/* Education, Certifications & Languages */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, paddingTop: 12, borderTop: '1px solid var(--border-subtle)' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                gap: 16,
+                paddingTop: 12,
+                borderTop: '1px solid var(--border-subtle)',
+              }}
+            >
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem', marginBottom: 8 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    marginBottom: 8,
+                  }}
+                >
                   <GraduationCap size={15} /> Education ({bundle?.educations.length || 0})
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
                   {bundle?.educations.map((edu) => (
-                    <div key={edu.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
+                    <div
+                      key={edu.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '6px 10px',
+                        borderRadius: 6,
+                        border: '1px solid var(--border-subtle)',
+                        fontSize: '0.8rem',
+                      }}
+                    >
                       <span>
                         <strong>{edu.institution}</strong>
                         {edu.degree ? ` — ${edu.degree}` : ''}
                       </span>
                       {edu.id && (
-                        <button onClick={() => handleDeleteEducation(edu.id!)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
+                        <button
+                          onClick={() => handleDeleteEducation(edu.id!)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#ef4444',
+                            cursor: 'pointer',
+                          }}
+                        >
                           <Trash2 size={13} />
                         </button>
                       )}
@@ -553,26 +646,71 @@ export const AutofillProfileSection: React.FC = () => {
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input style={inputStyle} placeholder="Institution" value={eduInstitution} onChange={(e) => setEduInstitution(e.target.value)} />
-                  <input style={inputStyle} placeholder="Degree" value={eduDegree} onChange={(e) => setEduDegree(e.target.value)} />
-                  <input style={inputStyle} placeholder="Major" value={eduField} onChange={(e) => setEduField(e.target.value)} />
-                  <Button variant="outline" size="sm" onClick={handleAddEducation}><Plus size={14} /></Button>
+                  <input
+                    style={inputStyle}
+                    placeholder="Institution"
+                    value={eduInstitution}
+                    onChange={(e) => setEduInstitution(e.target.value)}
+                  />
+                  <input
+                    style={inputStyle}
+                    placeholder="Degree"
+                    value={eduDegree}
+                    onChange={(e) => setEduDegree(e.target.value)}
+                  />
+                  <input
+                    style={inputStyle}
+                    placeholder="Major"
+                    value={eduField}
+                    onChange={(e) => setEduField(e.target.value)}
+                  />
+                  <Button variant="outline" size="sm" onClick={handleAddEducation}>
+                    <Plus size={14} />
+                  </Button>
                 </div>
               </div>
 
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem', marginBottom: 8 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    marginBottom: 8,
+                  }}
+                >
                   <Award size={15} /> Certifications ({bundle?.certifications.length || 0})
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
                   {bundle?.certifications.map((c) => (
-                    <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
+                    <div
+                      key={c.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '6px 10px',
+                        borderRadius: 6,
+                        border: '1px solid var(--border-subtle)',
+                        fontSize: '0.8rem',
+                      }}
+                    >
                       <span>
                         <strong>{c.name}</strong>
                         {c.authority ? ` (${c.authority})` : ''}
                       </span>
                       {c.id && (
-                        <button onClick={() => handleDeleteCertification(c.id!)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
+                        <button
+                          onClick={() => handleDeleteCertification(c.id!)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#ef4444',
+                            cursor: 'pointer',
+                          }}
+                        >
                           <Trash2 size={13} />
                         </button>
                       )}
@@ -580,24 +718,64 @@ export const AutofillProfileSection: React.FC = () => {
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input style={inputStyle} placeholder="Certification name" value={certName} onChange={(e) => setCertName(e.target.value)} />
-                  <input style={inputStyle} placeholder="Issuer" value={certAuthority} onChange={(e) => setCertAuthority(e.target.value)} />
-                  <Button variant="outline" size="sm" onClick={handleAddCertification}><Plus size={14} /></Button>
+                  <input
+                    style={inputStyle}
+                    placeholder="Certification name"
+                    value={certName}
+                    onChange={(e) => setCertName(e.target.value)}
+                  />
+                  <input
+                    style={inputStyle}
+                    placeholder="Issuer"
+                    value={certAuthority}
+                    onChange={(e) => setCertAuthority(e.target.value)}
+                  />
+                  <Button variant="outline" size="sm" onClick={handleAddCertification}>
+                    <Plus size={14} />
+                  </Button>
                 </div>
               </div>
 
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem', marginBottom: 8 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    marginBottom: 8,
+                  }}
+                >
                   <Globe size={15} /> Languages ({bundle?.languages.length || 0})
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
                   {bundle?.languages.map((lang) => (
-                    <div key={lang.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
+                    <div
+                      key={lang.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '6px 10px',
+                        borderRadius: 6,
+                        border: '1px solid var(--border-subtle)',
+                        fontSize: '0.8rem',
+                      }}
+                    >
                       <span>
                         <strong>{lang.language}</strong> — {lang.proficiency}
                       </span>
                       {lang.id && (
-                        <button onClick={() => handleDeleteLanguage(lang.id!)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
+                        <button
+                          onClick={() => handleDeleteLanguage(lang.id!)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#ef4444',
+                            cursor: 'pointer',
+                          }}
+                        >
                           <Trash2 size={13} />
                         </button>
                       )}
@@ -605,15 +783,26 @@ export const AutofillProfileSection: React.FC = () => {
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input style={inputStyle} placeholder="Language" value={langName} onChange={(e) => setLangName(e.target.value)} />
-                  <select style={inputStyle} value={langLevel} onChange={(e) => setLangLevel(e.target.value as any)}>
+                  <input
+                    style={inputStyle}
+                    placeholder="Language"
+                    value={langName}
+                    onChange={(e) => setLangName(e.target.value)}
+                  />
+                  <select
+                    style={inputStyle}
+                    value={langLevel}
+                    onChange={(e) => setLangLevel(e.target.value as any)}
+                  >
                     <option value="native">Native</option>
                     <option value="fluent">Fluent</option>
                     <option value="professional">Professional</option>
                     <option value="intermediate">Intermediate</option>
                     <option value="basic">Basic</option>
                   </select>
-                  <Button variant="outline" size="sm" onClick={handleAddLanguage}><Plus size={14} /></Button>
+                  <Button variant="outline" size="sm" onClick={handleAddLanguage}>
+                    <Plus size={14} />
+                  </Button>
                 </div>
               </div>
             </div>

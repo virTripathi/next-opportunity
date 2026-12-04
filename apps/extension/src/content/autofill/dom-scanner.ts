@@ -157,7 +157,11 @@ function isInternalDropdownSearchInput(el: Element): boolean {
   const id = (el.getAttribute('id') || '').trim();
   if (
     id === 'inputId' &&
-    Boolean(el.closest('lyte-dropdown, [class*="dropdown" i], [class*="combobox" i], [class*="picklist" i]'))
+    Boolean(
+      el.closest(
+        'lyte-dropdown, [class*="dropdown" i], [class*="combobox" i], [class*="picklist" i]',
+      ),
+    )
   ) {
     return true;
   }
@@ -181,11 +185,7 @@ function isCustomDropdownTrigger(el: Element, doc: Document): boolean {
     return false;
   }
 
-  const labelHint = (
-    el.getAttribute('aria-label') ||
-    el.textContent ||
-    ''
-  )
+  const labelHint = (el.getAttribute('aria-label') || el.textContent || '')
     .replace(/\s+/g, ' ')
     .trim();
   if (ACTION_BUTTON_LABEL_REGEX.test(labelHint)) {
@@ -197,7 +197,10 @@ function isCustomDropdownTrigger(el: Element, doc: Document): boolean {
     return true;
   }
 
-  if (el.hasAttribute('aria-expanded') && Boolean(el.closest('form, [role="form"], [role="dialog"]'))) {
+  if (
+    el.hasAttribute('aria-expanded') &&
+    Boolean(el.closest('form, [role="form"], [role="dialog"]'))
+  ) {
     return true;
   }
 
@@ -207,16 +210,13 @@ function isCustomDropdownTrigger(el: Element, doc: Document): boolean {
   }
 
   // Fallback for custom UI buttons without ARIA (e.g. Tailwind `<label>* Role</label><button>Value <svg/></button>`)
-  if (
-    labelHint.length > 0 &&
-    labelHint.length <= 60 &&
-    Boolean(el.querySelector('svg'))
-  ) {
+  if (labelHint.length > 0 && labelHint.length <= 60 && Boolean(el.querySelector('svg'))) {
     const wrapper = el.parentElement;
     const outerWrapper = wrapper?.parentElement;
-    const scope = outerWrapper && outerWrapper.querySelectorAll('button, input, select, textarea').length <= 2
-      ? outerWrapper
-      : wrapper;
+    const scope =
+      outerWrapper && outerWrapper.querySelectorAll('button, input, select, textarea').length <= 2
+        ? outerWrapper
+        : wrapper;
     if (
       scope &&
       !scope.querySelector('input:not([type="hidden"]), textarea, [role="combobox"]') &&
@@ -229,7 +229,10 @@ function isCustomDropdownTrigger(el: Element, doc: Document): boolean {
   return false;
 }
 
-function collectControlElements(root: Document | HTMLElement | ShadowRoot, doc: Document): HTMLElement[] {
+function collectControlElements(
+  root: Document | HTMLElement | ShadowRoot,
+  doc: Document,
+): HTMLElement[] {
   const results: HTMLElement[] = [];
   const visited = new Set<Node>();
 
@@ -272,7 +275,11 @@ function collectControlElements(root: Document | HTMLElement | ShadowRoot, doc: 
         !child.classList.contains('iti__selected-country') &&
         !child.classList.contains('g-recaptcha-response') &&
         child.getAttribute('name') !== 'g-recaptcha-response' &&
-        !(isElementNode(child) && (child as HTMLInputElement).readOnly && !isComboboxOrDropdownTrigger(child as HTMLElement)) &&
+        !(
+          isElementNode(child) &&
+          (child as HTMLInputElement).readOnly &&
+          !isComboboxOrDropdownTrigger(child as HTMLElement)
+        ) &&
         !child.classList.contains('Mui-readOnly') &&
         child.getAttribute('aria-readonly') !== 'true';
 
@@ -316,10 +323,16 @@ function refineInlinePrefixLabel(
 
   const optText = (options || []).map((o) => `${o.value} ${o.label}`).join(' ');
   const combined = `${currentValue || ''} ${optText}`;
-  if (/\+\d{1,4}/.test(combined) || (/\b(phone|mobile|tel)\b/i.test(baseLabel) && (options?.length || 0) > 20)) {
+  if (
+    /\+\d{1,4}/.test(combined) ||
+    (/\b(phone|mobile|tel)\b/i.test(baseLabel) && (options?.length || 0) > 20)
+  ) {
     return 'Phone Country Code';
   }
-  if (/\b(mr\.?|mrs\.?|ms\.?|dr\.?|prof\.?)\b/i.test(combined) || /\b(first.?name|name)\b/i.test(baseLabel)) {
+  if (
+    /\b(mr\.?|mrs\.?|ms\.?|dr\.?|prof\.?)\b/i.test(combined) ||
+    /\b(first.?name|name)\b/i.test(baseLabel)
+  ) {
     return 'Salutation';
   }
   return baseLabel;
@@ -388,7 +401,9 @@ function findLabelInAncestorChain(el: HTMLElement): string {
       if (child === el || child.contains(el)) break;
       if (
         child.matches(interactiveOrMenuSelector) ||
-        child.closest('[role="alert"], [role="listbox"], [role="menu"], .error, [class*="error" i]') ||
+        child.closest(
+          '[role="alert"], [role="listbox"], [role="menu"], .error, [class*="error" i]',
+        ) ||
         child.querySelector(interactiveOrMenuSelector)
       ) {
         continue;
@@ -403,7 +418,9 @@ function findLabelInAncestorChain(el: HTMLElement): string {
     while (sib) {
       if (
         !sib.matches(interactiveOrMenuSelector) &&
-        !sib.closest('[role="alert"], [role="listbox"], [role="menu"], .error, [class*="error" i]') &&
+        !sib.closest(
+          '[role="alert"], [role="listbox"], [role="menu"], .error, [class*="error" i]',
+        ) &&
         !sib.querySelector(interactiveOrMenuSelector)
       ) {
         const txt = cleanText(sib.textContent);
@@ -446,7 +463,12 @@ function resolveFieldLabel(el: HTMLElement, rootDoc: Document): string {
     const rootNode = el.getRootNode() as Document | ShadowRoot;
     const parts = labelledBy
       .split(/\s+/)
-      .map((refId) => rootNode.getElementById?.(refId)?.textContent || rootDoc.getElementById(refId)?.textContent || '')
+      .map(
+        (refId) =>
+          rootNode.getElementById?.(refId)?.textContent ||
+          rootDoc.getElementById(refId)?.textContent ||
+          '',
+      )
       .map((s) => cleanText(s))
       .filter(Boolean);
     if (parts.length > 0) return parts.join(' ').slice(0, 500);
@@ -468,7 +490,9 @@ function resolveFieldLabel(el: HTMLElement, rootDoc: Document): string {
 
   const container = el.closest(LABEL_STOP_CONTAINERS);
   if (container) {
-    const labelEl = container.querySelector('label, legend, [data-automation-id="formLabel"], .field-label');
+    const labelEl = container.querySelector(
+      'label, legend, [data-automation-id="formLabel"], .field-label',
+    );
     if (labelEl) {
       const txt = cleanText(labelEl.textContent);
       if (txt) return txt.slice(0, 500);
@@ -483,12 +507,19 @@ function resolveFieldLabel(el: HTMLElement, rootDoc: Document): string {
   const placeholder = cleanText(el.getAttribute('placeholder'));
   if (placeholder) return placeholder.slice(0, 500);
 
-  const fallbackToken = el.getAttribute('data-automation-id') || el.getAttribute('name') || el.getAttribute('id') || '';
-  return cleanText(fallbackToken.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')).slice(0, 500);
+  const fallbackToken =
+    el.getAttribute('data-automation-id') || el.getAttribute('name') || el.getAttribute('id') || '';
+  return cleanText(fallbackToken.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')).slice(
+    0,
+    500,
+  );
 }
 
 function normalizeCompareText(value?: string): string {
-  return (value || '').replace(/[*?:.\s]+$/g, '').trim().toLowerCase();
+  return (value || '')
+    .replace(/[*?:.\s]+$/g, '')
+    .trim()
+    .toLowerCase();
 }
 
 function resolveSectionTitle(el: HTMLElement, ownLabel?: string): string | undefined {
@@ -534,7 +565,11 @@ function resolveSectionTitle(el: HTMLElement, ownLabel?: string): string | undef
   return undefined;
 }
 
-function determineSafetyCategory(label: string, controlKind: ScannedControlKind, sectionTitle?: string): FieldSafetyCategory {
+function determineSafetyCategory(
+  label: string,
+  controlKind: ScannedControlKind,
+  sectionTitle?: string,
+): FieldSafetyCategory {
   const combined = `${sectionTitle || ''} ${label}`.trim();
   if (SENSITIVE_BLOCK_REGEX.test(combined)) {
     return 'sensitive_blocked';
@@ -545,7 +580,10 @@ function determineSafetyCategory(label: string, controlKind: ScannedControlKind,
   if (controlKind === 'checkbox' && LEGAL_DECLARATION_REGEX.test(combined)) {
     return 'legal_declaration';
   }
-  if (LEGAL_DECLARATION_REGEX.test(combined) && /\b(signature|full name|print name)\b/i.test(combined)) {
+  if (
+    LEGAL_DECLARATION_REGEX.test(combined) &&
+    /\b(signature|full name|print name)\b/i.test(combined)
+  ) {
     return 'legal_declaration';
   }
   return 'standard';
@@ -561,7 +599,9 @@ function getControlKind(el: HTMLElement, doc?: Document): ScannedControlKind {
   if (
     role === 'combobox' ||
     el.getAttribute('aria-haspopup') === 'listbox' ||
-    (doc ? isCustomDropdownTrigger(el, doc) : el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-expanded'))
+    (doc
+      ? isCustomDropdownTrigger(el, doc)
+      : el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-expanded'))
   ) {
     return 'custom_combobox';
   }
@@ -591,7 +631,9 @@ export function scanDocumentFormFields(document: Document, frameId = 0): DomScan
 
   for (const el of rawElements) {
     const tag = el.tagName.toLowerCase();
-    const inputType = (el.getAttribute('type') || (tag === 'textarea' ? 'textarea' : tag)).toLowerCase();
+    const inputType = (
+      el.getAttribute('type') || (tag === 'textarea' ? 'textarea' : tag)
+    ).toLowerCase();
 
     if (
       tag === 'input' &&
@@ -630,12 +672,15 @@ export function scanDocumentFormFields(document: Document, frameId = 0): DomScan
       seenRadioGroups.add(groupKey);
 
       const groupRadios = Array.from(
-        document.querySelectorAll(`input[type="radio"][name="${escapeCssIdentifier(radioName, document)}"]`),
+        document.querySelectorAll(
+          `input[type="radio"][name="${escapeCssIdentifier(radioName, document)}"]`,
+        ),
       ) as HTMLInputElement[];
       const effectiveGroup = groupRadios.length > 0 ? groupRadios : [el as HTMLInputElement];
 
-      let groupContainer: HTMLElement | null =
-        (el.closest('[role="radiogroup"], fieldset, .form-field, [data-automation-id]') as HTMLElement | null);
+      let groupContainer: HTMLElement | null = el.closest(
+        '[role="radiogroup"], fieldset, .form-field, [data-automation-id]',
+      ) as HTMLElement | null;
       if (!groupContainer && effectiveGroup.length > 1) {
         let ancestor: HTMLElement | null = el.parentElement;
         while (ancestor && !['FORM', 'BODY', 'HTML'].includes(ancestor.tagName)) {
@@ -685,7 +730,9 @@ export function scanDocumentFormFields(document: Document, frameId = 0): DomScan
         id: el.getAttribute('id') || undefined,
         label: questionLabel,
         sectionTitle,
-        required: effectiveGroup.some((r) => r.required || r.getAttribute('aria-required') === 'true'),
+        required: effectiveGroup.some(
+          (r) => r.required || r.getAttribute('aria-required') === 'true',
+        ),
         currentValue: checkedRadio?.value || '',
         options,
         canonicalSlot: null,
@@ -696,8 +743,7 @@ export function scanDocumentFormFields(document: Document, frameId = 0): DomScan
     }
 
     const controlKind = getControlKind(el, document);
-    const companionSelect =
-      controlKind === 'custom_combobox' ? findFabricSelectElement(el) : null;
+    const companionSelect = controlKind === 'custom_combobox' ? findFabricSelectElement(el) : null;
     const rawLabel = resolveFieldLabel(el, document);
     if (
       /please leave this (field )?blank|honeypot/i.test(rawLabel) ||

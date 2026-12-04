@@ -38,10 +38,7 @@ export type CanonicalFieldSlot =
   | 'eeoDisability';
 
 export type FieldSafetyCategory =
-  | 'standard'
-  | 'eeo_demographic'
-  | 'legal_declaration'
-  | 'sensitive_blocked';
+  'standard' | 'eeo_demographic' | 'legal_declaration' | 'sensitive_blocked';
 
 export type ConfidenceTier = 'HIGH' | 'MEDIUM' | 'LOW' | 'BLOCKED';
 

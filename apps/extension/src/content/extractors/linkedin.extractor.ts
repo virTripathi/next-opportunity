@@ -232,61 +232,61 @@ export function extractFromLinkedIn(document: Document, pageUrl: string): Extrac
   // Top-card company selectors (only if detailsPane is not stale)
   if (!detailsPaneIsStale) {
     const companySelectors = [
-    '.job-details-jobs-unified-top-card__company-name a',
-    '.job-details-jobs-unified-top-card__company-name',
-    '.jobs-unified-top-card__company-name a',
-    '.jobs-unified-top-card__company-name',
-    '.jobs-details__main-content a[href*="/company/"]',
-    '.jobs-search__job-details a[href*="/company/"]',
-    '.scaffold-layout__detail a[href*="/company/"]',
-    'a[data-tracking-control-name*="company_name"]',
-    '.topcard__flavor--black-link',
-  ];
-  for (const sel of companySelectors) {
-    const el = detailsPane.querySelector(sel);
-    const txt = el?.textContent?.trim();
-    if (txt && txt.length > 0 && txt.length < 100) {
-      company = txt;
-      break;
-    }
-  }
-
-  // SDUI company link (e.g. <a href="https://www.linkedin.com/company/bairesdev/life/">BairesDev</a>)
-  if (!company) {
-    const sduiCompanyLink = detailsPane.querySelector('a[href*="/company/"]');
-    if (sduiCompanyLink) {
-      const txt = sduiCompanyLink.textContent?.trim();
+      '.job-details-jobs-unified-top-card__company-name a',
+      '.job-details-jobs-unified-top-card__company-name',
+      '.jobs-unified-top-card__company-name a',
+      '.jobs-unified-top-card__company-name',
+      '.jobs-details__main-content a[href*="/company/"]',
+      '.jobs-search__job-details a[href*="/company/"]',
+      '.scaffold-layout__detail a[href*="/company/"]',
+      'a[data-tracking-control-name*="company_name"]',
+      '.topcard__flavor--black-link',
+    ];
+    for (const sel of companySelectors) {
+      const el = detailsPane.querySelector(sel);
+      const txt = el?.textContent?.trim();
       if (txt && txt.length > 0 && txt.length < 100) {
         company = txt;
+        break;
       }
     }
-  }
 
-  // SDUI aria-label (e.g. aria-label="Company, BairesDev.")
-  if (!company) {
-    const companyAria = detailsPane.querySelector('[aria-label^="Company,"]');
-    if (companyAria) {
-      const label = companyAria.getAttribute('aria-label') || '';
-      const parsed = label
-        .replace(/^Company,\s*/i, '')
-        .replace(/\.$/, '')
-        .trim();
-      if (parsed) company = parsed;
+    // SDUI company link (e.g. <a href="https://www.linkedin.com/company/bairesdev/life/">BairesDev</a>)
+    if (!company) {
+      const sduiCompanyLink = detailsPane.querySelector('a[href*="/company/"]');
+      if (sduiCompanyLink) {
+        const txt = sduiCompanyLink.textContent?.trim();
+        if (txt && txt.length > 0 && txt.length < 100) {
+          company = txt;
+        }
+      }
     }
-  }
 
-  // Logo alt text (e.g. alt="Company logo for, BairesDev.")
-  if (!company) {
-    const logoImg = detailsPane.querySelector('img[alt*="Company logo for"]');
-    if (logoImg) {
-      const alt = logoImg.getAttribute('alt') || '';
-      const parsed = alt
-        .replace(/^Company logo for,\s*/i, '')
-        .replace(/\.$/, '')
-        .trim();
-      if (parsed) company = parsed;
+    // SDUI aria-label (e.g. aria-label="Company, BairesDev.")
+    if (!company) {
+      const companyAria = detailsPane.querySelector('[aria-label^="Company,"]');
+      if (companyAria) {
+        const label = companyAria.getAttribute('aria-label') || '';
+        const parsed = label
+          .replace(/^Company,\s*/i, '')
+          .replace(/\.$/, '')
+          .trim();
+        if (parsed) company = parsed;
+      }
     }
-  }
+
+    // Logo alt text (e.g. alt="Company logo for, BairesDev.")
+    if (!company) {
+      const logoImg = detailsPane.querySelector('img[alt*="Company logo for"]');
+      if (logoImg) {
+        const alt = logoImg.getAttribute('alt') || '';
+        const parsed = alt
+          .replace(/^Company logo for,\s*/i, '')
+          .replace(/\.$/, '')
+          .trim();
+        if (parsed) company = parsed;
+      }
+    }
   }
 
   // Fallback to active card in left list

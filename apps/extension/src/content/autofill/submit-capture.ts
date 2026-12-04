@@ -24,10 +24,7 @@ const PROFILE_IDENTITY_SLOTS = new Set<CanonicalFieldSlot>([
   'resumeFile',
 ]);
 
-function readLiveControlValue(
-  el: HTMLElement,
-  field: ScannedFormField,
-): string {
+function readLiveControlValue(el: HTMLElement, field: ScannedFormField): string {
   const tag = el.tagName.toLowerCase();
 
   if (field.controlKind === 'select' && tag === 'select') {
@@ -111,14 +108,15 @@ export function extractSubmittableAnswers(
         : field.label;
 
     const source: PendingSubmittedAnswerCandidate['source'] =
-      origin === 'ai_draft'
-        ? 'ai_draft'
-        : origin === 'saved_answer'
-          ? 'saved_answer'
-          : 'manual';
+      origin === 'ai_draft' ? 'ai_draft' : origin === 'saved_answer' ? 'saved_answer' : 'manual';
 
     // Capture if custom unresolved question OR answered by AI OR reused from saved Q&A bank
-    if (field.canonicalSlot === null || origin === 'ai_draft' || origin === 'saved_answer' || origin === 'user') {
+    if (
+      field.canonicalSlot === null ||
+      origin === 'ai_draft' ||
+      origin === 'saved_answer' ||
+      origin === 'user'
+    ) {
       candidates.push({
         fieldKey,
         questionText,
@@ -134,9 +132,9 @@ export function extractSubmittableAnswers(
 }
 
 export function isSubmitActionButton(el: HTMLElement): boolean {
-  const buttonEl = el.closest('button, input[type="submit"], input[type="button"], [role="button"]') as
-    | HTMLElement
-    | null;
+  const buttonEl = el.closest(
+    'button, input[type="submit"], input[type="button"], [role="button"]',
+  ) as HTMLElement | null;
   if (!buttonEl) return false;
 
   const type = (buttonEl.getAttribute('type') || '').toLowerCase();
@@ -149,7 +147,9 @@ export function isSubmitActionButton(el: HTMLElement): boolean {
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (/\b(next|continue|back|previous|cancel|clear|save\s+draft|upload|browse|search)\b/i.test(label)) {
+  if (
+    /\b(next|continue|back|previous|cancel|clear|save\s+draft|upload|browse|search)\b/i.test(label)
+  ) {
     return false;
   }
 

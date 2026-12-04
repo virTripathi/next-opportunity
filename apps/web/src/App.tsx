@@ -7,9 +7,14 @@ import { UserSetupJourney } from './components/UserSetupJourney';
 import { CVIntelligenceExplorer } from './components/CVIntelligenceExplorer';
 import { PreferencesExplorer } from './components/PreferencesExplorer';
 import { ApplicationTrackerView } from './components/ApplicationTrackerView';
+import { OutreachHubView } from './components/OutreachHubView';
 import { JobDetailModal, type JobDetailItem } from './components/JobDetailModal';
 import { AuthPage } from './components/AuthPage';
-import type { AuthStatusResponse, CandidateProfile } from '@next-opportunity/shared-types';
+import {
+  isSafeHttpUrl,
+  type AuthStatusResponse,
+  type CandidateProfile,
+} from '@next-opportunity/shared-types';
 import { api } from './api/client';
 import { ExternalLink, Compass } from 'lucide-react';
 import { useRouter, type AppRoute } from './router/router';
@@ -23,13 +28,20 @@ export const MainAppContent: React.FC = () => {
   // Authentication & Registration Status State
   const [user, setUser] = useState<any>(() => {
     const saved = localStorage.getItem('no_user');
-    const token = localStorage.getItem('no_access_token');
-    return saved && token ? JSON.parse(saved) : null;
+    if (!saved) return null;
+    try {
+      return JSON.parse(saved);
+    } catch {
+      localStorage.removeItem('no_user');
+      return null;
+    }
   });
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [userProfile, setUserProfile] = useState<CandidateProfile | null>(null);
   const [isCheckingProfile, setIsCheckingProfile] = useState<boolean>(false);
+  const [isHydratingSession, setIsHydratingSession] = useState<boolean>(false);
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchAuthStatus = () => {
     api
@@ -80,9 +92,28 @@ export const MainAppContent: React.FC = () => {
     window.addEventListener('auth:unauthorized', handleUnauthorized);
 
     fetchAuthStatus();
-    if (user && api.getToken()) {
+    if (!user) {
+      return () => {
+        window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      };
+    }
+
+    if (api.getToken()) {
       checkAndLoadUserProfile(user);
       loadApplications();
+    } else if (typeof api.refreshTokens === 'function') {
+      setIsHydratingSession(true);
+      api
+        .refreshTokens()
+        .then(() => {
+          checkAndLoadUserProfile(user);
+          loadApplications();
+        })
+        .catch(() => {
+          setUser(null);
+          localStorage.removeItem('no_user');
+        })
+        .finally(() => setIsHydratingSession(false));
     }
 
     return () => {
@@ -104,9 +135,11 @@ export const MainAppContent: React.FC = () => {
 
   const handleToggleSaveJob = async (id: string) => {
     const isCurrentlySaved = savedJobIds.includes(id);
+    const prevSaved = savedJobIds;
     const nextSaved = isCurrentlySaved
       ? savedJobIds.filter((item) => item !== id)
       : [...savedJobIds, id];
+    setActionError(null);
     setSavedJobIds(nextSaved);
 
     try {
@@ -119,16 +152,19 @@ export const MainAppContent: React.FC = () => {
       } else {
         await api.trackApplication({ jobId: id, status: 'SAVED' });
       }
-    } catch (err) {
-      console.warn('Failed to sync saved job to server', err);
+    } catch (err: any) {
+      setSavedJobIds(prevSaved);
+      setActionError(err?.message || 'Failed to update saved job on server.');
     }
   };
 
   const handleApplyJob = async (job: any) => {
     if (!job?.id) return;
+    const prevApplied = appliedJobIds;
+    setActionError(null);
     setAppliedJobIds((prev) => (prev.includes(job.id) ? prev : [...prev, job.id]));
     const targetUrl = job.applyUrl || job.canonicalUrl;
-    if (targetUrl) {
+    if (targetUrl && isSafeHttpUrl(targetUrl)) {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
     try {
@@ -137,8 +173,9 @@ export const MainAppContent: React.FC = () => {
         status: 'APPLIED',
         appliedAt: new Date().toISOString(),
       });
-    } catch (err) {
-      console.warn('Failed to track applied job', err);
+    } catch (err: any) {
+      setAppliedJobIds(prevApplied);
+      setActionError(err?.message || 'Failed to record job application on server.');
     }
   };
 
@@ -150,12 +187,13 @@ export const MainAppContent: React.FC = () => {
     await checkAndLoadUserProfile(loggedUser);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setUser(null);
     setUserProfile(null);
     setSessionExpiredMsg(null);
+    setActionError(null);
     localStorage.removeItem('no_user');
-    api.logout();
+    await api.logout();
     fetchAuthStatus();
     navigate('radar');
   };
@@ -168,6 +206,23 @@ export const MainAppContent: React.FC = () => {
     }
   };
 
+  if (isHydratingSession) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'var(--bg-page)',
+          color: 'var(--text-dim)',
+        }}
+      >
+        Restoring session...
+      </div>
+    );
+  }
+
   // Requirement: "By default the whole app should be locked under authenticated state"
   if (!user || !api.getToken()) {
     return (
@@ -176,6 +231,7 @@ export const MainAppContent: React.FC = () => {
           initialMode={authStatus && !authStatus.hasAdmin ? 'signup' : 'login'}
           registrationAllowed={authStatus?.registrationAllowed}
           hasAdmin={authStatus?.hasAdmin}
+          edition={authStatus?.edition}
           initialError={sessionExpiredMsg || undefined}
           onSuccess={handleLoginSuccess}
         />
@@ -237,6 +293,39 @@ export const MainAppContent: React.FC = () => {
 
       {/* Main Content Area */}
       <main style={{ flex: 1, paddingBottom: 60 }}>
+        {actionError && (
+          <div
+            role="alert"
+            style={{
+              maxWidth: 1100,
+              margin: '12px auto 0',
+              padding: '10px 14px',
+              borderRadius: 8,
+              backgroundColor: 'rgba(239, 68, 68, 0.12)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              color: '#dc2626',
+              fontSize: '0.85rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {route === 'setup' ? (
           <UserSetupJourney
             user={user}
@@ -256,6 +345,8 @@ export const MainAppContent: React.FC = () => {
             )}
 
             {route === 'tracker' && <ApplicationTrackerView />}
+
+            {route === 'outreach' && <OutreachHubView />}
 
             {route === 'cv' && (
               <CVIntelligenceExplorer
@@ -340,7 +431,7 @@ export const MainAppContent: React.FC = () => {
 
             <span>Next-Opportunity v0.2.0</span>
             <a
-              href="http://127.0.0.1:3000/docs"
+              href={`${(import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')}/docs`}
               target="_blank"
               rel="noopener noreferrer"
               style={{

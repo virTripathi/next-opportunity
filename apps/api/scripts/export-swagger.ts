@@ -11,7 +11,7 @@ async function exportSwagger() {
 
   const document = createSwaggerDocument(app);
 
-  const docsDir = path.resolve(__dirname, '../docs');
+  const docsDir = path.resolve(__dirname, '../../../docs');
   if (!fs.existsSync(docsDir)) {
     fs.mkdirSync(docsDir, { recursive: true });
   }
@@ -19,12 +19,8 @@ async function exportSwagger() {
   const docsOutputPath = path.join(docsDir, 'swagger.json');
   fs.writeFileSync(docsOutputPath, JSON.stringify(document, null, 2), 'utf-8');
 
-  const rootOutputPath = path.resolve(__dirname, '../swagger.json');
-  fs.writeFileSync(rootOutputPath, JSON.stringify(document, null, 2), 'utf-8');
-
   console.log('✅ Swagger OpenAPI specification successfully exported:');
   console.log(`   - ${docsOutputPath}`);
-  console.log(`   - ${rootOutputPath}`);
 
   await app.close();
   process.exit(0);

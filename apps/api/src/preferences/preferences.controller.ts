@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpStatus, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpStatus, Put, UnauthorizedException } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PreferencesService } from './preferences.service';
 import { UpdatePreferencesPayloadDto } from './dto/preferences.dto';
@@ -26,7 +26,10 @@ export class PreferencesController {
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async getPreferences(@CurrentUser('id') userId?: string) {
-    return this.preferencesService.findOrCreateForUser(userId || 'default-user');
+    if (!userId) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.preferencesService.findOrCreateForUser(userId);
   }
 
   @Put()
@@ -50,6 +53,9 @@ export class PreferencesController {
     @Body() body: UpdatePreferencesPayloadDto,
     @CurrentUser('id') userId?: string,
   ) {
-    return this.preferencesService.updateForUser(userId || 'default-user', body);
+    if (!userId) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    return this.preferencesService.updateForUser(userId, body);
   }
 }

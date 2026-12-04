@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { CandidateProfile, CandidateExperience } from '@next-opportunity/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { CreateExperienceDto, UpdateExperienceDto, UpsertProfileDto } from './dto/profile.dto';
@@ -10,7 +10,10 @@ export class ProfileService {
   /**
    * Retrieves profile by ID or returns the default candidate profile.
    */
-  async getProfile(userId = 'default-user'): Promise<CandidateProfile<Date>> {
+  async getProfile(userId: string): Promise<CandidateProfile<Date>> {
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user ID is required');
+    }
     let profile = await this.prisma.userProfile.findUnique({
       where: { id: userId },
       include: {
@@ -71,10 +74,10 @@ export class ProfileService {
     return this.deserializeProfile(profile);
   }
 
-  async upsertProfile(
-    userId = 'default-user',
-    dto: UpsertProfileDto,
-  ): Promise<CandidateProfile<Date>> {
+  async upsertProfile(userId: string, dto: UpsertProfileDto): Promise<CandidateProfile<Date>> {
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user ID is required');
+    }
     const data = {
       name: dto.name,
       headline: dto.headline,
@@ -138,7 +141,10 @@ export class ProfileService {
   // Work Experiences & Past Projects
   // ---------------------------------------------------------------------------
 
-  async listExperiences(userId = 'default-user'): Promise<CandidateExperience<Date>[]> {
+  async listExperiences(userId: string): Promise<CandidateExperience<Date>[]> {
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user ID is required');
+    }
     const experiences = await this.prisma.userExperience.findMany({
       where: { userId },
       orderBy: [{ isCurrent: 'desc' }, { displayOrder: 'asc' }, { startDate: 'desc' }],
@@ -151,9 +157,12 @@ export class ProfileService {
   }
 
   async addExperience(
-    userId = 'default-user',
+    userId: string,
     dto: CreateExperienceDto,
   ): Promise<CandidateExperience<Date>> {
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user ID is required');
+    }
     // Ensure profile exists
     await this.getProfile(userId);
 

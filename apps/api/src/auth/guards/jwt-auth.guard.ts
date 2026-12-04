@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
@@ -22,12 +23,22 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest();
+
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
 
     if (isPublic) {
+      // Optionally hydrate authenticated user when Bearer/cookie JWT is present on @Public routes
+      if (request.headers['authorization'] || request.cookies?.['access_token']) {
+        try {
+          await super.canActivate(context);
+        } catch {
+          // Public route remains accessible without valid JWT
+        }
+      }
       return true;
     }
 
@@ -36,33 +47,50 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       context.getClass(),
     ]);
 
-    const request = context.switchToHttp().getRequest();
+    // Prefer Bearer JWT / cookie auth whenever Authorization header is present
+    if (request.headers['authorization']) {
+      return super.canActivate(context) as Promise<boolean>;
+    }
     const extensionKey = request.headers['x-extension-key'];
 
     if (!requireStrictJwt && extensionKey) {
       const configuredKey = this.configService.get('EXTENSION_API_KEY', { infer: true });
-      if (!configuredKey || typeof extensionKey !== 'string' || extensionKey !== configuredKey) {
+      if (
+        !configuredKey ||
+        typeof extensionKey !== 'string' ||
+        !this.safeEqual(extensionKey, configuredKey)
+      ) {
         throw new UnauthorizedException('Invalid extension API key');
       }
 
-      // If valid extension key is provided and no Authorization Bearer header is present,
-      // authenticate as the primary local user for community edition
-      if (!request.headers['authorization']) {
-        const localUser = await this.prisma.user.findFirst({
-          orderBy: { createdAt: 'asc' },
-        });
-        if (localUser) {
-          request.user = {
-            id: localUser.id,
-            email: localUser.email,
-            role: localUser.role,
-          };
-          return true;
-        }
+      const edition = this.configService.get('APP_EDITION', { infer: true });
+      if (edition === 'pro') {
+        throw new UnauthorizedException(
+          'Please sign in with your account credentials in Pro edition',
+        );
+      }
+
+      // Authenticate as the primary local user in Community Edition when no Bearer token is provided
+      const localUser = await this.prisma.user.findFirst({
+        orderBy: { createdAt: 'asc' },
+      });
+      if (localUser) {
+        request.user = {
+          id: localUser.id,
+          email: localUser.email,
+          role: localUser.role,
+        };
+        return true;
       }
     }
 
     return super.canActivate(context) as Promise<boolean>;
+  }
+
+  private safeEqual(a: string, b: string): boolean {
+    const hashA = crypto.createHash('sha256').update(a).digest();
+    const hashB = crypto.createHash('sha256').update(b).digest();
+    return crypto.timingSafeEqual(hashA, hashB);
   }
 
   handleRequest(err: any, user: any, _info: any) {

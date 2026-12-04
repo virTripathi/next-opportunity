@@ -12,6 +12,7 @@ import {
   UseGuards,
   Optional,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { RequireResourceOwnership, RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -71,10 +72,7 @@ export class AutofillController {
   @ApiOperation({
     summary: 'Parse uploaded CV and sync missing autofill profile fields non-destructively',
   })
-  async syncFromCv(
-    @CurrentUser('id') userId: string,
-    @Body() body?: { documentId?: string },
-  ) {
+  async syncFromCv(@CurrentUser('id') userId: string, @Body() body?: { documentId?: string }) {
     if (!this.documentsService) {
       throw new ServiceUnavailableException('Document service unavailable');
     }
@@ -93,10 +91,7 @@ export class AutofillController {
     summary: 'Fetch owned CV binary payload as base64 for browser <input type="file"> autofill',
   })
   @ApiParam({ name: 'id', description: 'Document UUID' })
-  async getResumeFile(
-    @CurrentUser('id') userId: string,
-    @Param('id') id: string,
-  ) {
+  async getResumeFile(@CurrentUser('id') userId: string, @Param('id') id: string) {
     if (!this.documentsService) {
       throw new ServiceUnavailableException('Document service unavailable');
     }
@@ -205,6 +200,7 @@ export class AutofillController {
   }
 
   @Post('ai-suggest')
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Draft answers for unresolved autofill fields using CV, preferences, and job context',

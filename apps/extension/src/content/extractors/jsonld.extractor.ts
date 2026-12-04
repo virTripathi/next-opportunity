@@ -1,4 +1,4 @@
-import { ExtractedJobData } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl, type ExtractedJobData } from '@next-opportunity/shared-types';
 
 /**
  * Extracts job posting data from Schema.org JSON-LD scripts (<script type="application/ld+json">).
@@ -129,10 +129,17 @@ function parseJobPostingSchema(item: any, pageUrl: string): ExtractedJobData {
     sourceJobId = item['@id'];
   }
 
+  const hasExplicitUrl = typeof item.url === 'string' && item.url.trim().length > 0;
+  const safePageUrl = hasExplicitUrl && isSafeHttpUrl(item.url) ? item.url : pageUrl;
+  const directApplyUrl =
+    item.directApply && (!hasExplicitUrl || isSafeHttpUrl(item.url)) && isSafeHttpUrl(safePageUrl)
+      ? safePageUrl
+      : null;
+
   return {
     sourceJobId,
-    canonicalUrl: item.url || pageUrl,
-    applyUrl: item.directApply ? item.url || pageUrl : null,
+    canonicalUrl: safePageUrl,
+    applyUrl: directApplyUrl,
     title: String(title).trim(),
     company: String(company).trim(),
     description: cleanDescription,

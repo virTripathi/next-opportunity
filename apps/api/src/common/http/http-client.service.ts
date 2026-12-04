@@ -101,7 +101,9 @@ export class HttpClientService {
     const timeoutMs = Number(options.timeoutMs ?? HttpClientService.DEFAULT_TIMEOUT_MS);
     const isIdempotent = method === 'GET' || method === 'HEAD';
     const maxRetries = Number(options.maxRetries ?? (isIdempotent ? 3 : 1));
-    const initialDelayMs = Number(options.initialDelayMs ?? HttpClientService.DEFAULT_INITIAL_DELAY_MS);
+    const initialDelayMs = Number(
+      options.initialDelayMs ?? HttpClientService.DEFAULT_INITIAL_DELAY_MS,
+    );
     const maxDelayMs = Number(options.maxDelayMs ?? HttpClientService.DEFAULT_MAX_DELAY_MS);
     const responseType = options.responseType ?? 'json';
 

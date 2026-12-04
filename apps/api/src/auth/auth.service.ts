@@ -53,27 +53,7 @@ export class AuthService {
     dto: RegisterDto,
     meta?: { ip?: string; userAgent?: string },
   ): Promise<AuthResponse> {
-    const userCount = await this.prisma.user.count();
     const edition = this.configService.get('APP_EDITION', { infer: true });
-    if (edition !== 'pro') {
-      if (userCount >= 1) {
-        this.logger.warn(
-          'Blocked registration attempt in AuthService: Community Edition is locked for a single user.',
-        );
-        throw new ForbiddenException(
-          'Registration is disabled. Next-Opportunity Community Edition is configured for a single user.',
-        );
-      }
-    }
-
-    const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
-
-    if (existing) {
-      throw new ConflictException('A user with this email address already exists');
-    }
-
     // Argon2id hash (OWASP recommended memory-hard configuration)
     const passwordHash = await argon2.hash(dto.password, {
       type: argon2.argon2id,
@@ -82,21 +62,48 @@ export class AuthService {
       parallelism: 1,
     });
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: dto.email,
-        passwordHash,
-        role: userCount === 0 ? 'admin' : 'user',
-        profile: {
-          create: {
-            name: dto.name,
+    const executeRegistration = async (tx: Pick<PrismaService, 'user'>) => {
+      const userCount = await tx.user.count();
+      if (edition !== 'pro' && userCount >= 1) {
+        this.logger.warn(
+          'Blocked registration attempt in AuthService: Community Edition is locked for a single user.',
+        );
+        throw new ForbiddenException(
+          'Registration is disabled. Next-Opportunity Community Edition is configured for a single user.',
+        );
+      }
+
+      const existing = await tx.user.findUnique({
+        where: { email: dto.email },
+      });
+
+      if (existing) {
+        throw new ConflictException('A user with this email address already exists');
+      }
+
+      return tx.user.create({
+        data: {
+          email: dto.email,
+          passwordHash,
+          role: userCount === 0 ? 'admin' : 'user',
+          profile: {
+            create: {
+              name: dto.name,
+            },
           },
         },
-      },
-      include: {
-        profile: true,
-      },
-    });
+        include: {
+          profile: true,
+        },
+      });
+    };
+
+    const user =
+      typeof this.prisma.$transaction === 'function'
+        ? await this.prisma.$transaction((tx) => executeRegistration(tx), {
+            isolationLevel: 'Serializable',
+          })
+        : await executeRegistration(this.prisma);
 
     this.logger.log(`New user registered: ${user.email} (${user.id})`);
 
@@ -129,6 +136,11 @@ export class AuthService {
         dto.password,
       );
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Account disabled verification
+    if (user.isActive === false) {
+      throw new UnauthorizedException('User account is deactivated');
     }
 
     // Account lockout verification
@@ -197,6 +209,10 @@ export class AuthService {
 
     if (!storedToken) {
       throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    if (storedToken.user?.isActive === false) {
+      throw new UnauthorizedException('User account is deactivated');
     }
 
     // Token Reuse Detection: If an already revoked token is used, invalidate the entire chain

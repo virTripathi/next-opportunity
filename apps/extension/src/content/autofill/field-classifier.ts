@@ -9,10 +9,52 @@ import type {
 } from '@next-opportunity/shared-types';
 
 const QUESTION_STOP_WORDS = new Set([
-  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'what', 'which', 'who', 'how',
-  'when', 'where', 'why', 'do', 'does', 'did', 'have', 'has', 'had', 'you', 'your', 'in', 'on',
-  'at', 'to', 'for', 'of', 'with', 'and', 'or', 'please', 'share', 'provide', 'enter', 'select',
-  'this', 'that', 'will', 'would', 'can', 'could', 'if', 'about',
+  'a',
+  'an',
+  'the',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'been',
+  'what',
+  'which',
+  'who',
+  'how',
+  'when',
+  'where',
+  'why',
+  'do',
+  'does',
+  'did',
+  'have',
+  'has',
+  'had',
+  'you',
+  'your',
+  'in',
+  'on',
+  'at',
+  'to',
+  'for',
+  'of',
+  'with',
+  'and',
+  'or',
+  'please',
+  'share',
+  'provide',
+  'enter',
+  'select',
+  'this',
+  'that',
+  'will',
+  'would',
+  'can',
+  'could',
+  'if',
+  'about',
 ]);
 
 export function normalizeQuestionKey(questionText: string): string {
@@ -47,7 +89,9 @@ export function matchSavedApplicationAnswer(
   }
 
   const labelNorm = normalizeQuestionKey(field.label);
-  const sectionNorm = field.sectionTitle ? normalizeQuestionKey(`${field.sectionTitle} ${field.label}`) : '';
+  const sectionNorm = field.sectionTitle
+    ? normalizeQuestionKey(`${field.sectionTitle} ${field.label}`)
+    : '';
   if (!labelNorm) return null;
 
   for (const ans of savedAnswers) {
@@ -133,33 +177,94 @@ const AUTOCOMPLETE_SLOT_MAP: Record<string, CanonicalFieldSlot> = {
 };
 
 const ATTRIBUTE_RULES: Array<{ slot: CanonicalFieldSlot; regex: RegExp; confidence: number }> = [
-  { slot: 'firstName', regex: /\b(first.?name|given.?name|fname|legalNameSection_firstName)\b/i, confidence: 0.96 },
-  { slot: 'middleName', regex: /\b(middle.?name|mname|legalNameSection_middleName)\b/i, confidence: 0.95 },
-  { slot: 'lastName', regex: /\b(last.?name|family.?name|surname|lname|legalNameSection_lastName)\b/i, confidence: 0.96 },
+  {
+    slot: 'firstName',
+    regex: /\b(first.?name|given.?name|fname|legalNameSection_firstName)\b/i,
+    confidence: 0.96,
+  },
+  {
+    slot: 'middleName',
+    regex: /\b(middle.?name|mname|legalNameSection_middleName)\b/i,
+    confidence: 0.95,
+  },
+  {
+    slot: 'lastName',
+    regex: /\b(last.?name|family.?name|surname|lname|legalNameSection_lastName)\b/i,
+    confidence: 0.96,
+  },
   { slot: 'preferredName', regex: /\b(preferred.?name)\b/i, confidence: 0.92 },
   { slot: 'fullName', regex: /\b(full.?name|your name|candidate name)\b/i, confidence: 0.9 },
   { slot: 'email', regex: /\b(e-?mail|email.?address)\b/i, confidence: 0.98 },
-  { slot: 'mobilePhone', regex: /\b(mobile|cell|phone.?number|telephone|tel|phone)\b/i, confidence: 0.93 },
+  {
+    slot: 'mobilePhone',
+    regex: /\b(mobile|cell|phone.?number|telephone|tel|phone)\b/i,
+    confidence: 0.93,
+  },
   { slot: 'homePhone', regex: /\b(home.?phone|landline)\b/i, confidence: 0.94 },
-  { slot: 'addressLine1', regex: /\b(address.?line.?1|street.?address|addressSection_addressLine1)\b|^address$/i, confidence: 0.94 },
-  { slot: 'addressLine2', regex: /\b(address.?line.?2|apt|suite|unit|addressSection_addressLine2)\b/i, confidence: 0.94 },
-  { slot: 'locationCombined', regex: /\b(current.?location|city.?and.?country|city,?\s*country|where.?are.?you.?located)\b/i, confidence: 0.93 },
+  {
+    slot: 'addressLine1',
+    regex: /\b(address.?line.?1|street.?address|addressSection_addressLine1)\b|^address$/i,
+    confidence: 0.94,
+  },
+  {
+    slot: 'addressLine2',
+    regex: /\b(address.?line.?2|apt|suite|unit|addressSection_addressLine2)\b/i,
+    confidence: 0.94,
+  },
+  {
+    slot: 'locationCombined',
+    regex: /\b(current.?location|city.?and.?country|city,?\s*country|where.?are.?you.?located)\b/i,
+    confidence: 0.93,
+  },
   { slot: 'city', regex: /\b(city|town|addressSection_city)\b/i, confidence: 0.93 },
-  { slot: 'stateProvince', regex: /\b(state|province|region|addressSection_countryRegion)\b/i, confidence: 0.91 },
-  { slot: 'postalCode', regex: /\b(zip|postal.?code|pin.?code|postcode|addressSection_postalCode)\b/i, confidence: 0.95 },
+  {
+    slot: 'stateProvince',
+    regex: /\b(state|province|region|addressSection_countryRegion)\b/i,
+    confidence: 0.91,
+  },
+  {
+    slot: 'postalCode',
+    regex: /\b(zip|postal.?code|pin.?code|postcode|addressSection_postalCode)\b/i,
+    confidence: 0.95,
+  },
   { slot: 'country', regex: /\b(country|countryDropdown)\b/i, confidence: 0.93 },
   { slot: 'linkedinUrl', regex: /\b(linkedin)\b/i, confidence: 0.97 },
   { slot: 'githubUrl', regex: /\b(github)\b/i, confidence: 0.97 },
-  { slot: 'portfolioUrl', regex: /\b(portfolio|personal.?website|website|homepage)\b/i, confidence: 0.88 },
+  {
+    slot: 'portfolioUrl',
+    regex: /\b(portfolio|personal.?website|website|homepage)\b/i,
+    confidence: 0.88,
+  },
   { slot: 'currentTitle', regex: /\b(current.?(job.?)?title|current.?role)\b/i, confidence: 0.88 },
   { slot: 'currentCompany', regex: /\b(current.?company|current.?employer)\b/i, confidence: 0.88 },
-  { slot: 'yearsOfExperience', regex: /\b(years?.?(of)?.?experience|experience.?in.?years|total.?experience)\b/i, confidence: 0.9 },
+  {
+    slot: 'yearsOfExperience',
+    regex: /\b(years?.?(of)?.?experience|experience.?in.?years|total.?experience)\b/i,
+    confidence: 0.9,
+  },
   { slot: 'noticePeriodDays', regex: /\b(notice.?period)\b/i, confidence: 0.92 },
-  { slot: 'earliestStartDate', regex: /\b(earliest.?start|available.?start|start.?date|date.?available|available.?date)\b/i, confidence: 0.86 },
+  {
+    slot: 'earliestStartDate',
+    regex: /\b(earliest.?start|available.?start|start.?date|date.?available|available.?date)\b/i,
+    confidence: 0.86,
+  },
   { slot: 'salaryCurrency', regex: /\b(currency)\b/i, confidence: 0.9 },
-  { slot: 'salaryFrequency', regex: /\b(frequency|pay.?period|compensation.?period)\b/i, confidence: 0.9 },
-  { slot: 'salaryExpectation', regex: /\b(salary.?expectation|expected.?(salary|compensation|pay)|desired.?(salary|pay|compensation)|compensation.?expectation)\b/i, confidence: 0.9 },
-  { slot: 'openToRelocation', regex: /\b(open to relocat|willing to relocate)\b/i, confidence: 0.9 },
+  {
+    slot: 'salaryFrequency',
+    regex: /\b(frequency|pay.?period|compensation.?period)\b/i,
+    confidence: 0.9,
+  },
+  {
+    slot: 'salaryExpectation',
+    regex:
+      /\b(salary.?expectation|expected.?(salary|compensation|pay)|desired.?(salary|pay|compensation)|compensation.?expectation)\b/i,
+    confidence: 0.9,
+  },
+  {
+    slot: 'openToRelocation',
+    regex: /\b(open to relocat|willing to relocate)\b/i,
+    confidence: 0.9,
+  },
   { slot: 'citizenship', regex: /\b(citizenship|nationality)\b/i, confidence: 0.89 },
   { slot: 'eeoGender', regex: /\b(gender|sex)\b/i, confidence: 0.94 },
   { slot: 'eeoVeteran', regex: /\b(veteran)\b/i, confidence: 0.94 },
@@ -170,7 +275,10 @@ export function classifyFieldSlot(field: ScannedFormField): {
   slot: CanonicalFieldSlot | null;
   confidence: number;
 } {
-  if (field.safetyCategory === 'sensitive_blocked' || field.safetyCategory === 'legal_declaration') {
+  if (
+    field.safetyCategory === 'sensitive_blocked' ||
+    field.safetyCategory === 'legal_declaration'
+  ) {
     return { slot: null, confidence: 0 };
   }
 
@@ -216,10 +324,18 @@ export function classifyFieldSlot(field: ScannedFormField): {
   if (/\b(right to work|work without (visa )?sponsorship)\b/i.test(descriptor)) {
     return { slot: 'workAuthorized', confidence: 0.94 };
   }
-  if (/\b(require.?(visa.?)?sponsorship|need.?(visa.?)?sponsorship|visa.?sponsorship)\b/i.test(descriptor)) {
+  if (
+    /\b(require.?(visa.?)?sponsorship|need.?(visa.?)?sponsorship|visa.?sponsorship)\b/i.test(
+      descriptor,
+    )
+  ) {
     return { slot: 'needsVisaSponsorship', confidence: 0.94 };
   }
-  if (/\b(authorized to work|authorization to (legally )?work|legally (authorized|eligible) to work)\b/i.test(descriptor)) {
+  if (
+    /\b(authorized to work|authorization to (legally )?work|legally (authorized|eligible) to work)\b/i.test(
+      descriptor,
+    )
+  ) {
     return { slot: 'workAuthorized', confidence: 0.93 };
   }
 
@@ -388,9 +504,7 @@ function resolveSlotValue(
               mimeType: bundle.resumes[0].mimeType,
             }
           : null);
-      return preferred
-        ? { value: preferred.id, sourceLabel: `CV (${preferred.fileName})` }
-        : null;
+      return preferred ? { value: preferred.id, sourceLabel: `CV (${preferred.fileName})` } : null;
     }
     case 'linkedinUrl':
       return ap.linkedinUrl ? { value: ap.linkedinUrl, sourceLabel: 'Autofill Profile' } : null;
@@ -399,9 +513,13 @@ function resolveSlotValue(
     case 'portfolioUrl':
       return ap.portfolioUrl ? { value: ap.portfolioUrl, sourceLabel: 'Autofill Profile' } : null;
     case 'currentTitle':
-      return currentRole?.title ? { value: currentRole.title, sourceLabel: 'Work Experience' } : null;
+      return currentRole?.title
+        ? { value: currentRole.title, sourceLabel: 'Work Experience' }
+        : null;
     case 'currentCompany':
-      return currentRole?.company ? { value: currentRole.company, sourceLabel: 'Work Experience' } : null;
+      return currentRole?.company
+        ? { value: currentRole.company, sourceLabel: 'Work Experience' }
+        : null;
     case 'yearsOfExperience': {
       const yrs = computeYearsOfExperience(bundle.experiences);
       return yrs ? { value: yrs, sourceLabel: 'Work Experience' } : null;
@@ -438,7 +556,10 @@ function resolveSlotValue(
         const period = (ap.salaryPeriod || 'annual').toLowerCase();
         if (/(per month|monthly|\/\s*mo)/i.test(periodLabel) && period === 'annual') {
           val = Math.round(val / 12);
-        } else if (/(per annum|per year|annual|yearly|ctc)/i.test(periodLabel) && period === 'monthly') {
+        } else if (
+          /(per annum|per year|annual|yearly|ctc)/i.test(periodLabel) &&
+          period === 'monthly'
+        ) {
           val = Math.round(val * 12);
         }
         return { value: String(val), sourceLabel: 'Autofill Profile' };
@@ -472,7 +593,9 @@ function resolveSlotValue(
         sourceLabel: 'Relocation Preferences',
       };
     case 'citizenship':
-      return bundle.citizenship ? { value: bundle.citizenship, sourceLabel: 'Candidate Profile' } : null;
+      return bundle.citizenship
+        ? { value: bundle.citizenship, sourceLabel: 'Candidate Profile' }
+        : null;
     case 'eeoGender':
       return ap.eeoPreferences?.gender
         ? { value: ap.eeoPreferences.gender, sourceLabel: 'Saved EEO Preference' }
@@ -495,7 +618,10 @@ export function buildDeterministicProposals(
   bundle: AutofillProfileBundle<Date | string>,
 ): AutofillProposalItem[] {
   return classifiedFields.map((field) => {
-    if (field.safetyCategory === 'legal_declaration' || field.safetyCategory === 'sensitive_blocked') {
+    if (
+      field.safetyCategory === 'legal_declaration' ||
+      field.safetyCategory === 'sensitive_blocked'
+    ) {
       return {
         fieldKey: field.fieldKey,
         frameId: field.frameId,
@@ -519,16 +645,21 @@ export function buildDeterministicProposals(
 
     const resolvedOptions: ScannedFieldOption[] | undefined =
       field.canonicalSlot === 'resumeFile'
-        ? (bundle.resumes && bundle.resumes.length > 0
-            ? bundle.resumes.map((r) => ({
-                value: r.id,
-                label: r.targetRole
-                  ? `${r.title} (${r.targetRole})${r.isPrimary ? ' [Primary]' : ''}`
-                  : `${r.fileName}${r.isPrimary ? ' [Primary]' : ''}`,
-              }))
-            : bundle.primaryResume
-              ? [{ value: bundle.primaryResume.id, label: `${bundle.primaryResume.fileName} [Primary]` }]
-              : undefined)
+        ? bundle.resumes && bundle.resumes.length > 0
+          ? bundle.resumes.map((r) => ({
+              value: r.id,
+              label: r.targetRole
+                ? `${r.title} (${r.targetRole})${r.isPrimary ? ' [Primary]' : ''}`
+                : `${r.fileName}${r.isPrimary ? ' [Primary]' : ''}`,
+            }))
+          : bundle.primaryResume
+            ? [
+                {
+                  value: bundle.primaryResume.id,
+                  label: `${bundle.primaryResume.fileName} [Primary]`,
+                },
+              ]
+            : undefined
         : field.options;
 
     const resolved = field.canonicalSlot
@@ -538,7 +669,7 @@ export function buildDeterministicProposals(
       const savedMatch = matchSavedApplicationAnswer(field, bundle.savedAnswers);
       if (savedMatch) {
         const alignedSaved = alignProposedValueWithOptions(
-          field.canonicalSlot || 'text' as any,
+          field.canonicalSlot || ('text' as any),
           savedMatch.answer.answerText,
           resolvedOptions,
         );
@@ -555,9 +686,7 @@ export function buildDeterministicProposals(
           proposedValue: alignedSaved,
           confidenceTier: savedTier,
           sourceLabel:
-            savedMatch.matchKind === 'exact'
-              ? 'Saved Q&A Bank'
-              : 'Saved Q&A (Similar — review)',
+            savedMatch.matchKind === 'exact' ? 'Saved Q&A Bank' : 'Saved Q&A (Similar — review)',
           suggestionOrigin: 'saved_answer',
           editable: true,
           selectedForFill: alignedSaved.trim().length > 0,
@@ -576,7 +705,10 @@ export function buildDeterministicProposals(
         safetyCategory: field.safetyCategory,
         proposedValue: '',
         confidenceTier: 'LOW' as ConfidenceTier,
-        sourceLabel: field.safetyCategory === 'eeo_demographic' ? 'Optional EEO unset' : 'No saved profile data',
+        sourceLabel:
+          field.safetyCategory === 'eeo_demographic'
+            ? 'Optional EEO unset'
+            : 'No saved profile data',
         editable: true,
         selectedForFill: false,
         options: resolvedOptions,

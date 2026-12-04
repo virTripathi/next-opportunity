@@ -11,12 +11,26 @@ export class EncryptionUtil {
   private static readonly IV_LENGTH = 12; // 96 bits for GCM
   private static readonly AUTH_TAG_LENGTH = 16; // 128 bits
   private static readonly SCRYPT_SALT = 'next-opportunity-crypto-salt-v1';
+  private static readonly KEY_CACHE_LIMIT = 32;
+  private static readonly keyCache = new Map<string, Buffer>();
 
   /**
-   * Derives a deterministic 32-byte key from the secret using scrypt (recommended by OWASP).
+   * Derives a deterministic 32-byte key from the secret using scrypt (memoized to prevent event-loop blocking).
    */
   private static deriveKey(secret: string): Buffer {
-    return crypto.scryptSync(secret, this.SCRYPT_SALT, 32);
+    const cached = this.keyCache.get(secret);
+    if (cached) {
+      return cached;
+    }
+    const derived = crypto.scryptSync(secret, this.SCRYPT_SALT, 32);
+    if (this.keyCache.size >= this.KEY_CACHE_LIMIT) {
+      const oldestKey = this.keyCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.keyCache.delete(oldestKey);
+      }
+    }
+    this.keyCache.set(secret, derived);
+    return derived;
   }
 
   /**

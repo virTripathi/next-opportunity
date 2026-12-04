@@ -153,8 +153,10 @@ export interface UpsertApplicationAnswerPersistenceItem {
   company?: string | null;
 }
 
-export interface AutofillProfilePersistenceInput
-  extends Omit<UpsertAutofillProfileInput, 'eeoPreferences' | 'workAuthByCountry' | 'earliestStartDate'> {
+export interface AutofillProfilePersistenceInput extends Omit<
+  UpsertAutofillProfileInput,
+  'eeoPreferences' | 'workAuthByCountry' | 'earliestStartDate'
+> {
   earliestStartDate: Date | null;
   workAuthByCountry: string;
   eeoEncrypted: string | null;
@@ -162,7 +164,10 @@ export interface AutofillProfilePersistenceInput
 
 export abstract class AutofillRepository {
   abstract findUserAggregate(userId: string): Promise<StoredUserAutofillAggregate['user']>;
-  abstract upsertAutofillProfile(userId: string, data: AutofillProfilePersistenceInput): Promise<unknown>;
+  abstract upsertAutofillProfile(
+    userId: string,
+    data: AutofillProfilePersistenceInput,
+  ): Promise<unknown>;
   abstract createEducation(userId: string, data: CreateEducationInput): Promise<unknown>;
   abstract updateEducation(id: string, data: UpdateEducationInput): Promise<unknown>;
   abstract deleteEducation(id: string): Promise<void>;

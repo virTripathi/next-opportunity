@@ -86,7 +86,10 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
       p.proposedChecked === undefined,
   );
   const needsInputCount = draftProposals.filter(
-    (p) => p.confidenceTier !== 'BLOCKED' && p.proposedValue.trim().length === 0 && p.proposedChecked === undefined,
+    (p) =>
+      p.confidenceTier !== 'BLOCKED' &&
+      p.proposedValue.trim().length === 0 &&
+      p.proposedChecked === undefined,
   ).length;
   const blockedCount = draftProposals.filter((p) => p.confidenceTier === 'BLOCKED').length;
 
@@ -141,7 +144,9 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
     if (!tabId || typeof chrome === 'undefined' || !chrome.runtime) return;
     if (unresolvedFields.length === 0) return;
 
-    const selectedResumeId = draftProposals.find((p) => p.canonicalSlot === 'resumeFile')?.proposedValue;
+    const selectedResumeId = draftProposals.find(
+      (p) => p.canonicalSlot === 'resumeFile',
+    )?.proposedValue;
     setAiDrafting(true);
     setAiError(null);
 
@@ -197,7 +202,9 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
         );
 
         if (answeredCount > 0) {
-          onToast(`AI drafted ${answeredCount} field(s) using CV & preferences (${res.data.provider})`);
+          onToast(
+            `AI drafted ${answeredCount} field(s) using CV & preferences (${res.data.provider})`,
+          );
         } else {
           onToast('AI found no additional profile facts to fill remaining fields.');
         }
@@ -294,7 +301,9 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
         const runtimeErr = chrome.runtime.lastError?.message;
         setSavingAnswers(false);
         if (!runtimeErr && res?.success) {
-          onToast(`Saved ${res.data?.savedCount ?? valid.length} answer(s) for future applications`);
+          onToast(
+            `Saved ${res.data?.savedCount ?? valid.length} answer(s) for future applications`,
+          );
           setPendingDrafts([]);
         } else {
           onToast(runtimeErr || res?.error || 'Failed to save answers to Q&A bank');
@@ -331,7 +340,8 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
           </button>
         </div>
         <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: 0 }}>
-          Save these submitted answers to your Q&amp;A bank so similar questions autofill automatically next time.
+          Save these submitted answers to your Q&amp;A bank so similar questions autofill
+          automatically next time.
         </p>
         <div className="af-field-list">
           {pendingDrafts.map((item) => (
@@ -356,7 +366,9 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
                 onChange={(e) => {
                   const next = e.target.value;
                   setPendingDrafts((prev) =>
-                    prev.map((p) => (p.fieldKey === item.fieldKey ? { ...p, answerText: next } : p)),
+                    prev.map((p) =>
+                      p.fieldKey === item.fieldKey ? { ...p, answerText: next } : p,
+                    ),
                   );
                 }}
               />
@@ -438,7 +450,8 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
             <span>No Job Application Form Detected</span>
           </div>
           <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>
-            Autofill stays dormant on non-job pages to protect your data and avoid unnecessary calls.
+            Autofill stays dormant on non-job pages to protect your data and avoid unnecessary
+            calls.
           </p>
           <button
             className="btn-secondary"

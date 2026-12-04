@@ -80,10 +80,18 @@ export class UpdatePreferencesPayloadDto implements UpdatePreferencesDto {
   @ApiPropertyOptional({ example: ['Berlin', 'Remote'], type: [String] })
   locations?: string[];
 
-  @ApiPropertyOptional({ example: ['remote', 'hybrid'], enum: ['remote', 'hybrid', 'onsite', 'any'], isArray: true })
+  @ApiPropertyOptional({
+    example: ['remote', 'hybrid'],
+    enum: ['remote', 'hybrid', 'onsite', 'any'],
+    isArray: true,
+  })
   workModes?: WorkMode[];
 
-  @ApiPropertyOptional({ example: ['senior', 'lead'], enum: ['entry', 'mid', 'senior', 'lead', 'any'], isArray: true })
+  @ApiPropertyOptional({
+    example: ['senior', 'lead'],
+    enum: ['entry', 'mid', 'senior', 'lead', 'any'],
+    isArray: true,
+  })
   seniority?: Seniority[];
 
   @ApiPropertyOptional({ example: ['Unwanted Corp'], type: [String] })

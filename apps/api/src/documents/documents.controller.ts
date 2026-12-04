@@ -32,6 +32,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { DocumentsService } from './documents.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { PdfParserService } from './extraction/pdf-parser.service';
+import { GmailOAuthService } from '../outreach/services/gmail-oauth.service';
 import {
   CreateDocumentDto,
   CreateDocumentSchema,
@@ -81,14 +82,19 @@ const MAX_DOCUMENT_FILE_SIZE = 10 * 1024 * 1024;
  */
 function isAllowedRedirectUrl(targetUrl: string): boolean {
   try {
-    if (targetUrl.startsWith('/') && !targetUrl.startsWith('//')) {
-      return true;
+    // Allow strictly relative app paths (e.g. '/', '/dashboard'), reject '//evil.com' and '/\evil.com'
+    if (targetUrl.startsWith('/')) {
+      return /^\/(?:[^/\\]|$)/.test(targetUrl);
     }
     const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
     if (
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1' ||
-      parsed.hostname.endsWith('.localhost')
+      process.env.NODE_ENV !== 'production' &&
+      (parsed.hostname === 'localhost' ||
+        parsed.hostname === '127.0.0.1' ||
+        parsed.hostname.endsWith('.localhost'))
     ) {
       return true;
     }
@@ -99,9 +105,32 @@ function isAllowedRedirectUrl(targetUrl: string): boolean {
         return true;
       }
     }
+    const corsOrigins = (process.env.CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const origin of corsOrigins) {
+      try {
+        if (parsed.origin === new URL(origin).origin) {
+          return true;
+        }
+      } catch {
+        // Ignore malformed entry
+      }
+    }
     return false;
   } catch {
     return false;
+  }
+}
+
+function assertTrustedRedirectUri(redirectUri?: string): void {
+  if (!redirectUri) {
+    return;
+  }
+  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  if (!configured || redirectUri !== configured) {
+    throw new BadRequestException('Untrusted OAuth redirectUri parameter');
   }
 }
 
@@ -113,6 +142,7 @@ export class DocumentsController {
     private readonly documentsService: DocumentsService,
     private readonly storageRegistry: StorageProviderRegistry,
     @Optional() private readonly pdfParser?: PdfParserService,
+    @Optional() private readonly gmailOAuthService?: GmailOAuthService,
   ) {}
 
   @Post('create')
@@ -258,6 +288,23 @@ export class DocumentsController {
     };
   }
 
+  @Get('storage-accounts')
+  @ApiOperation({
+    summary: 'List connected storage accounts',
+    description:
+      'Returns registered storage accounts for candidate without exposing encrypted secret keys.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'List of connected storage accounts',
+    type: StorageAccountResponseDto,
+    isArray: true,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async listStorageAccounts(@CurrentUser('id') userId: string) {
+    return this.documentsService.listStorageAccounts(userId);
+  }
+
   @Get('google/auth-url')
   @ApiOperation({
     summary: 'Generate Google OAuth authorization URL',
@@ -285,6 +332,7 @@ export class DocumentsController {
     @Query('returnUrl') returnUrl?: string,
     @Query('redirectUri') redirectUri?: string,
   ) {
+    assertTrustedRedirectUri(redirectUri);
     const url = await this.documentsService.getGoogleAuthUrl(userId, returnUrl, redirectUri);
     return { url };
   }
@@ -322,17 +370,20 @@ export class DocumentsController {
       throw new BadRequestException('Authorization code is required in Google OAuth callback');
     }
 
-    let userId = currentUserId;
-    let returnUrl: string | undefined;
+    assertTrustedRedirectUri(redirectUri);
 
-    if (state) {
-      const decrypted = this.documentsService.decryptOAuthState(state);
-      if (!decrypted) {
-        throw new BadRequestException('Invalid or expired OAuth state parameter');
-      }
-      if (decrypted.userId) userId = decrypted.userId;
-      if (decrypted.returnUrl) returnUrl = decrypted.returnUrl;
+    if (!state) {
+      throw new BadRequestException('OAuth state parameter is required');
     }
+
+    const decrypted = this.documentsService.decryptOAuthState(state);
+    if (!decrypted) {
+      throw new BadRequestException('Invalid or expired OAuth state parameter');
+    }
+
+    const userId = decrypted.userId ?? currentUserId;
+    let returnUrl = decrypted.returnUrl;
+    const purpose = (decrypted as { purpose?: 'google_drive' | 'google_gmail' }).purpose;
 
     // Fallback: If returnUrl is missing, resolve from referer header or default to frontend origin
     if (!returnUrl) {
@@ -344,15 +395,22 @@ export class DocumentsController {
           returnUrl = String(referer);
         }
       } else {
-        returnUrl = 'http://localhost:5174';
+        returnUrl = process.env.FRONTEND_URL || 'http://localhost:5174';
       }
     }
 
     if (!userId) {
-      throw new UnauthorizedException('Authentication required to link Google Drive');
+      throw new UnauthorizedException('Authentication required to link Google account');
     }
 
-    await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
+    if (purpose === 'google_gmail') {
+      if (!this.gmailOAuthService) {
+        throw new BadRequestException('Gmail OAuth service is unavailable');
+      }
+      await this.gmailOAuthService.handleCallback(userId, code, redirectUri);
+    } else {
+      await this.documentsService.handleGoogleOAuthCallback(userId, code, redirectUri);
+    }
 
     // OWASP A01: Defend against Open Redirect by validating returnUrl against trusted origins
     const safeTargetUrl =
@@ -362,7 +420,10 @@ export class DocumentsController {
 
     try {
       const target = new URL(safeTargetUrl);
-      target.searchParams.set('drive_connected', 'true');
+      target.searchParams.set(
+        purpose === 'google_gmail' ? 'gmail_connected' : 'drive_connected',
+        'true',
+      );
       return res.redirect(target.toString());
     } catch {
       return res.redirect(safeTargetUrl);
@@ -608,23 +669,6 @@ export class DocumentsController {
   async saveStorageAccount(@Body() body: SaveStorageAccountDto, @CurrentUser('id') userId: string) {
     const validated = SaveStorageAccountSchema.parse(body);
     return this.documentsService.saveStorageAccount(userId, validated);
-  }
-
-  @Get('storage-accounts')
-  @ApiOperation({
-    summary: 'List connected storage accounts',
-    description:
-      'Returns registered storage accounts for candidate without exposing encrypted secret keys.',
-  })
-  @ApiStandardResponse({
-    status: HttpStatus.OK,
-    description: 'List of connected storage accounts',
-    type: StorageAccountResponseDto,
-    isArray: true,
-  })
-  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
-  async listStorageAccounts(@CurrentUser('id') userId: string) {
-    return this.documentsService.listStorageAccounts(userId);
   }
 
   @Delete('storage-accounts/:provider')

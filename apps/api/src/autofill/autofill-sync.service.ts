@@ -80,7 +80,11 @@ export class AutofillSyncService {
     const existingAf = user.autofillProfile;
     const updatedAutofillFields: string[] = [];
 
-    const pickMissing = <T>(current: T | null | undefined, incoming: T | null | undefined, key: string): T | null => {
+    const pickMissing = <T>(
+      current: T | null | undefined,
+      incoming: T | null | undefined,
+      key: string,
+    ): T | null => {
       const hasCurrent =
         current !== null &&
         current !== undefined &&
@@ -100,9 +104,7 @@ export class AutofillSyncService {
     const parsedLocation =
       contact?.city || contact?.countryCode
         ? { city: contact.city, countryCode: contact.countryCode }
-        : parseLocationCityAndCountry(
-            extracted.experiences.find((e) => e.location)?.location,
-          );
+        : parseLocationCityAndCountry(extracted.experiences.find((e) => e.location)?.location);
 
     const parsedComp = parseCompensationSummary(
       contact?.targetCompensation || user.profile?.targetCompensation,
@@ -134,7 +136,11 @@ export class AutofillSyncService {
       addressLine1: existingAf?.addressLine1 ?? null,
       addressLine2: existingAf?.addressLine2 ?? null,
       city: pickMissing(existingAf?.city, parsedLocation.city, 'city'),
-      stateProvince: pickMissing(existingAf?.stateProvince, contact?.stateProvince, 'stateProvince'),
+      stateProvince: pickMissing(
+        existingAf?.stateProvince,
+        contact?.stateProvince,
+        'stateProvince',
+      ),
       postalCode: pickMissing(existingAf?.postalCode, contact?.postalCode, 'postalCode'),
       countryCode: pickMissing(existingAf?.countryCode, parsedLocation.countryCode, 'countryCode'),
       linkedinUrl: pickMissing(existingAf?.linkedinUrl, contact?.linkedinUrl, 'linkedinUrl'),
@@ -206,9 +212,7 @@ export class AutofillSyncService {
     }
 
     // Deduplicated Certifications
-    const existingCertKeys = new Set(
-      user.certifications.map((c) => c.name.trim().toLowerCase()),
-    );
+    const existingCertKeys = new Set(user.certifications.map((c) => c.name.trim().toLowerCase()));
     let addedCertifications = 0;
     for (const cert of extracted.certifications ?? []) {
       const key = cert.name.trim().toLowerCase();
@@ -227,9 +231,7 @@ export class AutofillSyncService {
     }
 
     // Deduplicated Languages
-    const existingLangKeys = new Set(
-      user.languages.map((l) => l.language.trim().toLowerCase()),
-    );
+    const existingLangKeys = new Set(user.languages.map((l) => l.language.trim().toLowerCase()));
     let addedLanguages = 0;
     for (const lang of extracted.languages ?? []) {
       const key = lang.language.trim().toLowerCase();
@@ -339,8 +341,7 @@ export class AutofillSyncService {
         excludedKeywords: profile.excludedKeywords ?? [],
         currentCompensation:
           profile.currentCompensation || contact?.currentCompensation || undefined,
-        targetCompensation:
-          profile.targetCompensation || contact?.targetCompensation || undefined,
+        targetCompensation: profile.targetCompensation || contact?.targetCompensation || undefined,
       });
 
       const prefLocs = [...(prefs.locations ?? [])];

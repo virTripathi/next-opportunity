@@ -83,7 +83,8 @@ describe('AutofillAiService', () => {
         startDate: new Date('2022-01-01'),
         endDate: null,
         isCurrent: true,
-        summary: 'Automated code review and incident triage workflows using structured LLM pipelines.',
+        summary:
+          'Automated code review and incident triage workflows using structured LLM pipelines.',
         skills: JSON.stringify(['TypeScript', 'NestJS']),
         notes: 'Built internal copilot saving 6h/week per squad.',
         projectUrl: null,
@@ -98,7 +99,8 @@ describe('AutofillAiService', () => {
         fileName: 'Virat_CV.pdf',
         mimeType: 'application/pdf',
         isPrimary: true,
-        extractedText: 'Virat Tripathi\nvirat@example.com | +91 9876543210\nBuilt TypeScript AI triage bots.',
+        extractedText:
+          'Virat Tripathi\nvirat@example.com | +91 9876543210\nBuilt TypeScript AI triage bots.',
       },
     ],
     applicationAnswers: [],
@@ -122,7 +124,9 @@ describe('AutofillAiService', () => {
 
     await expect(
       service.suggestFields('user-1', {
-        fields: [{ fieldKey: 'f1', label: 'How do you use AI?', controlKind: 'textarea', required: true }],
+        fields: [
+          { fieldKey: 'f1', label: 'How do you use AI?', controlKind: 'textarea', required: true },
+        ],
       }),
     ).rejects.toThrow(ServiceUnavailableException);
     expect(harness.generateStructured).not.toHaveBeenCalled();

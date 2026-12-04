@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import type { SearchPreferences } from '@next-opportunity/shared-types';
 import { PreferencesRepository } from './preferences.repository';
 import { SearchPreferencesSchema, UpdatePreferencesSchema } from './dto/preferences.dto';
@@ -15,6 +15,9 @@ export class PreferencesService {
   }
 
   async findOrCreateForUser(userId: string): Promise<SearchPreferences<Date>> {
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user ID is required');
+    }
     if (this.preferencesRepository.findOrCreateForUser) {
       return this.preferencesRepository.findOrCreateForUser(userId);
     }

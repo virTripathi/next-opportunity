@@ -63,9 +63,7 @@ export function scanFrameForAutofill(
   return { gate, fields: classified, proposals };
 }
 
-export function markFrameProposalOrigins(
-  origins: Record<string, AutofillSuggestionOrigin>,
-): void {
+export function markFrameProposalOrigins(origins: Record<string, AutofillSuggestionOrigin>): void {
   for (const [key, origin] of Object.entries(origins)) {
     cachedOriginMap.set(key, origin);
   }

@@ -1,4 +1,5 @@
 export * from './api';
+export { isSafeHttpUrl, HttpUrlSchema } from './api';
 export * from './auth';
 export * from './profile';
 export * from './documents';
@@ -8,3 +9,4 @@ export * from './system';
 export * from './extension';
 export * from './switch';
 export * from './autofill';
+export * from './outreach';

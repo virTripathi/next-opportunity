@@ -12,6 +12,7 @@ import { StrictJwtAuthGuard } from './guards/strict-jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { ResourceOwnershipGuard } from './guards/resource-ownership.guard';
 import { RegistrationGuard } from './guards/registration.guard';
+import { CsrfOriginGuard } from './guards/csrf-origin.guard';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { RegistrationGuard } from './guards/registration.guard';
     RolesGuard,
     ResourceOwnershipGuard,
     RegistrationGuard,
+    CsrfOriginGuard,
   ],
   exports: [
     AuthService,
@@ -45,6 +47,7 @@ import { RegistrationGuard } from './guards/registration.guard';
     RolesGuard,
     ResourceOwnershipGuard,
     RegistrationGuard,
+    CsrfOriginGuard,
     JwtModule,
   ],
 })

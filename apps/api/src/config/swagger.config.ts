@@ -46,6 +46,22 @@ export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
       'Search & Ranking',
       'Job discovery execution, persisted job feeds, and background LLM ranking queue',
     )
+    .addTag(
+      'Preferences',
+      'Candidate search criteria, exclusions, and configurable ranking weights',
+    )
+    .addTag(
+      'Jobs',
+      'Chrome extension job ingestion, missed-job reporting, feedback, application tracking, and pitch tailoring',
+    )
+    .addTag(
+      'Outreach',
+      'Gmail OAuth integration, outreach pipelines, referral drafts, and network connections',
+    )
+    .addTag(
+      'Autofill',
+      'Deterministic candidate autofill profiles, credentials, reusable answers, and AI field suggestions',
+    )
     .addTag('Health', 'Diagnostic and connectivity health check probes')
     .build();
 

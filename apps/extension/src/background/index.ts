@@ -6,15 +6,23 @@ import {
   AutofillProposalItem,
   AutofillSuggestionOrigin,
   BatchSaveApplicationAnswersInput,
+  BindOutreachTargetRequest,
   ExtensionJobDetectionResult,
   ExtensionIngestResponse,
+  ExtensionProfileDetectionResult,
   ExtractedJobData,
+  ExtractedProfileData,
   FillExecutionReport,
   FillFieldInstruction,
   JobContextBreadcrumb,
   JobFormGateResult,
+  OutreachTargetRecord,
   PendingSubmitSavePayload,
+  ResolveProfileResponse,
+  UpdateOutreachTargetRequest,
 } from '@next-opportunity/shared-types';
+
+import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY } from '../utils/config';
 
 export type TabPipelineStatus =
   'idle' | 'detecting' | 'detected' | 'not_job' | 'ranking' | 'completed' | 'error';
@@ -34,6 +42,9 @@ export interface TabSessionState {
   url?: string;
   status: TabPipelineStatus;
   detection: ExtensionJobDetectionResult | null;
+  profileDetection?: ExtensionProfileDetectionResult | null;
+  outreachResolve?: ResolveProfileResponse | null;
+  outreachError?: string | null;
   saveResult: ExtensionIngestResponse | null;
   isFromDb?: boolean;
   error: string | null;
@@ -43,9 +54,6 @@ export interface TabSessionState {
   autofill?: TabAutofillState;
 }
 
-const DEFAULT_API_URL = 'http://localhost:3000';
-const DEFAULT_EXTENSION_KEY = 'dev-extension-key-32chars-min-security!';
-
 async function getExtensionHeaders(
   extraHeaders: Record<string, string> = {},
 ): Promise<Record<string, string>> {
@@ -53,9 +61,10 @@ async function getExtensionHeaders(
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     stored = await chrome.storage.local.get(['accessToken', 'extensionApiKey']);
   }
+  const extensionKey = (stored.extensionApiKey || DEFAULT_EXTENSION_KEY || '').trim();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'x-extension-key': stored.extensionApiKey || DEFAULT_EXTENSION_KEY,
+    ...(extensionKey ? { 'x-extension-key': extensionKey } : {}),
     ...extraHeaders,
   };
   if (stored.accessToken && !headers['Authorization']) {
@@ -127,7 +136,6 @@ export async function clearTabState(tabId: number): Promise<void> {
   });
 }
 
-// Enable Chrome Side Panel API behavior to open sidepanel on action click
 if (typeof chrome !== 'undefined' && chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
   chrome.sidePanel
     .setPanelBehavior({ openPanelOnActionClick: true })
@@ -136,18 +144,16 @@ if (typeof chrome !== 'undefined' && chrome.sidePanel && chrome.sidePanel.setPan
 
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onInstalled) {
   chrome.runtime.onInstalled.addListener(async () => {
-    // Set default settings
     const current = await chrome.storage.local.get(['apiUrl', 'extensionApiKey']);
     if (!current.apiUrl) {
       await chrome.storage.local.set({ apiUrl: DEFAULT_API_URL });
     }
-    if (!current.extensionApiKey) {
+    if (!current.extensionApiKey && DEFAULT_EXTENSION_KEY) {
       await chrome.storage.local.set({ extensionApiKey: DEFAULT_EXTENSION_KEY });
     }
   });
 }
 
-// Clean up tab state when tab is closed
 if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved) {
   chrome.tabs.onRemoved.addListener((tabId) => {
     clearTabState(tabId);
@@ -287,18 +293,26 @@ async function requestAutofillApiJson<T = any>(path: string, init: RequestInit =
  * Fetches extended autofill profile bundle strictly via Bearer JWT
  * (never falls back to x-extension-key).
  */
-async function fetchAutofillProfileBundle(forceRefresh = false): Promise<AutofillProfileBundle<string>> {
+async function fetchAutofillProfileBundle(
+  forceRefresh = false,
+): Promise<AutofillProfileBundle<string>> {
   const session = getSessionStorage();
   if (!forceRefresh && session) {
     const cached = await new Promise<AutofillProfileBundle<string> | null>((resolve) => {
-      session.get(['autofill_profile_bundle'], (res) => resolve(res?.autofill_profile_bundle || null));
+      session.get(['autofill_profile_bundle'], (res) =>
+        resolve(res?.autofill_profile_bundle || null),
+      );
     });
     if (cached) return cached;
   }
 
-  const bundle = await requestAutofillApiJson<AutofillProfileBundle<string>>('/autofill/profile-bundle');
+  const bundle = await requestAutofillApiJson<AutofillProfileBundle<string>>(
+    '/autofill/profile-bundle',
+  );
   if (session) {
-    await new Promise<void>((resolve) => session.set({ autofill_profile_bundle: bundle }, () => resolve()));
+    await new Promise<void>((resolve) =>
+      session.set({ autofill_profile_bundle: bundle }, () => resolve()),
+    );
   }
   return bundle;
 }
@@ -403,8 +417,8 @@ async function handleScanTabAutofill(
       : '';
   const samePageOverride = Boolean(
     existing?.autofill?.gate?.manualOverride &&
-      existing?.url &&
-      (!activeTabUrl || existing.url.split('#')[0] === activeTabUrl.split('#')[0]),
+    existing?.url &&
+    (!activeTabUrl || existing.url.split('#')[0] === activeTabUrl.split('#')[0]),
   );
   const effectiveManualOverride = Boolean(options.manualOverride || samePageOverride);
 
@@ -426,7 +440,8 @@ async function handleScanTabAutofill(
   );
 
   const positiveGates = gateChecks.filter((g) => g.outcome.data?.gate?.isJobApplicationForm);
-  const authGate = gateChecks.find((g) => g.outcome.data?.gate?.isAuthWall)?.outcome.data?.gate ?? null;
+  const authGate =
+    gateChecks.find((g) => g.outcome.data?.gate?.isAuthWall)?.outcome.data?.gate ?? null;
 
   if (positiveGates.length === 0) {
     const topFrame = gateChecks.find((g) => g.frameId === 0);
@@ -436,8 +451,7 @@ async function handleScanTabAutofill(
       );
     }
 
-    const primaryGate =
-      authGate ||
+    const primaryGate = authGate ||
       topFrame?.outcome.data?.gate || {
         isJobApplicationForm: false,
         isAuthWall: false,
@@ -553,10 +567,7 @@ async function handleExecuteTabAutofill(
   const aggregate: FillExecutionReport = { filled: [], skipped: [], failed: [] };
 
   // Hydrate binary CV payloads cleanly for selected file inputs
-  const filePayloads = new Map<
-    string,
-    { fileName: string; mimeType: string; base64: string }
-  >();
+  const filePayloads = new Map<string, { fileName: string; mimeType: string; base64: string }>();
   const fileErrors = new Map<string, string>();
   const docIds = Array.from(
     new Set(
@@ -899,6 +910,39 @@ async function refreshTokens(
   }
 }
 
+async function authorizedExtensionFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const stored = await chrome.storage.local.get(['apiUrl', 'accessToken', 'refreshToken']);
+  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
+  let accessToken = stored.accessToken as string | undefined;
+  const refreshToken = stored.refreshToken as string | undefined;
+
+  const doFetch = async (token?: string) =>
+    fetch(`${apiUrl}${path}`, {
+      ...init,
+      headers: await getExtensionHeaders(token ? { Authorization: `Bearer ${token.trim()}` } : {}),
+    });
+
+  let res = await doFetch(accessToken);
+
+  if (res.status === 401 && refreshToken) {
+    const refreshed = await refreshTokens(apiUrl, refreshToken);
+    if (refreshed?.accessToken) {
+      accessToken = refreshed.accessToken;
+      res = await doFetch(accessToken);
+    } else {
+      throw new Error('Your session has expired. Please sign in again.');
+    }
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
+    throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+  }
+
+  return (data.data ?? data) as T;
+}
+
 async function handleIngestAndRank(
   tabId: number,
   job: ExtractedJobData,
@@ -1107,6 +1151,105 @@ async function handleCheckStatus(
   return { exists: false };
 }
 
+async function handleResolveProfile(
+  tabId: number,
+  profile: ExtractedProfileData,
+): Promise<ResolveProfileResponse | null> {
+  try {
+    const params = new URLSearchParams({
+      profileUrl: profile.profileUrl,
+      platform: profile.platform,
+    });
+    if (profile.fullName) params.set('fullName', profile.fullName);
+    if (profile.headline) params.set('headline', profile.headline);
+    if (profile.company) params.set('company', profile.company);
+    if (profile.connectionDegree) params.set('connectionDegree', profile.connectionDegree);
+    if (profile.hasConnectButton !== undefined) {
+      params.set('hasConnectButton', String(profile.hasConnectButton));
+    }
+    if (profile.hasMessageButton !== undefined) {
+      params.set('hasMessageButton', String(profile.hasMessageButton));
+    }
+
+    const resolved = await authorizedExtensionFetch<ResolveProfileResponse>(
+      `/outreach/resolve?${params.toString()}`,
+    );
+    await setTabState(tabId, {
+      outreachResolve: resolved,
+      outreachError: null,
+    });
+    return resolved;
+  } catch (err: any) {
+    await setTabState(tabId, {
+      outreachError: err.message || 'Failed to resolve outreach context',
+    });
+    return null;
+  }
+}
+
+async function handleBindTarget(
+  tabId: number,
+  body: BindOutreachTargetRequest,
+): Promise<OutreachTargetRecord> {
+  const target = await authorizedExtensionFetch<OutreachTargetRecord>('/outreach/targets/bind', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+  const existingState = await getTabState(tabId);
+  if (existingState?.profileDetection?.profile) {
+    await handleResolveProfile(tabId, existingState.profileDetection.profile);
+  }
+  return target;
+}
+
+async function handleUpdateTarget(
+  tabId: number,
+  targetId: string,
+  body: UpdateOutreachTargetRequest,
+): Promise<OutreachTargetRecord> {
+  const target = await authorizedExtensionFetch<OutreachTargetRecord>(
+    `/outreach/targets/${encodeURIComponent(targetId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    },
+  );
+
+  const existingState = await getTabState(tabId);
+  if (existingState?.profileDetection?.profile) {
+    await handleResolveProfile(tabId, existingState.profileDetection.profile);
+  }
+  return target;
+}
+
+async function handleObservedSend(
+  tabId: number,
+  kind: 'connect_sent' | 'referral_sent',
+  profile: ExtractedProfileData,
+): Promise<OutreachTargetRecord> {
+  const existingState = await getTabState(tabId);
+  const resolved = existingState?.outreachResolve;
+
+  const jobApplicationId =
+    resolved?.target?.jobApplicationId ??
+    (resolved?.matchedApplications?.length === 1
+      ? resolved.matchedApplications[0].jobApplicationId
+      : undefined);
+
+  return handleBindTarget(tabId, {
+    profileUrl: profile.profileUrl,
+    platform: profile.platform,
+    fullName: profile.fullName,
+    headline: profile.headline,
+    company: profile.company,
+    externalHandle: profile.externalHandle,
+    jobApplicationId,
+    status: kind === 'connect_sent' ? 'CONNECT_SENT' : 'REFERRAL_SENT',
+    connectionDegree: profile.connectionDegree,
+  });
+}
+
 async function handleReportMissedJob(payload: {
   url: string;
   title?: string;
@@ -1114,21 +1257,10 @@ async function handleReportMissedJob(payload: {
   domSnapshot?: string | Record<string, unknown>;
   metadata?: Record<string, unknown>;
 }): Promise<{ success: boolean; message: string }> {
-  const stored = await chrome.storage.local.get(['apiUrl']);
-  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
-  const headers = await getExtensionHeaders();
-
-  const res = await fetch(`${apiUrl}/jobs/missed-job`, {
+  return authorizedExtensionFetch('/jobs/missed-job', {
     method: 'POST',
-    headers,
     body: JSON.stringify(payload),
   });
-
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.message || `Server returned HTTP ${res.status}`);
-  }
-  return data?.data || data;
 }
 
 async function handleSubmitFeedback(payload: {
@@ -1137,21 +1269,10 @@ async function handleSubmitFeedback(payload: {
   pageMarkdown: string;
   domSnapshot?: any;
 }): Promise<{ success: boolean; message: string }> {
-  const stored = await chrome.storage.local.get(['apiUrl']);
-  const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
-  const headers = await getExtensionHeaders();
-
-  const res = await fetch(`${apiUrl}/jobs/feedback`, {
+  return authorizedExtensionFetch('/jobs/feedback', {
     method: 'POST',
-    headers,
     body: JSON.stringify(payload),
   });
-
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.message || `Server returned HTTP ${res.status}`);
-  }
-  return data?.data || data;
 }
 
 async function handleGetFeedbackConfig(): Promise<{ enabled: boolean }> {
@@ -1182,310 +1303,392 @@ export function handleRuntimeMessage(
   if (!request || typeof request.type !== 'string') {
     return false;
   }
+  if (request.type === 'PING') {
+    sendResponse({ status: 'PONG' });
+    return false;
+  }
 
-    if (request.type === 'PING') {
-      sendResponse({ status: 'PONG' });
+  if (request.type === 'GET_TAB_STATE') {
+    getTabState(request.tabId)
+      .then((state) => sendResponse({ success: true, data: state }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to load tab state'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'SET_TAB_DETECTION') {
+    getTabState(request.tabId)
+      .then(async (existing) => {
+        const incomingJob = request.detection?.job;
+        const isSameJob =
+          Boolean(existing?.detection?.job?.canonicalUrl) &&
+          existing?.detection?.job?.canonicalUrl === incomingJob?.canonicalUrl;
+        const isSameSourceId =
+          Boolean(existing?.detection?.job?.sourceJobId) &&
+          existing?.detection?.job?.sourceJobId === incomingJob?.sourceJobId;
+        const keepSaveResult = isSameJob || isSameSourceId;
+
+        const profileDetection = request.profileDetection as
+          ExtensionProfileDetectionResult | undefined;
+
+        await setTabState(request.tabId, {
+          url: request.url,
+          detection: request.detection,
+          ...(profileDetection !== undefined ? { profileDetection } : {}),
+          ...(!profileDetection?.isProfilePage
+            ? { outreachResolve: null, outreachError: null }
+            : {}),
+          status: request.detection?.isJobPage
+            ? keepSaveResult && existing?.saveResult
+              ? 'completed'
+              : 'detected'
+            : 'not_job',
+          saveResult: keepSaveResult ? existing?.saveResult || null : null,
+          isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
+          error: null,
+        });
+        if (request.detection?.isJobPage && incomingJob) {
+          await saveJobBreadcrumb(request.tabId, incomingJob);
+        }
+
+        if (profileDetection?.isProfilePage && profileDetection.profile) {
+          await handleResolveProfile(request.tabId, profileDetection.profile);
+        }
+      })
+      .then(() => {
+        sendResponse({ success: true });
+      })
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to save tab detection'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'JOB_PAGE_UPDATED') {
+    const tabId = _sender.tab?.id;
+    if (!tabId) {
+      sendResponse({ success: true });
       return false;
     }
 
-    if (request.type === 'GET_TAB_STATE') {
-      getTabState(request.tabId)
-        .then((state) => sendResponse({ success: true, data: state }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to load tab state'),
-          }),
-        );
-      return true;
-    }
+    const detection: ExtensionJobDetectionResult = request.data;
+    const job = detection?.job;
+    const isJob = Boolean(detection?.isJobPage && job);
 
-    if (request.type === 'SET_TAB_DETECTION') {
-      getTabState(request.tabId)
-        .then(async (existing) => {
-          const incomingJob = request.detection?.job;
-          const isSameJob =
-            Boolean(existing?.detection?.job?.canonicalUrl) &&
-            existing?.detection?.job?.canonicalUrl === incomingJob?.canonicalUrl;
-          const isSameSourceId =
-            Boolean(existing?.detection?.job?.sourceJobId) &&
-            existing?.detection?.job?.sourceJobId === incomingJob?.sourceJobId;
-          const keepSaveResult = isSameJob || isSameSourceId;
+    getTabState(tabId)
+      .then(async (existing) => {
+        const isSameJob =
+          Boolean(existing?.detection?.job?.canonicalUrl) &&
+          existing?.detection?.job?.canonicalUrl === job?.canonicalUrl;
+        const isSameSourceId =
+          Boolean(existing?.detection?.job?.sourceJobId) &&
+          existing?.detection?.job?.sourceJobId === job?.sourceJobId;
+        const keepSaveResult = isSameJob || isSameSourceId;
 
-          await setTabState(request.tabId, {
-            url: request.url,
-            detection: request.detection,
-            status: request.detection?.isJobPage
-              ? keepSaveResult && existing?.saveResult
-                ? 'completed'
-                : 'detected'
-              : 'not_job',
-            saveResult: keepSaveResult ? existing?.saveResult || null : null,
-            isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
-            error: null,
-          });
-          if (request.detection?.isJobPage && incomingJob) {
-            await saveJobBreadcrumb(request.tabId, incomingJob);
-          }
-        })
-        .then(() => {
-          sendResponse({ success: true });
-        })
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to save tab detection'),
-          }),
-        );
-      return true;
-    }
+        await setTabState(tabId, {
+          url: request.url || _sender.tab?.url,
+          detection,
+          status: isJob
+            ? keepSaveResult && existing?.saveResult
+              ? 'completed'
+              : 'detected'
+            : 'not_job',
+          saveResult: keepSaveResult ? existing?.saveResult || null : null,
+          isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
+          error: null,
+        });
 
-    if (request.type === 'JOB_PAGE_UPDATED') {
-      const tabId = _sender.tab?.id;
-      if (!tabId) {
-        sendResponse({ success: true });
-        return false;
-      }
-
-      const detection: ExtensionJobDetectionResult = request.data;
-      const job = detection?.job;
-      const isJob = Boolean(detection?.isJobPage && job);
-
-      getTabState(tabId)
-        .then(async (existing) => {
-          const isSameJob =
-            Boolean(existing?.detection?.job?.canonicalUrl) &&
-            existing?.detection?.job?.canonicalUrl === job?.canonicalUrl;
-          const isSameSourceId =
-            Boolean(existing?.detection?.job?.sourceJobId) &&
-            existing?.detection?.job?.sourceJobId === job?.sourceJobId;
-          const keepSaveResult = isSameJob || isSameSourceId;
-
-          await setTabState(tabId, {
-            url: request.url || _sender.tab?.url,
-            detection,
-            status: isJob
-              ? keepSaveResult && existing?.saveResult
-                ? 'completed'
-                : 'detected'
-              : 'not_job',
-            saveResult: keepSaveResult ? existing?.saveResult || null : null,
-            isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
-            error: null,
-          });
-
-          if (isJob && job) {
-            await saveJobBreadcrumb(tabId, job);
-            if (!keepSaveResult) {
-              try {
-                await handleCheckStatus(tabId, job);
-              } catch (lookupErr) {
-                console.warn(
-                  '[next-opportunity] Background job lookup skipped (API unreachable):',
-                  formatErrorMessage(lookupErr, 'Network error'),
-                );
-              }
+        if (isJob && job) {
+          await saveJobBreadcrumb(tabId, job);
+          if (!keepSaveResult) {
+            try {
+              await handleCheckStatus(tabId, job);
+            } catch (lookupErr) {
+              console.warn(
+                '[next-opportunity] Background job lookup skipped (API unreachable):',
+                formatErrorMessage(lookupErr, 'Network error'),
+              );
             }
           }
-        })
+        }
+      })
+      .then(() => sendResponse({ success: true }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to process job page update'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'REGISTER_FORM_FRAME') {
+    const tabId = _sender.tab?.id;
+    const frameId = _sender.frameId ?? 0;
+    if (tabId) {
+      registerFormFrame(tabId, frameId)
         .then(() => sendResponse({ success: true }))
         .catch((err) =>
           sendResponse({
             success: false,
-            error: formatErrorMessage(err, 'Failed to process job page update'),
+            error: formatErrorMessage(err, 'Failed to register form frame'),
           }),
         );
       return true;
     }
-
-    if (request.type === 'REGISTER_FORM_FRAME') {
-      const tabId = _sender.tab?.id;
-      const frameId = _sender.frameId ?? 0;
-      if (tabId) {
-        registerFormFrame(tabId, frameId)
-          .then(() => sendResponse({ success: true }))
-          .catch((err) =>
-            sendResponse({
-              success: false,
-              error: formatErrorMessage(err, 'Failed to register form frame'),
-            }),
-          );
-        return true;
-      }
-      sendResponse({ success: true });
-      return false;
-    }
-
-    if (request.type === 'SCAN_TAB_AUTOFILL') {
-      handleScanTabAutofill(request.tabId, {
-        manualOverride: request.manualOverride,
-        refreshProfile: request.refreshProfile,
-      })
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: err instanceof Error ? err.message : String(err || 'Failed to scan application form'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'EXECUTE_TAB_AUTOFILL') {
-      handleExecuteTabAutofill(request.tabId, request.instructions || [])
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: err instanceof Error ? err.message : String(err || 'Failed to execute autofill'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'LOAD_TAB_FIELD_OPTIONS') {
-      handleLoadTabFieldOptions(request.tabId, request.frameId ?? 0, request.fieldKey)
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: err instanceof Error ? err.message : String(err || 'Failed to load field options'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'UNDO_TAB_AUTOFILL') {
-      handleUndoTabAutofill(request.tabId)
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: err instanceof Error ? err.message : String(err || 'Failed to undo autofill'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'SUGGEST_TAB_AUTOFILL_AI') {
-      handleSuggestTabAutofillAi(request.tabId, {
-        fields: request.fields || [],
-        resumeId: request.resumeId,
-      })
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to generate AI field suggestions'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'FORM_SUBMISSION_CAPTURED') {
-      const tabId = _sender.tab?.id ?? request.tabId;
-      if (tabId) {
-        handleCaptureFormSubmission(tabId, request.payload)
-          .then(() => sendResponse({ success: true }))
-          .catch((err) =>
-            sendResponse({
-              success: false,
-              error: formatErrorMessage(err, 'Failed to capture submitted answers'),
-            }),
-          );
-        return true;
-      }
-      sendResponse({ success: true });
-      return false;
-    }
-
-    if (request.type === 'SAVE_SUBMITTED_ANSWERS') {
-      handleSaveSubmittedAnswers(request.tabId, request.payload)
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to save submitted answers'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'DISMISS_PENDING_ANSWERS') {
-      handleDismissPendingAnswers(request.tabId)
-        .then(() => sendResponse({ success: true }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to dismiss pending answers'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'CLEAR_AUTOFILL_CACHE') {
-      const session = getSessionStorage();
-      session?.remove(['autofill_profile_bundle']);
-      sendResponse({ success: true });
-      return false;
-    }
-
-    if (request.type === 'CHECK_JOB_STATUS') {
-      handleCheckStatus(request.tabId, request.job)
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to check job status'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'START_INGEST_AND_RANK') {
-      handleIngestAndRank(request.tabId, request.job, request.forceRerank)
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to rank job'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'REPORT_MISSED_JOB') {
-      handleReportMissedJob(request.payload)
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to submit report'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'SUBMIT_JOB_FEEDBACK') {
-      handleSubmitFeedback(request.payload)
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch((err) =>
-          sendResponse({
-            success: false,
-            error: formatErrorMessage(err, 'Failed to submit feedback'),
-          }),
-        );
-      return true;
-    }
-
-    if (request.type === 'GET_FEEDBACK_CONFIG') {
-      handleGetFeedbackConfig()
-        .then((res) => sendResponse({ success: true, data: res }))
-        .catch(() => sendResponse({ success: true, data: { enabled: false } }));
-      return true;
-    }
-
+    sendResponse({ success: true });
     return false;
+  }
+
+  if (request.type === 'SCAN_TAB_AUTOFILL') {
+    handleScanTabAutofill(request.tabId, {
+      manualOverride: request.manualOverride,
+      refreshProfile: request.refreshProfile,
+    })
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error:
+            err instanceof Error ? err.message : String(err || 'Failed to scan application form'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'EXECUTE_TAB_AUTOFILL') {
+    handleExecuteTabAutofill(request.tabId, request.instructions || [])
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: err instanceof Error ? err.message : String(err || 'Failed to execute autofill'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'LOAD_TAB_FIELD_OPTIONS') {
+    handleLoadTabFieldOptions(request.tabId, request.frameId ?? 0, request.fieldKey)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: err instanceof Error ? err.message : String(err || 'Failed to load field options'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'UNDO_TAB_AUTOFILL') {
+    handleUndoTabAutofill(request.tabId)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: err instanceof Error ? err.message : String(err || 'Failed to undo autofill'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'SUGGEST_TAB_AUTOFILL_AI') {
+    handleSuggestTabAutofillAi(request.tabId, {
+      fields: request.fields || [],
+      resumeId: request.resumeId,
+    })
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to generate AI field suggestions'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'FORM_SUBMISSION_CAPTURED') {
+    const tabId = _sender.tab?.id ?? request.tabId;
+    if (tabId) {
+      handleCaptureFormSubmission(tabId, request.payload)
+        .then(() => sendResponse({ success: true }))
+        .catch((err) =>
+          sendResponse({
+            success: false,
+            error: formatErrorMessage(err, 'Failed to capture submitted answers'),
+          }),
+        );
+      return true;
+    }
+    sendResponse({ success: true });
+    return false;
+  }
+
+  if (request.type === 'SAVE_SUBMITTED_ANSWERS') {
+    handleSaveSubmittedAnswers(request.tabId, request.payload)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to save submitted answers'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'DISMISS_PENDING_ANSWERS') {
+    handleDismissPendingAnswers(request.tabId)
+      .then(() => sendResponse({ success: true }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to dismiss pending answers'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'CLEAR_AUTOFILL_CACHE') {
+    const session = getSessionStorage();
+    session?.remove(['autofill_profile_bundle']);
+    sendResponse({ success: true });
+    return false;
+  }
+
+  if (request.type === 'PROFILE_PAGE_UPDATED') {
+    const tabId = _sender.tab?.id;
+    if (tabId) {
+      const profileDetection = request.data as ExtensionProfileDetectionResult;
+      setTabState(tabId, {
+        url: request.url || _sender.tab?.url,
+        profileDetection,
+        ...(!profileDetection?.isProfilePage ? { outreachResolve: null, outreachError: null } : {}),
+      }).then(async () => {
+        if (profileDetection?.isProfilePage && profileDetection.profile) {
+          await handleResolveProfile(tabId, profileDetection.profile);
+        }
+      });
+    }
+    sendResponse({ success: true });
+    return true;
+  }
+
+  if (request.type === 'RESOLVE_OUTREACH_PROFILE') {
+    handleResolveProfile(request.tabId, request.profile)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to resolve profile'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'BIND_OUTREACH_TARGET') {
+    handleBindTarget(request.tabId, request.payload)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to bind outreach target'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'UPDATE_OUTREACH_TARGET') {
+    handleUpdateTarget(request.tabId, request.targetId, request.payload)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to update outreach target'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'OUTREACH_SEND_OBSERVED') {
+    const tabId = _sender.tab?.id || request.tabId;
+    if (tabId && request.profile) {
+      handleObservedSend(tabId, request.kind, request.profile)
+        .then((res) => sendResponse({ success: true, data: res }))
+        .catch((err) =>
+          sendResponse({
+            success: false,
+            error: formatErrorMessage(err, 'Failed to record send observation'),
+          }),
+        );
+    } else {
+      sendResponse({ success: false, error: 'Missing tab or profile context' });
+    }
+    return true;
+  }
+
+  if (request.type === 'CHECK_JOB_STATUS') {
+    handleCheckStatus(request.tabId, request.job)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to check job status'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'START_INGEST_AND_RANK') {
+    handleIngestAndRank(request.tabId, request.job, request.forceRerank)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to rank job'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'REPORT_MISSED_JOB') {
+    handleReportMissedJob(request.payload)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to submit report'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'SUBMIT_JOB_FEEDBACK') {
+    handleSubmitFeedback(request.payload)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to submit feedback'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'GET_FEEDBACK_CONFIG') {
+    handleGetFeedbackConfig()
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch(() => sendResponse({ success: true, data: { enabled: false } }));
+    return true;
+  }
+
+  return false;
 }
 
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {

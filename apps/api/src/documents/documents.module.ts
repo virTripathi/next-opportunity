@@ -4,6 +4,7 @@ import { RankingModule } from '../ranking/ranking.module';
 import { ProfileModule } from '../profile/profile.module';
 import { PreferencesModule } from '../preferences/preferences.module';
 import { AutofillSyncModule } from '../autofill/autofill-sync.module';
+import { OutreachModule } from '../outreach/outreach.module';
 import { DocumentsService } from './documents.service';
 import { DocumentsController } from './documents.controller';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
@@ -16,7 +17,14 @@ import { DocumentIntelligenceService } from './extraction/document-intelligence.
 import { PdfParserService } from './extraction/pdf-parser.service';
 
 @Module({
-  imports: [StorageModule, RankingModule, ProfileModule, PreferencesModule, AutofillSyncModule],
+  imports: [
+    StorageModule,
+    RankingModule,
+    ProfileModule,
+    PreferencesModule,
+    AutofillSyncModule,
+    OutreachModule,
+  ],
   controllers: [DocumentsController],
   providers: [
     DocumentsService,

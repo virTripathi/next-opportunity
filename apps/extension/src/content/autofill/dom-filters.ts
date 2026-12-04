@@ -29,7 +29,11 @@ export function isNonApplicationChrome(el: Element): boolean {
   return false;
 }
 
-export function isSearchOrUiControl(el: Element, document: Document, resolvedLabel?: string): boolean {
+export function isSearchOrUiControl(
+  el: Element,
+  document: Document,
+  resolvedLabel?: string,
+): boolean {
   const tag = el.tagName.toLowerCase();
   const type = (el.getAttribute('type') || '').toLowerCase();
   const role = (el.getAttribute('role') || '').toLowerCase();
@@ -49,7 +53,8 @@ export function isSearchOrUiControl(el: Element, document: Document, resolvedLab
     const id = el.getAttribute('id');
     if (id) {
       labelText =
-        document.querySelector(`label[for="${escapeCssIdentifier(id, document)}"]`)?.textContent || '';
+        document.querySelector(`label[for="${escapeCssIdentifier(id, document)}"]`)?.textContent ||
+        '';
     }
   }
 

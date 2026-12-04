@@ -18,7 +18,8 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
           backdropFilter: 'blur(16px)',
           WebkitBackdropFilter: 'blur(16px)',
           overflow: 'hidden',
-          transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease',
+          transition:
+            'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease',
           ...style,
         }}
         {...props}
@@ -26,7 +27,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
         {children}
       </div>
     );
-  }
+  },
 );
 Card.displayName = 'Card';
 
@@ -35,41 +36,62 @@ export const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
     <div
       ref={ref}
       className={`ui-card-header ${className}`}
-      style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '1.25rem 1.5rem', ...style }}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.35rem',
+        padding: '1.25rem 1.5rem',
+        ...style,
+      }}
       {...props}
     >
       {children}
     </div>
-  )
+  ),
 );
 CardHeader.displayName = 'CardHeader';
 
-export const CardTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(
-  ({ className = '', style, children, ...props }, ref) => (
-    <h3
-      ref={ref}
-      className={`ui-card-title ${className}`}
-      style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--text-main, #000000)', letterSpacing: '-0.01em', margin: 0, ...style }}
-      {...props}
-    >
-      {children}
-    </h3>
-  )
-);
+export const CardTitle = React.forwardRef<
+  HTMLHeadingElement,
+  React.HTMLAttributes<HTMLHeadingElement>
+>(({ className = '', style, children, ...props }, ref) => (
+  <h3
+    ref={ref}
+    className={`ui-card-title ${className}`}
+    style={{
+      fontSize: '1.125rem',
+      fontWeight: 700,
+      color: 'var(--text-main, #000000)',
+      letterSpacing: '-0.01em',
+      margin: 0,
+      ...style,
+    }}
+    {...props}
+  >
+    {children}
+  </h3>
+));
 CardTitle.displayName = 'CardTitle';
 
-export const CardDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
-  ({ className = '', style, children, ...props }, ref) => (
-    <p
-      ref={ref}
-      className={`ui-card-description ${className}`}
-      style={{ fontSize: '0.85rem', color: 'var(--text-dim, #6b7280)', margin: 0, lineHeight: 1.4, ...style }}
-      {...props}
-    >
-      {children}
-    </p>
-  )
-);
+export const CardDescription = React.forwardRef<
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLParagraphElement>
+>(({ className = '', style, children, ...props }, ref) => (
+  <p
+    ref={ref}
+    className={`ui-card-description ${className}`}
+    style={{
+      fontSize: '0.85rem',
+      color: 'var(--text-dim, #6b7280)',
+      margin: 0,
+      lineHeight: 1.4,
+      ...style,
+    }}
+    {...props}
+  >
+    {children}
+  </p>
+));
 CardDescription.displayName = 'CardDescription';
 
 export const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
@@ -82,7 +104,7 @@ export const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes
     >
       {children}
     </div>
-  )
+  ),
 );
 CardContent.displayName = 'CardContent';
 
@@ -103,6 +125,6 @@ export const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
     >
       {children}
     </div>
-  )
+  ),
 );
 CardFooter.displayName = 'CardFooter';

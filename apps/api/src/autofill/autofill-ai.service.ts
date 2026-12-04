@@ -155,7 +155,9 @@ Return a JSON object with a "suggestions" array matching the requested fieldKeys
         status,
         value: status === 'answered' ? trimmedVal : '',
         confidence: item.confidence === 'HIGH' ? 'HIGH' : 'MEDIUM',
-        reason: (item.reason || '').trim() || (status === 'answered' ? 'Grounded in CV and profile' : 'Insufficient profile evidence'),
+        reason:
+          (item.reason || '').trim() ||
+          (status === 'answered' ? 'Grounded in CV and profile' : 'Insufficient profile evidence'),
       });
     }
 
