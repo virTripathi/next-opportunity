@@ -2,6 +2,14 @@ import { defineConfig } from 'vite';
 import { resolve } from 'path';
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@next-opportunity/shared-types': resolve(
+        __dirname,
+        '../../packages/shared-types/src/index.ts',
+      ),
+    },
+  },
   build: {
     emptyOutDir: false,
     outDir: 'dist',
@@ -13,4 +21,3 @@ export default defineConfig({
     },
   },
 });
-

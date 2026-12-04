@@ -1,4 +1,4 @@
-import { ExtractedJobData } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl, type ExtractedJobData } from '@next-opportunity/shared-types';
 
 const GENERIC_PAGE_TITLES = new Set([
   'home',
@@ -105,8 +105,11 @@ export function extractFromHeuristics(
       (text === 'apply' && href.length > 1)
     ) {
       try {
-        applyUrl = new URL(href, pageUrl).toString();
-        break;
+        const resolvedUrl = new URL(href, pageUrl).toString();
+        if (isSafeHttpUrl(resolvedUrl)) {
+          applyUrl = resolvedUrl;
+          break;
+        }
       } catch {
         // Continue
       }

@@ -11,7 +11,7 @@ export abstract class JobRepository {
    */
   abstract upsertJob(job: NormalizedJob): Promise<{ record: JobRecord; isNew: boolean }>;
 
-  abstract findById(id: string): Promise<JobRecord | null>;
+  abstract findById(id: string, userId?: string): Promise<JobRecord | null>;
 
   abstract findAll(options?: FindJobsOptions): Promise<JobRecord[]>;
 
@@ -33,6 +33,7 @@ export interface FindJobsOptions {
   limit?: number;
   offset?: number;
   sourceId?: string;
+  userId?: string;
 }
 
 export interface FindRankedJobsOptions {

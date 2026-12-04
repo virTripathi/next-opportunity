@@ -41,12 +41,12 @@ export class LocalStorageProvider implements StorageProvider {
     return {
       storageProvider: 'local',
       storageKey: uniqueKey,
-      storageLocation: this.baseDir,
+      storageLocation: 'local',
       fileName: file.name,
       mimeType: file.mimeType,
       fileSize: file.buffer.length,
       fileHash: hash,
-      webViewUrl: `file://${targetPath}`,
+      webViewUrl: undefined,
     };
   }
 
@@ -85,7 +85,6 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async getViewerUrl(storageKey: string): Promise<string> {
-    const filePath = path.join(this.baseDir, path.basename(storageKey));
-    return `file://${filePath}`;
+    return `local://documents/${encodeURIComponent(path.basename(storageKey))}`;
   }
 }

@@ -98,9 +98,9 @@ export class SearchController {
     isArray: true,
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
-  async getRecentRuns(@Query('limit') limit?: string) {
+  async getRecentRuns(@CurrentUser('id') userId: string, @Query('limit') limit?: string) {
     const parsedLimit = limit ? parseInt(limit, 10) : 10;
-    return this.searchService.getRecentRuns(isNaN(parsedLimit) ? 10 : parsedLimit);
+    return this.searchService.getRecentRuns(isNaN(parsedLimit) ? 10 : parsedLimit, userId);
   }
 
   /**
@@ -189,12 +189,17 @@ export class SearchController {
     isArray: true,
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
-  async getJobs(@Query('limit') limit?: string, @Query('offset') offset?: string) {
+  async getJobs(
+    @CurrentUser('id') userId: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
     const parsedLimit = limit ? parseInt(limit, 10) : 50;
     const parsedOffset = offset ? parseInt(offset, 10) : 0;
     return this.jobsService.findAll({
       limit: isNaN(parsedLimit) ? 50 : parsedLimit,
       offset: isNaN(parsedOffset) ? 0 : parsedOffset,
+      userId,
     });
   }
 
@@ -215,9 +220,9 @@ export class SearchController {
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
-  async getJobById(@Param('id') id: string) {
+  async getJobById(@Param('id') id: string, @CurrentUser('id') userId: string) {
     try {
-      return await this.jobsService.findById(id);
+      return await this.jobsService.findById(id, userId);
     } catch (err) {
       if (err instanceof NotFoundError) {
         throw new NotFoundException(err.message);

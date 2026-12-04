@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test": "vitest run",
+    "lint": "oxlint --fix -c .oxlintrc.json src",
+    "lint:check": "oxlint -c .oxlintrc.json src",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },

@@ -1,6 +1,44 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/auth/status": {
+      "get": {
+        "description": "Returns whether registration is available based on current user count and edition (community vs pro).",
+        "operationId": "AuthController_getStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Registration and edition status retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AuthStatusDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get instance registration status",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/auth/register": {
       "post": {
         "description": "Creates a new candidate account, sets HttpOnly session cookies, and returns the authentication payload.",
@@ -349,6 +387,180 @@
         ]
       }
     },
+    "/preferences": {
+      "get": {
+        "description": "Retrieves user search preferences including configurable ranking weights. Auto-initializes on first access.",
+        "operationId": "PreferencesController_getPreferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Search preferences retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "type": "object",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get search preferences and ranking weights",
+        "tags": [
+          "Preferences"
+        ]
+      },
+      "put": {
+        "description": "Updates search preferences and custom ranking weights for the authenticated user.",
+        "operationId": "PreferencesController_updatePreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePreferencesPayloadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Search preferences updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "type": "object",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error on preferences or weights",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BAD_REQUEST"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update search preferences and ranking weights",
+        "tags": [
+          "Preferences"
+        ]
+      }
+    },
     "/search/run": {
       "post": {
         "description": "Orchestrates ingestion across all enabled job connectors, normalizes jobs, deduplicates them, and enqueues newly discovered jobs for AI scoring.",
@@ -506,6 +718,109 @@
           }
         ],
         "summary": "List recent search runs",
+        "tags": [
+          "Search & Ranking"
+        ]
+      }
+    },
+    "/search/ranked": {
+      "get": {
+        "description": "Retrieves scored jobs ordered by AI match score descending. Filterable by minimum score threshold and candidate.",
+        "operationId": "SearchController_getRankedJobs",
+        "parameters": [
+          {
+            "name": "minScore",
+            "required": false,
+            "in": "query",
+            "description": "Minimum AI match score (0.0 to 1.0)",
+            "schema": {
+              "example": 0.5,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Number of ranked jobs to return (default: 20, max: 100)",
+            "schema": {
+              "example": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Pagination offset (default: 0)",
+            "schema": {
+              "example": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of ranked jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RankedJobScoreDto"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List ranked jobs",
         "tags": [
           "Search & Ranking"
         ]
@@ -873,232 +1188,47 @@
         ]
       }
     },
-    "/health": {
+    "/jobs/lookup": {
       "get": {
-        "description": "Verifies service uptime and database connectivity. Bypasses the unified response envelope.",
-        "operationId": "HealthController_check",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "The Health Check is successful",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "example": "ok"
-                    },
-                    "info": {
-                      "type": "object",
-                      "example": {
-                        "database": {
-                          "status": "up"
-                        }
-                      },
-                      "additionalProperties": {
-                        "type": "object",
-                        "required": [
-                          "status"
-                        ],
-                        "properties": {
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "additionalProperties": true
-                      },
-                      "nullable": true
-                    },
-                    "error": {
-                      "type": "object",
-                      "example": {},
-                      "additionalProperties": {
-                        "type": "object",
-                        "required": [
-                          "status"
-                        ],
-                        "properties": {
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "additionalProperties": true
-                      },
-                      "nullable": true
-                    },
-                    "details": {
-                      "type": "object",
-                      "example": {
-                        "database": {
-                          "status": "up"
-                        }
-                      },
-                      "additionalProperties": {
-                        "type": "object",
-                        "required": [
-                          "status"
-                        ],
-                        "properties": {
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "additionalProperties": true
-                      }
-                    }
-                  }
-                }
-              }
+        "description": "Performs deterministic lookup using platform ID, clean URL, or company/title metadata.",
+        "operationId": "JobsController_lookupJob",
+        "parameters": [
+          {
+            "name": "url",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           },
-          "503": {
-            "description": "The Health Check is not successful",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "example": "error"
-                    },
-                    "info": {
-                      "type": "object",
-                      "example": {
-                        "database": {
-                          "status": "up"
-                        }
-                      },
-                      "additionalProperties": {
-                        "type": "object",
-                        "required": [
-                          "status"
-                        ],
-                        "properties": {
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "additionalProperties": true
-                      },
-                      "nullable": true
-                    },
-                    "error": {
-                      "type": "object",
-                      "example": {
-                        "redis": {
-                          "status": "down",
-                          "message": "Could not connect"
-                        }
-                      },
-                      "additionalProperties": {
-                        "type": "object",
-                        "required": [
-                          "status"
-                        ],
-                        "properties": {
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "additionalProperties": true
-                      },
-                      "nullable": true
-                    },
-                    "details": {
-                      "type": "object",
-                      "example": {
-                        "database": {
-                          "status": "up"
-                        },
-                        "redis": {
-                          "status": "down",
-                          "message": "Could not connect"
-                        }
-                      },
-                      "additionalProperties": {
-                        "type": "object",
-                        "required": [
-                          "status"
-                        ],
-                        "properties": {
-                          "status": {
-                            "type": "string"
-                          }
-                        },
-                        "additionalProperties": true
-                      }
-                    }
-                  }
-                }
-              }
+          {
+            "name": "sourceJobId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "company",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
-        },
-        "summary": "Health check probe",
-        "tags": [
-          "Health"
-        ]
-      }
-    },
-    "/profile": {
-      "get": {
-        "description": "Retrieves the authenticated candidate profile, skills, and target job preferences. Auto-initializes on first access.",
-        "operationId": "ProfileController_getProfile",
-        "parameters": [],
+        ],
         "responses": {
           "200": {
-            "description": "Candidate profile found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 200
-                        },
-                        "data": {
-                          "$ref": "#/components/schemas/ProfileResponseDto"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 401
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "UNAUTHORIZED"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
+            "description": ""
           }
         },
         "security": [
@@ -1106,28 +1236,30 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Get candidate profile",
+        "summary": "Check if a job has already been ingested/ranked by the authenticated user",
         "tags": [
-          "Profile"
+          "Jobs"
         ]
-      },
-      "put": {
-        "description": "Creates or updates the candidate career profile, target preferences, and skill list.",
-        "operationId": "ProfileController_updateProfile",
+      }
+    },
+    "/jobs/user-ingest": {
+      "post": {
+        "description": "Saves a job posting isolated strictly to the authenticated user and immediately computes an AI match score against their profile.",
+        "operationId": "JobsController_ingestUserJob",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpsertProfileDto"
+                "$ref": "#/components/schemas/ExtensionIngestDto"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Profile updated successfully",
+            "description": "Job successfully ingested and scored for the candidate",
             "content": {
               "application/json": {
                 "schema": {
@@ -1142,7 +1274,8 @@
                           "example": 200
                         },
                         "data": {
-                          "$ref": "#/components/schemas/ProfileResponseDto"
+                          "type": "object",
+                          "nullable": true
                         }
                       }
                     }
@@ -1152,7 +1285,7 @@
             }
           },
           "400": {
-            "description": "Validation error on profile fields",
+            "description": "Validation error on input payload",
             "content": {
               "application/json": {
                 "schema": {
@@ -1209,20 +1342,39 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Upsert candidate profile",
+        "summary": "Ingest and rank a job posting from the browser extension",
         "tags": [
-          "Profile"
+          "Jobs"
         ]
       }
     },
-    "/profile/experiences": {
+    "/jobs/user-saved": {
       "get": {
-        "description": "Retrieves all chronological experiences and projects associated with the candidate profile.",
-        "operationId": "ProfileController_listExperiences",
-        "parameters": [],
+        "description": "Retrieves all extension-saved jobs belonging to the current user.",
+        "operationId": "JobsController_getUserSavedJobs",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 0,
+              "type": "number"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "List of experience entries",
+            "description": "List of saved jobs for user",
             "content": {
               "application/json": {
                 "schema": {
@@ -1237,10 +1389,8 @@
                           "example": 200
                         },
                         "data": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/ExperienceResponseDto"
-                          }
+                          "type": "object",
+                          "nullable": true
                         }
                       }
                     }
@@ -1281,102 +1431,183 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List work experiences and projects",
+        "summary": "List jobs saved by the authenticated user",
         "tags": [
-          "Profile"
+          "Jobs"
         ]
-      },
+      }
+    },
+    "/jobs/feedback-config": {
+      "get": {
+        "operationId": "JobsController_getFeedbackConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Check if feedback and missed job reporting features are enabled",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/missed-job": {
       "post": {
-        "description": "Creates a new work, project, contract, or open-source experience entry.",
-        "operationId": "ProfileController_addExperience",
+        "operationId": "JobsController_reportMissedJob",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateExperienceDto"
+                "$ref": "#/components/schemas/MissedJobDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report a page where a job was missed by extension detection",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/missed-job/{id}": {
+      "get": {
+        "description": "Authorized via x-switch-key header matching SWITCH_API_KEY or an authenticated admin JWT.",
+        "operationId": "JobsController_getMissedJobReport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-switch-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Fetch missed job report details for Switch agent or admin",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/feedback": {
+      "post": {
+        "operationId": "JobsController_submitJobFeedback",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobFeedbackDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Submit candidate feedback and page markdown for an evaluated job",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/applications": {
+      "get": {
+        "description": "Retrieves job applications tracked by the authenticated user with optional status filter.",
+        "operationId": "JobsController_getApplications",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "SAVED",
+                "APPLIED",
+                "INTERVIEWING",
+                "OFFERED",
+                "REJECTED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List tracked job applications",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "post": {
+        "description": "Saves or updates application status for a specific job.",
+        "operationId": "JobsController_trackApplication",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackApplicationDto"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Experience created successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 201
-                        },
-                        "data": {
-                          "$ref": "#/components/schemas/ExperienceResponseDto"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error on experience payload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 400
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "BAD_REQUEST"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 401
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "UNAUTHORIZED"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
+            "description": ""
           }
         },
         "security": [
@@ -1384,22 +1615,21 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Add an experience entry",
+        "summary": "Track a job application",
         "tags": [
-          "Profile"
+          "Jobs"
         ]
       }
     },
-    "/profile/experiences/{id}": {
-      "put": {
-        "description": "Updates an existing experience record. Enforces ownership authorization.",
-        "operationId": "ProfileController_updateExperience",
+    "/jobs/applications/{id}": {
+      "patch": {
+        "description": "Updates application tracking metadata such as status, notes, or appliedAt date.",
+        "operationId": "JobsController_updateApplication",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
-            "description": "Experience UUID",
             "schema": {
               "type": "string"
             }
@@ -1410,140 +1640,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateExperienceDto"
+                "$ref": "#/components/schemas/UpdateApplicationDto"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Experience updated successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 200
-                        },
-                        "data": {
-                          "$ref": "#/components/schemas/ExperienceResponseDto"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error on update payload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 400
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "BAD_REQUEST"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 401
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "UNAUTHORIZED"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied: resource belongs to another user",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 403
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "FORBIDDEN"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Experience not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 404
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "NOT_FOUND"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
+            "description": ""
           }
         },
         "security": [
@@ -1551,106 +1655,27 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update an experience entry",
+        "summary": "Update tracked application status or notes",
         "tags": [
-          "Profile"
+          "Jobs"
         ]
       },
       "delete": {
-        "description": "Deletes an experience record permanently. Enforces ownership authorization.",
-        "operationId": "ProfileController_deleteExperience",
+        "description": "Deletes a job application record from candidate tracker.",
+        "operationId": "JobsController_deleteApplication",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
-            "description": "Experience UUID",
             "schema": {
               "type": "string"
             }
           }
         ],
         "responses": {
-          "204": {
-            "description": "Experience deleted successfully"
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 401
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "UNAUTHORIZED"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied: resource belongs to another user",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 403
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "FORBIDDEN"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Experience not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 404
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "NOT_FOUND"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
+          "200": {
+            "description": ""
           }
         },
         "security": [
@@ -1658,9 +1683,40 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete an experience entry",
+        "summary": "Remove tracked application",
         "tags": [
-          "Profile"
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/tailor-pitch": {
+      "post": {
+        "description": "Synthesizes a 2-paragraph bespoke application pitch grounded in candidate verified CV and experience notes using LlmHarness.",
+        "operationId": "JobsController_tailorPitch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate genuine AI tailored application pitch",
+        "tags": [
+          "Jobs"
         ]
       }
     },
@@ -1874,6 +1930,101 @@
         ]
       }
     },
+    "/documents/parse-preview": {
+      "post": {
+        "description": "Extracts candidate entities and computes diff against profile/preferences without persisting the document.",
+        "operationId": "DocumentsController_parsePreview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Preview extraction and reconciliation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/DocumentExtractionResultDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing text or file payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BAD_REQUEST"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Parse preview for ad-hoc file or text",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
     "/documents/providers": {
       "get": {
         "description": "Returns all registered and available document storage connectors (Google Drive, Local FS).",
@@ -1943,16 +2094,200 @@
         ]
       }
     },
+    "/documents/storage-accounts": {
+      "get": {
+        "description": "Returns registered storage accounts for candidate without exposing encrypted secret keys.",
+        "operationId": "DocumentsController_listStorageAccounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List of connected storage accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/StorageAccountResponseDto"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List connected storage accounts",
+        "tags": [
+          "Documents"
+        ]
+      },
+      "post": {
+        "description": "Saves credentials encrypted with AES-256-GCM. Secret values are never returned.",
+        "operationId": "DocumentsController_saveStorageAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveStorageAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Storage account configured successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 201
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/StorageAccountResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error on storage credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BAD_REQUEST"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Connect storage account credentials",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
     "/documents/google/auth-url": {
       "get": {
         "description": "Produces the consent URL for authorizing NextOpportunity to manage resumes in Google Drive.",
         "operationId": "DocumentsController_getGoogleAuthUrl",
         "parameters": [
           {
+            "name": "returnUrl",
+            "required": false,
+            "in": "query",
+            "description": "Frontend URL to redirect back to after Google OAuth consent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "redirectUri",
             "required": false,
             "in": "query",
-            "description": "Optional custom OAuth callback URI",
+            "description": "Optional custom OAuth callback URI (defaults to GOOGLE_REDIRECT_URI in .env)",
             "schema": {
               "type": "string"
             }
@@ -2041,9 +2376,14 @@
             "required": false,
             "in": "query",
             "description": "Original callback URI",
-            "schema": {
-              "type": "string"
-            }
+            "schema": {}
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "description": "Encrypted OAuth state parameter",
+            "schema": {}
           }
         ],
         "responses": {
@@ -2707,6 +3047,419 @@
         ]
       }
     },
+    "/documents/jobs/{jobId}/workspace": {
+      "post": {
+        "description": "Creates a dedicated application folder containing markdown dossiers (job_overview.md, tailored_pitch.md) in the user Google Drive or local storage.",
+        "operationId": "DocumentsController_createJobWorkspace",
+        "parameters": [
+          {
+            "name": "jobId",
+            "required": true,
+            "in": "path",
+            "description": "Target job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Application workspace created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 201
+                        },
+                        "data": {
+                          "type": "object",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create or update per-job application workspace in Drive or local storage",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/documents/{id}/extract": {
+      "post": {
+        "description": "Parses document using hybrid AI extraction engine, deduces skills/titles/seniority, and computes diff against candidate profile without mutating state unless autoApply=true.",
+        "operationId": "DocumentsController_extractDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Document UUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "autoApply",
+            "required": false,
+            "in": "query",
+            "description": "Automatically merge new skills and preferences if true",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document extraction and profile diff completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/DocumentExtractionResultDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 403
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "FORBIDDEN"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Extract entities and generate profile diff",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/documents/{id}/apply-extraction": {
+      "post": {
+        "description": "Persists candidate-approved skills, seniority, target roles, and work modes to UserProfile and synchronizes SearchPreferences.",
+        "operationId": "DocumentsController_applyExtraction",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Document UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyExtractionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved extraction successfully merged into profile and preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ApplyExtractionResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error on extraction payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BAD_REQUEST"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 403
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "FORBIDDEN"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Apply candidate-approved extraction to profile and preferences",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
     "/documents/{id}/primary": {
       "patch": {
         "description": "Marks document as active primary resume/portfolio for AI ranking context.",
@@ -2838,24 +3591,24 @@
         ]
       }
     },
-    "/documents/storage-accounts": {
-      "post": {
-        "description": "Saves credentials encrypted with AES-256-GCM. Secret values are never returned.",
-        "operationId": "DocumentsController_saveStorageAccount",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveStorageAccountDto"
-              }
+    "/documents/storage-accounts/{provider}": {
+      "delete": {
+        "description": "Revokes granted OAuth tokens with upstream provider (e.g. Google) and deletes the stored account credentials.",
+        "operationId": "DocumentsController_disconnectStorageAccount",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "description": "Storage provider identifier (e.g., google_drive)",
+            "schema": {
+              "type": "string"
             }
           }
-        },
+        ],
         "responses": {
-          "201": {
-            "description": "Storage account configured successfully",
+          "200": {
+            "description": "Storage account disconnected and revoked successfully",
             "content": {
               "application/json": {
                 "schema": {
@@ -2867,10 +3620,183 @@
                       "properties": {
                         "statusCode": {
                           "type": "number",
-                          "example": 201
+                          "example": 200
                         },
                         "data": {
-                          "$ref": "#/components/schemas/StorageAccountResponseDto"
+                          "type": "object",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Storage account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Disconnect storage account and revoke access",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/profile": {
+      "get": {
+        "description": "Retrieves the authenticated candidate profile, skills, and target job preferences. Auto-initializes on first access.",
+        "operationId": "ProfileController_getProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Candidate profile found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ProfileResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get candidate profile",
+        "tags": [
+          "Profile"
+        ]
+      },
+      "put": {
+        "description": "Creates or updates the candidate career profile, target preferences, and skill list.",
+        "operationId": "ProfileController_updateProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ProfileResponseDto"
                         }
                       }
                     }
@@ -2880,7 +3806,7 @@
             }
           },
           "400": {
-            "description": "Validation error on storage credentials",
+            "description": "Validation error on profile fields",
             "content": {
               "application/json": {
                 "schema": {
@@ -2937,18 +3863,20 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Connect storage account credentials",
+        "summary": "Upsert candidate profile",
         "tags": [
-          "Documents"
+          "Profile"
         ]
-      },
+      }
+    },
+    "/profile/experiences": {
       "get": {
-        "description": "Returns registered storage accounts for candidate without exposing encrypted secret keys.",
-        "operationId": "DocumentsController_listStorageAccounts",
+        "description": "Retrieves all chronological experiences and projects associated with the candidate profile.",
+        "operationId": "ProfileController_listExperiences",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "List of connected storage accounts",
+            "description": "List of experience entries",
             "content": {
               "application/json": {
                 "schema": {
@@ -2965,7 +3893,7 @@
                         "data": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/StorageAccountResponseDto"
+                            "$ref": "#/components/schemas/ExperienceResponseDto"
                           }
                         }
                       }
@@ -3007,9 +3935,791 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List connected storage accounts",
+        "summary": "List work experiences and projects",
         "tags": [
-          "Documents"
+          "Profile"
+        ]
+      },
+      "post": {
+        "description": "Creates a new work, project, contract, or open-source experience entry.",
+        "operationId": "ProfileController_addExperience",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExperienceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Experience created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 201
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ExperienceResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error on experience payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BAD_REQUEST"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add an experience entry",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/profile/experiences/{id}": {
+      "put": {
+        "description": "Updates an existing experience record. Enforces ownership authorization.",
+        "operationId": "ProfileController_updateExperience",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Experience UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExperienceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Experience updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ExperienceResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error on update payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BAD_REQUEST"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied: resource belongs to another user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 403
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "FORBIDDEN"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Experience not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update an experience entry",
+        "tags": [
+          "Profile"
+        ]
+      },
+      "delete": {
+        "description": "Deletes an experience record permanently. Enforces ownership authorization.",
+        "operationId": "ProfileController_deleteExperience",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Experience UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Experience deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied: resource belongs to another user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 403
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "FORBIDDEN"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Experience not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete an experience entry",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/outreach/queue": {
+      "get": {
+        "operationId": "OutreachController_getQueue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get Morning Connection Queue, Evening Referral Queue, and Outreach Pipeline",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/resolve": {
+      "get": {
+        "operationId": "OutreachController_resolveProfile",
+        "parameters": [
+          {
+            "name": "profileUrl",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resolve LinkedIn/X profile context against active applications and outreach targets",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/targets/bind": {
+      "post": {
+        "operationId": "OutreachController_bindTarget",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindOutreachTargetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create or update an outreach target from passive browser capture or Side Panel bind",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/targets/{id}": {
+      "patch": {
+        "operationId": "OutreachController_updateTarget",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOutreachTargetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update outreach target status, draft text, or linked job application",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/jobs/morning/run": {
+      "post": {
+        "operationId": "OutreachController_runMorningIntake",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Manually trigger Job 1 (Morning Gmail intake & connection queue)",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/jobs/evening/run": {
+      "post": {
+        "operationId": "OutreachController_runEveningSync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Manually trigger Job 2 (Evening LinkedIn acceptance & referral drafter)",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/gmail/auth-url": {
+      "get": {
+        "operationId": "OutreachController_getGmailAuthUrl",
+        "parameters": [
+          {
+            "name": "returnUrl",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirectUri",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate Google OAuth authorization URL for read-only Gmail access",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/gmail/status": {
+      "get": {
+        "operationId": "OutreachController_getGmailStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Check connected Gmail account status",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/outreach/gmail": {
+      "delete": {
+        "operationId": "OutreachController_disconnectGmail",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Disconnect and revoke Gmail OAuth credentials",
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Verifies service uptime and database connectivity. Bypasses the unified response envelope.",
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The Health Check is successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
+                    },
+                    "info": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "error": {
+                      "type": "object",
+                      "example": {},
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "details": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The Health Check is not successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "error"
+                    },
+                    "info": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "error": {
+                      "type": "object",
+                      "example": {
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "nullable": true
+                    },
+                    "details": {
+                      "type": "object",
+                      "example": {
+                        "database": {
+                          "status": "up"
+                        },
+                        "redis": {
+                          "status": "down",
+                          "message": "Could not connect"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "status"
+                        ],
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Health check probe",
+        "tags": [
+          "Health"
         ]
       }
     }
@@ -3042,6 +4752,18 @@
       "description": "Job discovery execution, persisted job feeds, and background LLM ranking queue"
     },
     {
+      "name": "Preferences",
+      "description": "Candidate search criteria, exclusions, and configurable ranking weights"
+    },
+    {
+      "name": "Jobs",
+      "description": "Chrome extension job ingestion, missed-job reporting, feedback, application tracking, and pitch tailoring"
+    },
+    {
+      "name": "Outreach",
+      "description": "Gmail OAuth integration, outreach pipelines, referral drafts, and network connections"
+    },
+    {
       "name": "Health",
       "description": "Diagnostic and connectivity health check probes"
     }
@@ -3063,6 +4785,111 @@
       }
     },
     "schemas": {
+      "ApiMetaDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "example": 42,
+            "description": "Total number of items available"
+          },
+          "limit": {
+            "type": "number",
+            "example": 50,
+            "description": "Number of items returned in the batch"
+          },
+          "offset": {
+            "type": "number",
+            "example": 0,
+            "description": "Offset/page position"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "example": false,
+            "description": "Indicates if more records exist"
+          }
+        }
+      },
+      "ApiSuccessEnvelopeDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true,
+            "description": "Indicates successful execution"
+          },
+          "statusCode": {
+            "type": "number",
+            "example": 200,
+            "description": "HTTP status code matching response header"
+          },
+          "traceId": {
+            "type": "object",
+            "example": "d9b7a641-69fd-426b-a25e-04987ca9910f",
+            "nullable": true,
+            "description": "Correlated distributed trace ID"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-10-24T18:00:00.000Z",
+            "description": "ISO-8601 UTC timestamp when response was generated"
+          },
+          "message": {
+            "type": "string",
+            "example": "Operation completed successfully",
+            "description": "Optional operational message"
+          },
+          "meta": {
+            "description": "Optional pagination and search metadata",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApiMetaDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "statusCode",
+          "traceId",
+          "timestamp"
+        ]
+      },
+      "AuthStatusDto": {
+        "type": "object",
+        "properties": {
+          "edition": {
+            "type": "string",
+            "example": "community",
+            "enum": [
+              "community",
+              "pro"
+            ],
+            "description": "Active application edition"
+          },
+          "registrationAllowed": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether new user account registration is allowed"
+          },
+          "hasAdmin": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether an administrator account has already been registered"
+          },
+          "userCount": {
+            "type": "number",
+            "example": 1,
+            "description": "Total number of registered users in the database"
+          }
+        },
+        "required": [
+          "edition",
+          "registrationAllowed",
+          "hasAdmin",
+          "userCount"
+        ]
+      },
       "ApiValidationIssueDto": {
         "type": "object",
         "properties": {
@@ -3144,76 +4971,6 @@
           "data",
           "error",
           "message"
-        ]
-      },
-      "ApiMetaDto": {
-        "type": "object",
-        "properties": {
-          "total": {
-            "type": "number",
-            "example": 42,
-            "description": "Total number of items available"
-          },
-          "limit": {
-            "type": "number",
-            "example": 50,
-            "description": "Number of items returned in the batch"
-          },
-          "offset": {
-            "type": "number",
-            "example": 0,
-            "description": "Offset/page position"
-          },
-          "hasMore": {
-            "type": "boolean",
-            "example": false,
-            "description": "Indicates if more records exist"
-          }
-        }
-      },
-      "ApiSuccessEnvelopeDto": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "example": true,
-            "description": "Indicates successful execution"
-          },
-          "statusCode": {
-            "type": "number",
-            "example": 200,
-            "description": "HTTP status code matching response header"
-          },
-          "traceId": {
-            "type": "object",
-            "example": "d9b7a641-69fd-426b-a25e-04987ca9910f",
-            "nullable": true,
-            "description": "Correlated distributed trace ID"
-          },
-          "timestamp": {
-            "type": "string",
-            "example": "2026-10-24T18:00:00.000Z",
-            "description": "ISO-8601 UTC timestamp when response was generated"
-          },
-          "message": {
-            "type": "string",
-            "example": "Operation completed successfully",
-            "description": "Optional operational message"
-          },
-          "meta": {
-            "description": "Optional pagination and search metadata",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ApiMetaDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "success",
-          "statusCode",
-          "traceId",
-          "timestamp"
         ]
       },
       "UserSummaryDto": {
@@ -3348,12 +5105,139 @@
           "message"
         ]
       },
+      "RankingWeightsDto": {
+        "type": "object",
+        "properties": {
+          "experience": {
+            "type": "number",
+            "example": 0.4,
+            "description": "Weight for candidate experience match (0.0 - 1.0)"
+          },
+          "skills": {
+            "type": "number",
+            "example": 0.3,
+            "description": "Weight for skills & tech match (0.0 - 1.0)"
+          },
+          "title": {
+            "type": "number",
+            "example": 0.15,
+            "description": "Weight for title & role match (0.0 - 1.0)"
+          },
+          "workMode": {
+            "type": "number",
+            "example": 0.1,
+            "description": "Weight for work mode & location match (0.0 - 1.0)"
+          },
+          "compensation": {
+            "type": "number",
+            "example": 0.05,
+            "description": "Weight for compensation alignment (0.0 - 1.0)"
+          }
+        },
+        "required": [
+          "experience",
+          "skills",
+          "title",
+          "workMode",
+          "compensation"
+        ]
+      },
+      "UpdatePreferencesPayloadDto": {
+        "type": "object",
+        "properties": {
+          "targetTitles": {
+            "example": [
+              "Staff Backend Engineer"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "example": [
+              "TypeScript",
+              "NestJS",
+              "PostgreSQL"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "locations": {
+            "example": [
+              "Berlin",
+              "Remote"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "workModes": {
+            "type": "array",
+            "example": [
+              "remote",
+              "hybrid"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "remote",
+                "hybrid",
+                "onsite",
+                "any"
+              ]
+            }
+          },
+          "seniority": {
+            "type": "array",
+            "example": [
+              "senior",
+              "lead"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "entry",
+                "mid",
+                "senior",
+                "lead",
+                "any"
+              ]
+            }
+          },
+          "excludedCompanies": {
+            "example": [
+              "Unwanted Corp"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedKeywords": {
+            "example": [
+              "crypto",
+              "gambling"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rankingWeights": {
+            "$ref": "#/components/schemas/RankingWeightsDto"
+          }
+        }
+      },
       "SourceRunSummaryDto": {
         "type": "object",
         "properties": {
           "sourceId": {
             "type": "string",
-            "example": "fixture",
+            "example": "arbeitnow",
             "description": "Connector source identifier"
           },
           "status": {
@@ -3534,7 +5418,7 @@
           },
           "sourceId": {
             "type": "string",
-            "example": "fixture",
+            "example": "arbeitnow",
             "description": "Connector identifier that scraped this job"
           },
           "sourceJobId": {
@@ -3646,6 +5530,82 @@
           "updatedAt"
         ]
       },
+      "RankedJobScoreDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "score_550e8400-e29b-41d4-a716-446655440000"
+          },
+          "jobId": {
+            "type": "string",
+            "example": "job_550e8400-e29b-41d4-a716-446655440000"
+          },
+          "userId": {
+            "type": "object",
+            "example": "usr_8c22ab88-6677-44aa-99aa-123456789abc",
+            "nullable": true
+          },
+          "score": {
+            "type": "number",
+            "example": 0.92,
+            "description": "AI match score (0.0 to 1.0)"
+          },
+          "coarseScore": {
+            "type": "object",
+            "example": 0.85,
+            "nullable": true,
+            "description": "Stage 2 coarse NLP overlap score"
+          },
+          "explanation": {
+            "type": "string",
+            "example": "Strong alignment with distributed systems and NestJS requirements."
+          },
+          "matchedSkills": {
+            "example": [
+              "TypeScript",
+              "Node.js",
+              "PostgreSQL"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingSkills": {
+            "example": [
+              "Kubernetes"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rankingVersion": {
+            "type": "string",
+            "example": "baseline-1.0"
+          },
+          "scoredAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-25T12:00:00.000Z"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobRecordDto"
+          }
+        },
+        "required": [
+          "id",
+          "jobId",
+          "score",
+          "explanation",
+          "matchedSkills",
+          "missingSkills",
+          "rankingVersion",
+          "scoredAt",
+          "job"
+        ]
+      },
       "RankingQueueStatusDto": {
         "type": "object",
         "properties": {
@@ -3663,6 +5623,11 @@
             "type": "number",
             "example": 0,
             "description": "Number of permanently failed jobs in dead letter queue"
+          },
+          "pausedUntil": {
+            "type": "object",
+            "example": "2026-11-26T08:00:00.000Z",
+            "description": "Timestamp until which ranking queue is paused due to rate/quota limits"
           }
         },
         "required": [
@@ -3689,673 +5654,185 @@
           "processed"
         ]
       },
-      "SkillItemDto": {
+      "ExtensionIngestDto": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string",
-            "example": "TypeScript",
-            "description": "Skill or technology name"
-          },
-          "years": {
-            "type": "number",
-            "example": 5,
-            "description": "Years of professional experience with skill"
-          },
-          "level": {
-            "type": "string",
-            "example": "advanced",
-            "enum": [
-              "beginner",
-              "intermediate",
-              "advanced",
-              "expert"
-            ],
-            "description": "Self-assessed proficiency level"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "ProfileResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "usr_8c22ab88-6677-44aa-99aa-123456789abc"
-          },
-          "name": {
-            "type": "string",
-            "example": "Jane Doe"
-          },
-          "email": {
-            "type": "object",
-            "example": "jane.doe@example.com",
-            "nullable": true
-          },
-          "headline": {
-            "type": "object",
-            "example": "Senior Backend Engineer",
-            "nullable": true
-          },
-          "bio": {
-            "type": "object",
-            "example": "Passionate engineer specialized in scalable systems.",
-            "nullable": true
-          },
-          "openToRelocation": {
-            "type": "boolean",
-            "example": false
-          },
-          "relocationLocations": {
-            "example": [
-              "Berlin"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "needsVisaSponsorship": {
-            "type": "boolean",
-            "example": false
-          },
-          "citizenship": {
-            "type": "object",
-            "example": "German",
-            "nullable": true
-          },
-          "targetWorkTypes": {
-            "example": [
-              "full_time",
-              "b2b"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "targetWorkModes": {
-            "example": [
-              "remote"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "targetSeniority": {
-            "example": [
-              "senior"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "targetLocations": {
-            "example": [
-              "Remote US"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "targetTitles": {
-            "example": [
-              "Senior Software Engineer"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SkillItemDto"
-            }
-          },
-          "excludedCompanies": {
-            "example": [],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "excludedKeywords": {
-            "example": [
-              "crypto"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2026-10-24T18:00:00.000Z"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2026-10-24T18:00:00.000Z"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "openToRelocation",
-          "relocationLocations",
-          "needsVisaSponsorship",
-          "targetWorkTypes",
-          "targetWorkModes",
-          "targetSeniority",
-          "targetLocations",
-          "targetTitles",
-          "skills",
-          "excludedCompanies",
-          "excludedKeywords",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
-      "UpsertProfileDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Jane Doe",
-            "description": "Full candidate name"
-          },
-          "email": {
-            "type": "string",
-            "example": "jane.doe@example.com",
-            "description": "Contact email"
-          },
-          "headline": {
-            "type": "string",
-            "example": "Senior Backend Engineer | Distributed Systems",
-            "description": "Professional headline"
-          },
-          "bio": {
-            "type": "string",
-            "example": "Passionate engineer specialized in scalable event-driven architectures and TypeScript/Go.",
-            "description": "Personal narrative or voice preference"
-          },
-          "openToRelocation": {
+          "forceRerank": {
             "type": "boolean",
             "example": false,
-            "default": false,
-            "description": "Whether candidate is open to relocating"
+            "description": "Force re-ranking even if the job has already been evaluated"
           },
-          "relocationLocations": {
-            "example": [
-              "Berlin",
-              "London"
-            ],
-            "default": [],
-            "description": "Target relocation cities/countries",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "sourceJobId": {
+            "type": "object",
+            "example": "4258059731",
+            "description": "Platform-specific job ID when available"
           },
-          "needsVisaSponsorship": {
-            "type": "boolean",
-            "example": false,
-            "default": false,
-            "description": "Requires visa sponsorship in target location"
-          },
-          "citizenship": {
+          "canonicalUrl": {
             "type": "string",
-            "example": "German",
-            "description": "Citizenship status"
+            "example": "https://company.com/jobs/123",
+            "description": "Canonical job posting URL"
           },
-          "targetWorkTypes": {
-            "type": "array",
-            "example": [
-              "full_time",
-              "b2b"
-            ],
-            "default": [
-              "full_time"
-            ],
-            "description": "Target employment formats",
-            "items": {
-              "type": "string",
-              "enum": [
-                "full_time",
-                "b2b",
-                "part_time"
-              ]
-            }
+          "applyUrl": {
+            "type": "object",
+            "example": "https://boards.greenhouse.io/company/jobs/123",
+            "description": "Direct apply URL"
           },
-          "targetWorkModes": {
-            "type": "array",
-            "example": [
-              "remote",
-              "hybrid"
-            ],
-            "default": [
-              "remote"
-            ],
-            "description": "Target work modes",
-            "items": {
-              "type": "string",
-              "enum": [
-                "remote",
-                "hybrid",
-                "onsite"
-              ]
-            }
+          "title": {
+            "type": "string",
+            "example": "Staff Backend Engineer",
+            "description": "Job title"
           },
-          "targetSeniority": {
-            "type": "array",
-            "example": [
-              "senior",
-              "lead"
-            ],
-            "default": [
-              "senior"
-            ],
-            "description": "Target seniority levels",
-            "items": {
-              "type": "string",
-              "enum": [
-                "entry",
-                "mid",
-                "senior",
-                "lead"
-              ]
-            }
+          "company": {
+            "type": "string",
+            "example": "Acme Technologies",
+            "description": "Hiring company name"
           },
-          "targetLocations": {
-            "example": [
-              "Remote US",
-              "Berlin"
-            ],
-            "default": [],
-            "description": "Target locations for job search",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "description": {
+            "type": "object",
+            "example": "We are looking for a Staff Backend Engineer...",
+            "description": "Full job description text"
           },
-          "targetTitles": {
-            "example": [
-              "Senior Software Engineer",
-              "Staff Backend Engineer"
-            ],
-            "default": [],
-            "description": "Target role titles",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "location": {
+            "type": "object",
+            "example": "San Francisco, CA / Remote",
+            "description": "Job location"
           },
-          "skills": {
-            "default": [],
-            "description": "Core skills and proficiency ratings",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SkillItemDto"
-            }
+          "workMode": {
+            "type": "object",
+            "example": "remote",
+            "description": "Work mode: remote | hybrid | onsite"
           },
-          "excludedCompanies": {
-            "example": [
-              "BadCorp",
-              "SpamCompany"
-            ],
-            "default": [],
-            "description": "Companies to automatically reject",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "employmentType": {
+            "type": "object",
+            "example": "full_time",
+            "description": "Employment type: full_time | contract | part_time | internship"
           },
-          "excludedKeywords": {
-            "example": [
-              "crypto",
-              "gambling"
-            ],
-            "default": [],
-            "description": "Keywords to filter out from job descriptions",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "seniority": {
+            "type": "object",
+            "example": "senior",
+            "description": "Seniority level: entry | mid | senior | lead"
+          },
+          "rawSalary": {
+            "type": "object",
+            "example": "$180,000 - $220,000",
+            "description": "Disclosed compensation or salary range"
+          },
+          "postedAt": {
+            "type": "object",
+            "example": "2026-10-25T12:00:00Z",
+            "description": "Posting date"
           }
         },
         "required": [
-          "name"
+          "canonicalUrl",
+          "title",
+          "company"
         ]
       },
-      "ExperienceResponseDto": {
+      "MissedJobDto": {
         "type": "object",
         "properties": {
-          "id": {
+          "url": {
             "type": "string",
-            "example": "exp_550e8400-e29b-41d4-a716-446655440000",
-            "description": "Experience record unique ID"
+            "example": "https://careers.company.com/job/123"
           },
-          "userId": {
+          "title": {
             "type": "string",
-            "example": "usr_8c22ab88-6677-44aa-99aa-123456789abc",
-            "description": "Candidate User ID"
+            "example": "Staff Backend Engineer"
           },
-          "type": {
+          "message": {
             "type": "string",
-            "example": "job",
+            "example": "Apply button is in an iframe"
+          },
+          "domSnapshot": {
+            "type": "object",
+            "example": "<html><body>...</body></html>"
+          },
+          "metadata": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "JobFeedbackDto": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "feedback": {
+            "type": "string",
+            "example": "I have 5 years in Rust, but score was 40% skipping this role."
+          },
+          "pageMarkdown": {
+            "type": "string",
+            "example": "# Senior Software Engineer\n\nJob description..."
+          },
+          "domSnapshot": {
+            "type": "object",
+            "example": "<html><body>...</body></html>"
+          }
+        },
+        "required": [
+          "jobId",
+          "feedback",
+          "pageMarkdown"
+        ]
+      },
+      "TrackApplicationDto": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "Job UUID"
+          },
+          "status": {
+            "type": "string",
             "enum": [
-              "job",
-              "project",
-              "contract",
-              "open_source"
+              "SAVED",
+              "APPLIED",
+              "INTERVIEWING",
+              "OFFERED",
+              "REJECTED"
+            ],
+            "default": "SAVED"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional personal application notes"
+          },
+          "appliedAt": {
+            "type": "object",
+            "description": "ISO date string when applied"
+          }
+        },
+        "required": [
+          "jobId"
+        ]
+      },
+      "UpdateApplicationDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SAVED",
+              "APPLIED",
+              "INTERVIEWING",
+              "OFFERED",
+              "REJECTED"
             ]
           },
-          "title": {
-            "type": "string",
-            "example": "Senior Backend Engineer"
-          },
-          "company": {
-            "type": "object",
-            "example": "TechFlow Systems",
-            "nullable": true
-          },
-          "location": {
-            "type": "object",
-            "example": "Berlin, Germany",
-            "nullable": true
-          },
-          "workMode": {
-            "type": "object",
-            "example": "remote",
-            "nullable": true
-          },
-          "employmentType": {
-            "type": "object",
-            "example": "full_time",
-            "nullable": true
-          },
-          "startDate": {
-            "type": "object",
-            "example": "2022-03-01T00:00:00.000Z",
-            "nullable": true
-          },
-          "endDate": {
-            "type": "object",
-            "example": null,
-            "nullable": true
-          },
-          "isCurrent": {
-            "type": "boolean",
-            "example": true
-          },
-          "summary": {
-            "type": "object",
-            "example": "Architected high-throughput ingestion pipelines.",
-            "nullable": true
-          },
-          "skills": {
-            "example": [
-              "TypeScript",
-              "Node.js",
-              "PostgreSQL"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "notes": {
-            "type": "object",
-            "example": "Spearheaded team migration to NestJS.",
-            "nullable": true
-          },
-          "projectUrl": {
-            "type": "object",
-            "example": "https://github.com/janedoe/pipeline-core",
-            "nullable": true
-          },
-          "displayOrder": {
-            "type": "number",
-            "example": 0
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2026-10-24T18:00:00.000Z"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2026-10-24T18:00:00.000Z"
-          }
-        },
-        "required": [
-          "id",
-          "userId",
-          "type",
-          "title",
-          "isCurrent",
-          "skills",
-          "displayOrder",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
-      "CreateExperienceDto": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "example": "job",
-            "enum": [
-              "job",
-              "project",
-              "contract",
-              "open_source"
-            ],
-            "default": "job",
-            "description": "Experience classification"
-          },
-          "title": {
-            "type": "string",
-            "example": "Senior Backend Engineer",
-            "description": "Job title or project name"
-          },
-          "company": {
-            "type": "string",
-            "example": "TechFlow Systems",
-            "description": "Company or organization"
-          },
-          "location": {
-            "type": "string",
-            "example": "Berlin, Germany",
-            "description": "Location"
-          },
-          "workMode": {
-            "type": "string",
-            "example": "remote",
-            "enum": [
-              "remote",
-              "hybrid",
-              "onsite"
-            ],
-            "description": "Work mode"
-          },
-          "employmentType": {
-            "type": "string",
-            "example": "full_time",
-            "enum": [
-              "full_time",
-              "b2b",
-              "part_time"
-            ],
-            "description": "Employment arrangement"
-          },
-          "startDate": {
-            "type": "object",
-            "example": "2022-03-01T00:00:00.000Z",
-            "description": "Start date in ISO format"
-          },
-          "endDate": {
-            "type": "object",
-            "example": "2024-05-31T00:00:00.000Z",
-            "nullable": true,
-            "description": "End date in ISO format (null if current)"
-          },
-          "isCurrent": {
-            "type": "boolean",
-            "example": false,
-            "default": false,
-            "description": "Whether this is the current active role"
-          },
-          "summary": {
-            "type": "string",
-            "example": "Architected high-throughput ingestion pipelines handling 50k events/sec with 99.99% availability.",
-            "description": "Summary of duties and accomplishments"
-          },
-          "skills": {
-            "example": [
-              "TypeScript",
-              "Node.js",
-              "PostgreSQL",
-              "Redis"
-            ],
-            "default": [],
-            "description": "Skills and technologies used",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "notes": {
             "type": "string",
-            "example": "Spearheaded team migration to NestJS and Prisma; reduced deployment latency by 40%.",
-            "description": "Anecdotes and metrics for AI cover letter generation"
+            "description": "Personal application notes"
           },
-          "projectUrl": {
-            "type": "string",
-            "example": "https://github.com/janedoe/pipeline-core",
-            "description": "Project or live link"
-          },
-          "displayOrder": {
-            "type": "number",
-            "example": 0,
-            "default": 0,
-            "description": "Display ordering priority"
-          }
-        },
-        "required": [
-          "title"
-        ]
-      },
-      "UpdateExperienceDto": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "example": "job",
-            "enum": [
-              "job",
-              "project",
-              "contract",
-              "open_source"
-            ],
-            "default": "job",
-            "description": "Experience classification"
-          },
-          "title": {
-            "type": "string",
-            "example": "Senior Backend Engineer",
-            "description": "Job title or project name"
-          },
-          "company": {
-            "type": "string",
-            "example": "TechFlow Systems",
-            "description": "Company or organization"
-          },
-          "location": {
-            "type": "string",
-            "example": "Berlin, Germany",
-            "description": "Location"
-          },
-          "workMode": {
-            "type": "string",
-            "example": "remote",
-            "enum": [
-              "remote",
-              "hybrid",
-              "onsite"
-            ],
-            "description": "Work mode"
-          },
-          "employmentType": {
-            "type": "string",
-            "example": "full_time",
-            "enum": [
-              "full_time",
-              "b2b",
-              "part_time"
-            ],
-            "description": "Employment arrangement"
-          },
-          "startDate": {
+          "appliedAt": {
             "type": "object",
-            "example": "2022-03-01T00:00:00.000Z",
-            "description": "Start date in ISO format"
-          },
-          "endDate": {
-            "type": "object",
-            "example": "2024-05-31T00:00:00.000Z",
-            "nullable": true,
-            "description": "End date in ISO format (null if current)"
-          },
-          "isCurrent": {
-            "type": "boolean",
-            "example": false,
-            "default": false,
-            "description": "Whether this is the current active role"
-          },
-          "summary": {
-            "type": "string",
-            "example": "Architected high-throughput ingestion pipelines handling 50k events/sec with 99.99% availability.",
-            "description": "Summary of duties and accomplishments"
-          },
-          "skills": {
-            "example": [
-              "TypeScript",
-              "Node.js",
-              "PostgreSQL",
-              "Redis"
-            ],
-            "default": [],
-            "description": "Skills and technologies used",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "notes": {
-            "type": "string",
-            "example": "Spearheaded team migration to NestJS and Prisma; reduced deployment latency by 40%.",
-            "description": "Anecdotes and metrics for AI cover letter generation"
-          },
-          "projectUrl": {
-            "type": "string",
-            "example": "https://github.com/janedoe/pipeline-core",
-            "description": "Project or live link"
-          },
-          "displayOrder": {
-            "type": "number",
-            "example": 0,
-            "default": 0,
-            "description": "Display ordering priority"
+            "description": "ISO date string when applied"
           }
         }
       },
@@ -4586,6 +6063,276 @@
           "file"
         ]
       },
+      "ExtractedSkillDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "TypeScript",
+            "description": "Canonical skill or framework name"
+          },
+          "category": {
+            "type": "string",
+            "example": "language",
+            "enum": [
+              "language",
+              "framework",
+              "database",
+              "cloud_devops",
+              "architecture",
+              "tools",
+              "other"
+            ]
+          },
+          "years": {
+            "type": "number",
+            "example": 6,
+            "description": "Calculated or declared years of experience"
+          },
+          "contextSnippet": {
+            "type": "string",
+            "example": "Architected high-throughput microservices using TypeScript and NestJS",
+            "description": "Evidence excerpt from document"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ExtractedExperienceDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Staff Backend Engineer",
+            "description": "Job role or project title"
+          },
+          "company": {
+            "type": "string",
+            "example": "Acme Cloud Inc.",
+            "description": "Company or organization"
+          },
+          "location": {
+            "type": "string",
+            "example": "Berlin, Germany",
+            "description": "Geographic location"
+          },
+          "workMode": {
+            "type": "string",
+            "example": "remote",
+            "enum": [
+              "remote",
+              "hybrid",
+              "onsite"
+            ]
+          },
+          "employmentType": {
+            "type": "string",
+            "example": "full_time",
+            "enum": [
+              "full_time",
+              "b2b",
+              "part_time"
+            ]
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2022-01",
+            "description": "Start date (ISO or YYYY-MM)"
+          },
+          "endDate": {
+            "type": "object",
+            "example": null,
+            "nullable": true,
+            "description": "End date or null if current"
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether this is the candidate's current position"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Led team of 8 engineers building event-driven order processing system."
+          },
+          "skills": {
+            "example": [
+              "TypeScript",
+              "Node.js",
+              "PostgreSQL",
+              "Kafka"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "anecdotes": {
+            "type": "string",
+            "example": "Overcame major DB locking bottleneck under peak Black Friday load."
+          }
+        },
+        "required": [
+          "title",
+          "isCurrent",
+          "skills"
+        ]
+      },
+      "ExtractionDiffDto": {
+        "type": "object",
+        "properties": {
+          "skillsToAdd": {
+            "description": "Skills extracted that are not yet in candidate profile",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtractedSkillDto"
+            }
+          },
+          "skillsExisting": {
+            "example": [
+              "Node.js",
+              "Docker"
+            ],
+            "description": "Skills already present in profile",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "titlesToAdd": {
+            "example": [
+              "Distributed Systems Engineer"
+            ],
+            "description": "Suggested target titles not yet in preferences",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "titlesExisting": {
+            "example": [
+              "Senior Backend Engineer"
+            ],
+            "description": "Titles already present in preferences",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggestedSeniority": {
+            "example": [
+              "lead"
+            ],
+            "description": "Suggested seniority levels",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggestedWorkModes": {
+            "example": [
+              "remote"
+            ],
+            "description": "Suggested work modes",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "skillsToAdd",
+          "skillsExisting",
+          "titlesToAdd",
+          "titlesExisting",
+          "suggestedSeniority",
+          "suggestedWorkModes"
+        ]
+      },
+      "DocumentExtractionResultDto": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "example": "doc_550e8400-e29b-41d4-a716-446655440000"
+          },
+          "documentTitle": {
+            "type": "string",
+            "example": "Senior_Backend_CV_2026.pdf"
+          },
+          "extractedAt": {
+            "type": "string",
+            "example": "2026-10-25T04:45:00.000Z"
+          },
+          "modelUsed": {
+            "type": "string",
+            "example": "gemini-2.0-flash",
+            "description": "Model or heuristic used for extraction"
+          },
+          "headline": {
+            "type": "string",
+            "example": "Staff Backend Engineer | Distributed Systems & Event Streaming"
+          },
+          "bioSummary": {
+            "type": "string",
+            "example": "Experienced distributed systems engineer with 8+ years building high-load APIs."
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtractedSkillDto"
+            }
+          },
+          "targetTitles": {
+            "example": [
+              "Staff Backend Engineer",
+              "Principal Architect"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inferredSeniority": {
+            "example": [
+              "senior",
+              "lead"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inferredWorkModes": {
+            "example": [
+              "remote"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "experiences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtractedExperienceDto"
+            }
+          },
+          "diff": {
+            "$ref": "#/components/schemas/ExtractionDiffDto"
+          }
+        },
+        "required": [
+          "extractedAt",
+          "modelUsed",
+          "skills",
+          "targetTitles",
+          "inferredSeniority",
+          "inferredWorkModes",
+          "experiences",
+          "diff"
+        ]
+      },
       "StorageProvidersResponseDto": {
         "type": "object",
         "properties": {
@@ -4603,19 +6350,6 @@
         },
         "required": [
           "providers"
-        ]
-      },
-      "GoogleAuthUrlResponseDto": {
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string",
-            "example": "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=...",
-            "description": "Google OAuth 2.0 authorization URL for user consent"
-          }
-        },
-        "required": [
-          "url"
         ]
       },
       "StorageAccountResponseDto": {
@@ -4664,6 +6398,19 @@
           "isDefault",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "GoogleAuthUrlResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=...",
+            "description": "Google OAuth 2.0 authorization URL for user consent"
+          }
+        },
+        "required": [
+          "url"
         ]
       },
       "GoogleOAuthCallbackSuccessDto": {
@@ -4748,6 +6495,155 @@
           "driveFileName"
         ]
       },
+      "ApplyExtractionResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "message": {
+            "type": "string",
+            "example": "Extraction successfully applied to profile and preferences"
+          },
+          "skillsAddedCount": {
+            "type": "number",
+            "description": "Number of new skills added to profile",
+            "example": 4
+          },
+          "skillsUpdatedCount": {
+            "type": "number",
+            "description": "Number of existing skills updated in profile",
+            "example": 2
+          },
+          "preferencesSynchronized": {
+            "type": "boolean",
+            "description": "Whether search preferences were synchronized",
+            "example": true
+          },
+          "profile": {
+            "type": "object",
+            "description": "Updated candidate profile"
+          }
+        },
+        "required": [
+          "status",
+          "message",
+          "skillsAddedCount",
+          "skillsUpdatedCount",
+          "preferencesSynchronized",
+          "profile"
+        ]
+      },
+      "ApprovedSkillInputDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "TypeScript"
+          },
+          "years": {
+            "type": "number",
+            "example": 6
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ApplyExtractionDto": {
+        "type": "object",
+        "properties": {
+          "selectedSkills": {
+            "description": "Candidate-approved skills to merge into candidate profile",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovedSkillInputDto"
+            }
+          },
+          "selectedTitles": {
+            "example": [
+              "Staff Backend Engineer"
+            ],
+            "description": "Target roles to add to candidate profile and search preferences",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "selectedSeniority": {
+            "type": "array",
+            "example": [
+              "senior",
+              "lead"
+            ],
+            "description": "Seniority levels to assign to candidate profile and preferences",
+            "items": {
+              "type": "string",
+              "enum": [
+                "entry",
+                "mid",
+                "senior",
+                "lead"
+              ]
+            }
+          },
+          "selectedWorkModes": {
+            "type": "array",
+            "example": [
+              "remote",
+              "hybrid"
+            ],
+            "description": "Work modes to assign to candidate profile and preferences",
+            "items": {
+              "type": "string",
+              "enum": [
+                "remote",
+                "hybrid",
+                "onsite"
+              ]
+            }
+          },
+          "headline": {
+            "type": "string",
+            "example": "Staff Backend Engineer | Cloud Systems",
+            "description": "Optional headline to update on profile"
+          },
+          "bioSummary": {
+            "type": "string",
+            "example": "Seasoned backend engineer specialized in high-performance cloud distributed architectures.",
+            "description": "Optional bio narrative to update on profile"
+          },
+          "updateHeadlineAndBio": {
+            "type": "boolean",
+            "example": true,
+            "default": false,
+            "description": "Whether to update profile headline and bio from extraction"
+          },
+          "experiences": {
+            "description": "Candidate-approved experiences to import into candidate profile",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtractedExperienceDto"
+            }
+          },
+          "importExperiences": {
+            "type": "boolean",
+            "example": true,
+            "default": false,
+            "description": "Whether to import career experiences as UserExperience records"
+          },
+          "syncSearchPreferences": {
+            "type": "boolean",
+            "example": true,
+            "default": true,
+            "description": "Whether to synchronize approved skills and titles into SearchPreferences table"
+          }
+        },
+        "required": [
+          "selectedSkills"
+        ]
+      },
       "SaveStorageAccountDto": {
         "type": "object",
         "properties": {
@@ -4788,6 +6684,801 @@
           "accountIdentifier",
           "credentials"
         ]
+      },
+      "SkillItemDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "TypeScript",
+            "description": "Skill or technology name"
+          },
+          "years": {
+            "type": "number",
+            "example": 5,
+            "description": "Years of professional experience with skill"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ProfileResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "usr_8c22ab88-6677-44aa-99aa-123456789abc"
+          },
+          "name": {
+            "type": "string",
+            "example": "Jane Doe"
+          },
+          "email": {
+            "type": "object",
+            "example": "jane.doe@example.com",
+            "nullable": true
+          },
+          "headline": {
+            "type": "object",
+            "example": "Senior Backend Engineer",
+            "nullable": true
+          },
+          "bio": {
+            "type": "object",
+            "example": "Passionate engineer specialized in scalable systems.",
+            "nullable": true
+          },
+          "openToRelocation": {
+            "type": "boolean",
+            "example": false
+          },
+          "relocationLocations": {
+            "example": [
+              "Berlin"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needsVisaSponsorship": {
+            "type": "boolean",
+            "example": false
+          },
+          "citizenship": {
+            "type": "object",
+            "example": "German",
+            "nullable": true
+          },
+          "targetWorkTypes": {
+            "example": [
+              "full_time",
+              "b2b"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetWorkModes": {
+            "example": [
+              "remote"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetSeniority": {
+            "example": [
+              "senior"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetLocations": {
+            "example": [
+              "Remote US"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetTitles": {
+            "example": [
+              "Senior Software Engineer"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillItemDto"
+            }
+          },
+          "excludedCompanies": {
+            "example": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedKeywords": {
+            "example": [
+              "crypto"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "currentCompensation": {
+            "type": "object",
+            "example": "₹12.76 LPA",
+            "nullable": true
+          },
+          "targetCompensation": {
+            "type": "object",
+            "example": "₹40–50 LPA",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-24T18:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-24T18:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "openToRelocation",
+          "relocationLocations",
+          "needsVisaSponsorship",
+          "targetWorkTypes",
+          "targetWorkModes",
+          "targetSeniority",
+          "targetLocations",
+          "targetTitles",
+          "skills",
+          "excludedCompanies",
+          "excludedKeywords",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "UpsertProfileDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Jane Doe",
+            "description": "Full candidate name"
+          },
+          "email": {
+            "type": "string",
+            "example": "jane.doe@example.com",
+            "description": "Contact email"
+          },
+          "headline": {
+            "type": "string",
+            "example": "Senior Backend Engineer | Distributed Systems",
+            "description": "Professional headline"
+          },
+          "bio": {
+            "type": "string",
+            "example": "Passionate engineer specialized in scalable event-driven architectures and TypeScript/Go.",
+            "description": "Personal narrative or voice preference"
+          },
+          "openToRelocation": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "Whether candidate is open to relocating"
+          },
+          "relocationLocations": {
+            "example": [
+              "Berlin",
+              "London"
+            ],
+            "default": [],
+            "description": "Target relocation cities/countries",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needsVisaSponsorship": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "Requires visa sponsorship in target location"
+          },
+          "citizenship": {
+            "type": "string",
+            "example": "German",
+            "description": "Citizenship status"
+          },
+          "targetWorkTypes": {
+            "type": "array",
+            "example": [
+              "full_time",
+              "b2b"
+            ],
+            "default": [
+              "full_time"
+            ],
+            "description": "Target employment formats",
+            "items": {
+              "type": "string",
+              "enum": [
+                "full_time",
+                "part_time",
+                "b2b",
+                "contract",
+                "internship"
+              ]
+            }
+          },
+          "targetWorkModes": {
+            "type": "array",
+            "example": [
+              "remote",
+              "hybrid"
+            ],
+            "default": [
+              "remote"
+            ],
+            "description": "Target work modes",
+            "items": {
+              "type": "string",
+              "enum": [
+                "remote",
+                "hybrid",
+                "onsite",
+                "any"
+              ]
+            }
+          },
+          "targetSeniority": {
+            "type": "array",
+            "example": [
+              "senior",
+              "lead"
+            ],
+            "default": [
+              "senior"
+            ],
+            "description": "Target seniority levels",
+            "items": {
+              "type": "string",
+              "enum": [
+                "entry",
+                "mid",
+                "senior",
+                "lead",
+                "any"
+              ]
+            }
+          },
+          "targetLocations": {
+            "example": [
+              "Remote US",
+              "Berlin"
+            ],
+            "default": [],
+            "description": "Target locations for job search",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetTitles": {
+            "example": [
+              "Senior Software Engineer",
+              "Staff Backend Engineer"
+            ],
+            "default": [],
+            "description": "Target role titles",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "default": [],
+            "description": "Core skills and proficiency ratings",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillItemDto"
+            }
+          },
+          "excludedCompanies": {
+            "example": [
+              "BadCorp",
+              "SpamCompany"
+            ],
+            "default": [],
+            "description": "Companies to automatically reject",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedKeywords": {
+            "example": [
+              "crypto",
+              "gambling"
+            ],
+            "default": [],
+            "description": "Keywords to filter out from job descriptions",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "currentCompensation": {
+            "type": "string",
+            "example": "30 LPA",
+            "description": "Current compensation (gross or CTC)"
+          },
+          "targetCompensation": {
+            "type": "string",
+            "example": "₹40–50 LPA",
+            "description": "Target compensation (gross CTC or international equivalent)"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ExperienceResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "exp_550e8400-e29b-41d4-a716-446655440000",
+            "description": "Experience record unique ID"
+          },
+          "userId": {
+            "type": "string",
+            "example": "usr_8c22ab88-6677-44aa-99aa-123456789abc",
+            "description": "Candidate User ID"
+          },
+          "type": {
+            "type": "string",
+            "example": "job",
+            "enum": [
+              "job",
+              "project",
+              "contract",
+              "open_source"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "Senior Backend Engineer"
+          },
+          "company": {
+            "type": "object",
+            "example": "TechFlow Systems",
+            "nullable": true
+          },
+          "location": {
+            "type": "object",
+            "example": "Berlin, Germany",
+            "nullable": true
+          },
+          "workMode": {
+            "type": "object",
+            "example": "remote",
+            "nullable": true
+          },
+          "employmentType": {
+            "type": "object",
+            "example": "full_time",
+            "nullable": true
+          },
+          "startDate": {
+            "type": "object",
+            "example": "2022-03-01T00:00:00.000Z",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "object",
+            "example": null,
+            "nullable": true
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "example": true
+          },
+          "summary": {
+            "type": "object",
+            "example": "Architected high-throughput ingestion pipelines.",
+            "nullable": true
+          },
+          "skills": {
+            "example": [
+              "TypeScript",
+              "Node.js",
+              "PostgreSQL"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "object",
+            "example": "Spearheaded team migration to NestJS.",
+            "nullable": true
+          },
+          "projectUrl": {
+            "type": "object",
+            "example": "https://github.com/janedoe/pipeline-core",
+            "nullable": true
+          },
+          "displayOrder": {
+            "type": "number",
+            "example": 0
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-24T18:00:00.000Z"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-10-24T18:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "type",
+          "title",
+          "isCurrent",
+          "skills",
+          "displayOrder",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateExperienceDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "job",
+            "enum": [
+              "job",
+              "project",
+              "contract",
+              "open_source"
+            ],
+            "default": "job",
+            "description": "Experience classification"
+          },
+          "title": {
+            "type": "string",
+            "example": "Senior Backend Engineer",
+            "description": "Job title or project name"
+          },
+          "company": {
+            "type": "string",
+            "example": "TechFlow Systems",
+            "description": "Company or organization"
+          },
+          "location": {
+            "type": "string",
+            "example": "Berlin, Germany",
+            "description": "Location"
+          },
+          "workMode": {
+            "type": "string",
+            "example": "remote",
+            "enum": [
+              "remote",
+              "hybrid",
+              "onsite",
+              "any"
+            ],
+            "description": "Work mode"
+          },
+          "employmentType": {
+            "type": "string",
+            "example": "full_time",
+            "enum": [
+              "full_time",
+              "part_time",
+              "b2b",
+              "contract",
+              "internship"
+            ],
+            "description": "Employment arrangement"
+          },
+          "startDate": {
+            "type": "object",
+            "example": "2022-03-01T00:00:00.000Z",
+            "description": "Start date in ISO format"
+          },
+          "endDate": {
+            "type": "object",
+            "example": "2024-05-31T00:00:00.000Z",
+            "nullable": true,
+            "description": "End date in ISO format (null if current)"
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "Whether this is the current active role"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Architected high-throughput ingestion pipelines handling 50k events/sec with 99.99% availability.",
+            "description": "Summary of duties and accomplishments"
+          },
+          "skills": {
+            "example": [
+              "TypeScript",
+              "Node.js",
+              "PostgreSQL",
+              "Redis"
+            ],
+            "default": [],
+            "description": "Skills and technologies used",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "example": "Spearheaded team migration to NestJS and Prisma; reduced deployment latency by 40%.",
+            "description": "Anecdotes and metrics for AI cover letter generation"
+          },
+          "projectUrl": {
+            "type": "string",
+            "example": "https://github.com/janedoe/pipeline-core",
+            "description": "Project or live link"
+          },
+          "displayOrder": {
+            "type": "number",
+            "example": 0,
+            "default": 0,
+            "description": "Display ordering priority"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "UpdateExperienceDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "job",
+            "enum": [
+              "job",
+              "project",
+              "contract",
+              "open_source"
+            ],
+            "default": "job",
+            "description": "Experience classification"
+          },
+          "title": {
+            "type": "string",
+            "example": "Senior Backend Engineer",
+            "description": "Job title or project name"
+          },
+          "company": {
+            "type": "string",
+            "example": "TechFlow Systems",
+            "description": "Company or organization"
+          },
+          "location": {
+            "type": "string",
+            "example": "Berlin, Germany",
+            "description": "Location"
+          },
+          "workMode": {
+            "type": "string",
+            "example": "remote",
+            "enum": [
+              "remote",
+              "hybrid",
+              "onsite",
+              "any"
+            ],
+            "description": "Work mode"
+          },
+          "employmentType": {
+            "type": "string",
+            "example": "full_time",
+            "enum": [
+              "full_time",
+              "part_time",
+              "b2b",
+              "contract",
+              "internship"
+            ],
+            "description": "Employment arrangement"
+          },
+          "startDate": {
+            "type": "object",
+            "example": "2022-03-01T00:00:00.000Z",
+            "description": "Start date in ISO format"
+          },
+          "endDate": {
+            "type": "object",
+            "example": "2024-05-31T00:00:00.000Z",
+            "nullable": true,
+            "description": "End date in ISO format (null if current)"
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "Whether this is the current active role"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Architected high-throughput ingestion pipelines handling 50k events/sec with 99.99% availability.",
+            "description": "Summary of duties and accomplishments"
+          },
+          "skills": {
+            "example": [
+              "TypeScript",
+              "Node.js",
+              "PostgreSQL",
+              "Redis"
+            ],
+            "default": [],
+            "description": "Skills and technologies used",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "example": "Spearheaded team migration to NestJS and Prisma; reduced deployment latency by 40%.",
+            "description": "Anecdotes and metrics for AI cover letter generation"
+          },
+          "projectUrl": {
+            "type": "string",
+            "example": "https://github.com/janedoe/pipeline-core",
+            "description": "Project or live link"
+          },
+          "displayOrder": {
+            "type": "number",
+            "example": 0,
+            "default": 0,
+            "description": "Display ordering priority"
+          }
+        }
+      },
+      "BindOutreachTargetDto": {
+        "type": "object",
+        "properties": {
+          "profileUrl": {
+            "type": "string",
+            "example": "https://www.linkedin.com/in/jane-doe"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "linkedin",
+              "x"
+            ]
+          },
+          "fullName": {
+            "type": "string",
+            "example": "Jane Doe"
+          },
+          "headline": {
+            "type": "object"
+          },
+          "company": {
+            "type": "object"
+          },
+          "externalHandle": {
+            "type": "object"
+          },
+          "jobApplicationId": {
+            "type": "object"
+          },
+          "persona": {
+            "type": "string",
+            "enum": [
+              "engineer",
+              "em",
+              "recruiter"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPLIED",
+              "CONNECT_SENT",
+              "CONNECTED",
+              "REFERRAL_SENT",
+              "REPLIED",
+              "SKIPPED"
+            ]
+          },
+          "connectionDegree": {
+            "type": "string",
+            "enum": [
+              "1st",
+              "2nd",
+              "3rd",
+              "pending",
+              "unknown"
+            ]
+          },
+          "generateDraft": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profileUrl",
+          "platform",
+          "fullName"
+        ]
+      },
+      "UpdateOutreachTargetDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPLIED",
+              "CONNECT_SENT",
+              "CONNECTED",
+              "REFERRAL_SENT",
+              "REPLIED",
+              "SKIPPED"
+            ]
+          },
+          "jobApplicationId": {
+            "type": "object"
+          },
+          "connectNoteDraft": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "xOutreachDraft": {
+            "type": "string"
+          },
+          "referralDraft": {
+            "type": "string"
+          },
+          "matchConfidence": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "company_fallback",
+              "needs_review"
+            ]
+          }
+        }
       }
     }
   }

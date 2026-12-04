@@ -3,12 +3,7 @@ import type { JobRecord } from './jobs';
 export type OutreachPlatform = 'linkedin' | 'x' | 'gmail';
 
 export type OutreachTargetStatus =
-  | 'APPLIED'
-  | 'CONNECT_SENT'
-  | 'CONNECTED'
-  | 'REFERRAL_SENT'
-  | 'REPLIED'
-  | 'SKIPPED';
+  'APPLIED' | 'CONNECT_SENT' | 'CONNECTED' | 'REFERRAL_SENT' | 'REPLIED' | 'SKIPPED';
 
 export type OutreachMatchConfidence = 'exact' | 'company_fallback' | 'needs_review';
 

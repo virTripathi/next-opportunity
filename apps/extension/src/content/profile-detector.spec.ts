@@ -16,7 +16,10 @@ describe('ProfileDetector & Composer Injector', () => {
       </main>
     `);
 
-    const res = detectProfilePage(dom.window.document, 'https://www.linkedin.com/in/manish-sharma/');
+    const res = detectProfilePage(
+      dom.window.document,
+      'https://www.linkedin.com/in/manish-sharma/',
+    );
     expect(res.isProfilePage).toBe(true);
     expect(res.profile?.platform).toBe('linkedin');
     expect(res.profile?.profileUrl).toBe('https://www.linkedin.com/in/manish-sharma');
@@ -48,19 +51,22 @@ describe('ProfileDetector & Composer Injector', () => {
   it('ignores non-profile X routes like /home and /search', () => {
     const dom = new JSDOM('<html><body></body></html>');
     expect(detectProfilePage(dom.window.document, 'https://x.com/home').isProfilePage).toBe(false);
-    expect(detectProfilePage(dom.window.document, 'https://x.com/search?q=stripe').isProfilePage).toBe(
-      false,
-    );
+    expect(
+      detectProfilePage(dom.window.document, 'https://x.com/search?q=stripe').isProfilePage,
+    ).toBe(false);
   });
 
   it('injects draft text into an open LinkedIn connect note textarea', () => {
     const dom = new JSDOM(`<textarea name="message" id="custom-message"></textarea>`);
-    const result = injectDraftIntoComposer(dom.window.document, 'Hi Manish, would love to connect!');
+    const result = injectDraftIntoComposer(
+      dom.window.document,
+      'Hi Manish, would love to connect!',
+    );
     expect(result.injected).toBe(true);
     expect(result.location).toBe('linkedin_connect_note');
-    expect(
-      (dom.window.document.querySelector('textarea') as HTMLTextAreaElement).value,
-    ).toBe('Hi Manish, would love to connect!');
+    expect((dom.window.document.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
+      'Hi Manish, would love to connect!',
+    );
   });
 
   it('reports truthful error when no composer box is open', () => {

@@ -26,29 +26,24 @@ class ApiClient {
   private token: string | null = null;
   private refreshToken: string | null = null;
   private onUnauthorizedCallback: (() => void) | null = null;
-  private isRefreshing = false;
+  private refreshPromise: Promise<{ accessToken: string; refreshToken?: string }> | null = null;
 
   constructor() {
-    this.token = localStorage.getItem('no_access_token');
-    this.refreshToken = localStorage.getItem('no_refresh_token');
+    // Purge legacy persisted tokens from localStorage to prevent XSS token exfiltration
+    try {
+      localStorage.removeItem('no_access_token');
+      localStorage.removeItem('no_refresh_token');
+    } catch {
+      // Ignore storage unavailable errors
+    }
   }
 
   setToken(token: string | null) {
     this.token = token;
-    if (token) {
-      localStorage.setItem('no_access_token', token);
-    } else {
-      localStorage.removeItem('no_access_token');
-    }
   }
 
   setRefreshToken(token: string | null) {
     this.refreshToken = token;
-    if (token) {
-      localStorage.setItem('no_refresh_token', token);
-    } else {
-      localStorage.removeItem('no_refresh_token');
-    }
   }
 
   getToken(): string | null {
@@ -63,7 +58,11 @@ class ApiClient {
     this.onUnauthorizedCallback = callback;
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    allowRefreshRetry = true,
+  ): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       ...(options.headers as Record<string, string>),
@@ -95,23 +94,20 @@ class ApiClient {
 
     // Handle 401 Unauthorized
     if (res.status === 401) {
-      // Attempt refresh if refresh token is available and not already refreshing
+      // Single-flight refresh supports both HttpOnly refresh_token cookie and in-memory refreshToken
       if (
-        this.refreshToken &&
+        allowRefreshRetry &&
         !endpoint.includes('/auth/refresh') &&
-        !endpoint.includes('/auth/login') &&
-        !this.isRefreshing
+        !endpoint.includes('/auth/login')
       ) {
-        this.isRefreshing = true;
         try {
           const refreshed = await this.refreshTokens();
-          this.isRefreshing = false;
           if (refreshed?.accessToken) {
-            // Retry the original request with the new access token
-            return this.request<T>(endpoint, options);
+            // Retry the original request once with the new access token
+            return this.request<T>(endpoint, options, false);
           }
         } catch {
-          this.isRefreshing = false;
+          // Fall through to session clear
         }
       }
 
@@ -138,28 +134,40 @@ class ApiClient {
     return data.data as T;
   }
 
-  async refreshTokens(): Promise<{ accessToken: string; refreshToken: string }> {
-    const res = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ refreshToken: this.refreshToken }),
-      credentials: 'include',
-    });
-
-    const data = await res.json();
-    if (!res.ok || !data.success || !data.data?.accessToken) {
-      throw new Error('Could not refresh access token');
+  async refreshTokens(): Promise<{ accessToken: string; refreshToken?: string }> {
+    if (this.refreshPromise) {
+      return this.refreshPromise;
     }
 
-    this.setToken(data.data.accessToken);
-    if (data.data.refreshToken) {
-      this.setRefreshToken(data.data.refreshToken);
-    }
+    this.refreshPromise = (async () => {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(this.refreshToken ? { refreshToken: this.refreshToken } : {}),
+        credentials: 'include',
+      });
 
-    return data.data;
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.data?.accessToken) {
+        throw new Error('Could not refresh access token');
+      }
+
+      this.setToken(data.data.accessToken);
+      if (data.data.refreshToken) {
+        this.setRefreshToken(data.data.refreshToken);
+      }
+
+      return data.data;
+    })();
+
+    try {
+      return await this.refreshPromise;
+    } finally {
+      this.refreshPromise = null;
+    }
   }
 
   async checkHealth(): Promise<{ status: string; info?: Record<string, unknown> }> {
@@ -204,10 +212,29 @@ class ApiClient {
     return res;
   }
 
-  logout() {
-    this.setToken(null);
-    this.setRefreshToken(null);
-    localStorage.removeItem('no_user');
+  async logout(): Promise<void> {
+    const tokenForLogout = this.refreshToken;
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(tokenForLogout ? { refreshToken: tokenForLogout } : {}),
+        credentials: 'include',
+      });
+    } catch {
+      // Proceed to clear local session state even if logout network call fails
+    } finally {
+      this.setToken(null);
+      this.setRefreshToken(null);
+      try {
+        localStorage.removeItem('no_user');
+      } catch {
+        // Ignore storage errors
+      }
+    }
   }
 
   // Search Preferences & Ranking Weights

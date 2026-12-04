@@ -43,6 +43,14 @@ export class GmailOAuthService {
     return this.configService.get('ENCRYPTION_KEY', { infer: true });
   }
 
+  private resolveValidatedRedirectUri(redirectUri?: string): string {
+    const configured = this.configService.get('GOOGLE_REDIRECT_URI', { infer: true }) || '';
+    if (redirectUri && redirectUri !== configured) {
+      throw new BadRequestException('Untrusted OAuth redirectUri parameter');
+    }
+    return configured;
+  }
+
   getAuthUrl(userId: string, returnUrl?: string, redirectUri?: string): string {
     const clientId = this.configService.get('GOOGLE_CLIENT_ID', { infer: true });
     if (!clientId) {
@@ -51,8 +59,7 @@ export class GmailOAuthService {
       );
     }
 
-    const redirect =
-      redirectUri || this.configService.get('GOOGLE_REDIRECT_URI', { infer: true }) || '';
+    const redirect = this.resolveValidatedRedirectUri(redirectUri);
     const scopes = [
       'https://www.googleapis.com/auth/gmail.readonly',
       'https://www.googleapis.com/auth/userinfo.email',
@@ -83,8 +90,7 @@ export class GmailOAuthService {
   ): Promise<{ email: string }> {
     const clientId = this.configService.get('GOOGLE_CLIENT_ID', { infer: true });
     const clientSecret = this.configService.get('GOOGLE_CLIENT_SECRET', { infer: true });
-    const redirect =
-      redirectUri ?? this.configService.get('GOOGLE_REDIRECT_URI', { infer: true }) ?? '';
+    const redirect = this.resolveValidatedRedirectUri(redirectUri);
 
     if (!clientId || !clientSecret) {
       throw new BadRequestException(

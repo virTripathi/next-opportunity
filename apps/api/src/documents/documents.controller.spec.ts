@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, INestApplication } from '@nestjs/common';
+import request from 'supertest';
 import { DocumentsController, UploadedFileObject } from './documents.controller';
 import { DocumentsService } from './documents.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
@@ -188,6 +189,82 @@ describe('DocumentsController', () => {
           mockRes,
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw BadRequestException if state is omitted (CSRF protection)', async () => {
+      const mockReq = { headers: {} } as any;
+      const mockRes = { redirect: jest.fn() } as any;
+
+      await expect(
+        controller.handleGoogleCallback(
+          'auth-code',
+          'user-1',
+          undefined,
+          undefined,
+          mockReq,
+          mockRes,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject backslash open redirect returnUrl like /\\\\evil.com', async () => {
+      mockDocumentsService.decryptOAuthState.mockReturnValue({
+        userId: 'user-1',
+        returnUrl: '/\\evil.com',
+        purpose: 'google_drive',
+      });
+      mockDocumentsService.handleGoogleOAuthCallback.mockResolvedValue({} as any);
+
+      const mockReq = { headers: {} } as any;
+      const mockRes = { redirect: jest.fn() } as any;
+
+      await controller.handleGoogleCallback(
+        'auth-code',
+        undefined,
+        'valid-state',
+        undefined,
+        mockReq,
+        mockRes,
+      );
+
+      expect(mockRes.redirect).toHaveBeenCalledWith(
+        expect.stringContaining('http://localhost:5174'),
+      );
+      expect(mockRes.redirect).not.toHaveBeenCalledWith(expect.stringContaining('evil.com'));
+    });
+
+    it('should reject untrusted redirectUri in getGoogleAuthUrl', async () => {
+      await expect(
+        controller.getGoogleAuthUrl('user-1', 'http://localhost:5174', 'https://attacker.com/cb'),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('HTTP route precedence', () => {
+    it('routes GET /documents/storage-accounts to listStorageAccounts instead of :id', async () => {
+      const moduleRef = await Test.createTestingModule({
+        controllers: [DocumentsController],
+        providers: [
+          { provide: DocumentsService, useValue: mockDocumentsService },
+          { provide: StorageProviderRegistry, useValue: mockStorageRegistry },
+        ],
+      }).compile();
+
+      const app: INestApplication = moduleRef.createNestApplication();
+      app.use((req: any, _res: any, next: () => void) => {
+        req.user = { id: 'user-1', email: 'u@example.com', role: 'user' };
+        next();
+      });
+      await app.init();
+
+      mockDocumentsService.listStorageAccounts.mockResolvedValue([{ id: 'acc-1' }] as any);
+      const res = await request(app.getHttpServer()).get('/documents/storage-accounts');
+
+      expect(res.status).toBe(200);
+      expect(mockDocumentsService.listStorageAccounts).toHaveBeenCalledWith('user-1');
+      expect(mockDocumentsService.getDocumentById).not.toHaveBeenCalled();
+
+      await app.close();
     });
   });
 });

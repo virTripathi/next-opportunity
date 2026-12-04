@@ -127,6 +127,20 @@ export const AppConfigSchema = z
     // Slack Integration (optional)
     SLACK_WEBHOOK_URL: z.string().optional(),
 
+    // Next Opportunity Switch Automation Integration (optional)
+    SWITCH_API_KEY: z.string().min(16).optional(),
+
+    // Comma-separated Chrome Extension IDs permitted for CORS (optional in dev; enforced in prod if set)
+    EXTENSION_ALLOWED_IDS: z
+      .string()
+      .default('')
+      .transform((val) =>
+        val
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+
     // Two-Job Outreach Pipeline Scheduling
     OUTREACH_JOBS_ENABLED: BooleanEnvSchema(true),
     OUTREACH_MORNING_HOUR: z.coerce.number().int().min(0).max(23).default(8),

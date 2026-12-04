@@ -25,9 +25,7 @@ export function attachSendClickObserver(
     const aria = (btn.getAttribute('aria-label') || '').trim().toLowerCase();
     const testId = btn.getAttribute('data-testid') || '';
 
-    const inInviteModal = Boolean(
-      btn.closest('[role="dialog"], .artdeco-modal, .send-invite'),
-    );
+    const inInviteModal = Boolean(btn.closest('[role="dialog"], .artdeco-modal, .send-invite'));
     const isLinkedInConnectSend =
       inInviteModal &&
       (btnText === 'send' ||

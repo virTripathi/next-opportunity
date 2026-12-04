@@ -1,4 +1,5 @@
 export * from './api';
+export { isSafeHttpUrl, HttpUrlSchema } from './api';
 export * from './auth';
 export * from './profile';
 export * from './documents';

@@ -245,9 +245,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
                     .map((e) => e.notes)
                     .filter((n): n is string => Boolean(n)),
                   totalExperienceYears:
-                    totalExperienceYears > 0
-                      ? Number(totalExperienceYears.toFixed(1))
-                      : undefined,
+                    totalExperienceYears > 0 ? Number(totalExperienceYears.toFixed(1)) : undefined,
                   skillsWithYears: JSON.parse(profile.skills || '[]'),
                 };
               }
@@ -295,10 +293,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               `Quota exceeded by batch predecessor (${qErr.provider}/${qErr.model})`,
             );
           }
-          this.queue.pauseUntil(
-            qErr.resetAt,
-            `Quota exceeded for ${qErr.provider}/${qErr.model}`,
-          );
+          this.queue.pauseUntil(qErr.resetAt, `Quota exceeded for ${qErr.provider}/${qErr.model}`);
           break;
         }
       }

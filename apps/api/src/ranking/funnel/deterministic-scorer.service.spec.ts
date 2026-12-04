@@ -1,5 +1,5 @@
 import { DeterministicScorerService } from './deterministic-scorer.service';
-import { NormalizedJob, SearchPreferences, DEFAULT_RANKING_WEIGHTS } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 
 describe('DeterministicScorerService', () => {
   let scorer: DeterministicScorerService;
@@ -14,7 +14,8 @@ describe('DeterministicScorerService', () => {
     canonicalUrl: 'https://example.com/job/1',
     company: 'Acme Corp',
     title: 'Senior Backend Engineer',
-    description: 'We are looking for a Senior Backend Engineer with 4 to 6 years of experience in TypeScript and PostgreSQL.',
+    description:
+      'We are looking for a Senior Backend Engineer with 4 to 6 years of experience in TypeScript and PostgreSQL.',
     location: 'Remote',
     workMode: 'remote',
     employmentType: 'full_time',
@@ -33,10 +34,10 @@ describe('DeterministicScorerService', () => {
     excludedCompanies: [],
     excludedKeywords: [],
     rankingWeights: {
-      experience: 0.50, // 50% weight for experience as in user example
+      experience: 0.5, // 50% weight for experience as in user example
       skills: 0.25,
       title: 0.15,
-      workMode: 0.10,
+      workMode: 0.1,
       compensation: 0.0,
     },
   };

@@ -1,6 +1,6 @@
 # Next-Opportunity
 
-**Next-Opportunity** is an open-source, local-first job-discovery and job-ranking application built with **NestJS**, **TypeScript**, **Prisma**, and **SQLite**.
+**Next-Opportunity** is an open-source, privacy-first job-discovery and job-ranking application built with **NestJS**, **React**, **Chrome Extension**, **TypeScript**, **Prisma**, and **PostgreSQL**.
 
 Designed for individual job seekers, it aggregates opportunities across configurable sources, normalizes and deduplicates listings, and scores them locally against user preferences without leaking personal data to third parties.
 
@@ -8,10 +8,10 @@ Designed for individual job seekers, it aggregates opportunities across configur
 
 ## Architectural Highlights
 
-- **Local-First & Privacy-Preserving**: Runs locally, storing preference data, search run history, and discovered jobs in SQLite (`next-opportunity.db`).
+- **Self-Hostable & Privacy-Preserving**: Runs locally or in Pro multi-user mode with PostgreSQL (`DATABASE_URL` + `DIRECT_URL`), AES-256-GCM encrypted credentials, and sanitized structured logs.
 - **Modular Boundaries**: Clear separation across decoupled domain modules:
   - `ConfigModule`: Validated environment configuration via Zod (`AppConfigSchema`).
-  - `StorageModule`: Prisma client and SQLite lifecycle management (`PrismaService`).
+  - `StorageModule`: Prisma client and PostgreSQL lifecycle management (`PrismaService`).
   - `PreferencesModule`: User search criteria and target role preferences.
   - `JobsModule`: Job normalization, deduplication key derivation, and repository persistence.
   - `JobSourcesModule`: Extensible connector registry with multi-provider dependency injection and built-in `FixtureConnector`.
@@ -59,8 +59,9 @@ NODE_ENV=development
 HOST=127.0.0.1
 PORT=3000
 LOG_LEVEL=log
-DATABASE_URL="file:./data/next-opportunity.db"
-ENABLED_JOB_SOURCES=fixture,arbeitnow,remotive,hn-who-is-hiring
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/next_opportunity"
+DIRECT_URL="postgresql://postgres:postgres@localhost:5432/next_opportunity"
+ENABLED_JOB_SOURCES=arbeitnow,remotive,hn-who-is-hiring
 MAX_CONCURRENT_SOURCES=3
 SOURCE_REQUEST_TIMEOUT_MS=15000
 SOURCE_MAX_RESPONSE_BYTES=5242880
@@ -124,16 +125,15 @@ Interactive OpenAPI (Swagger) documentation is fully integrated across all modul
 ### Exporting for Postman & Insomnia
 Generate an up-to-date OpenAPI JSON collection offline at any time without running the server:
 ```bash
-npm run swagger:export
+pnpm swagger:export
 ```
 This generates:
 - `docs/swagger.json`
-- `swagger.json`
 
 #### Importing into Postman:
 1. Open **Postman** and click **Import** (top left).
-2. Choose **File** and select `swagger.json` (or paste the URL `http://localhost:3000/docs-json`).
-3. Postman automatically creates a collection organized by tags (`Auth`, `Profile`, `Documents`, `Search & Ranking`, `Health`) with sample bodies, query parameters, and Bearer Token authentication variables.
+2. Choose **File** and select `docs/swagger.json` (or paste the URL `http://localhost:3000/docs-json`).
+3. Postman automatically creates a collection organized by tags (`Auth`, `Profile`, `Preferences`, `Documents`, `Search & Ranking`, `Jobs`, `Outreach`, `Health`) with sample bodies, query parameters, and Bearer Token authentication variables.
 
 ---
 
@@ -142,7 +142,7 @@ This generates:
 ### Health Diagnostics
 
 - **`GET /health`**
-  - Returns overall application health and Prisma SQLite connectivity status.
+  - Returns overall application health and Prisma database connectivity status.
 
 ### Job Search Orchestration
 

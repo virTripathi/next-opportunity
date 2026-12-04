@@ -1,4 +1,6 @@
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { JobsController } from './jobs.controller';
 import { JobRepository } from './jobs.repository';
 import { RankingService } from '../ranking/ranking.service';
@@ -74,6 +76,10 @@ describe('JobsController', () => {
         upsert: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
+      },
+      missedJobReport: {
+        create: jest.fn(),
+        findUnique: jest.fn(),
       },
     };
 
@@ -729,6 +735,106 @@ describe('JobsController', () => {
       expect(res.jobId).toBe('job-1');
       expect(res.pitchMarkdown).toBe('Tailored 2-paragraph pitch');
       expect(res.keyStrengths).toEqual(['TypeScript', 'Distributed Systems']);
+    });
+  });
+
+  describe('Security & Switch Contract', () => {
+    it('blocks submitJobFeedback when job belongs to a different ownerUserId', async () => {
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-private',
+        ownerUserId: 'victim-user',
+        title: 'Secret Role',
+        company: 'Acme',
+        canonicalUrl: 'https://acme.com/jobs/1',
+      });
+
+      await expect(
+        controller.submitJobFeedback('attacker-user', 'attacker@example.com', {
+          jobId: 'job-private',
+          feedback: 'Trying to access',
+          pageMarkdown: '# Content',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('blocks trackApplication when job belongs to a different ownerUserId', async () => {
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-private',
+        ownerUserId: 'victim-user',
+      });
+
+      await expect(
+        controller.trackApplication('attacker-user', {
+          jobId: 'job-private',
+          status: 'SAVED',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('blocks tailorPitch when job belongs to a different ownerUserId', async () => {
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-private',
+        ownerUserId: 'victim-user',
+      });
+
+      await expect(controller.tailorPitch('attacker-user', 'job-private')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('exposes GET /jobs/missed-job/:id guarded by Switch API key or admin role', async () => {
+      const configMock = {
+        get: jest.fn((key: string) =>
+          key === 'SWITCH_API_KEY' ? 'switch-secret-key-32-chars!' : undefined,
+        ),
+      } as unknown as ConfigService<any, true>;
+
+      const mod = await Test.createTestingModule({
+        controllers: [JobsController],
+        providers: [
+          { provide: JobRepository, useValue: jobRepository },
+          { provide: RankingService, useValue: rankingService },
+          { provide: PreferencesRepository, useValue: preferencesRepository },
+          { provide: PrismaService, useValue: prisma },
+          { provide: DocumentsService, useValue: { saveCareerStrategyReport: jest.fn() } },
+          { provide: LlmHarness, useValue: { generateStructured: jest.fn() } },
+          { provide: ConfigService, useValue: configMock },
+        ],
+      }).compile();
+      const ctrl = mod.get(JobsController);
+
+      prisma.missedJobReport.findUnique.mockResolvedValue({
+        id: 'report-1',
+        url: 'https://jobs.acme.com/123',
+        domain: 'jobs.acme.com',
+        title: 'Backend Engineer',
+        message: 'Missed salary',
+        domSnapshot: JSON.stringify({
+          htmlSnippet: '<main>Hi</main>',
+          pageUrl: 'https://jobs.acme.com/123',
+        }),
+        status: 'REPORTED',
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+      });
+
+      await expect(
+        (ctrl as any).getMissedJobReport('report-1', undefined, undefined),
+      ).rejects.toThrow(UnauthorizedException);
+
+      await expect(
+        (ctrl as any).getMissedJobReport('report-1', 'wrong-key', { id: 'u1', role: 'user' }),
+      ).rejects.toThrow(ForbiddenException);
+
+      const report = await (ctrl as any).getMissedJobReport(
+        'report-1',
+        'switch-secret-key-32-chars!',
+        undefined,
+      );
+      expect(report.id).toBe('report-1');
+      expect(report.domSnapshot).toEqual({
+        htmlSnippet: '<main>Hi</main>',
+        pageUrl: 'https://jobs.acme.com/123',
+      });
     });
   });
 });

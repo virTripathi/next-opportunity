@@ -32,9 +32,22 @@ interface UserSetupJourneyProps {
 }
 
 const COMMON_SKILLS = [
-  'TypeScript', 'Node.js', 'React', 'Next.js', 'Python', 'Go',
-  'PostgreSQL', 'Redis', 'Docker', 'Kubernetes', 'AWS', 'GraphQL',
-  'TailwindCSS', 'NestJS', 'Distributed Systems', 'Microservices'
+  'TypeScript',
+  'Node.js',
+  'React',
+  'Next.js',
+  'Python',
+  'Go',
+  'PostgreSQL',
+  'Redis',
+  'Docker',
+  'Kubernetes',
+  'AWS',
+  'GraphQL',
+  'TailwindCSS',
+  'NestJS',
+  'Distributed Systems',
+  'Microservices',
 ];
 
 export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
@@ -62,16 +75,16 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
   const [skills, setSkills] = useState<CandidateSkill[]>(initialProfile?.skills || []);
   const [targetTitles, setTargetTitles] = useState<string[]>(initialProfile?.targetTitles || []);
   const [targetWorkModes, setTargetWorkModes] = useState<WorkMode[]>(
-    (initialProfile?.targetWorkModes as WorkMode[]) || ['remote']
+    (initialProfile?.targetWorkModes as WorkMode[]) || ['remote'],
   );
   const [targetSeniority, setTargetSeniority] = useState<Seniority[]>(
-    (initialProfile?.targetSeniority as Seniority[]) || ['senior']
+    (initialProfile?.targetSeniority as Seniority[]) || ['senior'],
   );
   const [currentCompensation, setCurrentCompensation] = useState<string>(
-    initialProfile?.currentCompensation || ''
+    initialProfile?.currentCompensation || '',
   );
   const [targetCompensation, setTargetCompensation] = useState<string>(
-    initialProfile?.targetCompensation || ''
+    initialProfile?.targetCompensation || '',
   );
   const [extractedExperiences, setExtractedExperiences] = useState<any[]>([]);
 
@@ -85,7 +98,10 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
   useEffect(() => {
     // 1. Fetch connected storage accounts
-    api.getStorageAccounts().then(setStorageAccounts).catch(() => {});
+    api
+      .getStorageAccounts()
+      .then(setStorageAccounts)
+      .catch(() => {});
 
     // 2. Check for Google OAuth callback in URL
     const urlParams = new URLSearchParams(window.location.search);
@@ -95,7 +111,10 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
     if (driveConnected === 'true') {
       window.history.replaceState({}, document.title, window.location.pathname);
       setStatusMessage('Google Drive connected successfully! Workspace initialized.');
-      api.getStorageAccounts().then(setStorageAccounts).catch(() => {});
+      api
+        .getStorageAccounts()
+        .then(setStorageAccounts)
+        .catch(() => {});
       setTimeout(() => setStatusMessage(''), 3000);
     } else if (code) {
       setIsProcessing(true);
@@ -133,7 +152,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
     } catch (err: any) {
       setErrorMessage(
         'Could not connect Google Drive: ' +
-          (err.message || 'Check GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env')
+          (err.message || 'Check GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env'),
       );
       setIsConnectingDrive(false);
     }
@@ -172,7 +191,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
         setStatusMessage(
           hasDrive
             ? 'Uploading document directly to your Google Drive...'
-            : 'Ingesting file and extracting raw document text...'
+            : 'Ingesting file and extracting raw document text...',
         );
         const doc = await api.uploadDocument(file, documentTitle || file.name, targetProvider);
         setUploadedDocumentId(doc.id);
@@ -224,7 +243,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
     } catch (err: any) {
       console.error('CV Parsing Error:', err);
       setErrorMessage(
-        err.message || 'Failed to parse resume document. You can also proceed with manual entry.'
+        err.message || 'Failed to parse resume document. You can also proceed with manual entry.',
       );
     } finally {
       setIsProcessing(false);
@@ -240,10 +259,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
       setNewSkillName('');
       return;
     }
-    setSkills((prev) => [
-      ...prev,
-      { name: sName, years: 3 },
-    ]);
+    setSkills((prev) => [...prev, { name: sName, years: 3 }]);
     setNewSkillName('');
   };
 
@@ -287,13 +303,13 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
   const toggleWorkMode = (mode: WorkMode) => {
     setTargetWorkModes((prev) =>
-      prev.includes(mode) ? prev.filter((m) => m !== mode) : [...prev, mode]
+      prev.includes(mode) ? prev.filter((m) => m !== mode) : [...prev, mode],
     );
   };
 
   const toggleSeniority = (sen: Seniority) => {
     setTargetSeniority((prev) =>
-      prev.includes(sen) ? prev.filter((s) => s !== sen) : [...prev, sen]
+      prev.includes(sen) ? prev.filter((s) => s !== sen) : [...prev, sen],
     );
   };
 
@@ -360,28 +376,32 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
   return (
     <div style={{ maxWidth: 960, margin: '32px auto', padding: '0 20px 80px' }}>
       {/* Visual Stepper Header */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 16,
-        marginBottom: 36,
-        flexWrap: 'wrap',
-      }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 16,
+          marginBottom: 36,
+          flexWrap: 'wrap',
+        }}
+      >
         {/* Step 1: Register */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{
-            width: 28,
-            height: 28,
-            borderRadius: '50%',
-            backgroundColor: '#10b981',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-          }}>
+          <div
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              backgroundColor: '#10b981',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+            }}
+          >
             <Check size={16} />
           </div>
           <span style={{ fontSize: '0.86rem', fontWeight: 600, color: '#10b981' }}>
@@ -393,57 +413,72 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
         {/* Step 2: Upload / Ingestion */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{
-            width: 28,
-            height: 28,
-            borderRadius: '50%',
-            backgroundColor: currentStep >= 1 ? 'var(--vira-accent, #7c3aed)' : 'var(--border-subtle)',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-          }}>
+          <div
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              backgroundColor:
+                currentStep >= 1 ? 'var(--vira-accent, #7c3aed)' : 'var(--border-subtle)',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+            }}
+          >
             {currentStep > 1 ? <Check size={16} /> : '2'}
           </div>
-          <span style={{
-            fontSize: '0.86rem',
-            fontWeight: 600,
-            color: currentStep >= 1 ? 'var(--text-main)' : 'var(--text-dim)',
-          }}>
+          <span
+            style={{
+              fontSize: '0.86rem',
+              fontWeight: 600,
+              color: currentStep >= 1 ? 'var(--text-main)' : 'var(--text-dim)',
+            }}
+          >
             2. CV / Preferences
           </span>
         </div>
 
-        <div style={{
-          width: 32,
-          height: 2,
-          backgroundColor: currentStep >= 2 ? 'var(--vira-accent, #7c3aed)' : 'var(--border-subtle)',
-        }} />
+        <div
+          style={{
+            width: 32,
+            height: 2,
+            backgroundColor:
+              currentStep >= 2 ? 'var(--vira-accent, #7c3aed)' : 'var(--border-subtle)',
+          }}
+        />
 
         {/* Step 3: Review & Edit */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{
-            width: 28,
-            height: 28,
-            borderRadius: '50%',
-            backgroundColor: currentStep === 2 ? 'var(--vira-accent, #7c3aed)' : 'var(--bg-card-subtle, #f3f4f6)',
-            color: currentStep === 2 ? '#fff' : 'var(--text-dim)',
-            border: '1px solid var(--border-subtle)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-          }}>
+          <div
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              backgroundColor:
+                currentStep === 2
+                  ? 'var(--vira-accent, #7c3aed)'
+                  : 'var(--bg-card-subtle, #f3f4f6)',
+              color: currentStep === 2 ? '#fff' : 'var(--text-dim)',
+              border: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+            }}
+          >
             3
           </div>
-          <span style={{
-            fontSize: '0.86rem',
-            fontWeight: 600,
-            color: currentStep === 2 ? 'var(--text-main)' : 'var(--text-dim)',
-          }}>
+          <span
+            style={{
+              fontSize: '0.86rem',
+              fontWeight: 600,
+              color: currentStep === 2 ? 'var(--text-main)' : 'var(--text-dim)',
+            }}
+          >
             3. Review & Apply
           </span>
         </div>
@@ -452,19 +487,21 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
         {/* Step 4: Search Jobs */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{
-            width: 28,
-            height: 28,
-            borderRadius: '50%',
-            backgroundColor: 'var(--bg-card-subtle, #f3f4f6)',
-            color: 'var(--text-dim)',
-            border: '1px solid var(--border-subtle)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-          }}>
+          <div
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              backgroundColor: 'var(--bg-card-subtle, #f3f4f6)',
+              color: 'var(--text-dim)',
+              border: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+            }}
+          >
             4
           </div>
           <span style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-dim)' }}>
@@ -475,18 +512,20 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
       {/* Error Notice */}
       {errorMessage && (
-        <div style={{
-          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-          border: '1px solid rgba(239, 68, 68, 0.3)',
-          color: '#ef4444',
-          padding: '12px 16px',
-          borderRadius: 10,
-          marginBottom: 24,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          fontSize: '0.88rem',
-        }}>
+        <div
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            color: '#ef4444',
+            padding: '12px 16px',
+            borderRadius: 10,
+            marginBottom: 24,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontSize: '0.88rem',
+          }}
+        >
           <AlertCircle size={18} />
           <span>{errorMessage}</span>
         </div>
@@ -494,33 +533,52 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
       {/* STEP 1: Ingestion Choice (Upload CV or Manual Entry) */}
       {currentStep === 1 && (
-        <div className="glass-panel-elevated" style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: 'var(--vira-radius, 16px)',
-          border: '1px solid var(--border-subtle)',
-          padding: '36px 32px',
-          boxShadow: 'var(--vira-shadow-lg)',
-        }}>
+        <div
+          className="glass-panel-elevated"
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            borderRadius: 'var(--vira-radius, 16px)',
+            border: '1px solid var(--border-subtle)',
+            padding: '36px 32px',
+            boxShadow: 'var(--vira-shadow-lg)',
+          }}
+        >
           <div style={{ textAlign: 'center', marginBottom: 28 }}>
-            <h1 style={{ fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: 8 }}>
+            <h1
+              style={{
+                fontSize: '1.85rem',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                marginBottom: 8,
+              }}
+            >
               Welcome to Next-Opportunity, {user.name || user.email}!
             </h1>
-            <p style={{ color: 'var(--text-dim)', fontSize: '0.95rem', maxWidth: 620, margin: '0 auto' }}>
-              To rank jobs with high precision, the local-first engine needs your skills and career preferences.
-              Upload a CV to extract them automatically, or enter them manually.
+            <p
+              style={{
+                color: 'var(--text-dim)',
+                fontSize: '0.95rem',
+                maxWidth: 620,
+                margin: '0 auto',
+              }}
+            >
+              To rank jobs with high precision, the local-first engine needs your skills and career
+              preferences. Upload a CV to extract them automatically, or enter them manually.
             </p>
           </div>
 
           {/* Mode Switcher Tabs */}
-          <div style={{
-            display: 'flex',
-            backgroundColor: 'var(--bg-card-subtle, rgba(0,0,0,0.04))',
-            borderRadius: 'var(--vira-radius-full, 9999px)',
-            padding: 4,
-            maxWidth: 440,
-            margin: '0 auto 28px',
-            border: '1px solid var(--border-subtle)',
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              backgroundColor: 'var(--bg-card-subtle, rgba(0,0,0,0.04))',
+              borderRadius: 'var(--vira-radius-full, 9999px)',
+              padding: 4,
+              maxWidth: 440,
+              margin: '0 auto 28px',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
             <button
               type="button"
               onClick={() => setIngestionMode('upload')}
@@ -614,8 +672,8 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                         </Badge>
                       </div>
                       <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginTop: 2 }}>
-                        {storageAccounts.find((a) => a.provider === 'google_drive')?.accountIdentifier ||
-                          'Connected Account'}{' '}
+                        {storageAccounts.find((a) => a.provider === 'google_drive')
+                          ?.accountIdentifier || 'Connected Account'}{' '}
                         • Uploads & job application dossiers are saved to your Google Drive
                       </p>
                     </div>
@@ -651,11 +709,14 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                       <Cloud size={20} />
                     </div>
                     <div>
-                      <h4 style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                      <h4
+                        style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-main)' }}
+                      >
                         Integrate Google Drive (Recommended)
                       </h4>
                       <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginTop: 2 }}>
-                        Save your CVs, cover letters, and tailored job dossiers directly into your personal Google Drive.
+                        Save your CVs, cover letters, and tailored job dossiers directly into your
+                        personal Google Drive.
                       </p>
                     </div>
                   </div>
@@ -682,7 +743,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                   padding: '40px 24px',
                   textAlign: 'center',
                   cursor: 'pointer',
-                  backgroundColor: file ? 'rgba(124, 58, 237, 0.05)' : 'var(--bg-card-subtle, transparent)',
+                  backgroundColor: file
+                    ? 'rgba(124, 58, 237, 0.05)'
+                    : 'var(--bg-card-subtle, transparent)',
                   transition: 'all 0.2s ease',
                   marginBottom: 20,
                 }}
@@ -694,17 +757,19 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                   style={{ display: 'none' }}
                   onChange={handleFileChange}
                 />
-                <div style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(124, 58, 237, 0.12)',
-                  color: 'var(--vira-accent)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 14,
-                }}>
+                <div
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: '50%',
+                    backgroundColor: 'rgba(124, 58, 237, 0.12)',
+                    color: 'var(--vira-accent)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 14,
+                  }}
+                >
                   {file ? <FileText size={26} /> : <UploadCloud size={26} />}
                 </div>
 
@@ -716,13 +781,15 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                     <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)', marginTop: 4 }}>
                       {(file.size / 1024).toFixed(1)} KB • Ready to extract
                     </p>
-                    <span style={{
-                      display: 'inline-block',
-                      marginTop: 8,
-                      fontSize: '0.78rem',
-                      color: 'var(--vira-accent)',
-                      textDecoration: 'underline',
-                    }}>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        marginTop: 8,
+                        fontSize: '0.78rem',
+                        color: 'var(--vira-accent)',
+                        textDecoration: 'underline',
+                      }}
+                    >
                       Click to choose a different file
                     </span>
                   </div>
@@ -732,7 +799,8 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                       Choose your CV file or drag it here
                     </h3>
                     <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
-                      Supports PDF, DOCX, Markdown, or plain text • Stored locally with Zero Cloud Leakage
+                      Supports PDF, DOCX, Markdown, or plain text • Stored locally with Zero Cloud
+                      Leakage
                     </p>
                   </div>
                 )}
@@ -741,7 +809,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
               {/* Paste Text Option */}
               <div style={{ marginBottom: 24 }}>
                 <details style={{ fontSize: '0.86rem', color: 'var(--text-dim)' }}>
-                  <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--vira-accent)' }}>
+                  <summary
+                    style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--vira-accent)' }}
+                  >
                     Or paste resume text directly...
                   </summary>
                   <textarea
@@ -842,7 +912,11 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                 {/* Titles Pills */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                   {targetTitles.map((t, idx) => (
-                    <Badge key={idx} variant="purple" style={{ padding: '6px 12px', fontSize: '0.84rem' }}>
+                    <Badge
+                      key={idx}
+                      variant="purple"
+                      style={{ padding: '6px 12px', fontSize: '0.84rem' }}
+                    >
                       {t}
                       <X
                         size={14}
@@ -878,7 +952,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
                 {/* Common Skill Quick-Add */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)', alignSelf: 'center' }}>
+                  <span
+                    style={{ fontSize: '0.78rem', color: 'var(--text-dim)', alignSelf: 'center' }}
+                  >
                     Quick add:
                   </span>
                   {COMMON_SKILLS.slice(0, 8).map((cs) => (
@@ -904,7 +980,11 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                 {/* Selected Skills Chips */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
                   {skills.map((s, idx) => (
-                    <Badge key={idx} variant="blue" style={{ padding: '6px 12px', fontSize: '0.84rem' }}>
+                    <Badge
+                      key={idx}
+                      variant="blue"
+                      style={{ padding: '6px 12px', fontSize: '0.84rem' }}
+                    >
                       {s.name}
                       <X
                         size={14}
@@ -933,7 +1013,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                           style={{
                             padding: '6px 14px',
                             borderRadius: 9999,
-                            border: active ? '1px solid var(--vira-accent)' : '1px solid var(--border-subtle)',
+                            border: active
+                              ? '1px solid var(--vira-accent)'
+                              : '1px solid var(--border-subtle)',
                             backgroundColor: active ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
                             color: active ? 'var(--vira-accent)' : 'var(--text-dim)',
                             fontWeight: 600,
@@ -964,7 +1046,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                           style={{
                             padding: '6px 14px',
                             borderRadius: 9999,
-                            border: active ? '1px solid var(--vira-accent)' : '1px solid var(--border-subtle)',
+                            border: active
+                              ? '1px solid var(--vira-accent)'
+                              : '1px solid var(--border-subtle)',
                             backgroundColor: active ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
                             color: active ? 'var(--vira-accent)' : 'var(--text-dim)',
                             fontWeight: 600,
@@ -1004,24 +1088,29 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
       {/* STEP 2: Review & Edit Parsed Fields (Waiting for User's Edit/Apply) */}
       {currentStep === 2 && (
-        <div className="glass-panel-elevated" style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: 'var(--vira-radius, 16px)',
-          border: '1px solid var(--border-subtle)',
-          padding: '36px 32px',
-          boxShadow: 'var(--vira-shadow-lg)',
-        }}>
+        <div
+          className="glass-panel-elevated"
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            borderRadius: 'var(--vira-radius, 16px)',
+            border: '1px solid var(--border-subtle)',
+            padding: '36px 32px',
+            boxShadow: 'var(--vira-shadow-lg)',
+          }}
+        >
           {/* Header Banner */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 24,
-            paddingBottom: 20,
-            borderBottom: '1px solid var(--border-subtle)',
-            flexWrap: 'wrap',
-            gap: 16,
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 24,
+              paddingBottom: 20,
+              borderBottom: '1px solid var(--border-subtle)',
+              flexWrap: 'wrap',
+              gap: 16,
+            }}
+          >
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="badge-vira badge-purple">AI Intelligence Parsed</span>
@@ -1034,7 +1123,8 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                 Review & Edit Extracted Profile
               </h2>
               <p style={{ color: 'var(--text-dim)', fontSize: '0.88rem' }}>
-                Tune your skills, target roles, and work mode filters. The ranking engine uses these to score real job postings.
+                Tune your skills, target roles, and work mode filters. The ranking engine uses these
+                to score real job postings.
               </p>
             </div>
 
@@ -1102,7 +1192,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
             {/* Target Job Titles */}
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
                 <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-dim)' }}>
                   Target Titles (Extracted & User Roles)
                 </label>
@@ -1130,7 +1222,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
               {/* Popular quick-pick role chips */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {POPULAR_ROLES.filter((r) => !targetTitles.some((t) => t.toLowerCase() === r.toLowerCase()))
+                {POPULAR_ROLES.filter(
+                  (r) => !targetTitles.some((t) => t.toLowerCase() === r.toLowerCase()),
+                )
                   .slice(0, 6)
                   .map((role) => (
                     <button
@@ -1154,7 +1248,11 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                 {targetTitles.map((title, idx) => (
-                  <Badge key={idx} variant="purple" style={{ padding: '6px 12px', fontSize: '0.84rem' }}>
+                  <Badge
+                    key={idx}
+                    variant="purple"
+                    style={{ padding: '6px 12px', fontSize: '0.84rem' }}
+                  >
                     {title}
                     <X
                       size={14}
@@ -1168,7 +1266,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
             {/* Extracted Skills */}
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
                 <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-dim)' }}>
                   Extracted Skills & Competencies ({skills.length})
                 </label>
@@ -1236,7 +1336,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                         style={{
                           padding: '6px 14px',
                           borderRadius: 9999,
-                          border: active ? '1px solid var(--vira-accent)' : '1px solid var(--border-subtle)',
+                          border: active
+                            ? '1px solid var(--vira-accent)'
+                            : '1px solid var(--border-subtle)',
                           backgroundColor: active ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
                           color: active ? 'var(--vira-accent)' : 'var(--text-dim)',
                           fontWeight: 600,
@@ -1267,7 +1369,9 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                         style={{
                           padding: '6px 14px',
                           borderRadius: 9999,
-                          border: active ? '1px solid var(--vira-accent)' : '1px solid var(--border-subtle)',
+                          border: active
+                            ? '1px solid var(--vira-accent)'
+                            : '1px solid var(--border-subtle)',
                           backgroundColor: active ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
                           color: active ? 'var(--vira-accent)' : 'var(--text-dim)',
                           fontWeight: 600,
@@ -1287,7 +1391,15 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
             {/* Extracted Experiences Preview */}
             {extractedExperiences.length > 0 && (
               <div>
-                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-dim)', display: 'block', marginBottom: 8 }}>
+                <label
+                  style={{
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: 'var(--text-dim)',
+                    display: 'block',
+                    marginBottom: 8,
+                  }}
+                >
                   Extracted Experience History ({extractedExperiences.length})
                 </label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1301,9 +1413,17 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                         border: '1px solid var(--border-subtle)',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        }}
+                      >
                         <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{exp.title}</span>
-                        <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>{exp.company}</span>
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                          {exp.company}
+                        </span>
                       </div>
                       {exp.summary && (
                         <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: 4 }}>
@@ -1317,18 +1437,21 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
             )}
 
             {/* Apply & Finish Action */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginTop: 16,
-              paddingTop: 20,
-              borderTop: '1px solid var(--border-subtle)',
-              flexWrap: 'wrap',
-              gap: 16,
-            }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginTop: 16,
+                paddingTop: 20,
+                borderTop: '1px solid var(--border-subtle)',
+                flexWrap: 'wrap',
+                gap: 16,
+              }}
+            >
               <span style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
-                Step 3 of 4: Changes will update your candidate profile & calibrate your local search funnel.
+                Step 3 of 4: Changes will update your candidate profile & calibrate your local
+                search funnel.
               </span>
 
               <Button

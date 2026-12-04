@@ -96,7 +96,8 @@ describe('OutreachHubView', () => {
           matchConfidence: 'exact',
           connectNoteDraft: null,
           xOutreachDraft: null,
-          referralDraft: 'Hi Manish, thanks for connecting! Could you refer me for Backend Engineer?',
+          referralDraft:
+            'Hi Manish, thanks for connecting! Could you refer me for Backend Engineer?',
           gmailThreadId: null,
           lastError: null,
           connectSentAt: null,

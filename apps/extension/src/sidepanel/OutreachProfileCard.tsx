@@ -181,7 +181,9 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
 
   return (
     <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+      <div
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}
+      >
         <div className="status-badge status-detected">
           <UserCheck size={12} />
           <span>
@@ -264,30 +266,31 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
               : 'Select Applied Role'}
         </div>
 
-        {(!resolved?.target?.jobApplication || resolved.needsDisambiguation) && allApps.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-            <select
-              className="text-input"
-              value={selectedAppId}
-              onChange={(e) => setSelectedAppId(e.target.value)}
-              style={{ flex: 1, fontSize: 11, padding: '6px 8px' }}
-            >
-              {allApps.map((app) => (
-                <option key={app.jobApplicationId} value={app.jobApplicationId}>
-                  {app.company} — {app.title}
-                </option>
-              ))}
-            </select>
-            <button
-              className="btn-secondary"
-              onClick={handleBindAndDraft}
-              disabled={isBusy || !selectedAppId}
-              style={{ whiteSpace: 'nowrap' }}
-            >
-              <Sparkles size={12} /> {isBusy ? '...' : 'Draft'}
-            </button>
-          </div>
-        )}
+        {(!resolved?.target?.jobApplication || resolved.needsDisambiguation) &&
+          allApps.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+              <select
+                className="text-input"
+                value={selectedAppId}
+                onChange={(e) => setSelectedAppId(e.target.value)}
+                style={{ flex: 1, fontSize: 11, padding: '6px 8px' }}
+              >
+                {allApps.map((app) => (
+                  <option key={app.jobApplicationId} value={app.jobApplicationId}>
+                    {app.company} — {app.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="btn-secondary"
+                onClick={handleBindAndDraft}
+                disabled={isBusy || !selectedAppId}
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                <Sparkles size={12} /> {isBusy ? '...' : 'Draft'}
+              </button>
+            </div>
+          )}
 
         {!resolved?.target?.jobApplication && allApps.length === 0 && (
           <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -342,11 +345,7 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
             >
               <Send size={13} /> Insert into Box
             </button>
-            <button
-              className="btn-secondary"
-              onClick={handleCopy}
-              disabled={!draftText.trim()}
-            >
+            <button className="btn-secondary" onClick={handleCopy} disabled={!draftText.trim()}>
               <Copy size={13} /> Copy
             </button>
           </div>

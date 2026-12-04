@@ -16,6 +16,21 @@ interface EncryptedOAuthState extends OAuthStatePayload {
 }
 
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const usedNonces = new Map<string, number>();
+
+function consumeNonce(nonce: string, expiresAt: number): boolean {
+  const now = Date.now();
+  for (const [key, exp] of usedNonces.entries()) {
+    if (exp <= now) {
+      usedNonces.delete(key);
+    }
+  }
+  if (usedNonces.has(nonce)) {
+    return false;
+  }
+  usedNonces.set(nonce, expiresAt);
+  return true;
+}
 
 /**
  * Generates an AES-256-GCM encrypted, HMAC-SHA256 authenticated OAuth state token.
@@ -43,7 +58,7 @@ export function buildEncryptedOAuthState(
 }
 
 /**
- * Decrypts and verifies an OAuth state token (TTL + timing-safe HMAC check).
+ * Decrypts and verifies an OAuth state token (mandatory signature, TTL, and single-use nonce replay check).
  */
 export function parseEncryptedOAuthState(
   state: string,
@@ -53,21 +68,31 @@ export function parseEncryptedOAuthState(
     const decrypted = EncryptionUtil.decrypt(state, encryptionKey);
     const data = JSON.parse(decrypted) as Partial<EncryptedOAuthState>;
 
-    if (data.expiresAt && Date.now() > data.expiresAt) {
+    if (
+      typeof data.expiresAt !== 'number' ||
+      !Number.isFinite(data.expiresAt) ||
+      Date.now() > data.expiresAt ||
+      typeof data.nonce !== 'string' ||
+      data.nonce.length === 0 ||
+      typeof data.sig !== 'string' ||
+      data.sig.length === 0
+    ) {
       return null;
     }
 
-    if (data.sig && data.nonce && data.expiresAt) {
-      const macInput = data.purpose
-        ? `${data.userId ?? ''}:${data.purpose}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`
-        : `${data.userId ?? ''}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`;
+    const macInput = data.purpose
+      ? `${data.userId ?? ''}:${data.purpose}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`
+      : `${data.userId ?? ''}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`;
 
-      const expected = crypto.createHmac('sha256', encryptionKey).update(macInput).digest('hex');
-      const sigBuf = Buffer.from(data.sig, 'hex');
-      const expectedBuf = Buffer.from(expected, 'hex');
-      if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-        return null;
-      }
+    const expected = crypto.createHmac('sha256', encryptionKey).update(macInput).digest('hex');
+    const sigBuf = Buffer.from(data.sig, 'hex');
+    const expectedBuf = Buffer.from(expected, 'hex');
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      return null;
+    }
+
+    if (!consumeNonce(data.nonce, data.expiresAt)) {
+      return null;
     }
 
     return {

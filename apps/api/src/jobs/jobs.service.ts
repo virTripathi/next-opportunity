@@ -15,8 +15,8 @@ export class JobsService {
     return this.jobRepository.findRanked(options);
   }
 
-  async findById(id: string): Promise<JobRecord> {
-    const job = await this.jobRepository.findById(id);
+  async findById(id: string, userId?: string): Promise<JobRecord> {
+    const job = await this.jobRepository.findById(id, userId);
     if (!job) throw new NotFoundError('Job', id);
     return job;
   }

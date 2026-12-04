@@ -24,8 +24,9 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import {
-  ExtensionJobDetectionResult,
-  ExtensionIngestResponse,
+  isSafeHttpUrl,
+  type ExtensionJobDetectionResult,
+  type ExtensionIngestResponse,
 } from '@next-opportunity/shared-types';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 import { DEFAULT_API_URL } from '../utils/config';
@@ -110,27 +111,8 @@ export const Popup: React.FC = () => {
     setApiError(null);
 
     if (typeof chrome === 'undefined' || !chrome.tabs) {
-      // Mock environment for development
-      setTimeout(() => {
-        setDetection({
-          isJobPage: true,
-          confidence: 95,
-          job: {
-            title: 'Senior Software Engineer',
-            company: 'Vercel',
-            canonicalUrl: 'https://vercel.com/careers/123',
-            applyUrl: 'https://boards.greenhouse.io/vercel/jobs/123',
-            description: 'Lead next-generation frontend and edge cloud systems...',
-            location: 'San Francisco, CA / Remote',
-            workMode: 'remote',
-            rawSalary: '$170,000 - $210,000',
-            confidence: 95,
-            extractor: 'json-ld',
-          },
-          reasons: ['Verified via Schema.org JobPosting structured metadata'],
-        });
-        setLoading(false);
-      }, 300);
+      setError('Chrome extension tab APIs are unavailable in this context.');
+      setLoading(false);
       return;
     }
 
@@ -312,8 +294,7 @@ ${j?.description || 'No description extracted.'}
       const data = await res.json();
 
       if (!res.ok) {
-        const errorMsg =
-          data?.message || data?.error || `Login failed (HTTP ${res.status})`;
+        const errorMsg = data?.message || data?.error || `Login failed (HTTP ${res.status})`;
         setLoginError(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
         setIsLoggingIn(false);
         return;
@@ -323,9 +304,7 @@ ${j?.description || 'No description extracted.'}
       const payload = data.data || data;
       const newAccessToken = payload.accessToken;
       const newRefreshToken = payload.refreshToken;
-      const newUser = payload.user
-        ? { id: payload.user.id, email: payload.user.email }
-        : null;
+      const newUser = payload.user ? { id: payload.user.id, email: payload.user.email } : null;
 
       if (!newAccessToken || !newUser) {
         setLoginError('Unexpected server response format: missing token or user payload.');
@@ -470,8 +449,7 @@ ${j?.description || 'No description extracted.'}
       const data = await res.json();
 
       if (!res.ok) {
-        const errorMsg =
-          data?.message || data?.error || `Server responded with HTTP ${res.status}`;
+        const errorMsg = data?.message || data?.error || `Server responded with HTTP ${res.status}`;
         setApiError(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
         setIsSaving(false);
         return;
@@ -486,8 +464,7 @@ ${j?.description || 'No description extracted.'}
       }
     } catch (err: any) {
       setApiError(
-        err.message ||
-          'Failed to reach Next-Opportunity backend. Verify API connection.',
+        err.message || 'Failed to reach Next-Opportunity backend. Verify API connection.',
       );
     } finally {
       setIsSaving(false);
@@ -581,7 +558,14 @@ ${j?.description || 'No description extracted.'}
           <div style={{ padding: '8px 0', borderTop: '1px solid var(--border-color)' }}>
             <label className="input-label">Account Session</label>
             {user ? (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: '6px',
+                }}
+              >
                 <span style={{ fontSize: '12px', color: '#cbd5e1' }}>{user.email}</span>
                 <button
                   className="btn btn-secondary"
@@ -593,7 +577,14 @@ ${j?.description || 'No description extracted.'}
                 </button>
               </div>
             ) : (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: '6px',
+                }}
+              >
                 <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Not signed in</span>
                 <button
                   className="btn btn-secondary"
@@ -611,11 +602,7 @@ ${j?.description || 'No description extracted.'}
           </div>
 
           <div className="button-row">
-            <button
-              id="save-settings-btn"
-              className="btn btn-primary"
-              onClick={handleSaveSettings}
-            >
+            <button id="save-settings-btn" className="btn btn-primary" onClick={handleSaveSettings}>
               Save Configuration
             </button>
             <button className="btn btn-secondary" onClick={() => setShowSettings(false)}>
@@ -643,7 +630,10 @@ ${j?.description || 'No description extracted.'}
             </div>
           )}
 
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <form
+            onSubmit={handleLogin}
+            style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+          >
             <div>
               <label className="input-label" htmlFor="login-email">
                 Email Address
@@ -676,11 +666,7 @@ ${j?.description || 'No description extracted.'}
             </div>
 
             <div className="button-row" style={{ marginTop: '4px' }}>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={isLoggingIn}
-              >
+              <button type="submit" className="btn btn-primary" disabled={isLoggingIn}>
                 {isLoggingIn ? (
                   <>
                     <RefreshCw size={14} className="spinning" />
@@ -736,21 +722,46 @@ ${j?.description || 'No description extracted.'}
             </ul>
           </div>
           {feedbackEnabled && (
-            <div style={{ marginTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '12px' }}>
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: '#cbd5e1', cursor: 'pointer', marginBottom: '10px', textAlign: 'left' }}>
+            <div
+              style={{
+                marginTop: '14px',
+                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                paddingTop: '12px',
+              }}
+            >
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '6px',
+                  fontSize: '11px',
+                  color: '#cbd5e1',
+                  cursor: 'pointer',
+                  marginBottom: '10px',
+                  textAlign: 'left',
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={includeDomForMissed}
                   onChange={(e) => setIncludeDomForMissed(e.target.checked)}
                   style={{ marginTop: '2px', cursor: 'pointer' }}
                 />
-                <span>Capture page contents for developer reference (uncheck to keep private).</span>
+                <span>
+                  Capture page contents for developer reference (uncheck to keep private).
+                </span>
               </label>
               <button
                 className="btn-primary"
                 onClick={handleReportMissedJob}
                 disabled={isReportingMissed}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
               >
                 <Send size={13} />
                 {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
@@ -782,9 +793,7 @@ ${j?.description || 'No description extracted.'}
               {detection.job?.workMode && (
                 <div className="meta-chip">
                   <Building size={11} />
-                  <span style={{ textTransform: 'capitalize' }}>
-                    {detection.job.workMode}
-                  </span>
+                  <span style={{ textTransform: 'capitalize' }}>{detection.job.workMode}</span>
                 </div>
               )}
               {detection.job?.rawSalary && (
@@ -795,7 +804,7 @@ ${j?.description || 'No description extracted.'}
               )}
             </div>
 
-            {detection.job?.applyUrl && (
+            {detection.job?.applyUrl && isSafeHttpUrl(detection.job.applyUrl) && (
               <a
                 href={detection.job.applyUrl}
                 target="_blank"
@@ -839,9 +848,9 @@ ${j?.description || 'No description extracted.'}
             const quotaResetAt = saveResult?.quotaResetAt || storedQuotaResetAt;
             const isQuotaExceeded = Boolean(
               (quotaResetAt && new Date(quotaResetAt).getTime() > Date.now()) ||
-                saveResult?.quotaExceeded ||
-                (apiError &&
-                  /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(apiError)),
+              saveResult?.quotaExceeded ||
+              (apiError &&
+                /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(apiError)),
             );
 
             const getQuotaRemainingText = (resetAtStr?: string | null): string => {
@@ -918,7 +927,9 @@ ${j?.description || 'No description extracted.'}
                     AI Fit Score
                   </span>
                   {saveResult.ranking.verdict && (
-                    <span className={`verdict-badge verdict-${saveResult.ranking.verdict.toLowerCase()}`}>
+                    <span
+                      className={`verdict-badge verdict-${saveResult.ranking.verdict.toLowerCase()}`}
+                    >
                       {saveResult.ranking.verdict}
                     </span>
                   )}
@@ -967,7 +978,9 @@ ${j?.description || 'No description extracted.'}
                   <div className="strategy-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <FileText size={14} className="strategy-icon" />
-                      <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' }}>
+                      <span
+                        style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' }}
+                      >
                         Career Strategy Report
                       </span>
                     </div>
@@ -993,8 +1006,7 @@ ${j?.description || 'No description extracted.'}
                           const a = document.createElement('a');
                           a.href = url;
                           a.download =
-                            saveResult.ranking?.suggestedFilename ||
-                            'CareerStrategyReport.md';
+                            saveResult.ranking?.suggestedFilename || 'CareerStrategyReport.md';
                           a.click();
                           URL.revokeObjectURL(url);
                           showToast('Report downloaded!');
@@ -1004,18 +1016,19 @@ ${j?.description || 'No description extracted.'}
                         <Download size={11} />
                         <span>Download</span>
                       </button>
-                      {saveResult.ranking.reportWebViewUrl && (
-                        <a
-                          href={saveResult.ranking.reportWebViewUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="icon-text-btn"
-                          title="Open Stored File"
-                        >
-                          <ExternalLink size={11} />
-                          <span>File</span>
-                        </a>
-                      )}
+                      {saveResult.ranking.reportWebViewUrl &&
+                        isSafeHttpUrl(saveResult.ranking.reportWebViewUrl) && (
+                          <a
+                            href={saveResult.ranking.reportWebViewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="icon-text-btn"
+                            title="Open Stored File"
+                          >
+                            <ExternalLink size={11} />
+                            <span>File</span>
+                          </a>
+                        )}
                     </div>
                   </div>
 
@@ -1043,7 +1056,13 @@ ${j?.description || 'No description extracted.'}
 
               {/* Feedback on Ranking */}
               {feedbackEnabled && (
-                <div style={{ marginTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '12px' }}>
+                <div
+                  style={{
+                    marginTop: '14px',
+                    borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                    paddingTop: '12px',
+                  }}
+                >
                   <div style={{ fontSize: '11px', fontWeight: 600, marginBottom: '6px' }}>
                     Feedback & Preference Updates
                   </div>
@@ -1053,22 +1072,45 @@ ${j?.description || 'No description extracted.'}
                     placeholder="Not satisfied with analysis or want to update preferences? Let us know..."
                     value={feedbackText}
                     onChange={(e) => setFeedbackText(e.target.value)}
-                    style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px', width: '100%' }}
+                    style={{
+                      fontSize: '11px',
+                      resize: 'vertical',
+                      marginBottom: '8px',
+                      width: '100%',
+                    }}
                   />
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer', margin: '4px 0 8px 0', textAlign: 'left' }}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '6px',
+                      fontSize: '11px',
+                      color: 'var(--text-muted)',
+                      cursor: 'pointer',
+                      margin: '4px 0 8px 0',
+                      textAlign: 'left',
+                    }}
+                  >
                     <input
                       type="checkbox"
                       checked={includeDomForFeedback}
                       onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
                       style={{ marginTop: '2px', cursor: 'pointer' }}
                     />
-                    <span>Capture page contents for developer reference (uncheck to keep private).</span>
+                    <span>
+                      Capture page contents for developer reference (uncheck to keep private).
+                    </span>
                   </label>
                   <button
                     className="btn btn-secondary"
                     onClick={handleSubmitFeedback}
                     disabled={isSubmittingFeedback || !feedbackText.trim()}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                    }}
                   >
                     <MessageSquare size={13} />
                     <span>{isSubmittingFeedback ? 'Sending...' : 'Submit Feedback'}</span>

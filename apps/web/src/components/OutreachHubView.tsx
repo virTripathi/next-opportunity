@@ -12,11 +12,12 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import type {
-  JobApplicationRecord,
-  OutreachJobRunResult,
-  OutreachQueueResponse,
-  OutreachTargetStatus,
+import {
+  isSafeHttpUrl,
+  type JobApplicationRecord,
+  type OutreachJobRunResult,
+  type OutreachQueueResponse,
+  type OutreachTargetStatus,
 } from '@next-opportunity/shared-types';
 import { api } from '../api/client';
 import { Button } from './ui/button';
@@ -158,7 +159,8 @@ export const OutreachHubView: React.FC = () => {
             Outreach Hub
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: '0.88rem', color: 'var(--text-dim)' }}>
-            Morning application intake, Gmail connection acceptance tracking, and tailored outreach drafts.
+            Morning application intake, Gmail connection acceptance tracking, and tailored outreach
+            drafts.
           </p>
         </div>
 
@@ -219,7 +221,9 @@ export const OutreachHubView: React.FC = () => {
             fontSize: '0.86rem',
           }}
         >
-          <strong>{jobResult.job === 'morning' ? 'Morning Intake' : 'Evening Sync'} complete:</strong>{' '}
+          <strong>
+            {jobResult.job === 'morning' ? 'Morning Intake' : 'Evening Sync'} complete:
+          </strong>{' '}
           {jobResult.processedEmails} emails scanned, {jobResult.createdOrUpdated} items updated,{' '}
           {jobResult.notifiedCount} Slack notifications sent.
           {jobResult.errors.length > 0 && (
@@ -306,14 +310,20 @@ export const OutreachHubView: React.FC = () => {
                 }}
               >
                 <div>
-                  <a
-                    href={target.profileUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ fontWeight: 600, color: 'var(--text-main)', textDecoration: 'none' }}
-                  >
-                    {target.fullName} <ExternalLink size={12} style={{ display: 'inline' }} />
-                  </a>
+                  {isSafeHttpUrl(target.profileUrl) ? (
+                    <a
+                      href={target.profileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ fontWeight: 600, color: 'var(--text-main)', textDecoration: 'none' }}
+                    >
+                      {target.fullName} <ExternalLink size={12} style={{ display: 'inline' }} />
+                    </a>
+                  ) : (
+                    <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                      {target.fullName}
+                    </span>
+                  )}
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)' }}>
                     {target.headline || target.company || 'Unknown company'}
                   </div>
@@ -411,19 +421,27 @@ export const OutreachHubView: React.FC = () => {
                 >
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <a
-                        href={target.profileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                          fontWeight: 700,
-                          fontSize: '1rem',
-                          color: 'var(--text-main)',
-                          textDecoration: 'none',
-                        }}
-                      >
-                        {target.fullName} <ExternalLink size={13} style={{ display: 'inline' }} />
-                      </a>
+                      {isSafeHttpUrl(target.profileUrl) ? (
+                        <a
+                          href={target.profileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            fontWeight: 700,
+                            fontSize: '1rem',
+                            color: 'var(--text-main)',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          {target.fullName} <ExternalLink size={13} style={{ display: 'inline' }} />
+                        </a>
+                      ) : (
+                        <span
+                          style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-main)' }}
+                        >
+                          {target.fullName}
+                        </span>
+                      )}
                       <Badge variant="green">Connected</Badge>
                     </div>
                     <div style={{ fontSize: '0.84rem', color: 'var(--text-dim)', marginTop: 4 }}>
@@ -496,18 +514,36 @@ export const OutreachHubView: React.FC = () => {
                         fontSize: '0.82rem',
                       }}
                     >
-                      <a href={camp.searchUrls.linkedin.engineer} target="_blank" rel="noreferrer">
-                        LinkedIn Engineers <ExternalLink size={11} style={{ display: 'inline' }} />
-                      </a>
-                      <a href={camp.searchUrls.linkedin.em} target="_blank" rel="noreferrer">
-                        LinkedIn EMs <ExternalLink size={11} style={{ display: 'inline' }} />
-                      </a>
-                      <a href={camp.searchUrls.linkedin.recruiter} target="_blank" rel="noreferrer">
-                        LinkedIn Recruiters <ExternalLink size={11} style={{ display: 'inline' }} />
-                      </a>
-                      <a href={camp.searchUrls.x.engineer} target="_blank" rel="noreferrer">
-                        X Engineers <ExternalLink size={11} style={{ display: 'inline' }} />
-                      </a>
+                      {isSafeHttpUrl(camp.searchUrls.linkedin.engineer) && (
+                        <a
+                          href={camp.searchUrls.linkedin.engineer}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          LinkedIn Engineers{' '}
+                          <ExternalLink size={11} style={{ display: 'inline' }} />
+                        </a>
+                      )}
+                      {isSafeHttpUrl(camp.searchUrls.linkedin.em) && (
+                        <a href={camp.searchUrls.linkedin.em} target="_blank" rel="noreferrer">
+                          LinkedIn EMs <ExternalLink size={11} style={{ display: 'inline' }} />
+                        </a>
+                      )}
+                      {isSafeHttpUrl(camp.searchUrls.linkedin.recruiter) && (
+                        <a
+                          href={camp.searchUrls.linkedin.recruiter}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          LinkedIn Recruiters{' '}
+                          <ExternalLink size={11} style={{ display: 'inline' }} />
+                        </a>
+                      )}
+                      {isSafeHttpUrl(camp.searchUrls.x.engineer) && (
+                        <a href={camp.searchUrls.x.engineer} target="_blank" rel="noreferrer">
+                          X Engineers <ExternalLink size={11} style={{ display: 'inline' }} />
+                        </a>
+                      )}
                     </div>
                     {camp.knownConnections && camp.knownConnections.length > 0 && (
                       <div
@@ -523,26 +559,28 @@ export const OutreachHubView: React.FC = () => {
                         <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                           Existing 1st-degree connections:
                         </span>
-                        {camp.knownConnections.map((conn) => (
-                          <a
-                            key={conn.id}
-                            href={conn.profileUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{
-                              padding: '3px 8px',
-                              borderRadius: 6,
-                              border: '1px solid var(--border-subtle)',
-                              background: 'var(--bg-page)',
-                              color: 'var(--text-main)',
-                              textDecoration: 'none',
-                            }}
-                          >
-                            {conn.fullName}
-                            {conn.headline ? ` (${conn.headline.slice(0, 36)})` : ''}{' '}
-                            <ExternalLink size={10} style={{ display: 'inline' }} />
-                          </a>
-                        ))}
+                        {camp.knownConnections
+                          .filter((conn) => isSafeHttpUrl(conn.profileUrl))
+                          .map((conn) => (
+                            <a
+                              key={conn.id}
+                              href={conn.profileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                border: '1px solid var(--border-subtle)',
+                                background: 'var(--bg-page)',
+                                color: 'var(--text-main)',
+                                textDecoration: 'none',
+                              }}
+                            >
+                              {conn.fullName}
+                              {conn.headline ? ` (${conn.headline.slice(0, 36)})` : ''}{' '}
+                              <ExternalLink size={10} style={{ display: 'inline' }} />
+                            </a>
+                          ))}
                       </div>
                     )}
                   </div>
@@ -641,14 +679,20 @@ export const OutreachHubView: React.FC = () => {
                     .map((c) => (
                       <tr key={c.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                         <td style={{ padding: '10px' }}>
-                          <a
-                            href={c.profileUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ fontWeight: 600, color: 'var(--text-main)' }}
-                          >
-                            {c.fullName} <ExternalLink size={11} style={{ display: 'inline' }} />
-                          </a>
+                          {isSafeHttpUrl(c.profileUrl) ? (
+                            <a
+                              href={c.profileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ fontWeight: 600, color: 'var(--text-main)' }}
+                            >
+                              {c.fullName} <ExternalLink size={11} style={{ display: 'inline' }} />
+                            </a>
+                          ) : (
+                            <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                              {c.fullName}
+                            </span>
+                          )}
                         </td>
                         <td style={{ padding: '10px' }}>{c.company || '—'}</td>
                         <td style={{ padding: '10px', color: 'var(--text-dim)' }}>
@@ -691,16 +735,24 @@ export const OutreachHubView: React.FC = () => {
                     return (
                       <tr key={t.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                         <td style={{ padding: '10px' }}>
-                          <a
-                            href={t.profileUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ fontWeight: 600, color: 'var(--text-main)' }}
-                          >
-                            {t.fullName}
-                          </a>
+                          {isSafeHttpUrl(t.profileUrl) ? (
+                            <a
+                              href={t.profileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ fontWeight: 600, color: 'var(--text-main)' }}
+                            >
+                              {t.fullName}
+                            </a>
+                          ) : (
+                            <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                              {t.fullName}
+                            </span>
+                          )}
                         </td>
-                        <td style={{ padding: '10px', textTransform: 'capitalize' }}>{t.platform}</td>
+                        <td style={{ padding: '10px', textTransform: 'capitalize' }}>
+                          {t.platform}
+                        </td>
                         <td style={{ padding: '10px', color: 'var(--text-dim)' }}>
                           {t.jobApplication
                             ? `${t.jobApplication.job.company} — ${t.jobApplication.job.title}`

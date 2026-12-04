@@ -14,13 +14,7 @@ import {
 import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY } from '../utils/config';
 
 export type TabPipelineStatus =
-  | 'idle'
-  | 'detecting'
-  | 'detected'
-  | 'not_job'
-  | 'ranking'
-  | 'completed'
-  | 'error';
+  'idle' | 'detecting' | 'detected' | 'not_job' | 'ranking' | 'completed' | 'error';
 
 export interface TabSessionState {
   tabId: number;
@@ -45,9 +39,10 @@ async function getExtensionHeaders(
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     stored = await chrome.storage.local.get(['accessToken', 'extensionApiKey']);
   }
+  const extensionKey = (stored.extensionApiKey || DEFAULT_EXTENSION_KEY || '').trim();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'x-extension-key': stored.extensionApiKey || DEFAULT_EXTENSION_KEY,
+    ...(extensionKey ? { 'x-extension-key': extensionKey } : {}),
     ...extraHeaders,
   };
   if (stored.accessToken && !headers['Authorization']) {
@@ -120,7 +115,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onInstalle
     if (!current.apiUrl) {
       await chrome.storage.local.set({ apiUrl: DEFAULT_API_URL });
     }
-    if (!current.extensionApiKey) {
+    if (!current.extensionApiKey && DEFAULT_EXTENSION_KEY) {
       await chrome.storage.local.set({ extensionApiKey: DEFAULT_EXTENSION_KEY });
     }
   });
@@ -160,10 +155,7 @@ async function refreshTokens(
   }
 }
 
-async function authorizedExtensionFetch<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
+async function authorizedExtensionFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const stored = await chrome.storage.local.get(['apiUrl', 'accessToken', 'refreshToken']);
   const apiUrl = (stored.apiUrl || DEFAULT_API_URL).replace(/\/$/, '');
   let accessToken = stored.accessToken as string | undefined;
@@ -172,9 +164,7 @@ async function authorizedExtensionFetch<T>(
   const doFetch = async (token?: string) =>
     fetch(`${apiUrl}${path}`, {
       ...init,
-      headers: await getExtensionHeaders(
-        token ? { Authorization: `Bearer ${token.trim()}` } : {},
-      ),
+      headers: await getExtensionHeaders(token ? { Authorization: `Bearer ${token.trim()}` } : {}),
     });
 
   let res = await doFetch(accessToken);
@@ -564,8 +554,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
           const keepSaveResult = isSameJob || isSameSourceId;
 
           const profileDetection = request.profileDetection as
-            | ExtensionProfileDetectionResult
-            | undefined;
+            ExtensionProfileDetectionResult | undefined;
 
           await setTabState(request.tabId, {
             url: request.url,

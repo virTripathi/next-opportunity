@@ -134,5 +134,25 @@ describe('DataRedactor', () => {
 
       expect(sanitized).toEqual({ file: `[Buffer: ${buf.length} bytes]` });
     });
+
+    it('should redact set-cookie, x-extension-key, x-switch-key headers and Slack webhook URLs', () => {
+      const redactedHeaders = DataRedactor.redactHeaders({
+        'set-cookie': ['refresh_token=secret-jwt; HttpOnly'],
+        'x-extension-key': 'ext-secret-value',
+        'x-switch-key': 'switch-secret-value',
+        'x-trace-id': 'trace-123',
+      });
+
+      expect(redactedHeaders['set-cookie']).toBe('[REDACTED]');
+      expect(redactedHeaders['x-extension-key']).toBe('[REDACTED]');
+      expect(redactedHeaders['x-switch-key']).toBe('[REDACTED]');
+      expect(redactedHeaders['x-trace-id']).toBe('trace-123');
+
+      const webhookLog = DataRedactor.redactString(
+        'Posting to https://hooks.slack.com/services/T0123/B4567/SuperSecretTokenValue',
+      );
+      expect(webhookLog).not.toContain('SuperSecretTokenValue');
+      expect(webhookLog).toContain('[REDACTED_WEBHOOK]');
+    });
   });
 });

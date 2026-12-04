@@ -29,7 +29,10 @@ export function detectProfilePage(
 
   try {
     const parsed = new URL(pageUrl);
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/^www\./, '')
+      .replace(/^m\./, '');
 
     if (host.includes('linkedin.com')) {
       const liMatch = parsed.pathname.match(/^\/in\/([a-zA-Z0-9_-]+)/i);
@@ -45,7 +48,10 @@ export function detectProfilePage(
       const parts = parsed.pathname.split('/').filter(Boolean);
       const handle = parts[0]?.toLowerCase();
       if (handle && !X_SYSTEM_SEGMENTS.has(handle) && parts.length <= 2) {
-        if (parts.length === 1 || ['with_replies', 'highlights', 'media', 'likes'].includes(parts[1])) {
+        if (
+          parts.length === 1 ||
+          ['with_replies', 'highlights', 'media', 'likes'].includes(parts[1])
+        ) {
           return {
             isProfilePage: true,
             profile: extractXProfile(document, handle),
@@ -75,7 +81,9 @@ function extractLinkedInProfile(document: Document, handle: string): ExtractedPr
   }
 
   const topCard =
-    h1?.closest('section') || document.querySelector('.pv-top-card') || document.querySelector('main');
+    h1?.closest('section') ||
+    document.querySelector('.pv-top-card') ||
+    document.querySelector('main');
 
   const headlineEl =
     topCard?.querySelector('.text-body-medium.break-words') ||
@@ -124,9 +132,7 @@ function extractLinkedInProfile(document: Document, handle: string): ExtractedPr
   const hasConnectButton = buttonTexts.some(
     (t) => t === 'connect' || t.startsWith('invite ') || t.includes('connect with'),
   );
-  const hasMessageButton = buttonTexts.some(
-    (t) => t === 'message' || t.startsWith('message '),
-  );
+  const hasMessageButton = buttonTexts.some((t) => t === 'message' || t.startsWith('message '));
   const isPending = buttonTexts.some((t) => t === 'pending' || t.startsWith('pending'));
 
   let connectionDegree: ConnectionDegree = 'unknown';
@@ -157,7 +163,8 @@ function extractXProfile(document: Document, handle: string): ExtractedProfileDa
   const profileUrl = `https://x.com/${handle}`;
   const userNameEl = document.querySelector('[data-testid="UserName"]');
   const rawName = userNameEl?.querySelector('span')?.textContent?.trim() || '';
-  const bio = document.querySelector('[data-testid="UserDescription"]')?.textContent?.trim() || null;
+  const bio =
+    document.querySelector('[data-testid="UserDescription"]')?.textContent?.trim() || null;
 
   let company: string | null = null;
   if (bio) {

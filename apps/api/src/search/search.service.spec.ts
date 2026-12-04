@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { SearchService } from './search.service';
 import { HardFilterService } from '../ranking/funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../ranking/funnel/local-coarse-matcher.service';
@@ -75,6 +76,7 @@ describe('SearchService (with Funnel)', () => {
       searchRun: {
         create: jest.fn().mockResolvedValue({ id: 'run-1' }),
         update: jest.fn().mockResolvedValue({}),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       sourceRunResult: {
         create: jest.fn().mockResolvedValue({ id: 'srr-1' }),
@@ -177,6 +179,28 @@ describe('SearchService (with Funnel)', () => {
       undefined,
       'user-2',
       expect.any(Number),
+    );
+  });
+
+  it('rejects runSearch with ForbiddenException when explicit preferencesId belongs to another user', async () => {
+    mockPrefsRepo.findById.mockResolvedValue({
+      ...mockPreferences,
+      id: 'pref-victim',
+      userId: 'victim-user',
+    });
+
+    await expect(searchService.runSearch('pref-victim', 'attacker-user')).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('scopes getRecentRuns to the authenticated userId when provided', async () => {
+    await (searchService as any).getRecentRuns(10, 'user-2');
+
+    expect(mockPrisma.searchRun.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { preferences: { userId: 'user-2' } },
+      }),
     );
   });
 });

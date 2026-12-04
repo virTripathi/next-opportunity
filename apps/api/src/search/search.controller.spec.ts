@@ -1,0 +1,78 @@
+import { NotFoundException } from '@nestjs/common';
+import { NotFoundError } from '../common/errors';
+import { SearchController } from './search.controller';
+
+describe('SearchController', () => {
+  const mockSearchService: any = {
+    runSearch: jest.fn(),
+    getRecentRuns: jest.fn(),
+  };
+
+  const mockJobsService: any = {
+    findRanked: jest.fn(),
+    findAll: jest.fn(),
+    findById: jest.fn(),
+  };
+
+  const mockRankingQueue: any = {
+    getStatus: jest.fn(),
+  };
+
+  const mockRankingWorker: any = {
+    processNextBatch: jest.fn(),
+  };
+
+  let controller: SearchController;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    controller = new SearchController(
+      mockSearchService,
+      mockJobsService,
+      mockRankingQueue,
+      mockRankingWorker,
+    );
+  });
+
+  it('scopes runSearch, getRecentRuns, getRankedJobs, getJobs, and getJobById to userId', async () => {
+    await controller.runSearch('user-1', { preferencesId: 'pref-1' });
+    expect(mockSearchService.runSearch).toHaveBeenCalledWith('pref-1', 'user-1');
+
+    await controller.getRecentRuns('user-1', '5');
+    expect(mockSearchService.getRecentRuns).toHaveBeenCalledWith(5, 'user-1');
+
+    await controller.getRankedJobs('user-1', '0.7', '15', '5');
+    expect(mockJobsService.findRanked).toHaveBeenCalledWith({
+      userId: 'user-1',
+      minScore: 0.7,
+      limit: 15,
+      offset: 5,
+    });
+
+    await controller.getJobs('user-1', '25', '10');
+    expect(mockJobsService.findAll).toHaveBeenCalledWith({
+      userId: 'user-1',
+      limit: 25,
+      offset: 10,
+    });
+
+    mockJobsService.findById.mockResolvedValue({ id: 'job-1' });
+    expect(await controller.getJobById('job-1', 'user-1')).toEqual({ id: 'job-1' });
+    expect(mockJobsService.findById).toHaveBeenCalledWith('job-1', 'user-1');
+  });
+
+  it('maps NotFoundError to NotFoundException in getJobById and delegates queue status/process', async () => {
+    mockJobsService.findById.mockRejectedValue(new NotFoundError('Job', 'missing'));
+    await expect(controller.getJobById('missing', 'user-1')).rejects.toThrow(NotFoundException);
+
+    mockRankingQueue.getStatus.mockResolvedValue({ pending: 2, inFlight: 0, deadLetter: 0 });
+    expect(await controller.getRankingStatus()).toEqual({
+      pending: 2,
+      inFlight: 0,
+      deadLetter: 0,
+    });
+
+    mockRankingWorker.processNextBatch.mockResolvedValue(3);
+    expect(await controller.processRankingBatch()).toEqual({ status: 'ok', processed: 3 });
+  });
+});

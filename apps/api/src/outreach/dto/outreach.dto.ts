@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { HttpUrlSchema } from '@next-opportunity/shared-types';
 import { z } from 'zod';
 
 export const OutreachPlatformSchema = z.enum(['linkedin', 'x', 'gmail']);
@@ -15,7 +16,7 @@ export const OutreachMatchConfidenceSchema = z.enum(['exact', 'company_fallback'
 export const ConnectionDegreeSchema = z.enum(['1st', '2nd', '3rd', 'pending', 'unknown']);
 
 export const ResolveProfileQuerySchema = z.object({
-  profileUrl: z.string().url('profileUrl must be a valid URL'),
+  profileUrl: HttpUrlSchema,
   platform: z.enum(['linkedin', 'x']).optional(),
   fullName: z.string().optional(),
   headline: z.string().optional(),
@@ -30,7 +31,7 @@ export const ResolveProfileQuerySchema = z.object({
 });
 
 export const BindOutreachTargetSchema = z.object({
-  profileUrl: z.string().url('profileUrl must be a valid URL'),
+  profileUrl: HttpUrlSchema,
   platform: z.enum(['linkedin', 'x']),
   fullName: z.string().min(1, 'fullName is required').max(200),
   headline: z.string().max(400).nullable().optional(),

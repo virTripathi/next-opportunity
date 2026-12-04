@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OutreachJobRunResult } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl, OutreachJobRunResult } from '@next-opportunity/shared-types';
 import { AppConfig } from '../../config/configuration';
 import { PrismaService } from '../../storage/prisma.service';
 import {
@@ -8,7 +8,7 @@ import {
   normalizeCompany,
   normalizeTitle,
 } from '../../jobs/job-deduplication';
-import { isSlackConfigured, sendSlackAlert } from '../../jobs/slack.util';
+import { escapeSlackMrkdwn, isSlackConfigured, sendSlackAlert } from '../../jobs/slack.util';
 import { GmailOAuthService } from './gmail-oauth.service';
 import { GmailClientService } from './gmail-client.service';
 import { ApplicationEmailParser } from '../parsers/application-email.parser';
@@ -152,7 +152,8 @@ export class OutreachJobsService {
         take: batchLimit,
       });
 
-      if (unnotified.length > 0 && isSlackConfigured()) {
+      const isMultiUserPro = this.configService.get('APP_EDITION', { infer: true }) === 'pro';
+      if (unnotified.length > 0 && isSlackConfigured() && !isMultiUserPro) {
         await this.sendMorningSlackDigest(userId, unnotified);
         await this.prisma.outreachCampaign.updateMany({
           where: { id: { in: unnotified.map((c) => c.id) } },
@@ -305,7 +306,8 @@ export class OutreachJobsService {
         take: 20,
       });
 
-      if (toNotify.length > 0 && isSlackConfigured()) {
+      const isMultiUserPro = this.configService.get('APP_EDITION', { infer: true }) === 'pro';
+      if (toNotify.length > 0 && isSlackConfigured() && !isMultiUserPro) {
         await this.sendEveningSlackDigest(toNotify);
         await this.prisma.outreachTarget.updateMany({
           where: { id: { in: toNotify.map((t) => t.id) } },
@@ -654,25 +656,35 @@ export class OutreachJobsService {
       } catch {
         urls = {};
       }
-      const engUrl = urls?.linkedin?.engineer || '';
-      const emUrl = urls?.linkedin?.em || '';
-      const recUrl = urls?.linkedin?.recruiter || '';
-      const xUrl = urls?.x?.engineer || '';
-      const jobIdTag = c.externalJobId ? ` (${c.externalJobId})` : '';
+      const engUrl =
+        urls?.linkedin?.engineer && isSafeHttpUrl(urls.linkedin.engineer)
+          ? urls.linkedin.engineer
+          : '';
+      const emUrl = urls?.linkedin?.em && isSafeHttpUrl(urls.linkedin.em) ? urls.linkedin.em : '';
+      const recUrl =
+        urls?.linkedin?.recruiter && isSafeHttpUrl(urls.linkedin.recruiter)
+          ? urls.linkedin.recruiter
+          : '';
+      const xUrl = urls?.x?.engineer && isSafeHttpUrl(urls.x.engineer) ? urls.x.engineer : '';
+      const jobIdTag = c.externalJobId ? ` (${escapeSlackMrkdwn(c.externalJobId)})` : '';
       const known = this.networkConnections.filterMatchingCompany(allConnections, job.company);
       const knownLine =
         known.length > 0
           ? `1st-degree connections: ${known
               .slice(0, 4)
-              .map((k) => `<${k.profileUrl}|${k.fullName}>`)
+              .map((k) =>
+                isSafeHttpUrl(k.profileUrl)
+                  ? `<${k.profileUrl.replace(/[<>]/g, '')}|${escapeSlackMrkdwn(k.fullName)}>`
+                  : escapeSlackMrkdwn(k.fullName),
+              )
               .join(', ')}`
           : null;
 
       return [
-        `*${idx + 1}. ${job.company} — ${job.title}${jobIdTag}*`,
+        `*${idx + 1}. ${escapeSlackMrkdwn(job.company)} — ${escapeSlackMrkdwn(job.title)}${jobIdTag}*`,
         knownLine,
         `People: ${engUrl ? `<${engUrl}|Engineers>` : 'Engineers'} | ${emUrl ? `<${emUrl}|EMs>` : 'EMs'} | ${recUrl ? `<${recUrl}|Recruiters>` : 'Recruiters'}${xUrl ? ` | <${xUrl}|X>` : ''}`,
-        c.genericConnectDraft ? `\`\`\`${c.genericConnectDraft}\`\`\`` : '',
+        c.genericConnectDraft ? `\`\`\`${escapeSlackMrkdwn(c.genericConnectDraft)}\`\`\`` : '',
       ]
         .filter(Boolean)
         .join('\n');
@@ -698,9 +710,13 @@ export class OutreachJobsService {
       const role = t.jobApplication?.job
         ? `${t.jobApplication.job.company} — ${t.jobApplication.job.title}`
         : t.company || 'Unknown Role';
+      const personLabel = escapeSlackMrkdwn(t.fullName);
+      const personLink = isSafeHttpUrl(t.profileUrl)
+        ? `<${t.profileUrl.replace(/[<>]/g, '')}|${personLabel}>`
+        : personLabel;
       return [
-        `*${idx + 1}. <${t.profileUrl}|${t.fullName}>* accepted (${role})`,
-        t.referralDraft ? `\`\`\`${t.referralDraft.slice(0, 800)}\`\`\`` : '',
+        `*${idx + 1}. ${personLink}* accepted (${escapeSlackMrkdwn(role)})`,
+        t.referralDraft ? `\`\`\`${escapeSlackMrkdwn(t.referralDraft.slice(0, 800))}\`\`\`` : '',
       ]
         .filter(Boolean)
         .join('\n');

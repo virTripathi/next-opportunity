@@ -26,7 +26,8 @@ export const PATH_TO_ROUTE: Record<string, AppRoute> = {
 };
 
 export function getRouteFromPath(pathname: string): AppRoute {
-  const normalized = pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
+  const normalized =
+    pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
   return PATH_TO_ROUTE[normalized] || 'radar';
 }
 

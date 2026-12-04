@@ -1,19 +1,42 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  HttpUrlSchema,
   JobFeedbackPayload,
   MissedJobPayload,
   MissedJobDomSnapshot,
 } from '@next-opportunity/shared-types';
 
+const MAX_DOM_SNAPSHOT_BYTES = 200_000;
+const MAX_METADATA_BYTES = 16_384;
+
+const DomSnapshotSchema = z
+  .union([z.string().max(MAX_DOM_SNAPSHOT_BYTES), z.record(z.unknown())])
+  .refine((val) => {
+    if (typeof val === 'string') return val.length <= MAX_DOM_SNAPSHOT_BYTES;
+    try {
+      return JSON.stringify(val).length <= MAX_DOM_SNAPSHOT_BYTES;
+    } catch {
+      return false;
+    }
+  }, `domSnapshot must not exceed ${MAX_DOM_SNAPSHOT_BYTES} characters`)
+  .optional() as z.ZodType<string | MissedJobDomSnapshot | undefined>;
+
 export const MissedJobSchema = z.object({
-  url: z.string().url('A valid URL is required'),
+  url: HttpUrlSchema,
   title: z.string().max(300).optional(),
   message: z.string().max(2000).optional(),
-  domSnapshot: z.union([z.string(), z.record(z.unknown())]).optional() as z.ZodType<
-    string | MissedJobDomSnapshot | undefined
-  >,
-  metadata: z.record(z.unknown()).optional(),
+  domSnapshot: DomSnapshotSchema,
+  metadata: z
+    .record(z.unknown())
+    .refine((val) => {
+      try {
+        return JSON.stringify(val).length <= MAX_METADATA_BYTES;
+      } catch {
+        return false;
+      }
+    }, `metadata must not exceed ${MAX_METADATA_BYTES} characters`)
+    .optional(),
 });
 
 export type MissedJobInput = z.infer<typeof MissedJobSchema>;
@@ -39,9 +62,7 @@ export const JobFeedbackSchema = z.object({
   jobId: z.string().min(1, 'jobId is required'),
   feedback: z.string().min(1, 'feedback is required').max(5000),
   pageMarkdown: z.string().min(1, 'pageMarkdown is required').max(100000),
-  domSnapshot: z.union([z.string(), z.record(z.unknown())]).optional() as z.ZodType<
-    string | MissedJobDomSnapshot | undefined
-  >,
+  domSnapshot: DomSnapshotSchema,
 });
 
 export type JobFeedbackInput = z.infer<typeof JobFeedbackSchema>;

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as crypto from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
@@ -40,6 +41,9 @@ describe('DocumentsService', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+    },
+    job: {
+      findUnique: jest.fn(),
     },
   };
 
@@ -571,6 +575,22 @@ describe('DocumentsService', () => {
             targetTitles: ['Senior Backend Engineer'],
           }),
         );
+      });
+    });
+
+    describe('Security isolation', () => {
+      it('rejects createJobApplicationWorkspace if job belongs to another ownerUserId', async () => {
+        mockPrisma.job.findUnique.mockResolvedValue({
+          id: 'job-victim',
+          ownerUserId: 'victim-user',
+          company: 'Acme',
+          title: 'Private Role',
+          canonicalUrl: 'https://acme.com/jobs/private',
+        });
+
+        await expect(
+          service.createJobApplicationWorkspace('attacker-user', 'job-victim'),
+        ).rejects.toThrow(ForbiddenException);
       });
     });
   });

@@ -13,6 +13,7 @@ export class DataRedactor {
   private static readonly REDACTED_PLACEHOLDER = '[REDACTED]';
   private static readonly REDACTED_JWT_PLACEHOLDER = '[REDACTED_JWT]';
   private static readonly REDACTED_KEY_PLACEHOLDER = '[REDACTED_KEY]';
+  private static readonly REDACTED_WEBHOOK_PLACEHOLDER = '[REDACTED_WEBHOOK]';
 
   /**
    * Field names (case-insensitive) whose values should always be completely redacted.
@@ -34,7 +35,12 @@ export class DataRedactor {
     'id_token',
     'authorization',
     'cookie',
-    'set-cookie',
+    'setcookie',
+    'xextensionkey',
+    'xswitchkey',
+    'xapikey',
+    'xcsrftoken',
+    'csrftoken',
     'secret',
     'clientsecret',
     'client_secret',
@@ -71,6 +77,12 @@ export class DataRedactor {
    * Regex matching Google API keys (typically starting with AIza)
    */
   private static readonly GOOGLE_API_KEY_REGEX = /\bAIza[0-9A-Za-z-_]{35}\b/g;
+
+  /**
+   * Regex matching Slack incoming webhook URLs containing embedded workspace secrets
+   */
+  private static readonly SLACK_WEBHOOK_REGEX =
+    /https:\/\/hooks\.slack\.com\/services\/[^\s"'`<>]+/gi;
 
   /**
    * Regex matching sensitive URL query parameters (?key=... or &token=...)
@@ -115,6 +127,7 @@ export class DataRedactor {
     }
 
     return text
+      .replace(this.SLACK_WEBHOOK_REGEX, this.REDACTED_WEBHOOK_PLACEHOLDER)
       .replace(this.GOOGLE_API_KEY_REGEX, this.REDACTED_KEY_PLACEHOLDER)
       .replace(this.JWT_REGEX, this.REDACTED_JWT_PLACEHOLDER)
       .replace(this.BEARER_REGEX, 'Bearer [REDACTED_TOKEN]')

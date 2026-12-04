@@ -38,10 +38,10 @@ export interface RankingWeights {
 }
 
 export const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
-  experience: 0.40,
-  skills: 0.30,
+  experience: 0.4,
+  skills: 0.3,
   title: 0.15,
-  workMode: 0.10,
+  workMode: 0.1,
   compensation: 0.05,
 };
 

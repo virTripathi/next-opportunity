@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as slackUtil from '../../jobs/slack.util';
 import { OutreachJobsService } from './outreach-jobs.service';
 import { ApplicationEmailParser } from '../parsers/application-email.parser';
 import { LinkedInEmailParser } from '../parsers/linkedin-email.parser';
@@ -183,5 +184,34 @@ describe('OutreachJobsService', () => {
         }),
       }),
     );
+  });
+
+  it('skips shared global Slack webhook alerts in pro multi-user edition', async () => {
+    process.env.SLACK_WEBHOOK_URL = 'https://hooks.slack.com/services/T00/B00/SECRET';
+    const slackSpy = jest.spyOn(slackUtil, 'sendSlackAlert').mockResolvedValue(undefined);
+    (mockConfig.get as jest.Mock).mockImplementation((key: string) => {
+      if (key === 'APP_EDITION') return 'pro';
+      if (key === 'RANKING_PROVIDER') return 'baseline';
+      if (key === 'OUTREACH_DAILY_BATCH_LIMIT') return 15;
+      if (key === 'OUTREACH_TIMEZONE') return 'UTC';
+      return undefined;
+    });
+
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({ connected: false, email: null });
+    mockPrisma.jobApplication.findMany.mockResolvedValue([]);
+    mockPrisma.outreachCampaign.findMany.mockResolvedValue([
+      {
+        id: 'camp-1',
+        searchUrlsJson: JSON.stringify({ linkedin: { engineer: 'https://linkedin.com' } }),
+        genericConnectDraft: 'Hello',
+        jobApplication: { job: { company: 'Stripe', title: 'Engineer' } },
+      },
+    ]);
+
+    await jobsService.runMorningIntake('user-1');
+
+    expect(slackSpy).not.toHaveBeenCalled();
+    slackSpy.mockRestore();
+    delete process.env.SLACK_WEBHOOK_URL;
   });
 });

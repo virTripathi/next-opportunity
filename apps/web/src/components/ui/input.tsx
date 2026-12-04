@@ -12,7 +12,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         className={`ui-input ${pill ? 'ui-input-pill' : ''} ${className}`}
         style={{
           width: '100%',
-          borderRadius: pill ? 'var(--vira-radius-full, 9999px)' : 'var(--vira-radius-sm, 0.625rem)',
+          borderRadius: pill
+            ? 'var(--vira-radius-full, 9999px)'
+            : 'var(--vira-radius-sm, 0.625rem)',
           backgroundColor: 'var(--bg-card, rgba(255, 255, 255, 0.8))',
           border: '1px solid var(--border-subtle, rgba(124, 58, 237, 0.2))',
           padding: pill ? '0.6rem 1.1rem' : '0.55rem 0.85rem',
@@ -26,7 +28,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {...props}
       />
     );
-  }
+  },
 );
 
 Input.displayName = 'Input';

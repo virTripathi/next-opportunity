@@ -756,6 +756,9 @@ export class DocumentsService {
     if (!job) {
       throw new NotFoundException(`Job with ID ${jobId} not found`);
     }
+    if (job.ownerUserId && job.ownerUserId !== userId) {
+      throw new ForbiddenException('Access denied: job belongs to another user');
+    }
 
     const jobScore = await this.prisma.jobScore.findFirst({
       where: { jobId, userId },
@@ -882,7 +885,7 @@ ${gapsList}
       message:
         providerName === 'google_drive'
           ? `Application dossier successfully created in your Google Drive under NextOpportunity/Applications/${folderName}`
-          : `Application dossier created locally in data/documents/applications/${folderName}`,
+          : `Application dossier created in local workspace: ${folderName}`,
     };
   }
 

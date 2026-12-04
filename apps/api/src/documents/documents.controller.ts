@@ -82,14 +82,19 @@ const MAX_DOCUMENT_FILE_SIZE = 10 * 1024 * 1024;
  */
 function isAllowedRedirectUrl(targetUrl: string): boolean {
   try {
-    if (targetUrl.startsWith('/') && !targetUrl.startsWith('//')) {
-      return true;
+    // Allow strictly relative app paths (e.g. '/', '/dashboard'), reject '//evil.com' and '/\evil.com'
+    if (targetUrl.startsWith('/')) {
+      return /^\/(?:[^/\\]|$)/.test(targetUrl);
     }
     const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
     if (
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1' ||
-      parsed.hostname.endsWith('.localhost')
+      process.env.NODE_ENV !== 'production' &&
+      (parsed.hostname === 'localhost' ||
+        parsed.hostname === '127.0.0.1' ||
+        parsed.hostname.endsWith('.localhost'))
     ) {
       return true;
     }
@@ -116,6 +121,16 @@ function isAllowedRedirectUrl(targetUrl: string): boolean {
     return false;
   } catch {
     return false;
+  }
+}
+
+function assertTrustedRedirectUri(redirectUri?: string): void {
+  if (!redirectUri) {
+    return;
+  }
+  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  if (!configured || redirectUri !== configured) {
+    throw new BadRequestException('Untrusted OAuth redirectUri parameter');
   }
 }
 
@@ -273,6 +288,23 @@ export class DocumentsController {
     };
   }
 
+  @Get('storage-accounts')
+  @ApiOperation({
+    summary: 'List connected storage accounts',
+    description:
+      'Returns registered storage accounts for candidate without exposing encrypted secret keys.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'List of connected storage accounts',
+    type: StorageAccountResponseDto,
+    isArray: true,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async listStorageAccounts(@CurrentUser('id') userId: string) {
+    return this.documentsService.listStorageAccounts(userId);
+  }
+
   @Get('google/auth-url')
   @ApiOperation({
     summary: 'Generate Google OAuth authorization URL',
@@ -300,6 +332,7 @@ export class DocumentsController {
     @Query('returnUrl') returnUrl?: string,
     @Query('redirectUri') redirectUri?: string,
   ) {
+    assertTrustedRedirectUri(redirectUri);
     const url = await this.documentsService.getGoogleAuthUrl(userId, returnUrl, redirectUri);
     return { url };
   }
@@ -337,19 +370,20 @@ export class DocumentsController {
       throw new BadRequestException('Authorization code is required in Google OAuth callback');
     }
 
-    let userId = currentUserId;
-    let returnUrl: string | undefined;
-    let purpose: 'google_drive' | 'google_gmail' | undefined;
+    assertTrustedRedirectUri(redirectUri);
 
-    if (state) {
-      const decrypted = this.documentsService.decryptOAuthState(state);
-      if (!decrypted) {
-        throw new BadRequestException('Invalid or expired OAuth state parameter');
-      }
-      if (decrypted.userId) userId = decrypted.userId;
-      if (decrypted.returnUrl) returnUrl = decrypted.returnUrl;
-      purpose = (decrypted as { purpose?: 'google_drive' | 'google_gmail' }).purpose;
+    if (!state) {
+      throw new BadRequestException('OAuth state parameter is required');
     }
+
+    const decrypted = this.documentsService.decryptOAuthState(state);
+    if (!decrypted) {
+      throw new BadRequestException('Invalid or expired OAuth state parameter');
+    }
+
+    const userId = decrypted.userId ?? currentUserId;
+    let returnUrl = decrypted.returnUrl;
+    const purpose = (decrypted as { purpose?: 'google_drive' | 'google_gmail' }).purpose;
 
     // Fallback: If returnUrl is missing, resolve from referer header or default to frontend origin
     if (!returnUrl) {
@@ -635,23 +669,6 @@ export class DocumentsController {
   async saveStorageAccount(@Body() body: SaveStorageAccountDto, @CurrentUser('id') userId: string) {
     const validated = SaveStorageAccountSchema.parse(body);
     return this.documentsService.saveStorageAccount(userId, validated);
-  }
-
-  @Get('storage-accounts')
-  @ApiOperation({
-    summary: 'List connected storage accounts',
-    description:
-      'Returns registered storage accounts for candidate without exposing encrypted secret keys.',
-  })
-  @ApiStandardResponse({
-    status: HttpStatus.OK,
-    description: 'List of connected storage accounts',
-    type: StorageAccountResponseDto,
-    isArray: true,
-  })
-  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
-  async listStorageAccounts(@CurrentUser('id') userId: string) {
-    return this.documentsService.listStorageAccounts(userId);
   }
 
   @Delete('storage-accounts/:provider')

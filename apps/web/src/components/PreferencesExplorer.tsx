@@ -84,10 +84,13 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
       if (userProfile.headline) setCandidateHeadline(userProfile.headline);
       if (userProfile.bio) setCandidateBio(userProfile.bio);
       if (userProfile.targetWorkModes?.[0]) setWorkStyle(userProfile.targetWorkModes[0] as any);
-      if (userProfile.targetSeniority?.[0]) setTargetSeniority(userProfile.targetSeniority[0] as any);
+      if (userProfile.targetSeniority?.[0])
+        setTargetSeniority(userProfile.targetSeniority[0] as any);
       if (userProfile.targetCompensation) setTargetCompensation(userProfile.targetCompensation);
-      if (userProfile.openToRelocation !== undefined) setOpenToRelocation(userProfile.openToRelocation);
-      if (userProfile.needsVisaSponsorship !== undefined) setNeedsVisaSponsorship(userProfile.needsVisaSponsorship);
+      if (userProfile.openToRelocation !== undefined)
+        setOpenToRelocation(userProfile.openToRelocation);
+      if (userProfile.needsVisaSponsorship !== undefined)
+        setNeedsVisaSponsorship(userProfile.needsVisaSponsorship);
     }
   }, [userProfile]);
 
@@ -128,11 +131,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
   const handleNormalizeWeights = () => {
     const sum =
-      weights.experience +
-      weights.skills +
-      weights.title +
-      weights.workMode +
-      weights.compensation;
+      weights.experience + weights.skills + weights.title + weights.workMode + weights.compensation;
     const safeSum = sum > 0 ? sum : 1.0;
     setWeights({
       experience: Number((weights.experience / safeSum).toFixed(2)),
@@ -196,9 +195,10 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         missingSkills: rj.missingSkills || [],
         description: cleanTypography(j?.description || ''),
         applyUrl: j?.canonicalUrl,
-        salaryRange: (j as any)?.salaryMin && (j as any)?.salaryMax
-          ? `$${Number((j as any).salaryMin).toLocaleString()} - $${Number((j as any).salaryMax).toLocaleString()}`
-          : 'Competitive Compensation',
+        salaryRange:
+          (j as any)?.salaryMin && (j as any)?.salaryMax
+            ? `$${Number((j as any).salaryMin).toLocaleString()} - $${Number((j as any).salaryMax).toLocaleString()}`
+            : 'Competitive Compensation',
       };
     });
 
@@ -235,7 +235,8 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           Career Profile & Search Preferences
         </h1>
         <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
-          Configure your professional identity, target career parameters, and mathematical scoring weights.
+          Configure your professional identity, target career parameters, and mathematical scoring
+          weights.
         </p>
       </div>
 
@@ -280,15 +281,31 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
             <FileText size={18} style={{ color: 'var(--vira-accent)' }} />
             <div>
               <CardTitle>Professional Identity</CardTitle>
-              <CardDescription>Canonical representation of your background for role matching.</CardDescription>
+              <CardDescription>
+                Canonical representation of your background for role matching.
+              </CardDescription>
             </div>
           </div>
         </CardHeader>
 
         <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gap: 14,
+            }}
+          >
             <div>
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+              <label
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: 'var(--text-dim)',
+                  marginBottom: 4,
+                  display: 'block',
+                }}
+              >
                 Full Name
               </label>
               <input
@@ -310,7 +327,15 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
             </div>
 
             <div>
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+              <label
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: 'var(--text-dim)',
+                  marginBottom: 4,
+                  display: 'block',
+                }}
+              >
                 Professional Headline
               </label>
               <input
@@ -333,7 +358,15 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           </div>
 
           <div>
-            <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+            <label
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                color: 'var(--text-dim)',
+                marginBottom: 4,
+                display: 'block',
+              }}
+            >
               Career Bio / Summary
             </label>
             <textarea
@@ -380,9 +413,27 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
           <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[
-              { id: 'active', title: 'Actively Looking', desc: 'Prioritizes high-match roles for immediate review', badge: 'High Priority', variant: 'green' as const },
-              { id: 'open', title: 'Open to Opportunities', desc: 'Selective matching against target criteria', badge: 'Selective', variant: 'purple' as const },
-              { id: 'passive', title: 'Stealth / Exploring', desc: 'Observing market trends without active application cadence', badge: 'Stealth', variant: 'subtle' as const },
+              {
+                id: 'active',
+                title: 'Actively Looking',
+                desc: 'Prioritizes high-match roles for immediate review',
+                badge: 'High Priority',
+                variant: 'green' as const,
+              },
+              {
+                id: 'open',
+                title: 'Open to Opportunities',
+                desc: 'Selective matching against target criteria',
+                badge: 'Selective',
+                variant: 'purple' as const,
+              },
+              {
+                id: 'passive',
+                title: 'Stealth / Exploring',
+                desc: 'Observing market trends without active application cadence',
+                badge: 'Stealth',
+                variant: 'subtle' as const,
+              },
             ].map((st) => {
               const isSelected = searchStatus === st.id;
               return (
@@ -394,7 +445,9 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     borderRadius: 8,
                     border: '1.5px solid',
                     borderColor: isSelected ? 'var(--vira-accent)' : 'var(--border-subtle)',
-                    backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.06)' : 'var(--bg-card-subtle)',
+                    backgroundColor: isSelected
+                      ? 'rgba(124, 58, 237, 0.06)'
+                      : 'var(--bg-card-subtle)',
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
                     display: 'flex',
@@ -404,14 +457,27 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 >
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.88rem', color: isSelected ? 'var(--vira-accent)' : 'var(--text-main)' }}>
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          fontSize: '0.88rem',
+                          color: isSelected ? 'var(--vira-accent)' : 'var(--text-main)',
+                        }}
+                      >
                         {st.title}
                       </span>
                       <Badge variant={st.variant} style={{ fontSize: '0.68rem' }}>
                         {st.badge}
                       </Badge>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginTop: 2, marginBottom: 0 }}>
+                    <p
+                      style={{
+                        fontSize: '0.78rem',
+                        color: 'var(--text-dim)',
+                        marginTop: 2,
+                        marginBottom: 0,
+                      }}
+                    >
                       {st.desc}
                     </p>
                   </div>
@@ -429,7 +495,16 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                       backgroundColor: isSelected ? 'var(--vira-accent)' : 'transparent',
                     }}
                   >
-                    {isSelected && <div style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#ffffff' }} />}
+                    {isSelected && (
+                      <div
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          backgroundColor: '#ffffff',
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               );
@@ -466,13 +541,21 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                       borderRadius: 8,
                       border: '1.5px solid',
                       borderColor: isSelected ? 'var(--vira-accent)' : 'var(--border-subtle)',
-                      backgroundColor: isSelected ? 'rgba(124, 58, 237, 0.06)' : 'var(--bg-card-subtle)',
+                      backgroundColor: isSelected
+                        ? 'rgba(124, 58, 237, 0.06)'
+                        : 'var(--bg-card-subtle)',
                       cursor: 'pointer',
                       textAlign: 'center',
                       transition: 'all 0.15s ease',
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: '0.86rem', color: isSelected ? 'var(--vira-accent)' : 'var(--text-main)' }}>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: '0.86rem',
+                        color: isSelected ? 'var(--vira-accent)' : 'var(--text-main)',
+                      }}
+                    >
                       {ws.label}
                     </div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', marginTop: 2 }}>
@@ -515,13 +598,21 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                       borderRadius: 8,
                       border: '1.5px solid',
                       borderColor: isSelected ? '#10b981' : 'var(--border-subtle)',
-                      backgroundColor: isSelected ? 'rgba(16, 185, 129, 0.08)' : 'var(--bg-card-subtle)',
+                      backgroundColor: isSelected
+                        ? 'rgba(16, 185, 129, 0.08)'
+                        : 'var(--bg-card-subtle)',
                       cursor: 'pointer',
                       textAlign: 'center',
                       transition: 'all 0.15s ease',
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: '0.84rem', color: isSelected ? '#10b981' : 'var(--text-main)' }}>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: '0.84rem',
+                        color: isSelected ? '#10b981' : 'var(--text-main)',
+                      }}
+                    >
                       {s.label}
                     </div>
                   </div>
@@ -545,7 +636,15 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
           <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4, display: 'block' }}>
+              <label
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: 'var(--text-dim)',
+                  marginBottom: 4,
+                  display: 'block',
+                }}
+              >
                 Target Compensation Range
               </label>
               <input
@@ -567,7 +666,15 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 4 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.82rem' }}>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  fontSize: '0.82rem',
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={openToRelocation}
@@ -579,7 +686,15 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 </span>
               </label>
 
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.82rem' }}>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  fontSize: '0.82rem',
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={needsVisaSponsorship}
@@ -597,13 +712,22 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         {/* Card 5: Configurable Ranking Weights */}
         <Card style={{ gridColumn: '1 / -1' }}>
           <CardHeader>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+              }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Sliders size={18} style={{ color: '#6366f1' }} />
                 <div>
                   <CardTitle>Configurable Ranking Weights</CardTitle>
                   <CardDescription>
-                    Calibrate the mathematical weights used to score and rank opportunities against your profile.
+                    Calibrate the mathematical weights used to score and rank opportunities against
+                    your profile.
                   </CardDescription>
                 </div>
               </div>
@@ -630,8 +754,18 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
           <CardContent>
             {/* Presets */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-dim)' }}>Presets:</span>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 20,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-dim)' }}>
+                Presets:
+              </span>
               <Button
                 variant="outline"
                 size="sm"
@@ -672,7 +806,13 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
             </div>
 
             {/* Weights Sliders Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gap: 16,
+              }}
+            >
               {[
                 {
                   id: 'experience' as const,
@@ -723,8 +863,16 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     gap: 8,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span
+                      style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}
+                    >
                       {item.label}
                     </span>
                     <span
@@ -785,7 +933,9 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
         {savedJobs.length === 0 ? (
           <Card style={{ padding: '32px', textAlign: 'center', color: 'var(--text-dim)' }}>
-            <p style={{ fontSize: '0.9rem', margin: 0 }}>No saved opportunities yet. Explore radar to bookmark roles.</p>
+            <p style={{ fontSize: '0.9rem', margin: 0 }}>
+              No saved opportunities yet. Explore radar to bookmark roles.
+            </p>
           </Card>
         ) : (
           <div
@@ -806,7 +956,14 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 }}
               >
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: 8,
+                    }}
+                  >
                     <Badge variant="green" style={{ fontSize: '0.7rem' }}>
                       {job.matchScore}% Match
                     </Badge>
@@ -821,7 +978,9 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     </Button>
                   </div>
 
-                  <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4, marginTop: 0 }}>
+                  <h4
+                    style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4, marginTop: 0 }}
+                  >
                     {job.title}
                   </h4>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginBottom: 8 }}>

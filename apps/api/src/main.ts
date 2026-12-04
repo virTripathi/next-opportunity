@@ -19,7 +19,7 @@ async function bootstrap() {
   app.use(json({ limit: '10mb' }));
   app.use(urlencoded({ extended: true, limit: '10mb' }));
 
-  // OWASP A05: Security headers via helmet (configured to permit Swagger UI inline assets)
+  // OWASP A05: Security headers via helmet (configured to permit Swagger UI local assets)
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -27,7 +27,9 @@ async function bootstrap() {
           defaultSrc: [`'self'`],
           styleSrc: [`'self'`, `'unsafe-inline'`],
           imgSrc: [`'self'`, 'data:', 'validator.swagger.io'],
-          scriptSrc: [`'self'`, `'unsafe-inline'`, `https:`],
+          scriptSrc: [`'self'`, `'unsafe-inline'`],
+          objectSrc: [`'none'`],
+          frameAncestors: [`'none'`],
         },
       },
     }),
@@ -70,18 +72,37 @@ async function bootstrap() {
     }
   }
 
+  const allowedExtensionIds = configService.get('EXTENSION_ALLOWED_IDS', { infer: true }) ?? [];
+  for (const extId of allowedExtensionIds) {
+    allowedOrigins.add(`chrome-extension://${extId}`);
+  }
+  const nodeEnv = configService.get('NODE_ENV', { infer: true });
+
   app.enableCors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. mobile apps, curl, extension service workers)
       if (!origin) return callback(null, true);
-      if (allowedOrigins.has(origin) || origin.startsWith('chrome-extension://')) {
+      if (allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      if (
+        nodeEnv !== 'production' &&
+        allowedExtensionIds.length === 0 &&
+        origin.startsWith('chrome-extension://')
+      ) {
         return callback(null, true);
       }
       return callback(new Error(`Origin ${origin} not allowed by CORS policy`), false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-trace-id', 'x-extension-key'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-trace-id',
+      'x-extension-key',
+      'x-switch-key',
+    ],
   });
 
   const host = configService.get('HOST', { infer: true });
