@@ -1,0 +1,81 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { AutofillProfileSection } from '../components/AutofillProfileSection';
+import { api } from '../api/client';
+
+vi.mock('../api/client', () => ({
+  api: {
+    getAutofillProfileBundle: vi.fn(),
+    updateAutofillProfile: vi.fn(),
+    createEducation: vi.fn(),
+    deleteEducation: vi.fn(),
+    createCertification: vi.fn(),
+    deleteCertification: vi.fn(),
+    createLanguage: vi.fn(),
+    deleteLanguage: vi.fn(),
+  },
+}));
+
+describe('AutofillProfileSection', () => {
+  const sampleBundle = {
+    email: 'virat@example.com',
+    fullName: 'Virat Tripathi',
+    openToRelocation: false,
+    needsVisaSponsorship: false,
+    autofillProfile: {
+      firstName: 'Virat',
+      lastName: 'Tripathi',
+      mobilePhone: '+91 9876543210',
+      city: 'Bengaluru',
+      countryCode: 'IN',
+      workAuthByCountry: { IN: { authorized: true, requiresSponsorship: false } },
+      eeoPreferences: { gender: 'Male', veteranStatus: null, disabilityStatus: null },
+      preferredDocFormat: 'pdf',
+    },
+    educations: [{ id: 'edu-1', institution: 'NIT', degree: 'B.Tech' }],
+    certifications: [],
+    languages: [{ id: 'lang-1', language: 'English', proficiency: 'fluent' }],
+    experiences: [],
+    primaryResume: null,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.getAutofillProfileBundle).mockResolvedValue(sampleBundle as any);
+    vi.mocked(api.updateAutofillProfile).mockResolvedValue(sampleBundle as any);
+  });
+
+  it('loads autofill bundle and updates profile with optional EEO choices', async () => {
+    render(<AutofillProfileSection />);
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Virat')).toBeInTheDocument();
+    });
+    expect(screen.getByDisplayValue('+91 9876543210')).toBeInTheDocument();
+    expect(screen.getByText('NIT')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /update autofill details/i }));
+
+    await waitFor(() => {
+      expect(api.updateAutofillProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          firstName: 'Virat',
+          lastName: 'Tripathi',
+          countryCode: 'IN',
+        }),
+      );
+    });
+  });
+
+  it('surfaces real API errors cleanly without silent fallback', async () => {
+    vi.mocked(api.getAutofillProfileBundle).mockRejectedValue(
+      new Error('Bearer JWT authentication is required'),
+    );
+
+    render(<AutofillProfileSection />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Bearer JWT authentication is required')).toBeInTheDocument();
+    });
+  });
+});

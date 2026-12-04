@@ -29,6 +29,7 @@ import {
 } from '@next-opportunity/shared-types';
 import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
+import { AutofillPanel } from './AutofillPanel';
 import { OutreachProfileCard } from './OutreachProfileCard';
 import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY } from '../utils/config';
 
@@ -55,6 +56,9 @@ export const SidePanel: React.FC = () => {
   // Settings & Report UI
   const [showSettings, setShowSettings] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [activeMode, setActiveMode] = useState<'match' | 'autofill'>('match');
+  const [scanningAutofill, setScanningAutofill] = useState(false);
+  const [autofillError, setAutofillError] = useState<string | null>(null);
 
   // Feedback & Missed Job State
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
@@ -103,9 +107,49 @@ export const SidePanel: React.FC = () => {
     }
   }, []);
 
+  const scanAutofill = useCallback(
+    (
+      targetTabId?: number,
+      options: { manualOverride?: boolean; refreshProfile?: boolean } = {},
+    ) => {
+      const resolvedTabId = targetTabId ?? activeTabIdRef.current;
+      if (!resolvedTabId || typeof chrome === 'undefined' || !chrome.runtime) return;
+
+      setScanningAutofill(true);
+      setAutofillError(null);
+
+      chrome.runtime.sendMessage(
+        {
+          type: 'SCAN_TAB_AUTOFILL',
+          tabId: resolvedTabId,
+          manualOverride: options.manualOverride,
+          refreshProfile: options.refreshProfile,
+        },
+        (res) => {
+          const runtimeError = chrome.runtime.lastError?.message;
+          setScanningAutofill(false);
+          if (!runtimeError && res?.success && res.data) {
+            if (
+              (res.data.gate?.isJobApplicationForm ||
+                (res.data.pendingSaveAnswers?.answers?.length ?? 0) > 0) &&
+              !options.refreshProfile
+            ) {
+              setActiveMode('autofill');
+            }
+            syncTabState(resolvedTabId);
+          } else {
+            setAutofillError(runtimeError || res?.error || 'Failed to scan application form');
+          }
+        },
+      );
+    },
+    [syncTabState],
+  );
+
   const scanPage = useCallback(
     (tabId: number, tabUrl?: string) => {
       setLoading(true);
+      setActiveMode('match');
 
       if (typeof chrome === 'undefined' || !chrome.tabs) {
         setTabState({
@@ -166,6 +210,7 @@ export const SidePanel: React.FC = () => {
               );
             }
             syncTabState(tabId);
+            scanAutofill(tabId);
           },
         );
         setLoading(false);
@@ -243,7 +288,7 @@ export const SidePanel: React.FC = () => {
         }
       });
     },
-    [syncTabState],
+    [syncTabState, scanAutofill],
   );
 
   const checkFeedbackConfig = useCallback(() => {
@@ -429,18 +474,21 @@ export const SidePanel: React.FC = () => {
         });
       }
 
-      // Automatically proceed to rank job or resolve outreach profile if detected
-      if (activeTabId && tabState?.detection?.job) {
-        triggerIngest(false);
-      } else if (activeTabId && tabState?.profileDetection?.profile) {
-        chrome.runtime.sendMessage(
-          {
-            type: 'RESOLVE_OUTREACH_PROFILE',
-            tabId: activeTabId,
-            profile: tabState.profileDetection.profile,
-          },
-          () => syncTabState(activeTabId),
-        );
+      // Automatically proceed to rank job or resolve outreach profile if detected, and refresh autofill profile
+      if (activeTabId) {
+        scanAutofill(activeTabId, { refreshProfile: true });
+        if (tabState?.detection?.job) {
+          triggerIngest(false);
+        } else if (tabState?.profileDetection?.profile) {
+          chrome.runtime.sendMessage(
+            {
+              type: 'RESOLVE_OUTREACH_PROFILE',
+              tabId: activeTabId,
+              profile: tabState.profileDetection.profile,
+            },
+            () => syncTabState(activeTabId),
+          );
+        }
       }
     } catch (err: any) {
       setLoginError(err.message || 'Unable to connect to Next-Opportunity auth service.');
@@ -464,6 +512,9 @@ export const SidePanel: React.FC = () => {
       }
     } finally {
       setUser(null);
+      if (typeof chrome !== 'undefined' && chrome.runtime) {
+        chrome.runtime.sendMessage({ type: 'CLEAR_AUTOFILL_CACHE' });
+      }
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
       }
@@ -795,190 +846,354 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
       ) : (
         /* Main Companion Body */
         <>
-          {errorMessage && !isQuotaExceeded && (
-            <div className="error-message">
-              <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
-              {errorMessage}
-            </div>
-          )}
+          <div className="mode-tabs-bar">
+            <button
+              className={`mode-tab-btn ${activeMode === 'match' ? 'active' : ''}`}
+              onClick={() => setActiveMode('match')}
+            >
+              Job Match
+            </button>
+            <button
+              className={`mode-tab-btn ${activeMode === 'autofill' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveMode('autofill');
+                if (activeTabId) scanAutofill(activeTabId);
+              }}
+            >
+              Autofill
+              {tabState?.autofill?.gate?.isJobApplicationForm ||
+              (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
+                ? ' •'
+                : ''}
+            </button>
+          </div>
 
-          {isJob && job ? (
+          {activeMode === 'autofill' ? (
+            <AutofillPanel
+              tabId={activeTabId}
+              user={user}
+              autofillState={tabState?.autofill}
+              scanning={scanningAutofill}
+              error={autofillError}
+              onScanAutofill={(opts) => scanAutofill(activeTabId ?? undefined, opts)}
+              onRequireSignIn={() => setShowAuthModal(true)}
+              onToast={showToast}
+            />
+          ) : (
             <>
-              {/* Job Card */}
-              <div className="card">
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <div className="status-badge status-detected">
-                    <CheckCircle size={12} />
-                    <span>Job Posting Detected ({detection.confidence}%)</span>
-                  </div>
-                  {isFromDb && (
+              {errorMessage && !isQuotaExceeded && (
+                <div className="error-message">
+                  <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
+                  {errorMessage}
+                </div>
+              )}
+
+              {isJob && job ? (
+                <>
+                  {/* Job Card */}
+                  <div className="card">
                     <div
-                      className="status-badge status-db"
-                      title="Served instantly from database cache"
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
                     >
-                      <Database size={11} />
-                      <span>From DB Cache</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="job-title">{job.title}</div>
-
-                <div className="job-meta-row">
-                  <div className="job-meta-item">
-                    <Building size={13} />
-                    <span style={{ fontWeight: 600 }}>{job.company}</span>
-                  </div>
-                  {job.location && (
-                    <div className="job-meta-item">
-                      <MapPin size={13} />
-                      <span>{job.location}</span>
-                    </div>
-                  )}
-                  {job.rawSalary && (
-                    <div className="job-meta-item">
-                      <DollarSign size={13} />
-                      <span>{job.rawSalary}</span>
-                    </div>
-                  )}
-                  {job.workMode && (
-                    <div className="job-meta-item">
-                      <Briefcase size={13} />
-                      <span style={{ textTransform: 'capitalize' }}>{job.workMode}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="btn-group-row">
-                  <button className="btn-secondary" onClick={handleCopyMarkdown}>
-                    <Copy size={13} /> Copy Markdown
-                  </button>
-                  {job.applyUrl && isSafeHttpUrl(job.applyUrl) && (
-                    <a
-                      href={job.applyUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-secondary"
-                      style={{ textDecoration: 'none' }}
-                    >
-                      <ExternalLink size={13} /> Apply Link
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {/* AI Match & Ranking Card */}
-              {ranking ? (
-                <div className="card ranking-card">
-                  <div className="score-display-wrapper">
-                    <div>
-                      <div className="skills-label">Candidate Match Score</div>
-                      <div
-                        className="score-num"
-                        style={{
-                          color:
-                            ranking.score >= 0.75
-                              ? '#34d399'
-                              : ranking.score >= 0.5
-                                ? '#818cf8'
-                                : '#f87171',
-                        }}
-                      >
-                        {Math.round(ranking.score * 100)}%
+                      <div className="status-badge status-detected">
+                        <CheckCircle size={12} />
+                        <span>Job Posting Detected ({detection.confidence}%)</span>
                       </div>
+                      {isFromDb && (
+                        <div
+                          className="status-badge status-db"
+                          title="Served instantly from database cache"
+                        >
+                          <Database size={11} />
+                          <span>From DB Cache</span>
+                        </div>
+                      )}
                     </div>
-                    {ranking.verdict && (
-                      <div className={`verdict-tag verdict-${ranking.verdict.toLowerCase()}`}>
-                        {ranking.verdict}
-                      </div>
-                    )}
-                  </div>
 
-                  <div className="explanation-text">{ranking.explanation}</div>
+                    <div className="job-title">{job.title}</div>
 
-                  {ranking.matchedSkills?.length > 0 && (
-                    <div className="skills-section">
-                      <div className="skills-label">Matched Skills</div>
-                      <div className="chips-wrapper">
-                        {ranking.matchedSkills.map((s, idx) => (
-                          <span key={idx} className="skill-chip skill-chip-matched">
-                            {s}
-                          </span>
-                        ))}
+                    <div className="job-meta-row">
+                      <div className="job-meta-item">
+                        <Building size={13} />
+                        <span style={{ fontWeight: 600 }}>{job.company}</span>
                       </div>
+                      {job.location && (
+                        <div className="job-meta-item">
+                          <MapPin size={13} />
+                          <span>{job.location}</span>
+                        </div>
+                      )}
+                      {job.rawSalary && (
+                        <div className="job-meta-item">
+                          <DollarSign size={13} />
+                          <span>{job.rawSalary}</span>
+                        </div>
+                      )}
+                      {job.workMode && (
+                        <div className="job-meta-item">
+                          <Briefcase size={13} />
+                          <span style={{ textTransform: 'capitalize' }}>{job.workMode}</span>
+                        </div>
+                      )}
                     </div>
-                  )}
 
-                  {ranking.missingSkills?.length > 0 && (
-                    <div className="skills-section">
-                      <div className="skills-label">Skills to Highlight / Gap</div>
-                      <div className="chips-wrapper">
-                        {ranking.missingSkills.map((s, idx) => (
-                          <span key={idx} className="skill-chip skill-chip-missing">
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {ranking.reportMarkdown && (
-                    <div>
-                      <button
-                        className="report-toggle-btn"
-                        onClick={() => setShowReport(!showReport)}
-                      >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <FileText size={13} /> Strategy Report
-                        </span>
-                        {showReport ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    <div className="btn-group-row">
+                      <button className="btn-secondary" onClick={handleCopyMarkdown}>
+                        <Copy size={13} /> Copy Markdown
                       </button>
+                      {job.applyUrl && isSafeHttpUrl(job.applyUrl) && (
+                        <a
+                          href={job.applyUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn-secondary"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          <ExternalLink size={13} /> Apply Link
+                        </a>
+                      )}
+                    </div>
+                  </div>
 
-                      {showReport && (
-                        <div className="markdown-report-container">{ranking.reportMarkdown}</div>
+                  {/* AI Match & Ranking Card */}
+                  {ranking ? (
+                    <div className="card ranking-card">
+                      <div className="score-display-wrapper">
+                        <div>
+                          <div className="skills-label">Candidate Match Score</div>
+                          <div
+                            className="score-num"
+                            style={{
+                              color:
+                                ranking.score >= 0.75
+                                  ? '#34d399'
+                                  : ranking.score >= 0.5
+                                    ? '#818cf8'
+                                    : '#f87171',
+                            }}
+                          >
+                            {Math.round(ranking.score * 100)}%
+                          </div>
+                        </div>
+                        {ranking.verdict && (
+                          <div className={`verdict-tag verdict-${ranking.verdict.toLowerCase()}`}>
+                            {ranking.verdict}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="explanation-text">{ranking.explanation}</div>
+
+                      {ranking.matchedSkills?.length > 0 && (
+                        <div className="skills-section">
+                          <div className="skills-label">Matched Skills</div>
+                          <div className="chips-wrapper">
+                            {ranking.matchedSkills.map((s, idx) => (
+                              <span key={idx} className="skill-chip skill-chip-matched">
+                                {s}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {ranking.missingSkills?.length > 0 && (
+                        <div className="skills-section">
+                          <div className="skills-label">Skills to Highlight / Gap</div>
+                          <div className="chips-wrapper">
+                            {ranking.missingSkills.map((s, idx) => (
+                              <span key={idx} className="skill-chip skill-chip-missing">
+                                {s}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {ranking.reportMarkdown && (
+                        <div>
+                          <button
+                            className="report-toggle-btn"
+                            onClick={() => setShowReport(!showReport)}
+                          >
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <FileText size={13} /> Strategy Report
+                            </span>
+                            {showReport ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          </button>
+
+                          {showReport && (
+                            <div className="markdown-report-container">
+                              {ranking.reportMarkdown}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="btn-group-row">
+                        <button
+                          className="btn-secondary"
+                          onClick={() => !isQuotaExceeded && triggerIngest(true)}
+                          disabled={isRanking || isQuotaExceeded}
+                          style={
+                            isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined
+                          }
+                          title={isQuotaExceeded ? 'Daily AI ranking quota reached' : undefined}
+                        >
+                          <RefreshCw size={13} className={isRanking ? 'spinning' : ''} />
+                          {isRanking
+                            ? 'Re-ranking...'
+                            : isQuotaExceeded
+                              ? 'Daily Quota Reached'
+                              : 'Re-evaluate Match'}
+                        </button>
+                      </div>
+
+                      {/* Feedback on Ranking */}
+                      {feedbackEnabled && (
+                        <div
+                          style={{
+                            marginTop: '14px',
+                            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                            paddingTop: '12px',
+                          }}
+                        >
+                          <div className="skills-label" style={{ marginBottom: '6px' }}>
+                            Feedback & Preference Updates
+                          </div>
+                          <textarea
+                            className="text-input"
+                            rows={2}
+                            placeholder="Not satisfied with analysis or want to update preferences? Let us know..."
+                            value={feedbackText}
+                            onChange={(e) => setFeedbackText(e.target.value)}
+                            style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
+                          />
+                          <label
+                            style={{
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: '6px',
+                              fontSize: '11px',
+                              color: 'var(--text-muted)',
+                              cursor: 'pointer',
+                              margin: '4px 0 8px 0',
+                              textAlign: 'left',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={includeDomForFeedback}
+                              onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
+                              style={{ marginTop: '2px', cursor: 'pointer' }}
+                            />
+                            <span>
+                              Capture page contents for developer reference (uncheck to keep
+                              private).
+                            </span>
+                          </label>
+                          <button
+                            className="btn-secondary"
+                            onClick={handleSubmitFeedback}
+                            disabled={isSubmittingFeedback || !feedbackText.trim()}
+                          >
+                            <MessageSquare size={13} />
+                            {isSubmittingFeedback ? 'Sending...' : 'Submit Feedback'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* Primary CTA to Ingest & Rank */
+                    <div className="card">
+                      <button
+                        className="btn-primary"
+                        onClick={() => !isQuotaExceeded && triggerIngest(Boolean(saveResult?.job))}
+                        disabled={isRanking || isQuotaExceeded}
+                        style={
+                          isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined
+                        }
+                      >
+                        <Sparkles size={15} className={isRanking ? 'spinning' : ''} />
+                        {isRanking
+                          ? 'AI Agent Evaluating Match...'
+                          : isQuotaExceeded
+                            ? 'Daily AI Quota Reached'
+                            : errorMessage
+                              ? 'Retry Match Evaluation'
+                              : 'Ingest & Rank with Next-Opportunity'}
+                      </button>
+                      {isQuotaExceeded && (
+                        <p
+                          style={{
+                            margin: '8px 0 0 0',
+                            fontSize: '11px',
+                            color: 'var(--text-muted)',
+                            textAlign: 'center',
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          Daily AI ranking quota reached. Evaluations will resume tomorrow
+                          {getQuotaRemainingText(quotaResetAt)}.
+                        </p>
                       )}
                     </div>
                   )}
-
-                  <div className="btn-group-row">
-                    <button
-                      className="btn-secondary"
-                      onClick={() => !isQuotaExceeded && triggerIngest(true)}
-                      disabled={isRanking || isQuotaExceeded}
-                      style={isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
-                      title={isQuotaExceeded ? 'Daily AI ranking quota reached' : undefined}
-                    >
-                      <RefreshCw size={13} className={isRanking ? 'spinning' : ''} />
-                      {isRanking
-                        ? 'Re-ranking...'
-                        : isQuotaExceeded
-                          ? 'Daily Quota Reached'
-                          : 'Re-evaluate Match'}
-                    </button>
+                </>
+              ) : isProfile && profileDetection ? (
+                <OutreachProfileCard
+                  tabId={activeTabId}
+                  profileDetection={profileDetection}
+                  resolved={tabState?.outreachResolve ?? null}
+                  outreachError={tabState?.outreachError ?? null}
+                  onSyncTabState={syncTabState}
+                  onShowToast={showToast}
+                />
+              ) : (
+                /* Non-Job View */
+                <div className="card" style={{ textAlign: 'center', padding: '24px 16px' }}>
+                  <div
+                    className="status-badge status-unsupported"
+                    style={{ margin: '0 auto 10px auto' }}
+                  >
+                    <AlertTriangle size={13} />
+                    <span>No Job Detected</span>
                   </div>
+                  <p
+                    style={{
+                      color: 'var(--text-muted)',
+                      fontSize: '12px',
+                      marginBottom: feedbackEnabled ? '14px' : '0',
+                    }}
+                  >
+                    Navigate to a job posting on LinkedIn, Greenhouse, Lever, Ashby, or company
+                    career pages to inspect candidate matching.
+                  </p>
 
-                  {/* Feedback on Ranking */}
                   {feedbackEnabled && (
                     <div
                       style={{
-                        marginTop: '14px',
                         borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                        paddingTop: '12px',
+                        paddingTop: '14px',
                       }}
                     >
-                      <div className="skills-label" style={{ marginBottom: '6px' }}>
-                        Feedback & Preference Updates
-                      </div>
-                      <textarea
-                        className="text-input"
-                        rows={2}
-                        placeholder="Not satisfied with analysis or want to update preferences? Let us know..."
-                        value={feedbackText}
-                        onChange={(e) => setFeedbackText(e.target.value)}
-                        style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
-                      />
+                      <p style={{ fontSize: '12px', fontWeight: 600, marginBottom: '8px' }}>
+                        Is this actually a job posting?
+                      </p>
+                      {showMissedJobNote && (
+                        <textarea
+                          className="text-input"
+                          rows={2}
+                          placeholder="Optional note (e.g. description layout, iframe)..."
+                          value={missedJobNote}
+                          onChange={(e) => setMissedJobNote(e.target.value)}
+                          style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
+                        />
+                      )}
                       <label
                         style={{
                           display: 'flex',
@@ -987,154 +1202,44 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                           fontSize: '11px',
                           color: 'var(--text-muted)',
                           cursor: 'pointer',
-                          margin: '4px 0 8px 0',
+                          margin: '8px auto 12px auto',
+                          maxWidth: '280px',
                           textAlign: 'left',
                         }}
                       >
                         <input
                           type="checkbox"
-                          checked={includeDomForFeedback}
-                          onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
+                          checked={includeDomForMissed}
+                          onChange={(e) => setIncludeDomForMissed(e.target.checked)}
                           style={{ marginTop: '2px', cursor: 'pointer' }}
                         />
                         <span>
                           Capture page contents for developer reference (uncheck to keep private).
                         </span>
                       </label>
-                      <button
-                        className="btn-secondary"
-                        onClick={handleSubmitFeedback}
-                        disabled={isSubmittingFeedback || !feedbackText.trim()}
-                      >
-                        <MessageSquare size={13} />
-                        {isSubmittingFeedback ? 'Sending...' : 'Submit Feedback'}
-                      </button>
+                      <div className="btn-group-row" style={{ justifyContent: 'center' }}>
+                        <button
+                          className="btn-primary"
+                          onClick={handleReportMissedJob}
+                          disabled={isReportingMissed}
+                        >
+                          <Send size={13} />
+                          {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
+                        </button>
+                        {!showMissedJobNote && (
+                          <button
+                            className="btn-secondary"
+                            onClick={() => setShowMissedJobNote(true)}
+                          >
+                            Add Note
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-              ) : (
-                /* Primary CTA to Ingest & Rank */
-                <div className="card">
-                  <button
-                    className="btn-primary"
-                    onClick={() => !isQuotaExceeded && triggerIngest(Boolean(saveResult?.job))}
-                    disabled={isRanking || isQuotaExceeded}
-                    style={isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
-                  >
-                    <Sparkles size={15} className={isRanking ? 'spinning' : ''} />
-                    {isRanking
-                      ? 'AI Agent Evaluating Match...'
-                      : isQuotaExceeded
-                        ? 'Daily AI Quota Reached'
-                        : errorMessage
-                          ? 'Retry Match Evaluation'
-                          : 'Ingest & Rank with Next-Opportunity'}
-                  </button>
-                  {isQuotaExceeded && (
-                    <p
-                      style={{
-                        margin: '8px 0 0 0',
-                        fontSize: '11px',
-                        color: 'var(--text-muted)',
-                        textAlign: 'center',
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      Daily AI ranking quota reached. Evaluations will resume tomorrow
-                      {getQuotaRemainingText(quotaResetAt)}.
-                    </p>
                   )}
                 </div>
               )}
             </>
-          ) : isProfile && profileDetection ? (
-            <OutreachProfileCard
-              tabId={activeTabId}
-              profileDetection={profileDetection}
-              resolved={tabState?.outreachResolve ?? null}
-              outreachError={tabState?.outreachError ?? null}
-              onSyncTabState={syncTabState}
-              onShowToast={showToast}
-            />
-          ) : (
-            /* Non-Job View */
-            <div className="card" style={{ textAlign: 'center', padding: '24px 16px' }}>
-              <div
-                className="status-badge status-unsupported"
-                style={{ margin: '0 auto 10px auto' }}
-              >
-                <AlertTriangle size={13} />
-                <span>No Job Detected</span>
-              </div>
-              <p
-                style={{
-                  color: 'var(--text-muted)',
-                  fontSize: '12px',
-                  marginBottom: feedbackEnabled ? '14px' : '0',
-                }}
-              >
-                Navigate to a job posting on LinkedIn, Greenhouse, Lever, Ashby, or company career
-                pages to inspect candidate matching.
-              </p>
-
-              {feedbackEnabled && (
-                <div
-                  style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '14px' }}
-                >
-                  <p style={{ fontSize: '12px', fontWeight: 600, marginBottom: '8px' }}>
-                    Is this actually a job posting?
-                  </p>
-                  {showMissedJobNote && (
-                    <textarea
-                      className="text-input"
-                      rows={2}
-                      placeholder="Optional note (e.g. description layout, iframe)..."
-                      value={missedJobNote}
-                      onChange={(e) => setMissedJobNote(e.target.value)}
-                      style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
-                    />
-                  )}
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '6px',
-                      fontSize: '11px',
-                      color: 'var(--text-muted)',
-                      cursor: 'pointer',
-                      margin: '8px auto 12px auto',
-                      maxWidth: '280px',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={includeDomForMissed}
-                      onChange={(e) => setIncludeDomForMissed(e.target.checked)}
-                      style={{ marginTop: '2px', cursor: 'pointer' }}
-                    />
-                    <span>
-                      Capture page contents for developer reference (uncheck to keep private).
-                    </span>
-                  </label>
-                  <div className="btn-group-row" style={{ justifyContent: 'center' }}>
-                    <button
-                      className="btn-primary"
-                      onClick={handleReportMissedJob}
-                      disabled={isReportingMissed}
-                    >
-                      <Send size={13} />
-                      {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
-                    </button>
-                    {!showMissedJobNote && (
-                      <button className="btn-secondary" onClick={() => setShowMissedJobNote(true)}>
-                        Add Note
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
           )}
         </>
       )}

@@ -76,6 +76,22 @@ export class DocumentIntelligenceService {
           skills: mergedSkills,
           headline: llmData.headline || heuristicData.headline,
           bioSummary: llmData.bioSummary || heuristicData.bioSummary,
+          autofillContact: {
+            ...heuristicData.autofillContact,
+            ...llmData.autofillContact,
+          },
+          educations:
+            llmData.educations && llmData.educations.length > 0
+              ? llmData.educations
+              : heuristicData.educations,
+          certifications:
+            llmData.certifications && llmData.certifications.length > 0
+              ? llmData.certifications
+              : heuristicData.certifications,
+          languages:
+            llmData.languages && llmData.languages.length > 0
+              ? llmData.languages
+              : heuristicData.languages,
         },
         modelUsed: this.llmExtractor.modelName,
       };

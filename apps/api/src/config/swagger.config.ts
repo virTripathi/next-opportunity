@@ -58,6 +58,10 @@ export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
       'Outreach',
       'Gmail OAuth integration, outreach pipelines, referral drafts, and network connections',
     )
+    .addTag(
+      'Autofill',
+      'Deterministic candidate autofill profiles, credentials, reusable answers, and AI field suggestions',
+    )
     .addTag('Health', 'Diagnostic and connectivity health check probes')
     .build();
 

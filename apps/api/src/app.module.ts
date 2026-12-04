@@ -10,6 +10,7 @@ import { RankingModule } from './ranking/ranking.module';
 import { HealthModule } from './health/health.module';
 import { ProfileModule } from './profile/profile.module';
 import { DocumentsModule } from './documents/documents.module';
+import { AutofillModule } from './autofill/autofill.module';
 import { OutreachModule } from './outreach/outreach.module';
 import { HttpModule } from './common/http/http.module';
 import { TraceMiddleware } from './common/middleware/trace.middleware';
@@ -47,6 +48,7 @@ import { TransformResponseInterceptor } from './common/interceptors/transform-re
     HealthModule,
     ProfileModule,
     DocumentsModule,
+    AutofillModule,
     OutreachModule,
   ],
   providers: [

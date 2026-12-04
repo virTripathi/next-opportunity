@@ -23,6 +23,7 @@ import { AppConfig } from '../config/configuration';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
+import { AutofillSyncService } from '../autofill/autofill-sync.service';
 import { DocumentExtractionResult } from '@next-opportunity/shared-types';
 import { ApplyExtractionDto, ApplyExtractionResponseDto } from './dto/extraction.dto';
 import {
@@ -44,6 +45,7 @@ export class DocumentsService {
     @Optional() private readonly documentIntelligence?: DocumentIntelligenceService,
     @Optional() private readonly profileService?: ProfileService,
     @Optional() private readonly preferencesService?: PreferencesService,
+    @Optional() private readonly autofillSyncService?: AutofillSyncService,
   ) {}
 
   private get encryptionKey(): string {
@@ -134,7 +136,7 @@ export class DocumentsService {
     }
 
     // 4. Persist record
-    return this.prisma.userDocument.create({
+    const createdDoc = await this.prisma.userDocument.create({
       data: {
         userId,
         type: input.type,
@@ -153,6 +155,72 @@ export class DocumentsService {
         extractedText: extractedText || null,
       },
     });
+
+    if (input.type === 'cv' && extractedText.trim().length > 0) {
+      await this.syncCvTextToAutofill(userId, extractedText);
+    }
+
+    return createdDoc;
+  }
+
+  async downloadDocumentFile(
+    userId: string,
+    documentId: string,
+  ): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> {
+    const doc = await this.getDocumentById(documentId);
+    if (doc.userId !== userId) {
+      throw new ForbiddenException('Access denied: document belongs to another user');
+    }
+    const provider = this.storageRegistry.get(doc.storageProvider);
+    const creds = await this.getDecryptedCredentials(userId, doc.storageProvider);
+    const buffer = await provider.download(doc.storageKey, creds);
+    return {
+      buffer,
+      fileName: doc.fileName,
+      mimeType: doc.mimeType || 'application/pdf',
+    };
+  }
+
+  async syncCvToAutofillProfile(userId: string, documentId?: string) {
+    const targetDoc = documentId
+      ? await this.getDocumentById(documentId)
+      : await this.prisma.userDocument.findFirst({
+          where: { userId, type: 'cv' },
+          orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
+        });
+
+    if (!targetDoc) {
+      throw new NotFoundException('No uploaded CV found to sync');
+    }
+    if (targetDoc.userId !== userId) {
+      throw new ForbiddenException('Access denied: document belongs to another user');
+    }
+
+    let text = targetDoc.extractedText || '';
+    if (!text.trim()) {
+      const synced = await this.syncDocument(targetDoc.id);
+      text = synced.extractedText || '';
+    }
+    if (!text.trim()) {
+      throw new NotFoundException('CV has no readable text to parse');
+    }
+
+    return this.syncCvTextToAutofill(userId, text, true);
+  }
+
+  private async syncCvTextToAutofill(userId: string, text: string, throwOnError = false) {
+    if (!this.documentIntelligence || !this.autofillSyncService) {
+      return null;
+    }
+    try {
+      const extracted = await this.documentIntelligence.extract(text);
+      if (!extracted?.data) return null;
+      return await this.autofillSyncService.syncFromExtraction(userId, extracted.data);
+    } catch (err) {
+      if (throwOnError) throw err;
+      this.logger.warn(`Auto-sync CV to autofill skipped after upload: ${err}`);
+      return null;
+    }
   }
 
   /**
@@ -220,7 +288,7 @@ export class DocumentsService {
       });
     }
 
-    return this.prisma.userDocument.create({
+    const linkedDoc = await this.prisma.userDocument.create({
       data: {
         userId,
         type: input.type,
@@ -236,6 +304,12 @@ export class DocumentsService {
         extractedText: extractedText || null,
       },
     });
+
+    if (input.type === 'cv' && extractedText.trim().length > 0) {
+      await this.syncCvTextToAutofill(userId, extractedText);
+    }
+
+    return linkedDoc;
   }
 
   /**

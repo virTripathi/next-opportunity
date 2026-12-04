@@ -83,7 +83,7 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
       setErrorMsg(null);
       try {
         await api.uploadDocument(file, file.name);
-        showToast(`Uploaded and parsed ${file.name}`);
+        showToast(`Uploaded, parsed & synced autofill profile from ${file.name}`);
         if (onRefreshProfile) onRefreshProfile();
       } catch (err: any) {
         setErrorMsg(err.message || 'Error processing document');

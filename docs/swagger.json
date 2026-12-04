@@ -4722,6 +4722,511 @@
           "Health"
         ]
       }
+    },
+    "/autofill/profile-bundle": {
+      "get": {
+        "description": "Returns extended contact, address, work authorization, optional encrypted EEO choices, education, certifications, languages, experiences, and candidate CV documents.",
+        "operationId": "AutofillController_getProfileBundle",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get complete deterministic autofill profile bundle",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/sync-from-cv": {
+      "post": {
+        "operationId": "AutofillController_syncFromCv",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Parse uploaded CV and sync missing autofill profile fields non-destructively",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/resumes/{id}/file": {
+      "get": {
+        "operationId": "AutofillController_getResumeFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Document UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Fetch owned CV binary payload as base64 for browser <input type=\"file\"> autofill",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/profile": {
+      "put": {
+        "operationId": "AutofillController_upsertProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertAutofillProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Upsert extended autofill profile and optional EEO choices",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/education": {
+      "post": {
+        "operationId": "AutofillController_createEducation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEducationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add education record for autofill",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/education/{id}": {
+      "put": {
+        "operationId": "AutofillController_updateEducation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Education UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEducationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update education record",
+        "tags": [
+          "Autofill"
+        ]
+      },
+      "delete": {
+        "operationId": "AutofillController_deleteEducation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Education UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete education record",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/certifications": {
+      "post": {
+        "operationId": "AutofillController_createCertification",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCertificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add certification or license record for autofill",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/certifications/{id}": {
+      "put": {
+        "operationId": "AutofillController_updateCertification",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Certification UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCertificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update certification record",
+        "tags": [
+          "Autofill"
+        ]
+      },
+      "delete": {
+        "operationId": "AutofillController_deleteCertification",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Certification UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete certification record",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/languages": {
+      "post": {
+        "operationId": "AutofillController_createLanguage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLanguageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add language proficiency record for autofill",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/languages/{id}": {
+      "put": {
+        "operationId": "AutofillController_updateLanguage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Language UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLanguageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update language proficiency record",
+        "tags": [
+          "Autofill"
+        ]
+      },
+      "delete": {
+        "operationId": "AutofillController_deleteLanguage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Language UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete language proficiency record",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/ai-suggest": {
+      "post": {
+        "operationId": "AutofillController_suggestFields",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSuggestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Draft answers for unresolved autofill fields using CV, preferences, and job context",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/answers": {
+      "get": {
+        "operationId": "AutofillController_listAnswers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List saved reusable application answers",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/answers/batch": {
+      "post": {
+        "operationId": "AutofillController_saveAnswersBatch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchSaveApplicationAnswersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Save or update submitted form answers for future deterministic reuse",
+        "tags": [
+          "Autofill"
+        ]
+      }
+    },
+    "/autofill/answers/{id}": {
+      "delete": {
+        "operationId": "AutofillController_deleteAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "ApplicationAnswer UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete saved application answer",
+        "tags": [
+          "Autofill"
+        ]
+      }
     }
   },
   "info": {
@@ -4762,6 +5267,10 @@
     {
       "name": "Outreach",
       "description": "Gmail OAuth integration, outreach pipelines, referral drafts, and network connections"
+    },
+    {
+      "name": "Autofill",
+      "description": "Deterministic candidate autofill profiles, credentials, reusable answers, and AI field suggestions"
     },
     {
       "name": "Health",
@@ -7479,6 +7988,350 @@
             ]
           }
         }
+      },
+      "UpsertAutofillProfileDto": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "example": "Virat"
+          },
+          "middleName": {
+            "type": "object",
+            "example": null
+          },
+          "lastName": {
+            "type": "string",
+            "example": "Tripathi"
+          },
+          "preferredName": {
+            "type": "object",
+            "example": null
+          },
+          "mobilePhone": {
+            "type": "object",
+            "example": "+91 9876543210"
+          },
+          "homePhone": {
+            "type": "object",
+            "example": null
+          },
+          "addressLine1": {
+            "type": "object",
+            "example": "42 MG Road"
+          },
+          "addressLine2": {
+            "type": "object",
+            "example": null
+          },
+          "city": {
+            "type": "object",
+            "example": "Bengaluru"
+          },
+          "stateProvince": {
+            "type": "object",
+            "example": "Karnataka"
+          },
+          "postalCode": {
+            "type": "object",
+            "example": "560001"
+          },
+          "countryCode": {
+            "type": "object",
+            "example": "IN"
+          },
+          "linkedinUrl": {
+            "type": "object",
+            "example": "https://www.linkedin.com/in/example"
+          },
+          "githubUrl": {
+            "type": "object",
+            "example": "https://github.com/example"
+          },
+          "portfolioUrl": {
+            "type": "object",
+            "example": "https://example.dev"
+          },
+          "noticePeriodDays": {
+            "type": "object",
+            "example": 30
+          },
+          "earliestStartDate": {
+            "type": "object",
+            "example": "2026-12-01"
+          },
+          "salaryExpectationMin": {
+            "type": "object",
+            "example": 2500000
+          },
+          "salaryExpectationMax": {
+            "type": "object",
+            "example": 3200000
+          },
+          "salaryCurrency": {
+            "type": "object",
+            "example": "INR"
+          },
+          "salaryPeriod": {
+            "type": "string",
+            "enum": [
+              "annual",
+              "monthly",
+              "hourly"
+            ]
+          },
+          "workAuthByCountry": {
+            "type": "object"
+          },
+          "eeoPreferences": {
+            "type": "object"
+          },
+          "preferredDocFormat": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "docx"
+            ],
+            "default": "pdf"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName"
+        ]
+      },
+      "CreateEducationDto": {
+        "type": "object",
+        "properties": {
+          "institution": {
+            "type": "string",
+            "example": "National Institute of Technology"
+          },
+          "degree": {
+            "type": "object",
+            "example": "Bachelor of Technology"
+          },
+          "fieldOfStudy": {
+            "type": "object",
+            "example": "Computer Science"
+          },
+          "gpa": {
+            "type": "object",
+            "example": "8.9/10"
+          },
+          "startDate": {
+            "type": "object",
+            "example": "2016-08-01"
+          },
+          "endDate": {
+            "type": "object",
+            "example": "2020-05-30"
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "default": false
+          },
+          "displayOrder": {
+            "type": "number",
+            "default": 0
+          }
+        },
+        "required": [
+          "institution"
+        ]
+      },
+      "UpdateEducationDto": {
+        "type": "object",
+        "properties": {
+          "institution": {
+            "type": "string",
+            "example": "National Institute of Technology"
+          },
+          "degree": {
+            "type": "object",
+            "example": "Bachelor of Technology"
+          },
+          "fieldOfStudy": {
+            "type": "object",
+            "example": "Computer Science"
+          },
+          "gpa": {
+            "type": "object",
+            "example": "8.9/10"
+          },
+          "startDate": {
+            "type": "object",
+            "example": "2016-08-01"
+          },
+          "endDate": {
+            "type": "object",
+            "example": "2020-05-30"
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "default": false
+          },
+          "displayOrder": {
+            "type": "number",
+            "default": 0
+          }
+        },
+        "required": [
+          "institution"
+        ]
+      },
+      "CreateCertificationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "AWS Certified Developer - Associate"
+          },
+          "authority": {
+            "type": "object",
+            "example": "Amazon Web Services"
+          },
+          "credentialId": {
+            "type": "object",
+            "example": "AWS-DEV-12345"
+          },
+          "issueDate": {
+            "type": "object",
+            "example": "2024-06-01"
+          },
+          "expiryDate": {
+            "type": "object",
+            "example": "2027-06-01"
+          },
+          "credentialUrl": {
+            "type": "object",
+            "example": "https://aws.amazon.com/verification"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateCertificationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "AWS Certified Developer - Associate"
+          },
+          "authority": {
+            "type": "object",
+            "example": "Amazon Web Services"
+          },
+          "credentialId": {
+            "type": "object",
+            "example": "AWS-DEV-12345"
+          },
+          "issueDate": {
+            "type": "object",
+            "example": "2024-06-01"
+          },
+          "expiryDate": {
+            "type": "object",
+            "example": "2027-06-01"
+          },
+          "credentialUrl": {
+            "type": "object",
+            "example": "https://aws.amazon.com/verification"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CreateLanguageDto": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "example": "English"
+          },
+          "proficiency": {
+            "type": "string",
+            "enum": [
+              "native",
+              "fluent",
+              "professional",
+              "intermediate",
+              "basic"
+            ],
+            "default": "fluent"
+          }
+        },
+        "required": [
+          "language"
+        ]
+      },
+      "UpdateLanguageDto": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "example": "English"
+          },
+          "proficiency": {
+            "type": "string",
+            "enum": [
+              "native",
+              "fluent",
+              "professional",
+              "intermediate",
+              "basic"
+            ],
+            "default": "fluent"
+          }
+        },
+        "required": [
+          "language"
+        ]
+      },
+      "AiSuggestDto": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "jobContext": {
+            "type": "object"
+          },
+          "resumeId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields"
+        ]
+      },
+      "BatchSaveApplicationAnswersDto": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "jobUrl": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answers"
+        ]
       }
     }
   }

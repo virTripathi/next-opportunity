@@ -3,12 +3,60 @@ import { detectProfilePage } from './profile-detector';
 import { injectDraftIntoComposer } from './injector';
 import { attachSendClickObserver } from './send-observer';
 import { extractDomSnapshotFromDocument } from '../utils/dom-snapshot';
+import {
+  applyFrameAutofillAsync,
+  collectFrameSubmittedAnswers,
+  hasScannedAutofillControls,
+  loadFrameFieldOptions,
+  markFrameProposalOrigins,
+  scanFrameForAutofill,
+  undoFrameAutofill,
+} from './autofill/autofill-controller';
+import { isSubmitActionButton } from './autofill/submit-capture';
+import { detectJobApplicationForm } from './autofill/form-gate';
 
 export { extractDomSnapshotFromDocument as captureDomSnapshot };
 
 let lastJobSig: string | null = null;
+let lastGateSig: string | null = null;
 let lastProfileSig: string | null = null;
+let lastSubmitCaptureAt = 0;
 let changeDebounceTimer: any = null;
+
+function dispatchFormSubmitCapture(formEl?: HTMLFormElement | null): void {
+  if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) return;
+  if (!hasScannedAutofillControls()) return;
+  if (formEl && typeof formEl.checkValidity === 'function' && !formEl.checkValidity()) {
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastSubmitCaptureAt < 1500) {
+    return;
+  }
+
+  const answers = collectFrameSubmittedAnswers();
+  if (answers.length === 0) return;
+
+  lastSubmitCaptureAt = now;
+  const pageDet = window === window.top ? detectJobPage(document, window.location.href) : null;
+
+  chrome.runtime.sendMessage(
+    {
+      type: 'FORM_SUBMISSION_CAPTURED',
+      payload: {
+        answers,
+        jobUrl: window.location.href,
+        jobTitle: pageDet?.job?.title || document.title || undefined,
+        company: pageDet?.job?.company || undefined,
+        capturedAt: now,
+      },
+    },
+    () => {
+      void chrome.runtime.lastError;
+    },
+  );
+}
 
 function computeJobSignature(result: ReturnType<typeof detectJobPage>): string {
   if (!result.isJobPage || !result.job) return 'NOT_JOB';
@@ -29,16 +77,44 @@ export function notifyJobIfChanged(): void {
 
   try {
     const currentUrl = window.location.href;
-    const result = detectJobPage(document, currentUrl);
-    const newSig = computeJobSignature(result);
 
-    if (newSig !== lastJobSig) {
-      lastJobSig = newSig;
-      chrome.runtime.sendMessage({
-        type: 'JOB_PAGE_UPDATED',
-        data: result,
-        url: currentUrl,
-      });
+    // Top-frame job-posting detection
+    if (window === window.top) {
+      const result = detectJobPage(document, currentUrl);
+      const newSig = computeJobSignature(result);
+
+      if (newSig !== lastJobSig) {
+        lastJobSig = newSig;
+        chrome.runtime.sendMessage(
+          {
+            type: 'JOB_PAGE_UPDATED',
+            data: result,
+            url: currentUrl,
+          },
+          () => {
+            void chrome.runtime.lastError;
+          },
+        );
+      }
+    }
+
+    // Zero-token local job-application form gate across top + iframes
+    const gate = detectJobApplicationForm(document, currentUrl);
+    const gateSig = `${gate.isJobApplicationForm}|${gate.isAuthWall}|${gate.atsPlatform}|${gate.score}`;
+    if (gateSig !== lastGateSig) {
+      lastGateSig = gateSig;
+      if (gate.isJobApplicationForm || gate.isAuthWall) {
+        chrome.runtime.sendMessage(
+          {
+            type: 'REGISTER_FORM_FRAME',
+            url: currentUrl,
+            gate,
+          },
+          () => {
+            void chrome.runtime.lastError;
+          },
+        );
+      }
     }
 
     const profileResult = detectProfilePage(document, currentUrl);
@@ -86,7 +162,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
           error: err.message || 'Failed to analyze page',
         });
       }
-    } else if (message?.type === 'CAPTURE_DOM_SNAPSHOT') {
+      return false;
+    }
+
+    if (message?.type === 'CAPTURE_DOM_SNAPSHOT') {
       try {
         const snapshot = extractDomSnapshotFromDocument();
         sendResponse({ success: true, data: snapshot });
@@ -96,7 +175,82 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
           error: err.message || 'Failed to capture DOM snapshot',
         });
       }
-    } else if (message?.type === 'INJECT_OUTREACH_DRAFT') {
+      return false;
+    }
+
+    if (message?.type === 'SCAN_APPLICATION_FORM') {
+      try {
+        const output = scanFrameForAutofill(
+          document,
+          window.location.href,
+          message.frameId ?? 0,
+          message.bundle ?? null,
+          {
+            hasJobBreadcrumb: Boolean(message.hasJobBreadcrumb),
+            manualOverride: Boolean(message.manualOverride),
+          },
+        );
+        sendResponse({ success: true, data: output });
+      } catch (err: any) {
+        sendResponse({
+          success: false,
+          error: err.message || 'Failed to scan application form',
+        });
+      }
+      return false;
+    }
+
+    if (message?.type === 'EXECUTE_AUTOFILL') {
+      applyFrameAutofillAsync(message.instructions || [])
+        .then((report) => sendResponse({ success: true, data: report }))
+        .catch((err: any) =>
+          sendResponse({
+            success: false,
+            error: err?.message || 'Failed to execute autofill',
+          }),
+        );
+      return true;
+    }
+
+    if (message?.type === 'LOAD_FIELD_OPTIONS') {
+      loadFrameFieldOptions(String(message.fieldKey || ''))
+        .then((options) => sendResponse({ success: true, data: { options } }))
+        .catch((err: any) =>
+          sendResponse({
+            success: false,
+            error: err?.message || 'Failed to load field options',
+          }),
+        );
+      return true;
+    }
+
+    if (message?.type === 'UNDO_AUTOFILL') {
+      try {
+        const restored = undoFrameAutofill();
+        sendResponse({ success: true, data: { restored } });
+      } catch (err: any) {
+        sendResponse({
+          success: false,
+          error: err.message || 'Failed to undo autofill',
+        });
+      }
+      return false;
+    }
+
+    if (message?.type === 'MARK_PROPOSAL_ORIGINS') {
+      try {
+        markFrameProposalOrigins(message.origins || {});
+        sendResponse({ success: true });
+      } catch (err: any) {
+        sendResponse({
+          success: false,
+          error: err.message || 'Failed to update proposal origins',
+        });
+      }
+      return false;
+    }
+
+    if (message?.type === 'INJECT_OUTREACH_DRAFT') {
       try {
         const text = typeof message.text === 'string' ? message.text : '';
         const res = injectDraftIntoComposer(document, text);
@@ -107,8 +261,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
           error: err.message || 'Failed to insert draft into composer',
         });
       }
+      return false;
     }
-    return true;
+
+    return false;
   });
 }
 
@@ -126,7 +282,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       });
     }
   });
-
   window.addEventListener('popstate', () => scheduleJobCheck(150), { passive: true });
   window.addEventListener('hashchange', () => scheduleJobCheck(150), { passive: true });
 
@@ -153,10 +308,22 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   document.addEventListener(
+    'submit',
+    (e) => {
+      const formEl = (e.target as HTMLFormElement | null) || null;
+      dispatchFormSubmitCapture(formEl);
+    },
+    true,
+  );
+  document.addEventListener(
     'click',
     (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
+      if (isSubmitActionButton(target)) {
+        const formEl = target.closest('form');
+        dispatchFormSubmitCapture(formEl);
+      }
       if (
         target.closest(
           '[data-occludable-job-id], [data-job-id], .job-card-container, a[href*="/jobs/view/"], .jobs-search-results__list-item',
@@ -167,7 +334,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         setTimeout(() => scheduleJobCheck(900), 900);
       }
     },
-    { passive: true },
+    true,
   );
 
   if (typeof MutationObserver !== 'undefined' && document.body) {

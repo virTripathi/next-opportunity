@@ -2,11 +2,20 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   DocumentSeniority as Seniority,
   DocumentWorkMode as WorkMode,
+  ExtractedAutofillContact,
+  ExtractedCertification,
+  ExtractedEducation,
   ExtractedExperience,
+  ExtractedLanguage,
   ExtractedSkill,
   ExtractedSkillCategory,
   RawExtractedData,
 } from '@next-opportunity/shared-types';
+import {
+  parseCompensationSummary,
+  parseLocationCityAndCountry,
+  splitCandidateFullName,
+} from '../../autofill/autofill-normalizer.util';
 
 interface SkillDefinition {
   name: string;
@@ -331,6 +340,10 @@ export class HeuristicExtractorService {
     const headline = this.extractHeadline(normalizedText, targetTitles);
     const bioSummary = this.extractBio(sections);
     const experiences = this.extractExperiences(sections.experience, skills);
+    const autofillContact = this.extractAutofillContact(normalizedText, sections);
+    const educations = this.extractEducations(sections.education);
+    const certifications = this.extractCertifications(sections.certifications);
+    const languages = this.extractLanguages(sections.languages);
 
     return {
       headline,
@@ -340,6 +353,10 @@ export class HeuristicExtractorService {
       inferredSeniority,
       inferredWorkModes,
       experiences,
+      autofillContact,
+      educations,
+      certifications,
+      languages,
     };
   }
 
@@ -357,6 +374,8 @@ export class HeuristicExtractorService {
     skills: string;
     experience: string;
     education: string;
+    certifications: string;
+    languages: string;
     projects: string;
     all: string;
   } {
@@ -402,6 +421,19 @@ export class HeuristicExtractorService {
         pattern: buildPattern(['education', 'academic background']),
       },
       {
+        name: 'certifications',
+        pattern: buildPattern([
+          'certifications',
+          'certificates',
+          'licenses',
+          'licenses and certifications',
+        ]),
+      },
+      {
+        name: 'languages',
+        pattern: buildPattern(['languages']),
+      },
+      {
         name: 'projects',
         pattern: buildPattern([
           'projects',
@@ -427,6 +459,8 @@ export class HeuristicExtractorService {
       skills: '',
       experience: '',
       education: '',
+      certifications: '',
+      languages: '',
       projects: '',
       all: text,
     };
@@ -442,6 +476,8 @@ export class HeuristicExtractorService {
       skills: string;
       experience: string;
       education: string;
+      certifications: string;
+      languages: string;
       projects: string;
       all: string;
     };
@@ -710,5 +746,241 @@ export class HeuristicExtractorService {
     flush();
 
     return experiences.slice(0, 10);
+  }
+
+  private extractAutofillContact(
+    text: string,
+    sections: { summary: string },
+  ): ExtractedAutofillContact {
+    const headerLines = text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+    const headerText = headerLines.join('\n');
+
+    const contact: ExtractedAutofillContact = {};
+
+    // Name from top header lines (strip leading markdown headings)
+    for (const rawLine of headerLines.slice(0, 4)) {
+      const candidate = rawLine
+        .replace(/^#{1,4}\s*/, '')
+        .split(/[|•]/)[0]
+        .trim();
+      if (
+        candidate &&
+        !/[@\d:/]/.test(candidate) &&
+        candidate.split(/\s+/).length >= 2 &&
+        candidate.split(/\s+/).length <= 4 &&
+        !/\b(summary|resume|curriculum vitae|engineer|developer|architect|experience|skills)\b/i.test(
+          candidate,
+        )
+      ) {
+        const split = splitCandidateFullName(candidate);
+        if (split.firstName) contact.firstName = split.firstName;
+        if (split.middleName) contact.middleName = split.middleName;
+        if (split.lastName) contact.lastName = split.lastName;
+        break;
+      }
+    }
+
+    const emailMatch =
+      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(headerText) ||
+      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(text);
+    if (emailMatch) {
+      contact.email = emailMatch[0].trim();
+    }
+
+    const phoneRegex = /(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,5}\)?[\s.-]?){2,4}\d{3,5}/g;
+    let pm: RegExpExecArray | null;
+    while ((pm = phoneRegex.exec(headerText)) !== null) {
+      const candidate = pm[0].trim();
+      const digits = candidate.replace(/\D/g, '');
+      if (digits.length >= 10 && digits.length <= 15 && !/^(19|20)\d{2}/.test(digits)) {
+        contact.phone = candidate;
+        break;
+      }
+    }
+
+    const linkedinMatch = /((?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_-]+)/i.exec(
+      text,
+    );
+    if (linkedinMatch) {
+      contact.linkedinUrl = linkedinMatch[1].startsWith('http')
+        ? linkedinMatch[1]
+        : `https://www.${linkedinMatch[1].replace(/^www\./i, '')}`;
+    }
+
+    const githubMatch = /((?:https?:\/\/)?(?:www\.)?github\.com\/[A-Za-z0-9_-]+)/i.exec(text);
+    if (githubMatch) {
+      contact.githubUrl = githubMatch[1].startsWith('http')
+        ? githubMatch[1]
+        : `https://${githubMatch[1].replace(/^www\./i, '')}`;
+    }
+
+    const urlRegex = /https?:\/\/[^\s|,)<>]+/gi;
+    let um: RegExpExecArray | null;
+    while ((um = urlRegex.exec(headerText)) !== null) {
+      const u = um[0];
+      if (!/linkedin\.com|github\.com/i.test(u)) {
+        contact.portfolioUrl = u;
+        break;
+      }
+    }
+
+    const extractedFullName = [contact.firstName, contact.middleName, contact.lastName]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    for (const line of headerLines.slice(0, 8)) {
+      if (line.startsWith('#')) continue;
+      for (const rawSeg of line.split(/[|•;]/)) {
+        const seg = rawSeg.trim();
+        if (!seg || seg.toLowerCase() === extractedFullName) continue;
+        const hasExplicitLabel = /^(?:location|address|based\s+in|city)\s*:/i.test(seg);
+        const parsedLoc = parseLocationCityAndCountry(seg);
+        const isStructuredLocation =
+          hasExplicitLabel || seg.includes(',') || Boolean(parsedLoc.countryCode);
+        if (!isStructuredLocation) continue;
+        if (parsedLoc.city || parsedLoc.countryCode) {
+          if (parsedLoc.city && !contact.city) contact.city = parsedLoc.city;
+          if (parsedLoc.countryCode && !contact.countryCode) {
+            contact.countryCode = parsedLoc.countryCode;
+          }
+        }
+      }
+      if (contact.city && contact.countryCode) break;
+    }
+
+    const noticeMatch = /\bnotice\s*period[:\s-]+(?:(\d{1,3})\s*days?|immediate(?:ly)?)\b/i.exec(
+      text,
+    );
+    if (noticeMatch) {
+      contact.noticePeriodDays = noticeMatch[1] ? parseInt(noticeMatch[1], 10) : 0;
+    }
+
+    const targetCompMatch =
+      /\b(?:expected|target)\s*(?:ctc|salary|compensation)[:\s-]+([^\n|;]+)/i.exec(text);
+    if (targetCompMatch) {
+      contact.targetCompensation = targetCompMatch[1].trim();
+      const parsed = parseCompensationSummary(contact.targetCompensation);
+      if (parsed.currency) contact.salaryCurrency = parsed.currency;
+      if (parsed.period) contact.salaryPeriod = parsed.period;
+    }
+
+    const currentCompMatch = /\bcurrent\s*(?:ctc|salary|compensation)[:\s-]+([^\n|;]+)/i.exec(text);
+    if (currentCompMatch) {
+      contact.currentCompensation = currentCompMatch[1].trim();
+    }
+
+    if (!contact.email && sections.summary) {
+      const sumEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(sections.summary);
+      if (sumEmail) contact.email = sumEmail[0];
+    }
+
+    return contact;
+  }
+
+  private extractEducations(educationSection: string): ExtractedEducation[] {
+    if (!educationSection) return [];
+    const lines = educationSection
+      .split('\n')
+      .map((l) => l.replace(/^#{0,3}\s*[-*]?\s*/, '').trim())
+      .filter((l) => l && !/^education|academic background$/i.test(l));
+
+    const results: ExtractedEducation[] = [];
+    const degreeRegex =
+      /\b(B\.?Tech|B\.?E\.?|B\.?Sc\.?|B\.?S\.?|B\.?A\.?|Bachelor(?:'s)?|M\.?Tech|M\.?S\.?|M\.?Sc\.?|M\.?A\.?|Master(?:'s)?|MBA|Ph\.?D\.?|Doctorate|Diploma)\b(?:\s+(?:of|in)\s+([^,|(\-\d]+))?/i;
+    const institutionRegex =
+      /\b(University|Institute|College|School|Academy|Polytechnic|IIT|NIT|IIIT|BITS)\b/i;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const hasInst = institutionRegex.test(line);
+      const degMatch = degreeRegex.exec(line);
+      if (!hasInst && !degMatch) continue;
+
+      const yearRange = /(\b(?:19|20)\d{2}\b)\s*[-–—]\s*(Present|Current|\b(?:19|20)\d{2}\b)/i.exec(
+        line,
+      );
+      const gpaMatch = /(?:GPA|CGPA)[:\s]*(\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)/i.exec(line);
+
+      let institution = '';
+      if (hasInst) {
+        institution = line
+          .replace(degreeRegex, '')
+          .replace(yearRange?.[0] || '', '')
+          .replace(/(?:GPA|CGPA)[:\s]*\S+/i, '')
+          .split(/[|•]/)[0]
+          .replace(/^[-,:\s]+|[-,:\s]+$/g, '')
+          .trim();
+      }
+      if (!institution && i > 0 && institutionRegex.test(lines[i - 1])) {
+        institution = lines[i - 1].split(/[|•]/)[0].trim();
+      }
+      if (!institution && i + 1 < lines.length && institutionRegex.test(lines[i + 1])) {
+        institution = lines[i + 1].split(/[|•]/)[0].trim();
+      }
+      if (!institution) continue;
+
+      results.push({
+        institution: institution.slice(0, 160),
+        degree: degMatch ? degMatch[1].trim() : undefined,
+        fieldOfStudy: degMatch?.[2]?.trim() || undefined,
+        gpa: gpaMatch?.[1]?.replace(/\s+/g, '') || undefined,
+        startDate: yearRange?.[1],
+        endDate: yearRange && !/present|current/i.test(yearRange[2]) ? yearRange[2] : undefined,
+        isCurrent: Boolean(yearRange && /present|current/i.test(yearRange[2])),
+      });
+    }
+
+    return results.slice(0, 6);
+  }
+
+  private extractCertifications(certSection: string): ExtractedCertification[] {
+    if (!certSection) return [];
+    const lines = certSection
+      .split('\n')
+      .map((l) => l.replace(/^#{0,3}\s*[-*]?\s*/, '').trim())
+      .filter(
+        (l) =>
+          l && !/^(certifications?|certificates?|licenses?(?: and certifications?)?)$/i.test(l),
+      );
+
+    return lines.slice(0, 10).map((line) => {
+      const parts = line.split(/\s*[-–|]\s*/);
+      return {
+        name: parts[0].trim().slice(0, 160),
+        authority: parts[1]?.trim() || undefined,
+      };
+    });
+  }
+
+  private extractLanguages(langSection: string): ExtractedLanguage[] {
+    if (!langSection) return [];
+    const cleaned = langSection
+      .replace(/^#{0,3}\s*languages?\b[:\s]*/i, '')
+      .split(/[,;\n•|]/)
+      .map((s) => s.replace(/^[-*]\s*/, '').trim())
+      .filter(Boolean);
+
+    const results: ExtractedLanguage[] = [];
+    for (const token of cleaned) {
+      const match =
+        /^([A-Za-z][A-Za-z\s]{1,30}?)(?:\s*[-:(]\s*(native|bilingual|fluent|professional|intermediate|basic)\)?|$)/i.exec(
+          token,
+        );
+      if (!match) continue;
+      const lang = match[1].trim();
+      const rawProf = (match[2] || '').toLowerCase();
+      let proficiency: ExtractedLanguage['proficiency'] = 'fluent';
+      if (rawProf === 'native' || rawProf === 'bilingual') proficiency = 'native';
+      else if (rawProf === 'professional') proficiency = 'professional';
+      else if (rawProf === 'intermediate') proficiency = 'intermediate';
+      else if (rawProf === 'basic') proficiency = 'basic';
+      results.push({ language: lang, proficiency });
+    }
+    return results.slice(0, 10);
   }
 }

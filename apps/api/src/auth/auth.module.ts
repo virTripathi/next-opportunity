@@ -8,6 +8,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { StorageModule } from '../storage/storage.module';
 import { AppConfig } from '../config/configuration';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { StrictJwtAuthGuard } from './guards/strict-jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { ResourceOwnershipGuard } from './guards/resource-ownership.guard';
 import { RegistrationGuard } from './guards/registration.guard';
@@ -33,6 +34,7 @@ import { CsrfOriginGuard } from './guards/csrf-origin.guard';
     AuthService,
     JwtStrategy,
     JwtAuthGuard,
+    StrictJwtAuthGuard,
     RolesGuard,
     ResourceOwnershipGuard,
     RegistrationGuard,
@@ -41,6 +43,7 @@ import { CsrfOriginGuard } from './guards/csrf-origin.guard';
   exports: [
     AuthService,
     JwtAuthGuard,
+    StrictJwtAuthGuard,
     RolesGuard,
     ResourceOwnershipGuard,
     RegistrationGuard,
