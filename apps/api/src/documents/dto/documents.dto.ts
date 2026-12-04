@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { UserDocument } from '@next-opportunity/shared-types';
+import { HttpUrlSchema, type UserDocument } from '@next-opportunity/shared-types';
 
 export const DocumentTypeEnum = z.enum(['cv', 'cover_letter_draft', 'portfolio', 'other']);
 
@@ -59,10 +59,10 @@ export const LinkDriveDocumentSchema = z.object({
   title: z.string().min(1, 'Title is required'),
   targetRole: z.string().optional(),
   isPrimary: z.boolean().default(false),
-  driveFileId: z.string().min(1, 'driveFileId is required'),
+  driveFileId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/, 'Invalid Google Drive file ID format'),
   driveFileName: z.string().min(1, 'driveFileName is required'),
   driveMimeType: z.string().default('application/pdf'),
-  webViewLink: z.string().url().optional(),
+  webViewLink: HttpUrlSchema.optional(),
   extractedText: z.string().optional(),
 });
 

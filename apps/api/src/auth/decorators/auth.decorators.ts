@@ -16,5 +16,6 @@ export const RESOURCE_TYPE_KEY = 'resourceType';
 /**
  * Decorator to specify resource type for ownership verification.
  */
-export const RequireResourceOwnership = (resourceType: 'document' | 'experience' | 'preference') =>
-  SetMetadata(RESOURCE_TYPE_KEY, resourceType);
+export const RequireResourceOwnership = (
+  resourceType: 'document' | 'experience' | 'preference' | 'outreach_target',
+) => SetMetadata(RESOURCE_TYPE_KEY, resourceType);

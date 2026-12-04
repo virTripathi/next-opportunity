@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { JobSourceRegistry } from '../job-sources/registry/job-source.registry';
@@ -45,13 +45,18 @@ export class SearchService {
    * Run a search using the current default preferences.
    * Returns a summary with discovered, new, duplicate, and failed-source counts.
    */
-  async runSearch(preferencesId?: string): Promise<SearchRunSummary> {
+  async runSearch(preferencesId?: string, userId?: string): Promise<SearchRunSummary> {
     const preferences = preferencesId
       ? await this.preferencesRepository.findById(preferencesId)
-      : await this.preferencesRepository.findOrCreateDefault();
+      : userId && this.preferencesRepository.findOrCreateForUser
+        ? await this.preferencesRepository.findOrCreateForUser(userId)
+        : await this.preferencesRepository.findOrCreateDefault();
 
     if (!preferences) {
       throw new Error(`Preferences not found: ${preferencesId}`);
+    }
+    if (preferencesId && userId && preferences.userId && preferences.userId !== userId) {
+      throw new ForbiddenException('Access denied: search preferences belong to another user');
     }
 
     const enabledSources = this.configService.get<string[]>('ENABLED_JOB_SOURCES') ?? [];
@@ -223,8 +228,9 @@ export class SearchService {
     };
   }
 
-  async getRecentRuns(limit = 10): Promise<SearchRunRecord[]> {
+  async getRecentRuns(limit = 10, userId?: string): Promise<SearchRunRecord[]> {
     const runs = await this.prisma.searchRun.findMany({
+      where: userId ? { preferences: { userId } } : undefined,
       take: Math.min(limit, 50),
       orderBy: { startedAt: 'desc' },
     });

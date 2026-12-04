@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type AppRoute = 'radar' | 'tracker' | 'cv' | 'preferences' | 'setup';
+export type AppRoute = 'radar' | 'tracker' | 'outreach' | 'cv' | 'preferences' | 'setup';
 
 export const ROUTE_PATHS: Record<AppRoute, string> = {
   radar: '/radar',
   tracker: '/tracker',
+  outreach: '/outreach',
   cv: '/cv-intelligence',
   preferences: '/career-profile',
   setup: '/setup',
@@ -14,6 +15,7 @@ export const PATH_TO_ROUTE: Record<string, AppRoute> = {
   '/': 'radar',
   '/radar': 'radar',
   '/tracker': 'tracker',
+  '/outreach': 'outreach',
   '/cv-intelligence': 'cv',
   '/cv': 'cv',
   '/career-profile': 'preferences',
@@ -24,7 +26,8 @@ export const PATH_TO_ROUTE: Record<string, AppRoute> = {
 };
 
 export function getRouteFromPath(pathname: string): AppRoute {
-  const normalized = pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
+  const normalized =
+    pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
   return PATH_TO_ROUTE[normalized] || 'radar';
 }
 

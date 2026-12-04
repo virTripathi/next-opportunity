@@ -8,7 +8,10 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@next-opportunity/shared-types': path.resolve(__dirname, '../../packages/shared-types/src/index.ts'),
+      '@next-opportunity/shared-types': path.resolve(
+        __dirname,
+        '../../packages/shared-types/src/index.ts',
+      ),
     },
   },
   server: {
@@ -20,6 +23,7 @@ export default defineConfig({
       '/documents': 'http://127.0.0.1:3000',
       '/search': 'http://127.0.0.1:3000',
       '/jobs': 'http://127.0.0.1:3000',
+      '/outreach': 'http://127.0.0.1:3000',
       '/health': 'http://127.0.0.1:3000',
     },
   },

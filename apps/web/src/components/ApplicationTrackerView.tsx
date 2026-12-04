@@ -15,7 +15,11 @@ import {
   Clock,
   Layers,
 } from 'lucide-react';
-import type { ApplicationStatus, JobApplicationRecord } from '@next-opportunity/shared-types';
+import {
+  isSafeHttpUrl,
+  type ApplicationStatus,
+  type JobApplicationRecord,
+} from '@next-opportunity/shared-types';
 import { api } from '../api/client';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -29,11 +33,41 @@ const STATUS_COLUMNS: {
   badgeVariant: 'default' | 'purple' | 'green' | 'red' | 'subtle';
   borderAccent: string;
 }[] = [
-  { id: 'SAVED', title: 'Saved / Backlog', icon: Bookmark, badgeVariant: 'default', borderAccent: 'var(--border-subtle)' },
-  { id: 'APPLIED', title: 'Applied', icon: Send, badgeVariant: 'purple', borderAccent: 'var(--vira-accent)' },
-  { id: 'INTERVIEWING', title: 'Interviewing', icon: Calendar, badgeVariant: 'purple', borderAccent: '#8b5cf6' },
-  { id: 'OFFERED', title: 'Offer Received', icon: Award, badgeVariant: 'green', borderAccent: '#10b981' },
-  { id: 'REJECTED', title: 'Archived / Rejected', icon: XCircle, badgeVariant: 'subtle', borderAccent: 'var(--border-subtle)' },
+  {
+    id: 'SAVED',
+    title: 'Saved / Backlog',
+    icon: Bookmark,
+    badgeVariant: 'default',
+    borderAccent: 'var(--border-subtle)',
+  },
+  {
+    id: 'APPLIED',
+    title: 'Applied',
+    icon: Send,
+    badgeVariant: 'purple',
+    borderAccent: 'var(--vira-accent)',
+  },
+  {
+    id: 'INTERVIEWING',
+    title: 'Interviewing',
+    icon: Calendar,
+    badgeVariant: 'purple',
+    borderAccent: '#8b5cf6',
+  },
+  {
+    id: 'OFFERED',
+    title: 'Offer Received',
+    icon: Award,
+    badgeVariant: 'green',
+    borderAccent: '#10b981',
+  },
+  {
+    id: 'REJECTED',
+    title: 'Archived / Rejected',
+    icon: XCircle,
+    badgeVariant: 'subtle',
+    borderAccent: 'var(--border-subtle)',
+  },
 ];
 
 export const ApplicationTrackerView: React.FC = () => {
@@ -167,7 +201,9 @@ export const ApplicationTrackerView: React.FC = () => {
           <h1 style={{ fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>
             Application Tracker
           </h1>
-          <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
+          <p
+            style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}
+          >
             Manage and track candidate applications across each stage of your hiring pipeline.
           </p>
         </div>
@@ -209,7 +245,10 @@ export const ApplicationTrackerView: React.FC = () => {
             disabled={isLoading}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            <RefreshCw size={14} style={{ animation: isLoading ? 'spin 1s linear infinite' : 'none' }} />
+            <RefreshCw
+              size={14}
+              style={{ animation: isLoading ? 'spin 1s linear infinite' : 'none' }}
+            />
             <span>Refresh</span>
           </Button>
         </div>
@@ -277,7 +316,9 @@ export const ApplicationTrackerView: React.FC = () => {
             <Award size={18} style={{ color: '#10b981' }} />
             <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Offers Received</span>
           </div>
-          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981' }}>{offersCount}</span>
+          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981' }}>
+            {offersCount}
+          </span>
         </div>
       </div>
 
@@ -368,7 +409,9 @@ export const ApplicationTrackerView: React.FC = () => {
               </div>
 
               {/* Cards List */}
-              <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
+              <div
+                style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}
+              >
                 {colApps.length === 0 ? (
                   <div
                     style={{
@@ -414,9 +457,19 @@ export const ApplicationTrackerView: React.FC = () => {
                         </div>
 
                         {/* Metadata Tags */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                          }}
+                        >
                           {app.job?.workMode && (
-                            <Badge variant="subtle" style={{ fontSize: '0.68rem', textTransform: 'capitalize' }}>
+                            <Badge
+                              variant="subtle"
+                              style={{ fontSize: '0.68rem', textTransform: 'capitalize' }}
+                            >
                               {app.job.workMode}
                             </Badge>
                           )}
@@ -485,10 +538,19 @@ export const ApplicationTrackerView: React.FC = () => {
                             }}
                             title="Click to edit notes"
                           >
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <span
+                              style={{
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
                               {app.notes || 'Add notes or interview schedule...'}
                             </span>
-                            <Edit3 size={11} style={{ opacity: 0.6, flexShrink: 0, marginLeft: 4 }} />
+                            <Edit3
+                              size={11}
+                              style={{ opacity: 0.6, flexShrink: 0, marginLeft: 4 }}
+                            />
                           </div>
                         )}
 
@@ -547,7 +609,9 @@ export const ApplicationTrackerView: React.FC = () => {
                           {/* Stage Transition Selector */}
                           <select
                             value={app.status}
-                            onChange={(e) => handleStatusChange(app.id, e.target.value as ApplicationStatus)}
+                            onChange={(e) =>
+                              handleStatusChange(app.id, e.target.value as ApplicationStatus)
+                            }
                             style={{
                               fontSize: '0.75rem',
                               fontWeight: 600,
@@ -568,12 +632,16 @@ export const ApplicationTrackerView: React.FC = () => {
                           </select>
 
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {app.job?.canonicalUrl && (
+                            {isSafeHttpUrl(app.job?.applyUrl || app.job?.canonicalUrl) && (
                               <a
-                                href={app.job.applyUrl || app.job.canonicalUrl}
+                                href={(app.job?.applyUrl || app.job?.canonicalUrl)!}
                                 target="_blank"
                                 rel="noreferrer"
-                                style={{ color: 'var(--text-dim)', display: 'flex', alignItems: 'center' }}
+                                style={{
+                                  color: 'var(--text-dim)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                }}
                                 title="Open original job posting"
                               >
                                 <ExternalLink size={14} />

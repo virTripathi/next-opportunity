@@ -17,9 +17,7 @@ import { DeterministicScorerService } from './funnel/deterministic-scorer.servic
 export class BaselineRanker implements RankingProvider {
   private static readonly VERSION = 'baseline-2.0';
 
-  constructor(
-    @Optional() private readonly deterministicScorer?: DeterministicScorerService,
-  ) {}
+  constructor(@Optional() private readonly deterministicScorer?: DeterministicScorerService) {}
 
   async rank(
     job: NormalizedJob,

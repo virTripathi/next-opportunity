@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ExtensionIngestPayload } from '@next-opportunity/shared-types';
+import { ExtensionIngestPayload, HttpUrlSchema } from '@next-opportunity/shared-types';
 
 export const ExtensionIngestSchema = z.object({
   sourceJobId: z.string().max(200).optional().nullable(),
-  canonicalUrl: z.string().url('A valid URL is required'),
-  applyUrl: z.string().url('A valid apply URL is required').optional().nullable(),
+  canonicalUrl: HttpUrlSchema,
+  applyUrl: HttpUrlSchema.optional().nullable(),
   title: z.string().min(1, 'Title cannot be empty').max(300),
   company: z.string().min(1, 'Company cannot be empty').max(200),
   description: z.string().max(100000).optional().nullable(),

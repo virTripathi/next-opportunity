@@ -1,5 +1,17 @@
 import React, { useState } from 'react';
-import { Compass, FileText, UserCheck, Sun, Moon, ChevronDown, Check, UserCircle, LogOut, Briefcase } from 'lucide-react';
+import {
+  Compass,
+  FileText,
+  UserCheck,
+  Sun,
+  Moon,
+  ChevronDown,
+  Check,
+  UserCircle,
+  LogOut,
+  Briefcase,
+  Send,
+} from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 import { Button } from './ui/button';
@@ -33,6 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems = [
     { id: 'radar', label: t.navRadar, icon: Compass, count: null },
     { id: 'tracker', label: 'Tracker', icon: Briefcase, count: savedCount > 0 ? savedCount : null },
+    { id: 'outreach', label: 'Outreach', icon: Send, count: null },
     { id: 'cv', label: t.navCV, icon: FileText, count: null },
     { id: 'preferences', label: t.navPreferences, icon: UserCheck, count: null },
   ];
@@ -41,16 +54,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <nav className="vira-navbar">
-      <div style={{
-        maxWidth: 1380,
-        margin: '0 auto',
-        padding: '12px 24px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 16,
-        flexWrap: 'wrap',
-      }}>
+      <div
+        style={{
+          maxWidth: 1380,
+          margin: '0 auto',
+          padding: '12px 24px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 16,
+          flexWrap: 'wrap',
+        }}
+      >
         {/* Brand in Outfit */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
@@ -64,27 +79,37 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <span
               className="brand-gradient-text"
-              style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.65rem', fontWeight: 800, lineHeight: 1, letterSpacing: '-0.03em' }}
+              style={{
+                fontFamily: "'Outfit', sans-serif",
+                fontSize: '1.65rem',
+                fontWeight: 800,
+                lineHeight: 1,
+                letterSpacing: '-0.03em',
+              }}
             >
               NEXT
             </span>
-            <span style={{
-              fontWeight: 700,
-              fontSize: '1rem',
-              letterSpacing: '-0.02em',
-              color: 'var(--text-main)',
-            }}>
+            <span
+              style={{
+                fontWeight: 700,
+                fontSize: '1rem',
+                letterSpacing: '-0.02em',
+                color: 'var(--text-main)',
+              }}
+            >
               Opportunity
             </span>
           </div>
         </div>
 
         {/* Center Minimal Navigation Pills */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -137,20 +162,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                   style={{ position: 'fixed', inset: 0, zIndex: 60 }}
                   onClick={() => setIsLangMenuOpen(false)}
                 />
-                <div style={{
-                  position: 'absolute',
-                  top: '115%',
-                  right: 0,
-                  zIndex: 70,
-                  background: 'var(--bg-card)',
-                  backdropFilter: 'blur(20px)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--vira-radius-sm)',
-                  boxShadow: 'var(--vira-shadow-lg)',
-                  minWidth: 160,
-                  padding: 4,
-                  animation: 'fadeIn 0.15s ease',
-                }}>
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '115%',
+                    right: 0,
+                    zIndex: 70,
+                    background: 'var(--bg-card)',
+                    backdropFilter: 'blur(20px)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--vira-radius-sm)',
+                    boxShadow: 'var(--vira-shadow-lg)',
+                    minWidth: 160,
+                    padding: 4,
+                    animation: 'fadeIn 0.15s ease',
+                  }}
+                >
                   {languages.map((l) => (
                     <button
                       key={l.code}
@@ -221,18 +248,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                   border: '1px solid var(--vira-border)',
                 }}
               >
-                <div style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--vira-accent)',
-                  color: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                }}>
+                <div
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    backgroundColor: 'var(--vira-accent)',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                  }}
+                >
                   {user.name ? user.name[0].toUpperCase() : 'U'}
                 </div>
                 <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
@@ -247,23 +276,42 @@ export const Navbar: React.FC<NavbarProps> = ({
                     style={{ position: 'fixed', inset: 0, zIndex: 60 }}
                     onClick={() => setIsUserMenuOpen(false)}
                   />
-                  <div style={{
-                    position: 'absolute',
-                    top: '115%',
-                    right: 0,
-                    zIndex: 70,
-                    background: 'var(--bg-card)',
-                    backdropFilter: 'blur(20px)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--vira-radius-sm)',
-                    boxShadow: 'var(--vira-shadow-lg)',
-                    minWidth: 180,
-                    padding: 6,
-                    animation: 'fadeIn 0.15s ease',
-                  }}>
-                    <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-subtle)', marginBottom: 4 }}>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>Signed in as</div>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '115%',
+                      right: 0,
+                      zIndex: 70,
+                      background: 'var(--bg-card)',
+                      backdropFilter: 'blur(20px)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 'var(--vira-radius-sm)',
+                      boxShadow: 'var(--vira-shadow-lg)',
+                      minWidth: 180,
+                      padding: 6,
+                      animation: 'fadeIn 0.15s ease',
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: '8px 12px',
+                        borderBottom: '1px solid var(--border-subtle)',
+                        marginBottom: 4,
+                      }}
+                    >
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                        Signed in as
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          color: 'var(--text-main)',
+                          textOverflow: 'ellipsis',
+                          overflow: 'hidden',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
                         {user.email}
                       </div>
                     </div>
@@ -361,10 +409,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {!authStatus
                   ? 'Log in'
                   : !authStatus.hasAdmin
-                  ? 'Setup Admin'
-                  : !authStatus.registrationAllowed
-                  ? 'Log In'
-                  : 'Log in or sign up'}
+                    ? 'Setup Admin'
+                    : !authStatus.registrationAllowed
+                      ? 'Log In'
+                      : 'Log in or sign up'}
               </span>
             </Button>
           )}

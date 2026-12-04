@@ -1,9 +1,12 @@
+import * as crypto from 'node:crypto';
 import {
   BadRequestException,
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Logger,
@@ -13,7 +16,10 @@ import {
   Patch,
   Post,
   Query,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/auth.decorators';
@@ -46,6 +52,7 @@ import { DocumentsService } from '../documents/documents.service';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
+import { AppConfig } from '../config/configuration';
 import {
   buildTailoringSystemPrompt,
   buildTailoringUserPrompt,
@@ -74,7 +81,20 @@ export class JobsController {
     private readonly documentsService: DocumentsService,
     private readonly llmHarness: LlmHarness,
     @Optional() private readonly rankingQueue?: RankingQueue,
+    @Optional() private readonly configService?: ConfigService<AppConfig, true>,
   ) {}
+
+  private assertJobAccessible(job: { ownerUserId?: string | null } | null, userId: string): void {
+    if (job?.ownerUserId && job.ownerUserId !== userId) {
+      throw new ForbiddenException('Access denied: job belongs to another user');
+    }
+  }
+
+  private safeEqual(a: string, b: string): boolean {
+    const hashA = crypto.createHash('sha256').update(a).digest();
+    const hashB = crypto.createHash('sha256').update(b).digest();
+    return crypto.timingSafeEqual(hashA, hashB);
+  }
 
   @Get('lookup')
   @ApiOperation({
@@ -554,6 +574,7 @@ export class JobsController {
 
   @Post('missed-job')
   @Public()
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Report a page where a job was missed by extension detection',
@@ -628,7 +649,72 @@ export class JobsController {
     };
   }
 
+  @Get('missed-job/:id')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Fetch missed job report details for Switch agent or admin',
+    description:
+      'Authorized via x-switch-key header matching SWITCH_API_KEY or an authenticated admin JWT.',
+  })
+  async getMissedJobReport(
+    @Param('id') id: string,
+    @Headers('x-switch-key') switchKey?: string,
+    @CurrentUser() user?: { id: string; role?: string },
+  ) {
+    const configuredSwitchKey =
+      this.configService?.get('SWITCH_API_KEY', { infer: true }) || process.env.SWITCH_API_KEY;
+
+    if (typeof switchKey === 'string' && switchKey.length > 0) {
+      if (!configuredSwitchKey || !this.safeEqual(switchKey, configuredSwitchKey)) {
+        throw new ForbiddenException('Invalid Switch API key');
+      }
+    } else if (user) {
+      if (user.role !== 'admin') {
+        throw new ForbiddenException('Admin role or valid x-switch-key required');
+      }
+    } else {
+      throw new UnauthorizedException('Authentication or x-switch-key required');
+    }
+
+    const report = await this.prisma.missedJobReport.findUnique({ where: { id } });
+    if (!report) {
+      throw new NotFoundException(`MissedJobReport with ID "${id}" not found`);
+    }
+
+    let domSnapshot: unknown = report.domSnapshot;
+    if (typeof report.domSnapshot === 'string') {
+      try {
+        domSnapshot = JSON.parse(report.domSnapshot);
+      } catch {
+        domSnapshot = report.domSnapshot;
+      }
+    }
+
+    let metadata: unknown = report.metadata;
+    if (typeof report.metadata === 'string') {
+      try {
+        metadata = JSON.parse(report.metadata);
+      } catch {
+        metadata = report.metadata;
+      }
+    }
+
+    return {
+      id: report.id,
+      url: report.url,
+      domain: report.domain,
+      title: report.title,
+      message: report.message,
+      domSnapshot,
+      metadata,
+      status: report.status,
+      createdAt: report.createdAt,
+    };
+  }
+
   @Post('feedback')
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Submit candidate feedback and page markdown for an evaluated job',
@@ -650,8 +736,9 @@ export class JobsController {
 
     const job = await this.prisma.job.findUnique({
       where: { id: validated.jobId },
-      select: { title: true, company: true, canonicalUrl: true },
+      select: { title: true, company: true, canonicalUrl: true, ownerUserId: true },
     });
+    this.assertJobAccessible(job, userId);
 
     const domSnapshotStr =
       typeof validated.domSnapshot === 'string'
@@ -714,6 +801,7 @@ export class JobsController {
   }
 
   @Post('applications')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @ApiOperation({
     summary: 'Track a job application',
     description: 'Saves or updates application status for a specific job.',
@@ -728,6 +816,7 @@ export class JobsController {
     if (!job) {
       throw new NotFoundException(`Job with ID "${validated.jobId}" not found`);
     }
+    this.assertJobAccessible(job, userId);
 
     const application = await this.prisma.jobApplication.upsert({
       where: {
@@ -829,6 +918,7 @@ export class JobsController {
   // ---------------------------------------------------------------------------
 
   @Post(':id/tailor-pitch')
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @ApiOperation({
     summary: 'Generate genuine AI tailored application pitch',
     description:
@@ -846,6 +936,7 @@ export class JobsController {
     if (!job) {
       throw new NotFoundException(`Job with ID "${jobId}" not found`);
     }
+    this.assertJobAccessible(job, userId);
 
     // Load candidate profile context (CV text & experiences)
     const profile = await this.prisma.userProfile.findUnique({

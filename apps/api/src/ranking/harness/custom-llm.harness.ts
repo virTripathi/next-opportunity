@@ -198,10 +198,7 @@ export class CustomLlmHarness implements LlmHarness {
       request.userPrompt.includes('candidatePreferences')
     ) {
       format = rankingSchema;
-    } else if (
-      request.systemPrompt.includes('pitch') ||
-      request.userPrompt.includes('pitch')
-    ) {
+    } else if (request.systemPrompt.includes('pitch') || request.userPrompt.includes('pitch')) {
       format = pitchSchema;
     }
 
@@ -354,9 +351,12 @@ export class CustomLlmHarness implements LlmHarness {
         const obj = parsed as Record<string, unknown>;
 
         if (obj.score === undefined) {
-          if (typeof obj.matchScore === 'number' || typeof obj.matchScore === 'string') obj.score = obj.matchScore;
-          else if (typeof obj.rating === 'number' || typeof obj.rating === 'string') obj.score = obj.rating;
-          else if (typeof obj.match_score === 'number' || typeof obj.match_score === 'string') obj.score = obj.match_score;
+          if (typeof obj.matchScore === 'number' || typeof obj.matchScore === 'string')
+            obj.score = obj.matchScore;
+          else if (typeof obj.rating === 'number' || typeof obj.rating === 'string')
+            obj.score = obj.rating;
+          else if (typeof obj.match_score === 'number' || typeof obj.match_score === 'string')
+            obj.score = obj.match_score;
         }
 
         if (typeof obj.score === 'string') {

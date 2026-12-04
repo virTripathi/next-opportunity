@@ -31,10 +31,12 @@ import {
   ApiStandardResponse,
 } from '../common/swagger/api-response.decorator';
 
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
 const COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
+  secure: IS_PRODUCTION,
+  sameSite: (IS_PRODUCTION ? 'none' : 'lax') as 'none' | 'lax',
   path: '/',
 };
 
@@ -162,6 +164,8 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

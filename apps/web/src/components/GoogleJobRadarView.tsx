@@ -13,7 +13,12 @@ import {
   Check,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { RankedJobRecord, SearchRunSummary, CandidateProfile } from '@next-opportunity/shared-types';
+import {
+  isSafeHttpUrl,
+  type RankedJobRecord,
+  type SearchRunSummary,
+  type CandidateProfile,
+} from '@next-opportunity/shared-types';
 import { JobDetailModal } from './JobDetailModal';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -39,7 +44,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchSummary, setSearchSummary] = useState<SearchRunSummary | null>(null);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'high_match' | 'remote' | 'saved'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'high_match' | 'remote' | 'saved'>(
+    'all',
+  );
   const [selectedJobForModal, setSelectedJobForModal] = useState<any | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -119,8 +126,14 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   // Auto-Match using Candidate Profile target titles and top skills
   const handleAutoMatchProfile = () => {
     if (userProfile?.targetTitles && userProfile.targetTitles.length > 0) {
-      const query = userProfile.targetTitles.slice(0, 2).join(' ') + 
-        (userProfile.skills && userProfile.skills.length > 0 ? ` ${userProfile.skills.slice(0, 3).map(s => s.name).join(' ')}` : '');
+      const query =
+        userProfile.targetTitles.slice(0, 2).join(' ') +
+        (userProfile.skills && userProfile.skills.length > 0
+          ? ` ${userProfile.skills
+              .slice(0, 3)
+              .map((s) => s.name)
+              .join(' ')}`
+          : '');
       setSearchQuery(query);
       handleTriggerSearch(query);
     } else {
@@ -143,7 +156,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
       workModeLabel: job?.workMode ? job.workMode.toUpperCase() : 'REMOTE',
       seniority: job?.seniority || 'Senior',
       matchScore: Math.round(rankedJob.score * 100),
-      aiRecommendation: cleanTypography(rankedJob.explanation || 'Strong overall fit for candidate profile.'),
+      aiRecommendation: cleanTypography(
+        rankedJob.explanation || 'Strong overall fit for candidate profile.',
+      ),
       matchedSkills: rankedJob.matchedSkills || [],
       missingSkills: rankedJob.missingSkills || [],
       description: cleanTypography(job?.description || 'No detailed description available.'),
@@ -182,7 +197,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
       // Search keyword filter
       if (q) {
-        const matchesQuery = title.includes(q) ||
+        const matchesQuery =
+          title.includes(q) ||
           company.includes(q) ||
           desc.includes(q) ||
           item.matchedSkills.some((s) => s.toLowerCase().includes(q));
@@ -211,16 +227,25 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             >
               NEXT
             </span>
-            <span style={{
-              fontWeight: 800,
-              fontSize: '1.9rem',
-              letterSpacing: '-0.02em',
-              color: 'var(--text-main)',
-            }}>
+            <span
+              style={{
+                fontWeight: 800,
+                fontSize: '1.9rem',
+                letterSpacing: '-0.02em',
+                color: 'var(--text-main)',
+              }}
+            >
               Opportunity
             </span>
           </div>
-          <p style={{ color: 'var(--text-dim)', fontSize: '0.92rem', maxWidth: 540, margin: '0 auto' }}>
+          <p
+            style={{
+              color: 'var(--text-dim)',
+              fontSize: '0.92rem',
+              maxWidth: 540,
+              margin: '0 auto',
+            }}
+          >
             Local-first AI Job Search & Ranking • Ingests provider APIs with zero data leakage
           </p>
         </div>
@@ -239,7 +264,11 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               transition: 'all 0.2s ease',
             }}
           >
-            <Search size={20} color="var(--vira-accent, #7c3aed)" style={{ flexShrink: 0, marginRight: 12 }} />
+            <Search
+              size={20}
+              color="var(--vira-accent, #7c3aed)"
+              style={{ flexShrink: 0, marginRight: 12 }}
+            />
             <input
               type="text"
               value={searchQuery}
@@ -277,13 +306,15 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
         </div>
 
         {/* Google-Style Action Buttons */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
           <Button
             onClick={() => handleTriggerSearch()}
             disabled={isSearching}
@@ -331,21 +362,23 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
         {/* Real-time Status / Execution Banner */}
         {statusMessage && (
-          <div style={{
-            maxWidth: 600,
-            margin: '16px auto 0',
-            padding: '10px 18px',
-            borderRadius: 9999,
-            backgroundColor: 'rgba(124, 58, 237, 0.08)',
-            border: '1px solid rgba(124, 58, 237, 0.2)',
-            color: 'var(--vira-accent)',
-            fontSize: '0.84rem',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-          }}>
+          <div
+            style={{
+              maxWidth: 600,
+              margin: '16px auto 0',
+              padding: '10px 18px',
+              borderRadius: 9999,
+              backgroundColor: 'rgba(124, 58, 237, 0.08)',
+              border: '1px solid rgba(124, 58, 237, 0.2)',
+              color: 'var(--vira-accent)',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+            }}
+          >
             <RefreshCw size={14} className="animate-spin" />
             {statusMessage}
           </div>
@@ -353,24 +386,28 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
         {/* Search Summary Notice */}
         {searchSummary && !isSearching && (
-          <div style={{
-            maxWidth: 660,
-            margin: '18px auto 0',
-            padding: '10px 16px',
-            borderRadius: 12,
-            backgroundColor: 'rgba(16, 185, 129, 0.08)',
-            border: '1px solid rgba(16, 185, 129, 0.25)',
-            color: '#065f46',
-            fontSize: '0.82rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            flexWrap: 'wrap',
-          }}>
+          <div
+            style={{
+              maxWidth: 660,
+              margin: '18px auto 0',
+              padding: '10px 16px',
+              borderRadius: 12,
+              backgroundColor: 'rgba(16, 185, 129, 0.08)',
+              border: '1px solid rgba(16, 185, 129, 0.25)',
+              color: '#065f46',
+              fontSize: '0.82rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
             <CheckCircle2 size={16} color="#10b981" />
             <span>
-              <strong>✓ Job Radar Updated:</strong> Analyzed and ranked <strong>{searchSummary.totalDiscovered}</strong> matching opportunities for your profile.
+              <strong>✓ Job Radar Updated:</strong> Analyzed and ranked{' '}
+              <strong>{searchSummary.totalDiscovered}</strong> matching opportunities for your
+              profile.
             </span>
           </div>
         )}
@@ -379,16 +416,18 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
       {/* SECTION 2: Ranked Jobs (Requirement 2.b: show below search bar) */}
       <div style={{ marginTop: 24 }}>
         {/* Toolbar: Filters and Count */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 20,
-          flexWrap: 'wrap',
-          gap: 12,
-          paddingBottom: 14,
-          borderBottom: '1px solid var(--border-subtle)',
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 20,
+            flexWrap: 'wrap',
+            gap: 12,
+            paddingBottom: 14,
+            borderBottom: '1px solid var(--border-subtle)',
+          }}
+        >
           {/* Filter Pills */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <button
@@ -396,8 +435,12 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               style={{
                 padding: '6px 14px',
                 borderRadius: 9999,
-                border: activeFilter === 'all' ? '1px solid var(--vira-accent)' : '1px solid var(--border-subtle)',
-                backgroundColor: activeFilter === 'all' ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
+                border:
+                  activeFilter === 'all'
+                    ? '1px solid var(--vira-accent)'
+                    : '1px solid var(--border-subtle)',
+                backgroundColor:
+                  activeFilter === 'all' ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
                 color: activeFilter === 'all' ? 'var(--vira-accent)' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
@@ -412,8 +455,12 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               style={{
                 padding: '6px 14px',
                 borderRadius: 9999,
-                border: activeFilter === 'high_match' ? '1px solid #10b981' : '1px solid var(--border-subtle)',
-                backgroundColor: activeFilter === 'high_match' ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
+                border:
+                  activeFilter === 'high_match'
+                    ? '1px solid #10b981'
+                    : '1px solid var(--border-subtle)',
+                backgroundColor:
+                  activeFilter === 'high_match' ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
                 color: activeFilter === 'high_match' ? '#10b981' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
@@ -428,8 +475,12 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               style={{
                 padding: '6px 14px',
                 borderRadius: 9999,
-                border: activeFilter === 'remote' ? '1px solid var(--vira-accent)' : '1px solid var(--border-subtle)',
-                backgroundColor: activeFilter === 'remote' ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
+                border:
+                  activeFilter === 'remote'
+                    ? '1px solid var(--vira-accent)'
+                    : '1px solid var(--border-subtle)',
+                backgroundColor:
+                  activeFilter === 'remote' ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
                 color: activeFilter === 'remote' ? 'var(--vira-accent)' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
@@ -444,8 +495,10 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               style={{
                 padding: '6px 14px',
                 borderRadius: 9999,
-                border: activeFilter === 'saved' ? '1px solid #f59e0b' : '1px solid var(--border-subtle)',
-                backgroundColor: activeFilter === 'saved' ? 'rgba(245, 158, 11, 0.12)' : 'transparent',
+                border:
+                  activeFilter === 'saved' ? '1px solid #f59e0b' : '1px solid var(--border-subtle)',
+                backgroundColor:
+                  activeFilter === 'saved' ? 'rgba(245, 158, 11, 0.12)' : 'transparent',
                 color: activeFilter === 'saved' ? '#d97706' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
@@ -506,53 +559,85 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                     transition: 'all 0.2s ease',
                   }}
                 >
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 16,
-                  }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 16,
+                    }}
+                  >
                     {/* Job Header */}
                     <div style={{ flex: 1, minWidth: 280 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-                        <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-dim)' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          flexWrap: 'wrap',
+                          marginBottom: 6,
+                        }}
+                      >
+                        <span
+                          style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-dim)' }}
+                        >
                           {cleanTypography(job?.company || 'Technology Company')}
                         </span>
                         {job?.sourceId && (
-                          <span style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 600,
-                            padding: '2px 8px',
-                            borderRadius: 6,
-                            backgroundColor: 'var(--bg-card-subtle, rgba(0,0,0,0.05))',
-                            color: 'var(--text-dim)',
-                            textTransform: 'uppercase',
-                          }}>
+                          <span
+                            style={{
+                              fontSize: '0.72rem',
+                              fontWeight: 600,
+                              padding: '2px 8px',
+                              borderRadius: 6,
+                              backgroundColor: 'var(--bg-card-subtle, rgba(0,0,0,0.05))',
+                              color: 'var(--text-dim)',
+                              textTransform: 'uppercase',
+                            }}
+                          >
                             {job.sourceId}
                           </span>
                         )}
                         {job?.workMode && (
-                          <Badge variant="blue" style={{ fontSize: '0.72rem', textTransform: 'capitalize' }}>
+                          <Badge
+                            variant="blue"
+                            style={{ fontSize: '0.72rem', textTransform: 'capitalize' }}
+                          >
                             {job.workMode}
                           </Badge>
                         )}
                         {job?.seniority && (
-                          <Badge variant="purple" style={{ fontSize: '0.72rem', textTransform: 'capitalize' }}>
+                          <Badge
+                            variant="purple"
+                            style={{ fontSize: '0.72rem', textTransform: 'capitalize' }}
+                          >
                             {job.seniority}
                           </Badge>
                         )}
                         {item.verdict && (
-                          <span style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 800,
-                            padding: '2px 8px',
-                            borderRadius: 6,
-                            backgroundColor: item.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.15)' : item.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.15)' : 'rgba(148, 163, 184, 0.15)',
-                            color: item.verdict === 'PRIORITIZE' ? '#10b981' : item.verdict === 'APPLY' ? '#7c3aed' : '#94a3b8',
-                            border: `1px solid ${item.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.3)' : item.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.3)' : 'rgba(148, 163, 184, 0.3)'}`,
-                            letterSpacing: '0.5px',
-                          }}>
+                          <span
+                            style={{
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              padding: '2px 8px',
+                              borderRadius: 6,
+                              backgroundColor:
+                                item.verdict === 'PRIORITIZE'
+                                  ? 'rgba(16, 185, 129, 0.15)'
+                                  : item.verdict === 'APPLY'
+                                    ? 'rgba(124, 58, 237, 0.15)'
+                                    : 'rgba(148, 163, 184, 0.15)',
+                              color:
+                                item.verdict === 'PRIORITIZE'
+                                  ? '#10b981'
+                                  : item.verdict === 'APPLY'
+                                    ? '#7c3aed'
+                                    : '#94a3b8',
+                              border: `1px solid ${item.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.3)' : item.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.3)' : 'rgba(148, 163, 184, 0.3)'}`,
+                              letterSpacing: '0.5px',
+                            }}
+                          >
                             {item.verdict}
                           </span>
                         )}
@@ -572,7 +657,16 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                       </h3>
 
                       {job?.location && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-dim)', fontSize: '0.82rem', marginBottom: 12 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            color: 'var(--text-dim)',
+                            fontSize: '0.82rem',
+                            marginBottom: 12,
+                          }}
+                        >
                           <MapPin size={14} />
                           <span>{cleanTypography(job.location)}</span>
                         </div>
@@ -581,17 +675,34 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
                     {/* Match Score & Actions */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                      <div style={{
-                        textAlign: 'center',
-                        backgroundColor: scoreBg,
-                        border: `1px solid ${scoreColor}`,
-                        padding: '8px 14px',
-                        borderRadius: 12,
-                      }}>
-                        <div style={{ fontSize: '1.35rem', fontWeight: 800, color: scoreColor, lineHeight: 1 }}>
+                      <div
+                        style={{
+                          textAlign: 'center',
+                          backgroundColor: scoreBg,
+                          border: `1px solid ${scoreColor}`,
+                          padding: '8px 14px',
+                          borderRadius: 12,
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: '1.35rem',
+                            fontWeight: 800,
+                            color: scoreColor,
+                            lineHeight: 1,
+                          }}
+                        >
                           {scorePct}%
                         </div>
-                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: scoreColor, textTransform: 'uppercase', marginTop: 2 }}>
+                        <div
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            color: scoreColor,
+                            textTransform: 'uppercase',
+                            marginTop: 2,
+                          }}
+                        >
                           AI Match
                         </div>
                       </div>
@@ -621,17 +732,29 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
                   {/* AI Explanation Line */}
                   {item.explanation && (
-                    <div style={{
-                      backgroundColor: 'rgba(124, 58, 237, 0.04)',
-                      borderLeft: '3px solid var(--vira-accent)',
-                      padding: '8px 14px',
-                      borderRadius: '0 8px 8px 0',
-                      fontSize: '0.84rem',
-                      color: 'var(--text-main)',
-                      marginTop: 10,
-                      marginBottom: 14,
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.78rem', color: 'var(--vira-accent)', marginBottom: 2 }}>
+                    <div
+                      style={{
+                        backgroundColor: 'rgba(124, 58, 237, 0.04)',
+                        borderLeft: '3px solid var(--vira-accent)',
+                        padding: '8px 14px',
+                        borderRadius: '0 8px 8px 0',
+                        fontSize: '0.84rem',
+                        color: 'var(--text-main)',
+                        marginTop: 10,
+                        marginBottom: 14,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontWeight: 700,
+                          fontSize: '0.78rem',
+                          color: 'var(--vira-accent)',
+                          marginBottom: 2,
+                        }}
+                      >
                         <Sparkles size={13} />
                         MATCH ANALYSIS
                       </div>
@@ -642,69 +765,104 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                   )}
 
                   {/* Skills Matched & Missing Chips */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      {item.matchedSkills && item.matchedSkills.slice(0, 5).map((skill, sIdx) => (
-                        <span
-                          key={sIdx}
-                          style={{
-                            fontSize: '0.74rem',
-                            fontWeight: 600,
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                            color: '#065f46',
-                            border: '1px solid rgba(16, 185, 129, 0.25)',
-                          }}
-                        >
-                          ✓ {skill}
-                        </span>
-                      ))}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 12,
+                      marginTop: 8,
+                    }}
+                  >
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+                    >
+                      {item.matchedSkills &&
+                        item.matchedSkills.slice(0, 5).map((skill, sIdx) => (
+                          <span
+                            key={sIdx}
+                            style={{
+                              fontSize: '0.74rem',
+                              fontWeight: 600,
+                              padding: '3px 8px',
+                              borderRadius: 6,
+                              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                              color: '#065f46',
+                              border: '1px solid rgba(16, 185, 129, 0.25)',
+                            }}
+                          >
+                            ✓ {skill}
+                          </span>
+                        ))}
 
-                      {item.missingSkills && item.missingSkills.slice(0, 3).map((skill, sIdx) => (
-                        <span
-                          key={sIdx}
-                          style={{
-                            fontSize: '0.74rem',
-                            fontWeight: 500,
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            backgroundColor: 'transparent',
-                            color: 'var(--text-dim)',
-                            border: '1px dashed var(--border-subtle)',
-                          }}
-                        >
-                          + {skill}
-                        </span>
-                      ))}
+                      {item.missingSkills &&
+                        item.missingSkills.slice(0, 3).map((skill, sIdx) => (
+                          <span
+                            key={sIdx}
+                            style={{
+                              fontSize: '0.74rem',
+                              fontWeight: 500,
+                              padding: '3px 8px',
+                              borderRadius: 6,
+                              backgroundColor: 'transparent',
+                              color: 'var(--text-dim)',
+                              border: '1px dashed var(--border-subtle)',
+                            }}
+                          >
+                            + {skill}
+                          </span>
+                        ))}
                     </div>
 
                     {/* View Details, Drive Workspace & External Apply */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       {workspaces[item.jobId] ? (
-                        <a
-                          href={workspaces[item.jobId].files?.[0]?.url || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            fontSize: '0.78rem',
-                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                            color: '#10b981',
-                            border: '1px solid rgba(16, 185, 129, 0.25)',
-                            borderRadius: 8,
-                            padding: '5px 10px',
-                            textDecoration: 'none',
-                            fontWeight: 600,
-                          }}
-                        >
-                          <Check size={13} />{' '}
-                          {workspaces[item.jobId].storageProvider === 'google_drive'
-                            ? 'Drive Dossier'
-                            : 'Local Dossier'}
-                        </a>
+                        isSafeHttpUrl(workspaces[item.jobId].files?.[0]?.url) ? (
+                          <a
+                            href={workspaces[item.jobId].files?.[0]?.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              fontSize: '0.78rem',
+                              backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                              color: '#10b981',
+                              border: '1px solid rgba(16, 185, 129, 0.25)',
+                              borderRadius: 8,
+                              padding: '5px 10px',
+                              textDecoration: 'none',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <Check size={13} />{' '}
+                            {workspaces[item.jobId].storageProvider === 'google_drive'
+                              ? 'Drive Dossier'
+                              : 'Local Dossier'}
+                          </a>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              fontSize: '0.78rem',
+                              backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                              color: '#10b981',
+                              border: '1px solid rgba(16, 185, 129, 0.25)',
+                              borderRadius: 8,
+                              padding: '5px 10px',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <Check size={13} />{' '}
+                            {workspaces[item.jobId].storageProvider === 'google_drive'
+                              ? 'Drive Dossier'
+                              : 'Local Dossier'}
+                          </span>
+                        )
                       ) : (
                         <Button
                           variant="ghost"
@@ -733,7 +891,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                         View Details
                       </Button>
 
-                      {job?.canonicalUrl && (
+                      {job?.canonicalUrl && isSafeHttpUrl(job.canonicalUrl) && (
                         <a
                           href={job.canonicalUrl}
                           target="_blank"
@@ -760,30 +918,42 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           </div>
         ) : (
           /* Empty State */
-          <div className="glass-panel" style={{
-            padding: '48px 24px',
-            textAlign: 'center',
-            backgroundColor: 'var(--bg-card)',
-            borderRadius: 'var(--vira-radius, 14px)',
-            border: '1px dashed var(--border-subtle)',
-          }}>
-            <div style={{
-              width: 56,
-              height: 56,
-              borderRadius: '50%',
-              backgroundColor: 'rgba(124, 58, 237, 0.08)',
-              color: 'var(--vira-accent)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 16,
-            }}>
+          <div
+            className="glass-panel"
+            style={{
+              padding: '48px 24px',
+              textAlign: 'center',
+              backgroundColor: 'var(--bg-card)',
+              borderRadius: 'var(--vira-radius, 14px)',
+              border: '1px dashed var(--border-subtle)',
+            }}
+          >
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                backgroundColor: 'rgba(124, 58, 237, 0.08)',
+                color: 'var(--vira-accent)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: 16,
+              }}
+            >
               <Compass size={28} />
             </div>
             <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: 6 }}>
               {searchQuery ? 'No matching jobs found' : 'Ready to search & rank market jobs'}
             </h3>
-            <p style={{ color: 'var(--text-dim)', fontSize: '0.88rem', maxWidth: 460, margin: '0 auto 20px' }}>
+            <p
+              style={{
+                color: 'var(--text-dim)',
+                fontSize: '0.88rem',
+                maxWidth: 460,
+                margin: '0 auto 20px',
+              }}
+            >
               {searchQuery
                 ? 'Try refining your search keyword or click "Search & Rank Jobs" to ingest fresh postings from connectors.'
                 : 'Click "Search & Rank Jobs" above to query provider APIs (Arbeitnow, Remotive, HN Who is Hiring) and pass postings through your personalized ranking funnel.'}

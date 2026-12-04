@@ -1,4 +1,5 @@
 export * from './api';
+export { isSafeHttpUrl, HttpUrlSchema } from './api';
 export * from './auth';
 export * from './profile';
 export * from './documents';
@@ -7,3 +8,4 @@ export { DEFAULT_RANKING_WEIGHTS } from './jobs';
 export * from './system';
 export * from './extension';
 export * from './switch';
+export * from './outreach';

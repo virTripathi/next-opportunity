@@ -1,0 +1,167 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { OutreachHubView } from '../components/OutreachHubView';
+import { api } from '../api/client';
+
+vi.mock('../api/client', () => ({
+  api: {
+    getOutreachQueue: vi.fn(),
+    getApplications: vi.fn(),
+    runMorningOutreach: vi.fn(),
+    runEveningOutreach: vi.fn(),
+    getGmailAuthUrl: vi.fn(),
+    disconnectGmail: vi.fn(),
+    updateOutreachTarget: vi.fn(),
+  },
+}));
+
+describe('OutreachHubView', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders Gmail connection status, morning campaigns, and ready referrals', async () => {
+    (api.getOutreachQueue as any).mockResolvedValue({
+      gmailConnected: true,
+      gmailEmail: 'alex@gmail.com',
+      syncState: {
+        lastMorningRunAt: '2026-11-29T08:00:00.000Z',
+        lastEveningRunAt: '2026-11-29T17:00:00.000Z',
+        lastMorningStatus: 'success',
+        lastEveningStatus: 'success',
+        lastMorningError: null,
+        lastEveningError: null,
+        lastSyncedEmailAt: null,
+        updatedAt: null,
+      },
+      morningCampaigns: [
+        {
+          id: 'camp-1',
+          userId: 'u1',
+          jobApplicationId: 'app-1',
+          externalJobId: 'REQ-100',
+          searchUrls: {
+            linkedin: {
+              engineer: 'https://linkedin.com/eng',
+              em: 'https://linkedin.com/em',
+              recruiter: 'https://linkedin.com/rec',
+            },
+            x: {
+              engineer: 'https://x.com/eng',
+              em: 'https://x.com/em',
+              recruiter: 'https://x.com/rec',
+            },
+          },
+          genericConnectDraft: 'Hi, applied for Backend Engineer at Stripe.',
+          genericXDraft: null,
+          batchDate: '2026-11-29',
+          notifiedAt: null,
+          createdAt: '2026-11-29T08:00:00.000Z',
+          updatedAt: '2026-11-29T08:00:00.000Z',
+          job: { company: 'Stripe', title: 'Backend Engineer' },
+          knownConnections: [
+            {
+              id: 'conn-1',
+              userId: 'u1',
+              platform: 'linkedin',
+              profileUrl: 'https://www.linkedin.com/in/priya-stripe',
+              externalHandle: 'priya-stripe',
+              fullName: 'Priya Nair',
+              headline: 'Staff Engineer at Stripe',
+              company: 'Stripe',
+              lastSeenAt: '2026-11-29T07:00:00.000Z',
+              createdAt: '2026-11-29T07:00:00.000Z',
+              updatedAt: '2026-11-29T07:00:00.000Z',
+            },
+          ],
+        },
+      ],
+      readyForReferral: [
+        {
+          id: 'target-1',
+          userId: 'u1',
+          campaignId: 'camp-1',
+          jobApplicationId: 'app-1',
+          platform: 'linkedin',
+          profileUrl: 'https://www.linkedin.com/in/manish-sharma',
+          externalHandle: 'manish-sharma',
+          fullName: 'Manish Sharma',
+          normalizedName: 'manish sharma',
+          headline: 'Software Engineer at Stripe',
+          company: 'Stripe',
+          roleTitle: 'Backend Engineer',
+          persona: 'engineer',
+          email: null,
+          status: 'CONNECTED',
+          matchConfidence: 'exact',
+          connectNoteDraft: null,
+          xOutreachDraft: null,
+          referralDraft:
+            'Hi Manish, thanks for connecting! Could you refer me for Backend Engineer?',
+          gmailThreadId: null,
+          lastError: null,
+          connectSentAt: null,
+          connectedAt: '2026-11-29T17:00:00.000Z',
+          referralNotifiedAt: null,
+          referralSentAt: null,
+          repliedAt: null,
+          createdAt: '2026-11-29T17:00:00.000Z',
+          updatedAt: '2026-11-29T17:00:00.000Z',
+          jobApplication: {
+            id: 'app-1',
+            status: 'APPLIED',
+            appliedAt: '2026-11-29T08:00:00.000Z',
+            job: { company: 'Stripe', title: 'Backend Engineer' },
+          },
+        },
+      ],
+      needsReview: [],
+      targets: [],
+      connections: [
+        {
+          id: 'conn-1',
+          userId: 'u1',
+          platform: 'linkedin',
+          profileUrl: 'https://www.linkedin.com/in/priya-stripe',
+          externalHandle: 'priya-stripe',
+          fullName: 'Priya Nair',
+          headline: 'Staff Engineer at Stripe',
+          company: 'Stripe',
+          lastSeenAt: '2026-11-29T07:00:00.000Z',
+          createdAt: '2026-11-29T07:00:00.000Z',
+          updatedAt: '2026-11-29T07:00:00.000Z',
+        },
+      ],
+    });
+    (api.getApplications as any).mockResolvedValue([]);
+
+    render(<OutreachHubView />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Connected \(alex@gmail\.com\)/)).toBeTruthy();
+      expect(screen.getByText('Manish Sharma')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText(/Morning Queue \(1\)/));
+    await waitFor(() => {
+      expect(screen.getByText(/Stripe — Backend Engineer/)).toBeTruthy();
+      expect(screen.getByText(/Priya Nair/)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText(/Connections \(1\)/));
+    await waitFor(() => {
+      expect(screen.getByText('Staff Engineer at Stripe')).toBeTruthy();
+    });
+  });
+
+  it('surfaces real API errors truthfully without fake fallback data', async () => {
+    (api.getOutreachQueue as any).mockRejectedValue(new Error('Gmail OAuth expired'));
+    (api.getApplications as any).mockResolvedValue([]);
+
+    render(<OutreachHubView />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Gmail OAuth expired')).toBeTruthy();
+    });
+  });
+});

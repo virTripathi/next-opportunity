@@ -21,7 +21,7 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
 
   async findDefault(): Promise<SearchPreferences<Date> | null> {
     const row = await this.prisma.searchPreferences.findFirst({
-      where: { name: 'default' },
+      where: { name: 'default', userId: null },
       orderBy: { createdAt: 'asc' },
     });
     return row ? this.toSearchPreferences(row) : null;

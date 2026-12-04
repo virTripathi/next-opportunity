@@ -119,7 +119,9 @@ export class DeterministicScorerService {
     const minMatch =
       text.match(/(?:at least|minimum of|min\.?|minimum)\s*(\d{1,2})\s*\+?\s*years?/i) ||
       text.match(/(\d{1,2})\s*\+\s*years?/i) ||
-      text.match(/(\d{1,2})\s*years?\s*(?:of\s*)?(?:relevant|commercial|professional|engineering|industry)?\s*experience/i);
+      text.match(
+        /(\d{1,2})\s*years?\s*(?:of\s*)?(?:relevant|commercial|professional|engineering|industry)?\s*experience/i,
+      );
 
     if (minMatch) {
       const minYears = parseInt(minMatch[1], 10);
@@ -149,10 +151,7 @@ export class DeterministicScorerService {
     }
 
     if (context?.skillsWithYears && context.skillsWithYears.length > 0) {
-      const maxSkillYears = Math.max(
-        ...context.skillsWithYears.map((s) => s.years ?? 0),
-        0,
-      );
+      const maxSkillYears = Math.max(...context.skillsWithYears.map((s) => s.years ?? 0), 0);
       if (maxSkillYears > 0) return maxSkillYears;
     }
 
@@ -318,9 +317,8 @@ export class DeterministicScorerService {
   private containsToken(text: string, token: string): boolean {
     const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const delimiter = '[\\s,;:!?()\\[\\]{}"\'<>/]';
-    return new RegExp(
-      `(?:^|${delimiter})${escaped}(?:$|${delimiter}|\\.(?:\\s|$))`,
-      'i',
-    ).test(text);
+    return new RegExp(`(?:^|${delimiter})${escaped}(?:$|${delimiter}|\\.(?:\\s|$))`, 'i').test(
+      text,
+    );
   }
 }

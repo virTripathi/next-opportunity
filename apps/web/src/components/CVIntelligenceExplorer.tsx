@@ -12,7 +12,11 @@ import {
   Briefcase,
   Target,
 } from 'lucide-react';
-import type { CandidateProfile, CandidateSkill, RankedJobRecord } from '@next-opportunity/shared-types';
+import type {
+  CandidateProfile,
+  CandidateSkill,
+  RankedJobRecord,
+} from '@next-opportunity/shared-types';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -226,7 +230,8 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
           CV Intelligence & Skill Alignment
         </h1>
         <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
-          Inspect verified candidate profile competencies and analyze skill alignment against target roles.
+          Inspect verified candidate profile competencies and analyze skill alignment against target
+          roles.
         </p>
       </div>
 
@@ -299,7 +304,14 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                   {skills.length > 0 ? 'Parsed & Verified' : 'Awaiting Document Upload'}
                 </Badge>
               </div>
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: 2, marginBottom: 0 }}>
+              <p
+                style={{
+                  fontSize: '0.8rem',
+                  color: 'var(--text-dim)',
+                  marginTop: 2,
+                  marginBottom: 0,
+                }}
+              >
                 {skills.length} verified technical skills extracted from profile
               </p>
             </div>
@@ -415,14 +427,25 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                   }}
                   title="Years of experience"
                 />
-                <Button size="sm" onClick={handleAddSkill} style={{ height: 32, fontSize: '0.78rem' }}>
+                <Button
+                  size="sm"
+                  onClick={handleAddSkill}
+                  style={{ height: 32, fontSize: '0.78rem' }}
+                >
                   Save
                 </Button>
               </div>
             )}
 
             {skills.length === 0 ? (
-              <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>
+              <p
+                style={{
+                  fontSize: '0.84rem',
+                  color: 'var(--text-dim)',
+                  textAlign: 'center',
+                  padding: '24px 0',
+                }}
+              >
                 No skills detected yet. Upload your resume or add skills manually.
               </p>
             ) : (
@@ -450,7 +473,9 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-main)' }}>
+                      <div
+                        style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-main)' }}
+                      >
                         {sk.name}
                       </div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
@@ -530,14 +555,25 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                     outline: 'none',
                   }}
                 />
-                <Button size="sm" onClick={handleAddTitle} style={{ height: 32, fontSize: '0.78rem' }}>
+                <Button
+                  size="sm"
+                  onClick={handleAddTitle}
+                  style={{ height: 32, fontSize: '0.78rem' }}
+                >
                   Save
                 </Button>
               </div>
             )}
 
             {targetTitles.length === 0 ? (
-              <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>
+              <p
+                style={{
+                  fontSize: '0.84rem',
+                  color: 'var(--text-dim)',
+                  textAlign: 'center',
+                  padding: '24px 0',
+                }}
+              >
                 No target titles set yet. Add titles to target relevant roles.
               </p>
             ) : (
@@ -584,13 +620,30 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
 
       {/* Live Match Alignment & Tailored Pitch Section */}
       <Card style={{ padding: '20px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginBottom: 16,
+          }}
+        >
           <div>
             <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0 }}>
               Live Opportunity Alignment & Pitch Generator
             </h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}>
-              Inspect match score, verified skill overlap, and missing competencies for any opportunity discovered in Radar.
+            <p
+              style={{
+                fontSize: '0.82rem',
+                color: 'var(--text-dim)',
+                marginTop: 4,
+                marginBottom: 0,
+              }}
+            >
+              Inspect match score, verified skill overlap, and missing competencies for any
+              opportunity discovered in Radar.
             </p>
           </div>
 
@@ -615,7 +668,8 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
               >
                 {rankedJobs.map((rj) => (
                   <option key={rj.jobId} value={rj.jobId}>
-                    {cleanTypography(rj.job?.title || 'Job')} • {cleanTypography(rj.job?.company || 'Company')} ({Math.round(rj.score * 100)}%)
+                    {cleanTypography(rj.job?.title || 'Job')} •{' '}
+                    {cleanTypography(rj.job?.company || 'Company')} ({Math.round(rj.score * 100)}%)
                   </option>
                 ))}
               </select>
@@ -639,7 +693,14 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
               }}
             >
               <div>
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                <span
+                  style={{
+                    fontSize: '0.74rem',
+                    color: 'var(--text-dim)',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Target Opportunity
                 </span>
                 <div style={{ fontWeight: 700, fontSize: '0.96rem', marginTop: 2 }}>
@@ -652,11 +713,20 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
               </div>
 
               <div>
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                <span
+                  style={{
+                    fontSize: '0.74rem',
+                    color: 'var(--text-dim)',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Calculated Match Score
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                  <span style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--vira-accent)' }}>
+                  <span
+                    style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--vira-accent)' }}
+                  >
                     {Math.round(selectedRankedJob.score * 100)}%
                   </span>
                   <Badge variant={selectedRankedJob.score >= 0.75 ? 'green' : 'subtle'}>
@@ -666,7 +736,14 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
               </div>
 
               <div>
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                <span
+                  style={{
+                    fontSize: '0.74rem',
+                    color: 'var(--text-dim)',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Matched Skills
                 </span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
@@ -677,13 +754,22 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                       </Badge>
                     ))
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>None identified</span>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                      None identified
+                    </span>
                   )}
                 </div>
               </div>
 
               <div>
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>
+                <span
+                  style={{
+                    fontSize: '0.74rem',
+                    color: 'var(--text-dim)',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Missing / Gap Competencies
                 </span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
@@ -694,7 +780,9 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                       </Badge>
                     ))
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: '#10b981' }}>Full technical alignment</span>
+                    <span style={{ fontSize: '0.78rem', color: '#10b981' }}>
+                      Full technical alignment
+                    </span>
                   )}
                 </div>
               </div>
@@ -713,7 +801,8 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                   lineHeight: 1.5,
                 }}
               >
-                <strong>Evaluation Rationale:</strong> {cleanTypography(selectedRankedJob.explanation)}
+                <strong>Evaluation Rationale:</strong>{' '}
+                {cleanTypography(selectedRankedJob.explanation)}
               </p>
             )}
 
@@ -784,8 +873,16 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
             )}
           </div>
         ) : (
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim)', textAlign: 'center', padding: '20px 0' }}>
-            No ranked opportunities available yet. Run a search in Explore Opportunities to evaluate role alignment.
+          <p
+            style={{
+              fontSize: '0.84rem',
+              color: 'var(--text-dim)',
+              textAlign: 'center',
+              padding: '20px 0',
+            }}
+          >
+            No ranked opportunities available yet. Run a search in Explore Opportunities to evaluate
+            role alignment.
           </p>
         )}
       </Card>

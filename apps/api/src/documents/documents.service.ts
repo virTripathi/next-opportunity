@@ -5,7 +5,6 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import * as crypto from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
@@ -15,6 +14,11 @@ import {
   GoogleDriveCredentials,
 } from './storage/google-drive.storage-provider';
 import { EncryptionUtil } from '../common/crypto/encryption';
+import {
+  buildEncryptedOAuthState,
+  GoogleOAuthPurpose,
+  parseEncryptedOAuthState,
+} from '../common/crypto/oauth-state.util';
 import { AppConfig } from '../config/configuration';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 import { ProfileService } from '../profile/profile.service';
@@ -294,61 +298,25 @@ export class DocumentsService {
     redirectUri?: string,
   ): Promise<string> {
     const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
-    let state: string | undefined;
-    if (userId || returnUrl) {
-      const nonce = crypto.randomBytes(16).toString('hex');
-      const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes TTL
-      const payload = {
-        userId,
-        returnUrl,
-        nonce,
-        expiresAt,
-      };
-      const hmac = crypto
-        .createHmac('sha256', this.encryptionKey)
-        .update(`${userId ?? ''}:${nonce}:${expiresAt}:${returnUrl ?? ''}`)
-        .digest('hex');
-      state = EncryptionUtil.encrypt(JSON.stringify({ ...payload, sig: hmac }), this.encryptionKey);
-    }
+    const state =
+      userId || returnUrl
+        ? buildEncryptedOAuthState(
+            { userId, returnUrl, purpose: 'google_drive' },
+            this.encryptionKey,
+          )
+        : undefined;
     return googleProvider.getAuthorizationUrl(redirectUri, state);
   }
 
-  decryptOAuthState(state: string): { userId?: string; returnUrl?: string } | null {
-    try {
-      const decrypted = EncryptionUtil.decrypt(state, this.encryptionKey);
-      const data = JSON.parse(decrypted) as {
-        userId?: string;
-        returnUrl?: string;
-        nonce?: string;
-        expiresAt?: number;
-        sig?: string;
-      };
-
-      // Check TTL (10-minute validity)
-      if (data.expiresAt && Date.now() > data.expiresAt) {
-        this.logger.warn('OAuth state has expired (10-minute TTL exceeded)');
-        return null;
-      }
-
-      // Verify HMAC signature if nonce, expiresAt, and sig are present
-      if (data.sig && data.nonce && data.expiresAt) {
-        const expectedHmac = crypto
-          .createHmac('sha256', this.encryptionKey)
-          .update(`${data.userId ?? ''}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`)
-          .digest('hex');
-        const sigBuf = Buffer.from(data.sig, 'hex');
-        const expectedBuf = Buffer.from(expectedHmac, 'hex');
-        if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-          this.logger.warn('OAuth state HMAC signature mismatch');
-          return null;
-        }
-      }
-
-      return { userId: data.userId, returnUrl: data.returnUrl };
-    } catch (err) {
-      this.logger.warn(`Failed to decrypt OAuth state: ${err}`);
+  decryptOAuthState(
+    state: string,
+  ): { userId?: string; returnUrl?: string; purpose?: GoogleOAuthPurpose } | null {
+    const parsed = parseEncryptedOAuthState(state, this.encryptionKey);
+    if (!parsed) {
+      this.logger.warn('Failed to decrypt or verify OAuth state');
       return null;
     }
+    return parsed;
   }
 
   async handleGoogleOAuthCallback(userId: string, code: string, redirectUri?: string) {
@@ -788,6 +756,9 @@ export class DocumentsService {
     if (!job) {
       throw new NotFoundException(`Job with ID ${jobId} not found`);
     }
+    if (job.ownerUserId && job.ownerUserId !== userId) {
+      throw new ForbiddenException('Access denied: job belongs to another user');
+    }
 
     const jobScore = await this.prisma.jobScore.findFirst({
       where: { jobId, userId },
@@ -914,7 +885,7 @@ ${gapsList}
       message:
         providerName === 'google_drive'
           ? `Application dossier successfully created in your Google Drive under NextOpportunity/Applications/${folderName}`
-          : `Application dossier created locally in data/documents/applications/${folderName}`,
+          : `Application dossier created in local workspace: ${folderName}`,
     };
   }
 

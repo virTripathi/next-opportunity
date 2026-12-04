@@ -8,13 +8,17 @@ import { JwtPayload } from '../dto/auth.dto';
 import { PrismaService } from '../../storage/prisma.service';
 
 /**
- * Extracts JWT from either Authorization: Bearer <token> header OR 'access_token' cookie.
+ * Extracts JWT from Authorization: Bearer <token> header first, falling back to 'access_token' cookie.
  */
-function cookieOrHeaderExtractor(req: Request): string | null {
+export function cookieOrHeaderExtractor(req: Request): string | null {
+  const bearerToken = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  if (bearerToken) {
+    return bearerToken;
+  }
   if (req && req.cookies && req.cookies['access_token']) {
     return req.cookies['access_token'];
   }
-  return ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  return null;
 }
 
 @Injectable()

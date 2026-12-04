@@ -76,6 +76,15 @@ export class ResourceOwnershipGuard implements CanActivate {
         throw new NotFoundException(`Preference with ID "${resourceId}" not found`);
       }
       isOwner = pref.userId === user.id;
+    } else if (resourceType === 'outreach_target') {
+      const target = await this.prisma.outreachTarget.findUnique({
+        where: { id: resourceId },
+        select: { userId: true },
+      });
+      if (!target) {
+        throw new NotFoundException(`Outreach target with ID "${resourceId}" not found`);
+      }
+      isOwner = target.userId === user.id;
     }
 
     if (!isOwner) {

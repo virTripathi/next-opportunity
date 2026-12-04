@@ -234,11 +234,22 @@ describe('RankingWorkerService', () => {
     expect(count).toBe(0);
     // Task 1 should be deferred, NOT retried (no retry count increment)
     expect(mockQueue.retry).not.toHaveBeenCalled();
-    expect(mockQueue.defer).toHaveBeenCalledWith(task1, resetAt, expect.stringContaining('Quota exceeded'));
+    expect(mockQueue.defer).toHaveBeenCalledWith(
+      task1,
+      resetAt,
+      expect.stringContaining('Quota exceeded'),
+    );
     // Task 2 (remaining in batch) should also be deferred to resetAt
-    expect(mockQueue.defer).toHaveBeenCalledWith(task2, resetAt, expect.stringContaining('Quota exceeded by batch predecessor'));
+    expect(mockQueue.defer).toHaveBeenCalledWith(
+      task2,
+      resetAt,
+      expect.stringContaining('Quota exceeded by batch predecessor'),
+    );
     // Queue should be paused until resetAt
-    expect(mockQueue.pauseUntil).toHaveBeenCalledWith(resetAt, expect.stringContaining('gemini/gemini-3.5-flash-lite'));
+    expect(mockQueue.pauseUntil).toHaveBeenCalledWith(
+      resetAt,
+      expect.stringContaining('gemini/gemini-3.5-flash-lite'),
+    );
   });
 
   it('should skip batch processing tick if queue is currently paused', async () => {

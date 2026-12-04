@@ -22,13 +22,15 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import {
-  ExtensionJobDetectionResult,
-  ExtensionIngestResponse,
+  isSafeHttpUrl,
+  type ExtensionJobDetectionResult,
+  type ExtensionIngestResponse,
+  type ExtensionProfileDetectionResult,
 } from '@next-opportunity/shared-types';
 import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
-
-const DEFAULT_API_URL = 'http://localhost:3000';
+import { OutreachProfileCard } from './OutreachProfileCard';
+import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY } from '../utils/config';
 
 export const SidePanel: React.FC = () => {
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
@@ -101,161 +103,148 @@ export const SidePanel: React.FC = () => {
     }
   }, []);
 
-  const scanPage = useCallback((tabId: number, tabUrl?: string) => {
-    setLoading(true);
+  const scanPage = useCallback(
+    (tabId: number, tabUrl?: string) => {
+      setLoading(true);
 
-    if (typeof chrome === 'undefined' || !chrome.tabs) {
-      // Mock environment for development
-      setTimeout(() => {
-        const mockDetection: ExtensionJobDetectionResult = {
-          isJobPage: true,
-          confidence: 95,
-          job: {
-            title: 'Senior Software Engineer',
-            company: 'Vercel',
-            canonicalUrl: 'https://vercel.com/careers/123',
-            applyUrl: 'https://boards.greenhouse.io/vercel/jobs/123',
-            description: 'Lead next-generation edge cloud systems...',
-            location: 'San Francisco, CA / Remote',
-            workMode: 'remote',
-            rawSalary: '$170,000 - $210,000',
-            confidence: 95,
-            extractor: 'json-ld',
-          },
-          reasons: ['Verified via Schema.org JobPosting structured metadata'],
-        };
-        setTabState({
-          tabId,
-          url: tabUrl,
-          status: 'detected',
-          detection: mockDetection,
-          saveResult: null,
-          error: null,
-          updatedAt: Date.now(),
-        });
-        setLoading(false);
-      }, 300);
-      return;
-    }
-
-    if (
-      tabUrl?.startsWith('chrome://') ||
-      tabUrl?.startsWith('chrome-extension://') ||
-      tabUrl?.startsWith('edge://')
-    ) {
-      setTabState({
-        tabId,
-        url: tabUrl,
-        status: 'error',
-        detection: null,
-        saveResult: null,
-        error: 'Next-Opportunity companion cannot run on browser system pages.',
-        updatedAt: Date.now(),
-      });
-      setLoading(false);
-      return;
-    }
-
-    const processDetection = (detection: ExtensionJobDetectionResult) => {
-      chrome.runtime.sendMessage(
-        {
-          type: 'SET_TAB_DETECTION',
-          tabId,
-          url: tabUrl,
-          detection,
-        },
-        () => {
-          // Proactively check if job is already evaluated in the database
-          if (detection.isJobPage && detection.job) {
-            chrome.runtime.sendMessage(
-              {
-                type: 'CHECK_JOB_STATUS',
-                tabId,
-                job: detection.job,
-              },
-              () => {
-                syncTabState(tabId);
-              },
-            );
-          }
-          syncTabState(tabId);
-        },
-      );
-      setLoading(false);
-    };
-
-    chrome.tabs.sendMessage(tabId, { type: 'CHECK_PAGE' }, (response) => {
-      if (chrome.runtime.lastError) {
-        // Attempt automatic injection via chrome.scripting if tab is alive
-        if (chrome.scripting?.executeScript) {
-          chrome.scripting
-            .executeScript({
-              target: { tabId },
-              files: ['content.js'],
-            })
-            .then(() => {
-              // Retry once after dynamic script injection
-              chrome.tabs.sendMessage(tabId, { type: 'CHECK_PAGE' }, (retryRes) => {
-                if (chrome.runtime.lastError || !retryRes?.data) {
-                  setTabState({
-                    tabId,
-                    url: tabUrl,
-                    status: 'error',
-                    detection: null,
-                    saveResult: null,
-                    error: 'Please refresh the active webpage to enable job inspection.',
-                    updatedAt: Date.now(),
-                  });
-                  setLoading(false);
-                } else {
-                  processDetection(retryRes.data);
-                }
-              });
-            })
-            .catch(() => {
-              setTabState({
-                tabId,
-                url: tabUrl,
-                status: 'error',
-                detection: null,
-                saveResult: null,
-                error: 'Please refresh the active webpage to enable job inspection.',
-                updatedAt: Date.now(),
-              });
-              setLoading(false);
-            });
-          return;
-        }
-
+      if (typeof chrome === 'undefined' || !chrome.tabs) {
         setTabState({
           tabId,
           url: tabUrl,
           status: 'error',
           detection: null,
           saveResult: null,
-          error: 'Please refresh the active webpage to enable job inspection.',
+          error: 'Chrome extension tab APIs are unavailable in this context.',
           updatedAt: Date.now(),
         });
         setLoading(false);
         return;
       }
 
-      if (response && response.success && response.data) {
-        processDetection(response.data);
-      } else {
+      if (
+        tabUrl?.startsWith('chrome://') ||
+        tabUrl?.startsWith('chrome-extension://') ||
+        tabUrl?.startsWith('edge://')
+      ) {
         setTabState({
           tabId,
           url: tabUrl,
           status: 'error',
           detection: null,
           saveResult: null,
-          error: response?.error || 'Failed to inspect page.',
+          error: 'Next-Opportunity companion cannot run on browser system pages.',
           updatedAt: Date.now(),
         });
         setLoading(false);
+        return;
       }
-    });
-  }, [syncTabState]);
+
+      const processDetection = (
+        detection: ExtensionJobDetectionResult,
+        profileDetection?: ExtensionProfileDetectionResult,
+      ) => {
+        chrome.runtime.sendMessage(
+          {
+            type: 'SET_TAB_DETECTION',
+            tabId,
+            url: tabUrl,
+            detection,
+            profileDetection,
+          },
+          () => {
+            // Proactively check if job is already evaluated in the database
+            if (detection.isJobPage && detection.job) {
+              chrome.runtime.sendMessage(
+                {
+                  type: 'CHECK_JOB_STATUS',
+                  tabId,
+                  job: detection.job,
+                },
+                () => {
+                  syncTabState(tabId);
+                },
+              );
+            }
+            syncTabState(tabId);
+          },
+        );
+        setLoading(false);
+      };
+
+      chrome.tabs.sendMessage(tabId, { type: 'CHECK_PAGE' }, (response) => {
+        if (chrome.runtime.lastError) {
+          // Attempt automatic injection via chrome.scripting if tab is alive
+          if (chrome.scripting?.executeScript) {
+            chrome.scripting
+              .executeScript({
+                target: { tabId },
+                files: ['content.js'],
+              })
+              .then(() => {
+                // Retry once after dynamic script injection
+                chrome.tabs.sendMessage(tabId, { type: 'CHECK_PAGE' }, (retryRes) => {
+                  if (chrome.runtime.lastError || !retryRes?.data) {
+                    setTabState({
+                      tabId,
+                      url: tabUrl,
+                      status: 'error',
+                      detection: null,
+                      saveResult: null,
+                      error: 'Please refresh the active webpage to enable job inspection.',
+                      updatedAt: Date.now(),
+                    });
+                    setLoading(false);
+                  } else {
+                    processDetection(retryRes.data, retryRes.profileDetection);
+                  }
+                });
+              })
+              .catch(() => {
+                setTabState({
+                  tabId,
+                  url: tabUrl,
+                  status: 'error',
+                  detection: null,
+                  saveResult: null,
+                  error: 'Please refresh the active webpage to enable job inspection.',
+                  updatedAt: Date.now(),
+                });
+                setLoading(false);
+              });
+            return;
+          }
+
+          setTabState({
+            tabId,
+            url: tabUrl,
+            status: 'error',
+            detection: null,
+            saveResult: null,
+            error: 'Please refresh the active webpage to enable job inspection.',
+            updatedAt: Date.now(),
+          });
+          setLoading(false);
+          return;
+        }
+
+        if (response && response.success && response.data) {
+          processDetection(response.data, response.profileDetection);
+        } else {
+          setTabState({
+            tabId,
+            url: tabUrl,
+            status: 'error',
+            detection: null,
+            saveResult: null,
+            error: response?.error || 'Failed to inspect page.',
+            updatedAt: Date.now(),
+          });
+          setLoading(false);
+        }
+      });
+    },
+    [syncTabState],
+  );
 
   const checkFeedbackConfig = useCallback(() => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
@@ -271,15 +260,12 @@ export const SidePanel: React.FC = () => {
 
     // 1. Load settings & auth tokens from persistent local storage
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(
-        ['apiUrl', 'userEmail', 'userId'],
-        (res) => {
-          if (res.apiUrl) setApiUrl(res.apiUrl);
-          if (res.userEmail && res.userId) {
-            setUser({ id: res.userId, email: res.userEmail });
-          }
-        },
-      );
+      chrome.storage.local.get(['apiUrl', 'userEmail', 'userId'], (res) => {
+        if (res.apiUrl) setApiUrl(res.apiUrl);
+        if (res.userEmail && res.userId) {
+          setUser({ id: res.userId, email: res.userEmail });
+        }
+      });
     }
 
     // 2. Query the current active tab
@@ -383,10 +369,7 @@ export const SidePanel: React.FC = () => {
         chrome.storage.onChanged.removeListener(storageListener);
       };
     } else {
-      // Dev mode fallback
-      setActiveTabId(1);
-      setActiveTabUrl('https://stripe.com/jobs/123');
-      scanPage(1, 'https://stripe.com/jobs/123');
+      scanPage(0);
     }
   }, [scanPage]);
 
@@ -401,14 +384,17 @@ export const SidePanel: React.FC = () => {
     setLoginError(null);
 
     try {
-      const stored = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local ? await chrome.storage.local.get(['extensionApiKey']) : {};
-      const extensionKey = stored?.extensionApiKey || 'dev-extension-key-32chars-min-security!';
+      const stored =
+        typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local
+          ? await chrome.storage.local.get(['extensionApiKey'])
+          : {};
+      const extensionKey = (stored?.extensionApiKey || DEFAULT_EXTENSION_KEY || '').trim();
 
       const res = await fetch(`${apiUrl.replace(/\/$/, '')}/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-extension-key': extensionKey,
+          ...(extensionKey ? { 'x-extension-key': extensionKey } : {}),
         },
         body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
       });
@@ -443,9 +429,18 @@ export const SidePanel: React.FC = () => {
         });
       }
 
-      // Automatically proceed to rank job if detected
+      // Automatically proceed to rank job or resolve outreach profile if detected
       if (activeTabId && tabState?.detection?.job) {
         triggerIngest(false);
+      } else if (activeTabId && tabState?.profileDetection?.profile) {
+        chrome.runtime.sendMessage(
+          {
+            type: 'RESOLVE_OUTREACH_PROFILE',
+            tabId: activeTabId,
+            profile: tabState.profileDetection.profile,
+          },
+          () => syncTabState(activeTabId),
+        );
       }
     } catch (err: any) {
       setLoginError(err.message || 'Unable to connect to Next-Opportunity auth service.');
@@ -455,11 +450,25 @@ export const SidePanel: React.FC = () => {
   };
 
   const handleLogout = async () => {
-    setUser(null);
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        const stored = await chrome.storage.local.get(['refreshToken', 'apiUrl']);
+        const targetApi = (stored?.apiUrl || apiUrl).replace(/\/$/, '');
+        if (stored?.refreshToken) {
+          await fetch(`${targetApi}/auth/logout`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refreshToken: stored.refreshToken }),
+          }).catch(() => {});
+        }
+      }
+    } finally {
+      setUser(null);
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
+      }
+      showToast('Signed out.');
     }
-    showToast('Signed out.');
   };
 
   const triggerIngest = (forceRerank: boolean) => {
@@ -586,22 +595,24 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   };
 
   const detection = tabState?.detection;
+  const profileDetection = tabState?.profileDetection;
   const isJob = detection?.isJobPage;
+  const isProfile = Boolean(profileDetection?.isProfilePage && profileDetection?.profile);
   const job = detection?.job;
   const rawSaveResult = tabState?.saveResult;
 
   const isMatchingJob = Boolean(
     job &&
-      rawSaveResult?.job &&
-      ((job.canonicalUrl &&
-        rawSaveResult.job.canonicalUrl &&
-        job.canonicalUrl === rawSaveResult.job.canonicalUrl) ||
-        (job.title &&
-          rawSaveResult.job.title &&
-          job.title.trim().toLowerCase() === rawSaveResult.job.title.trim().toLowerCase() &&
-          job.company &&
-          rawSaveResult.job.company &&
-          job.company.trim().toLowerCase() === rawSaveResult.job.company.trim().toLowerCase())),
+    rawSaveResult?.job &&
+    ((job.canonicalUrl &&
+      rawSaveResult.job.canonicalUrl &&
+      job.canonicalUrl === rawSaveResult.job.canonicalUrl) ||
+      (job.title &&
+        rawSaveResult.job.title &&
+        job.title.trim().toLowerCase() === rawSaveResult.job.title.trim().toLowerCase() &&
+        job.company &&
+        rawSaveResult.job.company &&
+        job.company.trim().toLowerCase() === rawSaveResult.job.company.trim().toLowerCase())),
   );
 
   const saveResult = isMatchingJob ? rawSaveResult : null;
@@ -613,9 +624,9 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   const quotaResetAt = tabState?.quotaResetAt || storedQuotaResetAt;
   const isQuotaExceeded = Boolean(
     (quotaResetAt && new Date(quotaResetAt).getTime() > Date.now()) ||
-      tabState?.quotaExceeded ||
-      (errorMessage &&
-        /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(errorMessage)),
+    tabState?.quotaExceeded ||
+    (errorMessage &&
+      /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(errorMessage)),
   );
 
   const getQuotaRemainingText = (resetAtStr?: string | null): string => {
@@ -741,7 +752,10 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
         <div className="card">
           <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to Next-Opportunity</h3>
           {loginError && <div className="error-message">{loginError}</div>}
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <form
+            onSubmit={handleLogin}
+            style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+          >
             <div>
               <label className="input-label">Email</label>
               <input
@@ -768,7 +782,11 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               <button className="btn-primary" type="submit" disabled={isLoggingIn}>
                 {isLoggingIn ? 'Signing in...' : 'Sign In'}
               </button>
-              <button className="btn-secondary" type="button" onClick={() => setShowAuthModal(false)}>
+              <button
+                className="btn-secondary"
+                type="button"
+                onClick={() => setShowAuthModal(false)}
+              >
                 Cancel
               </button>
             </div>
@@ -788,13 +806,18 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
             <>
               {/* Job Card */}
               <div className="card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
                   <div className="status-badge status-detected">
                     <CheckCircle size={12} />
                     <span>Job Posting Detected ({detection.confidence}%)</span>
                   </div>
                   {isFromDb && (
-                    <div className="status-badge status-db" title="Served instantly from database cache">
+                    <div
+                      className="status-badge status-db"
+                      title="Served instantly from database cache"
+                    >
                       <Database size={11} />
                       <span>From DB Cache</span>
                     </div>
@@ -832,7 +855,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                   <button className="btn-secondary" onClick={handleCopyMarkdown}>
                     <Copy size={13} /> Copy Markdown
                   </button>
-                  {job.applyUrl && (
+                  {job.applyUrl && isSafeHttpUrl(job.applyUrl) && (
                     <a
                       href={job.applyUrl}
                       target="_blank"
@@ -852,7 +875,17 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                   <div className="score-display-wrapper">
                     <div>
                       <div className="skills-label">Candidate Match Score</div>
-                      <div className="score-num" style={{ color: ranking.score >= 0.75 ? '#34d399' : ranking.score >= 0.5 ? '#818cf8' : '#f87171' }}>
+                      <div
+                        className="score-num"
+                        style={{
+                          color:
+                            ranking.score >= 0.75
+                              ? '#34d399'
+                              : ranking.score >= 0.5
+                                ? '#818cf8'
+                                : '#f87171',
+                        }}
+                      >
                         {Math.round(ranking.score * 100)}%
                       </div>
                     </div>
@@ -904,9 +937,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       </button>
 
                       {showReport && (
-                        <div className="markdown-report-container">
-                          {ranking.reportMarkdown}
-                        </div>
+                        <div className="markdown-report-container">{ranking.reportMarkdown}</div>
                       )}
                     </div>
                   )}
@@ -930,7 +961,13 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
 
                   {/* Feedback on Ranking */}
                   {feedbackEnabled && (
-                    <div style={{ marginTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '12px' }}>
+                    <div
+                      style={{
+                        marginTop: '14px',
+                        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                        paddingTop: '12px',
+                      }}
+                    >
                       <div className="skills-label" style={{ marginBottom: '6px' }}>
                         Feedback & Preference Updates
                       </div>
@@ -942,14 +979,27 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         onChange={(e) => setFeedbackText(e.target.value)}
                         style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
                       />
-                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer', margin: '4px 0 8px 0', textAlign: 'left' }}>
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '6px',
+                          fontSize: '11px',
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer',
+                          margin: '4px 0 8px 0',
+                          textAlign: 'left',
+                        }}
+                      >
                         <input
                           type="checkbox"
                           checked={includeDomForFeedback}
                           onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
                           style={{ marginTop: '2px', cursor: 'pointer' }}
                         />
-                        <span>Capture page contents for developer reference (uncheck to keep private).</span>
+                        <span>
+                          Capture page contents for developer reference (uncheck to keep private).
+                        </span>
                       </label>
                       <button
                         className="btn-secondary"
@@ -990,25 +1040,47 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         lineHeight: 1.4,
                       }}
                     >
-                      Daily AI ranking quota reached. Evaluations will resume tomorrow{getQuotaRemainingText(quotaResetAt)}.
+                      Daily AI ranking quota reached. Evaluations will resume tomorrow
+                      {getQuotaRemainingText(quotaResetAt)}.
                     </p>
                   )}
                 </div>
               )}
             </>
+          ) : isProfile && profileDetection ? (
+            <OutreachProfileCard
+              tabId={activeTabId}
+              profileDetection={profileDetection}
+              resolved={tabState?.outreachResolve ?? null}
+              outreachError={tabState?.outreachError ?? null}
+              onSyncTabState={syncTabState}
+              onShowToast={showToast}
+            />
           ) : (
             /* Non-Job View */
             <div className="card" style={{ textAlign: 'center', padding: '24px 16px' }}>
-              <div className="status-badge status-unsupported" style={{ margin: '0 auto 10px auto' }}>
+              <div
+                className="status-badge status-unsupported"
+                style={{ margin: '0 auto 10px auto' }}
+              >
                 <AlertTriangle size={13} />
                 <span>No Job Detected</span>
               </div>
-              <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: feedbackEnabled ? '14px' : '0' }}>
-                Navigate to a job posting on LinkedIn, Greenhouse, Lever, Ashby, or company career pages to inspect candidate matching.
+              <p
+                style={{
+                  color: 'var(--text-muted)',
+                  fontSize: '12px',
+                  marginBottom: feedbackEnabled ? '14px' : '0',
+                }}
+              >
+                Navigate to a job posting on LinkedIn, Greenhouse, Lever, Ashby, or company career
+                pages to inspect candidate matching.
               </p>
 
               {feedbackEnabled && (
-                <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '14px' }}>
+                <div
+                  style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '14px' }}
+                >
                   <p style={{ fontSize: '12px', fontWeight: 600, marginBottom: '8px' }}>
                     Is this actually a job posting?
                   </p>
@@ -1022,14 +1094,28 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
                     />
                   )}
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '11px', color: 'var(--text-muted)', cursor: 'pointer', margin: '8px auto 12px auto', maxWidth: '280px', textAlign: 'left' }}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '6px',
+                      fontSize: '11px',
+                      color: 'var(--text-muted)',
+                      cursor: 'pointer',
+                      margin: '8px auto 12px auto',
+                      maxWidth: '280px',
+                      textAlign: 'left',
+                    }}
+                  >
                     <input
                       type="checkbox"
                       checked={includeDomForMissed}
                       onChange={(e) => setIncludeDomForMissed(e.target.checked)}
                       style={{ marginTop: '2px', cursor: 'pointer' }}
                     />
-                    <span>Capture page contents for developer reference (uncheck to keep private).</span>
+                    <span>
+                      Capture page contents for developer reference (uncheck to keep private).
+                    </span>
                   </label>
                   <div className="btn-group-row" style={{ justifyContent: 'center' }}>
                     <button
@@ -1041,10 +1127,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
                     </button>
                     {!showMissedJobNote && (
-                      <button
-                        className="btn-secondary"
-                        onClick={() => setShowMissedJobNote(true)}
-                      >
+                      <button className="btn-secondary" onClick={() => setShowMissedJobNote(true)}>
                         Add Note
                       </button>
                     )}

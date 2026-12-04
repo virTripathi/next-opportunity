@@ -52,7 +52,12 @@ export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) 
   );
 };
 
-export const DialogHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className = '', style, children, ...props }) => (
+export const DialogHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
+  className = '',
+  style,
+  children,
+  ...props
+}) => (
   <div
     className={`ui-dialog-header ${className}`}
     style={{
@@ -70,37 +75,75 @@ export const DialogHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ c
   </div>
 );
 
-export const DialogTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({ className = '', style, children, ...props }) => (
+export const DialogTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
+  className = '',
+  style,
+  children,
+  ...props
+}) => (
   <h2
     className={`ui-dialog-title ${className}`}
-    style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main, #000000)', margin: 0, ...style }}
+    style={{
+      fontSize: '1.25rem',
+      fontWeight: 700,
+      color: 'var(--text-main, #000000)',
+      margin: 0,
+      ...style,
+    }}
     {...props}
   >
     {children}
   </h2>
 );
 
-export const DialogDescription: React.FC<React.HTMLAttributes<HTMLParagraphElement>> = ({ className = '', style, children, ...props }) => (
+export const DialogDescription: React.FC<React.HTMLAttributes<HTMLParagraphElement>> = ({
+  className = '',
+  style,
+  children,
+  ...props
+}) => (
   <p
     className={`ui-dialog-description ${className}`}
-    style={{ fontSize: '0.85rem', color: 'var(--text-dim, #6b7280)', marginTop: '0.25rem', margin: 0, ...style }}
+    style={{
+      fontSize: '0.85rem',
+      color: 'var(--text-dim, #6b7280)',
+      marginTop: '0.25rem',
+      margin: 0,
+      ...style,
+    }}
     {...props}
   >
     {children}
   </p>
 );
 
-export const DialogContent: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className = '', style, children, ...props }) => (
+export const DialogContent: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
+  className = '',
+  style,
+  children,
+  ...props
+}) => (
   <div
     className={`ui-dialog-body ${className}`}
-    style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem', ...style }}
+    style={{
+      padding: '1.5rem',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '1.25rem',
+      ...style,
+    }}
     {...props}
   >
     {children}
   </div>
 );
 
-export const DialogFooter: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className = '', style, children, ...props }) => (
+export const DialogFooter: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
+  className = '',
+  style,
+  children,
+  ...props
+}) => (
   <div
     className={`ui-dialog-footer ${className}`}
     style={{
