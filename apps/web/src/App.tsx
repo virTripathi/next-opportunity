@@ -343,7 +343,7 @@ export const MainAppContent: React.FC = () => {
 
             <span>Next-Opportunity v0.2.0</span>
             <a
-              href="http://127.0.0.1:3000/docs"
+              href={`${(import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')}/docs`}
               target="_blank"
               rel="noopener noreferrer"
               style={{

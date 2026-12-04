@@ -11,6 +11,8 @@ import {
   UpdateOutreachTargetRequest,
 } from '@next-opportunity/shared-types';
 
+import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY } from '../utils/config';
+
 export type TabPipelineStatus =
   | 'idle'
   | 'detecting'
@@ -35,9 +37,6 @@ export interface TabSessionState {
   quotaExceeded?: boolean;
   quotaResetAt?: string | null;
 }
-
-const DEFAULT_API_URL = 'http://localhost:3000';
-const DEFAULT_EXTENSION_KEY = 'dev-extension-key-32chars-min-security!';
 
 async function getExtensionHeaders(
   extraHeaders: Record<string, string> = {},

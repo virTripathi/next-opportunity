@@ -100,6 +100,19 @@ function isAllowedRedirectUrl(targetUrl: string): boolean {
         return true;
       }
     }
+    const corsOrigins = (process.env.CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const origin of corsOrigins) {
+      try {
+        if (parsed.origin === new URL(origin).origin) {
+          return true;
+        }
+      } catch {
+        // Ignore malformed entry
+      }
+    }
     return false;
   } catch {
     return false;
@@ -348,7 +361,7 @@ export class DocumentsController {
           returnUrl = String(referer);
         }
       } else {
-        returnUrl = 'http://localhost:5174';
+        returnUrl = process.env.FRONTEND_URL || 'http://localhost:5174';
       }
     }
 

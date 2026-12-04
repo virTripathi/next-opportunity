@@ -20,7 +20,7 @@ import type {
   UpdateOutreachTargetRequest,
 } from '@next-opportunity/shared-types';
 
-const API_BASE = '';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 class ApiClient {
   private token: string | null = null;

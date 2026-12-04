@@ -34,21 +34,47 @@ async function bootstrap() {
   );
   app.use(cookieParser());
 
+  // Trust reverse proxy headers (Render/Vercel/Cloudflare) for rate limiting & secure cookies
+  const expressApp = app.getHttpAdapter().getInstance();
+  if (typeof expressApp?.set === 'function') {
+    expressApp.set('trust proxy', 1);
+  }
+
+  const configService = app.get(ConfigService<AppConfig, true>);
+
   // OWASP A05: Controlled CORS
-  const allowedOrigins = [
+  const allowedOrigins = new Set<string>([
     'http://localhost:5173',
     'http://127.0.0.1:5173',
     'http://localhost:5174',
     'http://127.0.0.1:5174',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
-  ];
+  ]);
+
+  const frontendUrl = configService.get('FRONTEND_URL', { infer: true });
+  if (frontendUrl) {
+    try {
+      allowedOrigins.add(new URL(frontendUrl).origin);
+    } catch {
+      allowedOrigins.add(frontendUrl.replace(/\/+$/, ''));
+    }
+  }
+
+  const corsOrigins = configService.get('CORS_ORIGINS', { infer: true }) ?? [];
+  for (const origin of corsOrigins) {
+    try {
+      allowedOrigins.add(new URL(origin).origin);
+    } catch {
+      allowedOrigins.add(origin.replace(/\/+$/, ''));
+    }
+  }
 
   app.enableCors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. mobile apps, curl, extension service workers)
       if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin) || origin.startsWith('chrome-extension://')) {
+      if (allowedOrigins.has(origin) || origin.startsWith('chrome-extension://')) {
         return callback(null, true);
       }
       return callback(new Error(`Origin ${origin} not allowed by CORS policy`), false);
@@ -58,7 +84,6 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization', 'x-trace-id', 'x-extension-key'],
   });
 
-  const configService = app.get(ConfigService<AppConfig, true>);
   const host = configService.get('HOST', { infer: true });
   const port = configService.get('PORT', { infer: true });
   const logLevel = configService.get('LOG_LEVEL', { infer: true });

@@ -36,17 +36,41 @@ export const AppConfigSchema = z
     JWT_ACCESS_EXPIRATION: z.string().default('15m'),
     REFRESH_TOKEN_EXPIRATION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
 
+    // CORS & Frontend origin
+    FRONTEND_URL: z.string().optional(),
+    CORS_ORIGINS: z
+      .string()
+      .optional()
+      .transform((val) =>
+        val
+          ? val
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
+      ),
+
     // Storage & Google Drive
     DEFAULT_STORAGE_PROVIDER: z.enum(['google_drive', 'local']).default('google_drive'),
     GOOGLE_CLIENT_ID: z.string().optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     GOOGLE_REDIRECT_URI: z.string().default('http://127.0.0.1:3000/documents/google/callback'),
 
-    // Database
+    // Database (PostgreSQL / Supabase)
     DATABASE_URL: z
       .string()
       .min(1, 'DATABASE_URL is required')
-      .startsWith('file:', 'DATABASE_URL must be a SQLite file path (file:...)'),
+      .refine(
+        (val) => val.startsWith('postgresql://') || val.startsWith('postgres://'),
+        'DATABASE_URL must be a PostgreSQL connection string (postgresql:// or postgres://)',
+      ),
+    DIRECT_URL: z
+      .string()
+      .optional()
+      .refine(
+        (val) => !val || val.startsWith('postgresql://') || val.startsWith('postgres://'),
+        'DIRECT_URL must be a PostgreSQL connection string (postgresql:// or postgres://)',
+      ),
 
     // Job sources
     ENABLED_JOB_SOURCES: z
@@ -111,7 +135,14 @@ export const AppConfigSchema = z
     OUTREACH_EVENING_MINUTE: z.coerce.number().int().min(0).max(59).default(0),
     OUTREACH_TIMEZONE: z
       .string()
-      .default(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'),
+      .default(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+      .transform((val) => {
+        const normalized = val.trim();
+        if (normalized.toUpperCase() === 'IST') {
+          return 'Asia/Kolkata';
+        }
+        return normalized;
+      }),
     OUTREACH_DAILY_BATCH_LIMIT: z.coerce.number().int().min(1).max(50).default(15),
   })
   .superRefine((data, ctx) => {

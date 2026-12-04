@@ -29,8 +29,7 @@ import {
 import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 import { OutreachProfileCard } from './OutreachProfileCard';
-
-const DEFAULT_API_URL = 'http://localhost:3000';
+import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY } from '../utils/config';
 
 export const SidePanel: React.FC = () => {
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
@@ -408,7 +407,7 @@ export const SidePanel: React.FC = () => {
 
     try {
       const stored = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local ? await chrome.storage.local.get(['extensionApiKey']) : {};
-      const extensionKey = stored?.extensionApiKey || 'dev-extension-key-32chars-min-security!';
+      const extensionKey = stored?.extensionApiKey || DEFAULT_EXTENSION_KEY;
 
       const res = await fetch(`${apiUrl.replace(/\/$/, '')}/auth/login`, {
         method: 'POST',

@@ -28,8 +28,7 @@ import {
   ExtensionIngestResponse,
 } from '@next-opportunity/shared-types';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
-
-const DEFAULT_API_URL = 'http://localhost:3000';
+import { DEFAULT_API_URL } from '../utils/config';
 
 export const Popup: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -575,7 +574,7 @@ ${j?.description || 'No description extracted.'}
               type="text"
               value={apiUrl}
               onChange={(e) => setApiUrl(e.target.value)}
-              placeholder="http://localhost:3000"
+              placeholder={DEFAULT_API_URL}
             />
           </div>
 

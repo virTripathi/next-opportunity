@@ -162,4 +162,21 @@ describe('SearchService (with Funnel)', () => {
       expect.any(Number),
     );
   });
+
+  it('should scope preferences to userId when provided without explicit preferencesId', async () => {
+    const userPrefs = { ...mockPreferences, id: 'pref-user-2', userId: 'user-2' };
+    mockPrefsRepo.findOrCreateForUser = jest.fn().mockResolvedValue(userPrefs);
+
+    await searchService.runSearch(undefined, 'user-2');
+
+    expect(mockPrefsRepo.findOrCreateForUser).toHaveBeenCalledWith('user-2');
+    expect(mockPrefsRepo.findOrCreateDefault).not.toHaveBeenCalled();
+    expect(mockQueue.enqueue).toHaveBeenCalledWith(
+      'db-job-101',
+      'pref-user-2',
+      undefined,
+      'user-2',
+      expect.any(Number),
+    );
+  });
 });

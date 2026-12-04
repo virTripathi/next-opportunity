@@ -6,7 +6,7 @@ describe('Configuration', () => {
     HOST: '127.0.0.1',
     PORT: '3000',
     LOG_LEVEL: 'log',
-    DATABASE_URL: 'file:./data/test.db',
+    DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/next_opportunity',
     ENABLED_JOB_SOURCES: 'arbeitnow',
     MAX_CONCURRENT_SOURCES: '3',
     SOURCE_REQUEST_TIMEOUT_MS: '15000',
@@ -27,7 +27,7 @@ describe('Configuration', () => {
     });
 
     it('should apply defaults for missing optional fields', () => {
-      const minimalEnv = { DATABASE_URL: 'file:./test.db' };
+      const minimalEnv = { DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test' };
       const result = AppConfigSchema.safeParse(minimalEnv);
       expect(result.success).toBe(true);
       if (result.success) {
@@ -48,12 +48,46 @@ describe('Configuration', () => {
       }
     });
 
-    it('should reject non-file DATABASE_URL', () => {
+    it('should reject non-postgresql DATABASE_URL', () => {
       const result = AppConfigSchema.safeParse({
         ...validEnv,
-        DATABASE_URL: 'postgresql://user:pass@host/db',
+        DATABASE_URL: 'file:./data/test.db',
       });
       expect(result.success).toBe(false);
+    });
+
+    it('should accept postgres:// DATABASE_URL and DIRECT_URL', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        DATABASE_URL: 'postgres://user:pass@pooler.supabase.com:6543/postgres?pgbouncer=true',
+        DIRECT_URL: 'postgresql://user:pass@pooler.supabase.com:5432/postgres',
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it('should normalize IST outreach timezone to Asia/Kolkata', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        OUTREACH_TIMEZONE: 'ist',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.OUTREACH_TIMEZONE).toBe('Asia/Kolkata');
+      }
+    });
+
+    it('should parse CORS_ORIGINS comma-separated list', () => {
+      const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        CORS_ORIGINS: 'https://app.vercel.app, https://preview.vercel.app ',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.CORS_ORIGINS).toEqual([
+          'https://app.vercel.app',
+          'https://preview.vercel.app',
+        ]);
+      }
     });
 
     it('should reject invalid NODE_ENV', () => {
@@ -145,7 +179,7 @@ describe('Configuration', () => {
     });
 
     it('should throw with descriptive message on invalid config', () => {
-      process.env = { DATABASE_URL: 'postgresql://invalid' };
+      process.env = { DATABASE_URL: 'mysql://invalid' };
       expect(() => configuration()).toThrow('Configuration validation failed');
     });
 
@@ -153,7 +187,9 @@ describe('Configuration', () => {
       process.env = { ...validEnv };
       const config = configuration();
       expect(config.PORT).toBe(3000);
-      expect(config.DATABASE_URL).toBe('file:./data/test.db');
+      expect(config.DATABASE_URL).toBe(
+        'postgresql://postgres:postgres@localhost:5432/next_opportunity',
+      );
     });
   });
 });

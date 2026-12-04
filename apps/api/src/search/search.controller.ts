@@ -69,9 +69,9 @@ export class SearchController {
     type: SearchRunSummaryDto,
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
-  async runSearch(@Body() body: RunSearchDto = {}) {
+  async runSearch(@CurrentUser('id') userId: string, @Body() body: RunSearchDto = {}) {
     this.logger.log('Search run requested');
-    return this.searchService.runSearch(body.preferencesId);
+    return this.searchService.runSearch(body.preferencesId, userId);
   }
 
   /**

@@ -45,10 +45,12 @@ export class SearchService {
    * Run a search using the current default preferences.
    * Returns a summary with discovered, new, duplicate, and failed-source counts.
    */
-  async runSearch(preferencesId?: string): Promise<SearchRunSummary> {
+  async runSearch(preferencesId?: string, userId?: string): Promise<SearchRunSummary> {
     const preferences = preferencesId
       ? await this.preferencesRepository.findById(preferencesId)
-      : await this.preferencesRepository.findOrCreateDefault();
+      : userId && this.preferencesRepository.findOrCreateForUser
+        ? await this.preferencesRepository.findOrCreateForUser(userId)
+        : await this.preferencesRepository.findOrCreateDefault();
 
     if (!preferences) {
       throw new Error(`Preferences not found: ${preferencesId}`);

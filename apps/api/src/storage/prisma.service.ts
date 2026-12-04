@@ -11,13 +11,17 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   async onModuleInit(): Promise<void> {
     await this.$connect();
-    try {
-      await this.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
-      await this.$queryRawUnsafe('PRAGMA foreign_keys = ON;');
-      await this.$queryRawUnsafe('PRAGMA busy_timeout = 5000;');
-      this.logger.log('Database connection established with WAL mode and foreign keys enabled');
-    } catch (err: unknown) {
-      this.logger.warn(`Failed to configure SQLite PRAGMAs: ${(err as Error).message}`);
+    if (process.env.DATABASE_URL?.startsWith('file:')) {
+      try {
+        await this.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
+        await this.$queryRawUnsafe('PRAGMA foreign_keys = ON;');
+        await this.$queryRawUnsafe('PRAGMA busy_timeout = 5000;');
+        this.logger.log('SQLite connection established with WAL mode and foreign keys enabled');
+      } catch (err: unknown) {
+        this.logger.warn(`Failed to configure SQLite PRAGMAs: ${(err as Error).message}`);
+      }
+    } else {
+      this.logger.log('Database connection established');
     }
   }
 
