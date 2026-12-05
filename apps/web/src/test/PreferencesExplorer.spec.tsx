@@ -108,4 +108,41 @@ describe('PreferencesExplorer (Configurable Ranking Weights)', () => {
       expect(api.updateProfile).toHaveBeenCalled();
     });
   });
+
+  it('uses accessible heading hierarchy, slider labels, and avoids synthetic Competitive Compensation fallback', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([
+      {
+        id: 'score-1',
+        jobId: 'job-1',
+        score: 0.8,
+        explanation: 'Good match',
+        matchedSkills: [],
+        missingSkills: [],
+        job: {
+          id: 'job-1',
+          title: 'Backend Engineer',
+          company: 'Acme',
+          location: 'Remote',
+          rawSalary: null,
+        },
+      } as any,
+    ]);
+
+    render(
+      <LanguageProvider>
+        <PreferencesExplorer
+          savedJobIds={['job-1']}
+          onToggleSaveJob={mockToggleSave}
+          onOpenJobDetail={mockOpenDetail}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText('Backend Engineer')).toBeInTheDocument();
+    expect(screen.queryByText('Competitive Compensation')).not.toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /Experience & Seniority/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: /Professional Identity/i }),
+    ).toBeInTheDocument();
+  });
 });

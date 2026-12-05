@@ -34,7 +34,7 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
   onRefreshProfile,
 }) => {
   const [activeFileName, setActiveFileName] = useState<string>(() => {
-    return (userProfile as any)?.documents?.[0]?.originalName || 'Primary_Resume.pdf';
+    return (userProfile as any)?.documents?.[0]?.originalName || 'No resume file uploaded';
   });
   const [rankedJobs, setRankedJobs] = useState<RankedJobRecord[]>([]);
   const [selectedTargetJobId, setSelectedTargetJobId] = useState<string>('');
@@ -55,6 +55,14 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
   // Title editing state
   const [newTitleName, setNewTitleName] = useState('');
   const [isAddingTitle, setIsAddingTitle] = useState(false);
+
+  useEffect(() => {
+    const doc = (userProfile as any)?.documents?.[0];
+    const profileFileName = doc?.fileName || doc?.title || (userProfile as any)?.resumeFileName;
+    if (profileFileName) {
+      setActiveFileName(profileFileName);
+    }
+  }, [userProfile]);
 
   useEffect(() => {
     api
@@ -255,6 +263,8 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
             <span>{errorMsg}</span>
           </div>
           <button
+            type="button"
+            aria-label="Dismiss error"
             onClick={() => setErrorMsg(null)}
             style={{
               background: 'none',
@@ -299,7 +309,7 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>{activeFileName}</h3>
+                <h2 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>{activeFileName}</h2>
                 <Badge variant={skills.length > 0 ? 'green' : 'subtle'}>
                   {skills.length > 0 ? 'Parsed & Verified' : 'Awaiting Document Upload'}
                 </Badge>
@@ -395,6 +405,7 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
               >
                 <input
                   type="text"
+                  aria-label="New skill name"
                   placeholder="Skill name (e.g. Go, Kubernetes)"
                   value={newSkillName}
                   onChange={(e) => setNewSkillName(e.target.value)}
@@ -411,6 +422,7 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                 />
                 <input
                   type="number"
+                  aria-label="Years of experience"
                   min="1"
                   max="40"
                   value={newSkillYears}
@@ -541,6 +553,7 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
               >
                 <input
                   type="text"
+                  aria-label="New target title"
                   placeholder="Target title (e.g. Staff Backend Engineer)"
                   value={newTitleName}
                   onChange={(e) => setNewTitleName(e.target.value)}
@@ -631,9 +644,9 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
           }}
         >
           <div>
-            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0 }}>
+            <h2 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0 }}>
               Live Opportunity Alignment & Pitch Generator
-            </h3>
+            </h2>
             <p
               style={{
                 fontSize: '0.82rem',
@@ -650,6 +663,7 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
           {rankedJobs.length > 0 && (
             <div style={{ minWidth: 280 }}>
               <select
+                aria-label="Select ranked opportunity"
                 value={selectedTargetJobId}
                 onChange={(e) => {
                   setSelectedTargetJobId(e.target.value);
@@ -729,8 +743,20 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
                   >
                     {Math.round(selectedRankedJob.score * 100)}%
                   </span>
-                  <Badge variant={selectedRankedJob.score >= 0.75 ? 'green' : 'subtle'}>
-                    {selectedRankedJob.score >= 0.75 ? 'Strong Match' : 'Moderate Match'}
+                  <Badge
+                    variant={
+                      selectedRankedJob.verdict === 'SKIP' || selectedRankedJob.score < 0.5
+                        ? 'red'
+                        : selectedRankedJob.score >= 0.75
+                          ? 'green'
+                          : 'subtle'
+                    }
+                  >
+                    {selectedRankedJob.verdict === 'SKIP' || selectedRankedJob.score < 0.5
+                      ? 'Low Match (Skip)'
+                      : selectedRankedJob.score >= 0.75
+                        ? 'Strong Match'
+                        : 'Moderate Match'}
                   </Badge>
                 </div>
               </div>

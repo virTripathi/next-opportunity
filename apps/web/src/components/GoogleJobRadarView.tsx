@@ -146,33 +146,20 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     const job = rankedJob.job;
     const modalJob = {
       id: rankedJob.jobId,
-      title: cleanTypography(job?.title || 'Engineering Role'),
-      company: cleanTypography(job?.company || 'Technology Company'),
-      location: cleanTypography(job?.location || 'Remote'),
-      salary: '$130,000 - $185,000',
-      salaryMin: 130000,
-      salaryMax: 185000,
-      workMode: (job?.workMode as any) || 'remote',
-      workModeLabel: job?.workMode ? job.workMode.toUpperCase() : 'REMOTE',
-      seniority: job?.seniority || 'Senior',
+      title: cleanTypography(job?.title || 'Untitled Role'),
+      company: cleanTypography(job?.company || 'Unknown Company'),
+      location: cleanTypography(job?.location || 'Location not specified'),
+      salary: job?.rawSalary || undefined,
+      salaryRange: job?.rawSalary || undefined,
+      workMode: (job?.workMode as any) || undefined,
+      workModeLabel: job?.workMode ? job.workMode.toUpperCase() : undefined,
+      seniority: job?.seniority || undefined,
       matchScore: Math.round(rankedJob.score * 100),
-      aiRecommendation: cleanTypography(
-        rankedJob.explanation || 'Strong overall fit for candidate profile.',
-      ),
+      matchExplanation: cleanTypography(rankedJob.explanation || ''),
       matchedSkills: rankedJob.matchedSkills || [],
       missingSkills: rankedJob.missingSkills || [],
       description: cleanTypography(job?.description || 'No detailed description available.'),
-      responsibilities: [
-        'Design, build, and optimize core distributed backend services.',
-        'Collaborate with product and platform engineers to deliver high-reliability features.',
-        'Participate in architecture reviews and mentor junior engineering talent.',
-      ],
       requirements: (rankedJob.matchedSkills || []).concat(rankedJob.missingSkills || []),
-      benefits: [
-        'Comprehensive health, dental, and vision insurance.',
-        'Flexible remote-first working arrangements.',
-        'Generous professional learning and conference stipend.',
-      ],
       logoBg: '#7c3aed',
       logoInitial: (job?.company || 'T').charAt(0).toUpperCase(),
       postedTimeAgo: 'Recently',
@@ -246,7 +233,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               margin: '0 auto',
             }}
           >
-            Local-first AI Job Search & Ranking • Ingests provider APIs with zero data leakage
+            Job Discovery &amp; Multi-Stage Ranking
           </p>
         </div>
 
@@ -271,6 +258,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             />
             <input
               type="text"
+              aria-label="Search job titles, skills, or keywords"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleTriggerSearch()}
@@ -288,6 +276,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             {searchQuery && (
               <button
                 type="button"
+                aria-label="Clear search query"
                 onClick={() => setSearchQuery('')}
                 style={{
                   background: 'transparent',

@@ -32,5 +32,8 @@ describe('AuthPage edition copy & scope discipline', () => {
       screen.queryByText(/Local-first zero-leakage job discovery platform/i),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/stored strictly on your local machine/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Show password/i })).toBeInTheDocument();
   });
 });

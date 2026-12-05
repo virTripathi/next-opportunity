@@ -164,19 +164,24 @@ export const DocumentExtractionResultSchema = z.object({
 export type DocumentExtractionResult = z.infer<typeof DocumentExtractionResultSchema>;
 
 export interface ApplyExtractionRequest {
-  approvedSkills?: ExtractedSkill[];
-  approvedTitles?: string[];
-  approvedSeniority?: Seniority[];
-  approvedWorkModes?: WorkMode[];
+  selectedSkills: Array<{ name: string; years?: number }>;
+  selectedTitles?: string[];
+  selectedSeniority?: Seniority[];
+  selectedWorkModes?: WorkMode[];
   headline?: string;
   bioSummary?: string;
-  syncPreferences?: boolean;
+  updateHeadlineAndBio?: boolean;
+  experiences?: ExtractedExperience[];
+  importExperiences?: boolean;
+  syncSearchPreferences?: boolean;
 }
 
 export interface ApplyExtractionResponse {
-  appliedSkillsCount: number;
-  appliedTitlesCount: number;
-  preferencesSynced: boolean;
+  status: string;
+  message: string;
+  skillsAddedCount: number;
+  skillsUpdatedCount: number;
+  preferencesSynchronized: boolean;
   profile: CandidateProfile;
 }
 

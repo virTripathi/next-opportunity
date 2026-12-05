@@ -1,11 +1,15 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
 import type { CandidateProfile, CandidateExperience } from '@next-opportunity/shared-types';
 import { PrismaService } from '../storage/prisma.service';
+import { PreferencesService } from '../preferences/preferences.service';
 import { CreateExperienceDto, UpdateExperienceDto, UpsertProfileDto } from './dto/profile.dto';
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly preferencesService?: PreferencesService,
+  ) {}
 
   /**
    * Retrieves profile by ID or returns the default candidate profile.
@@ -78,24 +82,66 @@ export class ProfileService {
     if (!userId) {
       throw new UnauthorizedException('Authenticated user ID is required');
     }
-    const data = {
-      name: dto.name,
-      headline: dto.headline,
-      bio: dto.bio,
-      openToRelocation: dto.openToRelocation,
-      relocationLocations: JSON.stringify(dto.relocationLocations),
-      needsVisaSponsorship: dto.needsVisaSponsorship,
-      citizenship: dto.citizenship,
-      targetWorkTypes: JSON.stringify(dto.targetWorkTypes),
-      targetWorkModes: JSON.stringify(dto.targetWorkModes),
-      targetSeniority: JSON.stringify(dto.targetSeniority),
-      targetLocations: JSON.stringify(dto.targetLocations),
-      targetTitles: JSON.stringify(dto.targetTitles),
-      skills: JSON.stringify(dto.skills),
-      excludedCompanies: JSON.stringify(dto.excludedCompanies),
-      excludedKeywords: JSON.stringify(dto.excludedKeywords),
+    const createData = {
+      name: dto.name ?? 'Candidate',
+      headline: dto.headline ?? null,
+      bio: dto.bio ?? null,
+      openToRelocation: dto.openToRelocation ?? false,
+      relocationLocations: JSON.stringify(dto.relocationLocations ?? []),
+      needsVisaSponsorship: dto.needsVisaSponsorship ?? false,
+      citizenship: dto.citizenship ?? null,
+      targetWorkTypes: JSON.stringify(dto.targetWorkTypes ?? ['full_time']),
+      targetWorkModes: JSON.stringify(dto.targetWorkModes ?? ['remote']),
+      targetSeniority: JSON.stringify(dto.targetSeniority ?? ['senior']),
+      targetLocations: JSON.stringify(dto.targetLocations ?? []),
+      targetTitles: JSON.stringify(dto.targetTitles ?? []),
+      skills: JSON.stringify(dto.skills ?? []),
+      excludedCompanies: JSON.stringify(dto.excludedCompanies ?? []),
+      excludedKeywords: JSON.stringify(dto.excludedKeywords ?? []),
       currentCompensation: dto.currentCompensation ?? null,
       targetCompensation: dto.targetCompensation ?? null,
+    };
+
+    const updateData: Record<string, unknown> = {
+      ...(dto.name !== undefined && { name: dto.name }),
+      ...(dto.headline !== undefined && { headline: dto.headline }),
+      ...(dto.bio !== undefined && { bio: dto.bio }),
+      ...(dto.openToRelocation !== undefined && { openToRelocation: dto.openToRelocation }),
+      ...(dto.relocationLocations !== undefined && {
+        relocationLocations: JSON.stringify(dto.relocationLocations),
+      }),
+      ...(dto.needsVisaSponsorship !== undefined && {
+        needsVisaSponsorship: dto.needsVisaSponsorship,
+      }),
+      ...(dto.citizenship !== undefined && { citizenship: dto.citizenship }),
+      ...(dto.targetWorkTypes !== undefined && {
+        targetWorkTypes: JSON.stringify(dto.targetWorkTypes),
+      }),
+      ...(dto.targetWorkModes !== undefined && {
+        targetWorkModes: JSON.stringify(dto.targetWorkModes),
+      }),
+      ...(dto.targetSeniority !== undefined && {
+        targetSeniority: JSON.stringify(dto.targetSeniority),
+      }),
+      ...(dto.targetLocations !== undefined && {
+        targetLocations: JSON.stringify(dto.targetLocations),
+      }),
+      ...(dto.targetTitles !== undefined && {
+        targetTitles: JSON.stringify(dto.targetTitles),
+      }),
+      ...(dto.skills !== undefined && { skills: JSON.stringify(dto.skills) }),
+      ...(dto.excludedCompanies !== undefined && {
+        excludedCompanies: JSON.stringify(dto.excludedCompanies),
+      }),
+      ...(dto.excludedKeywords !== undefined && {
+        excludedKeywords: JSON.stringify(dto.excludedKeywords),
+      }),
+      ...(dto.currentCompensation !== undefined && {
+        currentCompensation: dto.currentCompensation,
+      }),
+      ...(dto.targetCompensation !== undefined && {
+        targetCompensation: dto.targetCompensation,
+      }),
     };
 
     // Ensure parent User exists
@@ -116,9 +162,9 @@ export class ProfileService {
       where: { id: userId },
       create: {
         id: userId,
-        ...data,
+        ...createData,
       },
-      update: data,
+      update: updateData,
       include: {
         user: {
           select: {
@@ -133,6 +179,26 @@ export class ProfileService {
         },
       },
     });
+
+    if (this.preferencesService) {
+      const prefSync: Record<string, unknown> = {
+        ...(dto.skills !== undefined && {
+          skills: dto.skills.map((s) => s.name).filter(Boolean),
+        }),
+        ...(dto.targetTitles !== undefined && { targetTitles: dto.targetTitles }),
+        ...(dto.targetWorkModes !== undefined && { workModes: dto.targetWorkModes }),
+        ...(dto.targetSeniority !== undefined && { seniority: dto.targetSeniority }),
+        ...(dto.targetLocations !== undefined && { locations: dto.targetLocations }),
+        ...(dto.excludedCompanies !== undefined && {
+          excludedCompanies: dto.excludedCompanies,
+        }),
+        ...(dto.excludedKeywords !== undefined && { excludedKeywords: dto.excludedKeywords }),
+      };
+
+      if (Object.keys(prefSync).length > 0) {
+        await this.preferencesService.updateForUser(userId, prefSync);
+      }
+    }
 
     return this.deserializeProfile(profile);
   }

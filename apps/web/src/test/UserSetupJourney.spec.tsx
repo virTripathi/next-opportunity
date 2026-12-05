@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { UserSetupJourney } from '../components/UserSetupJourney';
+import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -48,5 +49,24 @@ describe('UserSetupJourney Component', () => {
     fireEvent.click(tsSkillBtn);
 
     expect(screen.getByText('TypeScript')).toBeInTheDocument();
+    expect(screen.queryByText(/Zero Cloud Leakage/i)).not.toBeInTheDocument();
+  });
+
+  it('syncs preferences when applying manual profile', async () => {
+    (api as any).updateProfile = vi.fn().mockResolvedValue({ id: 'user-1' });
+    render(<UserSetupJourney user={mockUser} onComplete={vi.fn()} />);
+
+    fireEvent.click(screen.getByText(/Manual Preferences/i));
+    fireEvent.click(screen.getByText('+TypeScript'));
+    fireEvent.click(screen.getByRole('button', { name: /Review & Continue/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Apply Profile & Go to Job Search/i }));
+
+    await waitFor(() => {
+      expect(api.updatePreferences).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skills: ['TypeScript'],
+        }),
+      );
+    });
   });
 });

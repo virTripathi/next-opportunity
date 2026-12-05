@@ -63,7 +63,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
     (userProfile?.targetSeniority?.[0] as any) || 'senior',
   );
   const [targetCompensation, setTargetCompensation] = useState<string>(
-    userProfile?.targetCompensation || '$140,000 - $180,000',
+    userProfile?.targetCompensation || '',
   );
   const [openToRelocation, setOpenToRelocation] = useState<boolean>(
     userProfile?.openToRelocation ?? false,
@@ -189,7 +189,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         location: cleanTypography(j?.location || 'Remote'),
         workMode: j?.workMode || 'remote',
         workModeLabel: j?.workMode ? j.workMode.toUpperCase() : 'REMOTE',
-        seniority: j?.seniority || 'Senior',
+        seniority: j?.seniority || undefined,
         matchScore: Math.round(rj.score * 100),
         matchExplanation: cleanTypography(rj.explanation || ''),
         matchedSkills: rj.matchedSkills || [],
@@ -199,7 +199,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
         salaryRange:
           (j as any)?.salaryMin && (j as any)?.salaryMax
             ? `$${Number((j as any).salaryMin).toLocaleString()} - $${Number((j as any).salaryMax).toLocaleString()}`
-            : 'Competitive Compensation',
+            : j?.rawSalary || 'Not specified',
       };
     });
 
@@ -261,6 +261,8 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
             <span>{errorMsg}</span>
           </div>
           <button
+            type="button"
+            aria-label="Dismiss error"
             onClick={() => setErrorMsg(null)}
             style={{
               background: 'none',
@@ -299,6 +301,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           >
             <div>
               <label
+                htmlFor="pref-full-name"
                 style={{
                   fontSize: '0.78rem',
                   fontWeight: 700,
@@ -310,6 +313,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 Full Name
               </label>
               <input
+                id="pref-full-name"
                 type="text"
                 value={candidateName}
                 onChange={(e) => setCandidateName(e.target.value)}
@@ -329,6 +333,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
             <div>
               <label
+                htmlFor="pref-headline"
                 style={{
                   fontSize: '0.78rem',
                   fontWeight: 700,
@@ -340,6 +345,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 Professional Headline
               </label>
               <input
+                id="pref-headline"
                 type="text"
                 value={candidateHeadline}
                 onChange={(e) => setCandidateHeadline(e.target.value)}
@@ -360,6 +366,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
 
           <div>
             <label
+              htmlFor="pref-bio"
               style={{
                 fontSize: '0.78rem',
                 fontWeight: 700,
@@ -371,6 +378,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
               Career Bio / Summary
             </label>
             <textarea
+              id="pref-bio"
               value={candidateBio}
               onChange={(e) => setCandidateBio(e.target.value)}
               placeholder="High-level overview of your background, architectural focus, and impact..."
@@ -638,6 +646,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
           <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label
+                htmlFor="pref-target-compensation"
                 style={{
                   fontSize: '0.78rem',
                   fontWeight: 700,
@@ -649,6 +658,7 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                 Target Compensation Range
               </label>
               <input
+                id="pref-target-compensation"
                 type="text"
                 value={targetCompensation}
                 onChange={(e) => setTargetCompensation(e.target.value)}
@@ -871,19 +881,21 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                       justifyContent: 'space-between',
                     }}
                   >
-                    <span
+                    <label
+                      htmlFor={`weight-slider-${item.id}`}
                       style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}
                     >
                       {item.label}
-                    </span>
+                    </label>
                     <span
                       style={{
                         fontWeight: 800,
                         fontSize: '0.88rem',
-                        color: item.color,
+                        color: 'var(--text-main)',
                         padding: '2px 8px',
                         borderRadius: 6,
                         backgroundColor: `${item.color}18`,
+                        border: `1px solid ${item.color}55`,
                       }}
                     >
                       {item.value}%
@@ -895,6 +907,8 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                   </p>
 
                   <input
+                    id={`weight-slider-${item.id}`}
+                    aria-label={item.label}
                     type="range"
                     min="0"
                     max="100"
@@ -982,11 +996,11 @@ export const PreferencesExplorer: React.FC<PreferencesExplorerProps> = ({
                     </Button>
                   </div>
 
-                  <h4
+                  <h3
                     style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 4, marginTop: 0 }}
                   >
                     {job.title}
-                  </h4>
+                  </h3>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)', marginBottom: 8 }}>
                     {job.company} • {job.location}
                   </div>

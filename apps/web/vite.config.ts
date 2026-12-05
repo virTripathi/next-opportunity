@@ -24,7 +24,10 @@ export default defineConfig({
       '/search': 'http://127.0.0.1:3000',
       '/jobs': 'http://127.0.0.1:3000',
       '/outreach': 'http://127.0.0.1:3000',
+      '/autofill': 'http://127.0.0.1:3000',
       '/health': 'http://127.0.0.1:3000',
+      '/docs': 'http://127.0.0.1:3000',
+      '/docs-json': 'http://127.0.0.1:3000',
     },
   },
   test: {

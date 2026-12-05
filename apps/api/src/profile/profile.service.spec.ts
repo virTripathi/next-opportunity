@@ -140,6 +140,53 @@ describe('ProfileService', () => {
       expect(updated.name).toBe('Alex Developer');
       expect(updated.targetWorkModes).toEqual(['remote', 'hybrid']);
     });
+
+    it('synchronizes search preferences when profile skills or target criteria are updated without wiping omitted fields', async () => {
+      const mockPreferencesService = {
+        updateForUser: jest.fn().mockResolvedValue({}),
+      };
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          ProfileService,
+          { provide: PrismaService, useValue: mockPrisma },
+          { provide: 'PreferencesServiceMock', useValue: mockPreferencesService },
+        ],
+      }).compile();
+      void module;
+
+      const syncedService = new (ProfileService as any)(mockPrisma, mockPreferencesService);
+
+      mockPrisma.userProfile.upsert.mockResolvedValue({
+        id: 'user-1',
+        name: 'Alex Developer',
+        openToRelocation: false,
+        relocationLocations: '[]',
+        needsVisaSponsorship: false,
+        targetWorkTypes: JSON.stringify(['full_time']),
+        targetWorkModes: JSON.stringify(['remote']),
+        targetSeniority: JSON.stringify(['senior']),
+        targetLocations: JSON.stringify(['Remote']),
+        targetTitles: JSON.stringify(['Backend Engineer']),
+        skills: JSON.stringify([{ name: 'TypeScript', years: 5 }]),
+        excludedCompanies: '[]',
+        excludedKeywords: '[]',
+        user: { email: 'alex@example.com', documents: [], experiences: [] },
+      });
+
+      await syncedService.upsertProfile('user-1', {
+        skills: [{ name: 'TypeScript', years: 5 }],
+      });
+
+      const upsertCall = mockPrisma.userProfile.upsert.mock.calls[0][0];
+      expect(upsertCall.update).not.toHaveProperty('name');
+      expect(upsertCall.update).not.toHaveProperty('targetTitles');
+      expect(upsertCall.update).toHaveProperty('skills');
+
+      expect(mockPreferencesService.updateForUser).toHaveBeenCalledWith('user-1', {
+        skills: ['TypeScript'],
+      });
+    });
   });
 
   describe('experiences', () => {

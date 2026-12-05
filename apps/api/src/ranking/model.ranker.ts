@@ -55,8 +55,12 @@ export class ModelRanker implements RankingProvider {
         temperature: 0.2,
       });
 
-      // Calibrate score with deterministic user weights to eliminate non-deterministic scoring drift
-      const finalScore = detResult.finalScore;
+      // Calibrate score with deterministic user weights while respecting semantic SKIP / low LLM rejections
+      const llmScore = Math.min(1.0, Math.max(0.0, payload.score));
+      const finalScore =
+        payload.verdict === 'SKIP' || llmScore < 0.5
+          ? Math.min(detResult.finalScore, llmScore, payload.verdict === 'SKIP' ? 0.35 : llmScore)
+          : detResult.finalScore;
 
       return {
         score: finalScore,

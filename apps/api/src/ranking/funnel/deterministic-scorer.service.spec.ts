@@ -104,4 +104,53 @@ describe('DeterministicScorerService', () => {
     expect(result.breakdown.appliedWeights.skills).toBe(0.25);
     expect(result.breakdown.appliedWeights.title).toBe(0.25);
   });
+
+  it('falls back to candidateContext skills and titles when preferences are empty and caps mismatched jobs below 0.40', () => {
+    const emptyPrefs: SearchPreferences<Date> = {
+      ...basePreferences,
+      targetTitles: [],
+      skills: [],
+      workModes: [],
+      seniority: [],
+    };
+    const mismatchJob: NormalizedJob = {
+      ...baseJob,
+      title: 'IT-Berater DATEV (m/w/d)',
+      description: 'Steuerkanzleien beraten und Prozesse digitalisieren.',
+      seniority: null,
+      workMode: 'remote',
+    };
+
+    const result = scorer.evaluate(mismatchJob, emptyPrefs, {
+      skillsWithYears: [
+        { name: 'TypeScript', years: 5 },
+        { name: 'NestJS', years: 4 },
+      ],
+      targetTitles: ['Senior Software Engineer'],
+    });
+
+    expect(result.breakdown.skillsScore).toBe(0);
+    expect(result.breakdown.titleScore).toBe(0);
+    expect(result.finalScore).toBeLessThanOrEqual(0.35);
+  });
+
+  it('does not award inflated score when both skills and targetTitles are empty', () => {
+    const emptyPrefs: SearchPreferences<Date> = {
+      ...basePreferences,
+      targetTitles: [],
+      skills: [],
+      workModes: [],
+      seniority: [],
+    };
+    const noReqJob: NormalizedJob = {
+      ...baseJob,
+      title: 'Industriekaufmann/-frau',
+      description: 'Rechnungswesen und ERP.',
+      seniority: null,
+      workMode: null,
+    };
+
+    const result = scorer.evaluate(noReqJob, emptyPrefs);
+    expect(result.finalScore).toBeLessThanOrEqual(0.35);
+  });
 });

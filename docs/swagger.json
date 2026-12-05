@@ -7547,10 +7547,7 @@
             "example": "₹40–50 LPA",
             "description": "Target compensation (gross CTC or international equivalent)"
           }
-        },
-        "required": [
-          "name"
-        ]
+        }
       },
       "ExperienceResponseDto": {
         "type": "object",

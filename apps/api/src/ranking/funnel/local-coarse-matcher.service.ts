@@ -68,7 +68,7 @@ export class LocalCoarseMatcher {
       }
     }
 
-    const skillScore = userSkills.length > 0 ? matchedSkills.length / userSkills.length : 0.5;
+    const skillScore = userSkills.length > 0 ? matchedSkills.length / userSkills.length : 0.0;
 
     // 2. Title Match Score (0.0 to 1.0)
     const targetTitles = (preferences.targetTitles ?? [])
@@ -118,7 +118,7 @@ export class LocalCoarseMatcher {
   }
 
   private computeTitleScore(jobTitle: string, targetTitles: string[]): number {
-    if (targetTitles.length === 0) return 0.5;
+    if (targetTitles.length === 0) return 0.0;
 
     let bestScore = 0.0;
 

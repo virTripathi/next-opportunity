@@ -42,6 +42,7 @@ export const MainAppContent: React.FC = () => {
   const [isHydratingSession, setIsHydratingSession] = useState<boolean>(false);
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const lastFetchedAuthRef = React.useRef(false);
 
   const fetchAuthStatus = () => {
     api
@@ -91,7 +92,10 @@ export const MainAppContent: React.FC = () => {
     api.setOnUnauthorized(handleUnauthorized);
     window.addEventListener('auth:unauthorized', handleUnauthorized);
 
-    fetchAuthStatus();
+    if (!lastFetchedAuthRef.current) {
+      lastFetchedAuthRef.current = true;
+      fetchAuthStatus();
+    }
     if (!user) {
       return () => {
         window.removeEventListener('auth:unauthorized', handleUnauthorized);
@@ -181,10 +185,9 @@ export const MainAppContent: React.FC = () => {
 
   const handleLoginSuccess = async (loggedUser: any) => {
     setSessionExpiredMsg(null);
-    setUser(loggedUser);
     localStorage.setItem('no_user', JSON.stringify(loggedUser));
+    setUser(loggedUser);
     fetchAuthStatus();
-    await checkAndLoadUserProfile(loggedUser);
   };
 
   const handleLogout = async () => {
@@ -232,6 +235,7 @@ export const MainAppContent: React.FC = () => {
           registrationAllowed={authStatus?.registrationAllowed}
           hasAdmin={authStatus?.hasAdmin}
           edition={authStatus?.edition}
+          deferStatusFetch={true}
           initialError={sessionExpiredMsg || undefined}
           onSuccess={handleLoginSuccess}
         />
@@ -344,7 +348,9 @@ export const MainAppContent: React.FC = () => {
               />
             )}
 
-            {route === 'tracker' && <ApplicationTrackerView />}
+            {route === 'tracker' && (
+              <ApplicationTrackerView onApplicationsChanged={loadApplications} />
+            )}
 
             {route === 'outreach' && <OutreachHubView />}
 
@@ -431,7 +437,7 @@ export const MainAppContent: React.FC = () => {
 
             <span>Next-Opportunity v0.2.0</span>
             <a
-              href={`${(import.meta.env.VITE_API_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')}/docs`}
+              href={`${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/docs`}
               target="_blank"
               rel="noopener noreferrer"
               style={{

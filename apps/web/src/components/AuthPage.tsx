@@ -11,6 +11,7 @@ interface AuthPageProps {
   registrationAllowed?: boolean;
   hasAdmin?: boolean;
   edition?: 'community' | 'pro';
+  deferStatusFetch?: boolean;
   initialError?: string;
 }
 
@@ -21,6 +22,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   registrationAllowed,
   hasAdmin = true,
   edition,
+  deferStatusFetch = false,
   initialError,
 }) => {
   const [canRegister, setCanRegister] = useState<boolean>(registrationAllowed ?? true);
@@ -56,7 +58,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       } else if (!hasAdmin) {
         setMode('signup');
       }
-    } else {
+    } else if (!deferStatusFetch) {
       api
         .getAuthStatus()
         .then((status) => {
@@ -70,7 +72,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         })
         .catch(() => {});
     }
-  }, [registrationAllowed, hasAdmin, edition]);
+  }, [registrationAllowed, hasAdmin, edition, deferStatusFetch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,6 +325,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           {mode === 'signup' && (
             <div>
               <label
+                htmlFor="auth-full-name"
                 style={{
                   fontSize: '0.76rem',
                   fontWeight: 600,
@@ -334,7 +337,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 Full Name
               </label>
               <Input
+                id="auth-full-name"
+                name="name"
                 type="text"
+                autoComplete="name"
                 placeholder="Full name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -345,6 +351,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <div>
             <label
+              htmlFor="auth-email"
               style={{
                 fontSize: '0.76rem',
                 fontWeight: 600,
@@ -356,7 +363,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               Email address
             </label>
             <Input
+              id="auth-email"
+              name="email"
               type="email"
+              autoComplete="email"
               placeholder="name@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -367,6 +377,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <div>
             <label
+              htmlFor="auth-password"
               style={{
                 fontSize: '0.76rem',
                 fontWeight: 600,
@@ -379,7 +390,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </label>
             <div style={{ position: 'relative' }}>
               <Input
+                id="auth-password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -388,6 +402,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               />
               <button
                 type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPassword(!showPassword)}
                 style={{
                   position: 'absolute',

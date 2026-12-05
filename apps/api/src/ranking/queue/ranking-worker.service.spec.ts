@@ -261,4 +261,35 @@ describe('RankingWorkerService', () => {
     expect(mockJobRepository.findUnranked).not.toHaveBeenCalled();
     expect(mockQueue.dequeue).not.toHaveBeenCalled();
   });
+
+  it('uses configured active user preferences when defaultPrefs has empty skills and targetTitles', async () => {
+    const emptyDefaultPrefs: SearchPreferences<Date> = {
+      ...mockPrefs,
+      id: 'pref-empty',
+      targetTitles: [],
+      skills: [],
+      workModes: [],
+      seniority: [],
+    };
+    const userConfiguredPrefs: SearchPreferences<Date> = {
+      ...mockPrefs,
+      id: 'pref-user',
+      userId: 'user-1',
+    };
+    mockPreferencesRepository.findOrCreateDefault.mockResolvedValueOnce(emptyDefaultPrefs);
+    (mockPreferencesRepository as any).findLatestConfigured = jest
+      .fn()
+      .mockResolvedValueOnce(userConfiguredPrefs);
+    mockJobRepository.findUnranked.mockResolvedValueOnce([mockJobRecord]);
+
+    await worker.processNextBatch();
+
+    expect(mockQueue.enqueue).toHaveBeenCalledWith(
+      'job-1',
+      'pref-user',
+      undefined,
+      'user-1',
+      expect.any(Number),
+    );
+  });
 });

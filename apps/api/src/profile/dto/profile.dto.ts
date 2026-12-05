@@ -39,28 +39,28 @@ export class SkillItemDto implements CandidateSkill {
 }
 
 export const UpsertProfileSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
+  name: z.string().min(1, 'Name is required').optional(),
   email: z.string().email().optional(),
   headline: z.string().optional(),
   bio: z.string().optional(),
 
   // Relocation & Visa constraints
-  openToRelocation: z.boolean().default(false),
-  relocationLocations: z.array(z.string()).default([]),
-  needsVisaSponsorship: z.boolean().default(false),
+  openToRelocation: z.boolean().optional(),
+  relocationLocations: z.array(z.string()).optional(),
+  needsVisaSponsorship: z.boolean().optional(),
   citizenship: z.string().optional(),
 
   // Target job preferences
-  targetWorkTypes: z.array(WorkTypeEnum).default(['full_time']),
-  targetWorkModes: z.array(WorkModeEnum).default(['remote']),
-  targetSeniority: z.array(SeniorityEnum).default(['senior']),
-  targetLocations: z.array(z.string()).default([]),
-  targetTitles: z.array(z.string()).default([]),
+  targetWorkTypes: z.array(WorkTypeEnum).optional(),
+  targetWorkModes: z.array(WorkModeEnum).optional(),
+  targetSeniority: z.array(SeniorityEnum).optional(),
+  targetLocations: z.array(z.string()).optional(),
+  targetTitles: z.array(z.string()).optional(),
 
   // Skills & exclusions
-  skills: z.array(SkillItemSchema).default([]),
-  excludedCompanies: z.array(z.string()).default([]),
-  excludedKeywords: z.array(z.string()).default([]),
+  skills: z.array(SkillItemSchema).optional(),
+  excludedCompanies: z.array(z.string()).optional(),
+  excludedKeywords: z.array(z.string()).optional(),
 
   // Compensation preferences
   currentCompensation: z.string().optional(),
@@ -68,8 +68,8 @@ export const UpsertProfileSchema = z.object({
 });
 
 export class UpsertProfileDto implements Partial<CandidateProfile<Date | string>> {
-  @ApiProperty({ example: 'Jane Doe', description: 'Full candidate name' })
-  name!: string;
+  @ApiPropertyOptional({ example: 'Jane Doe', description: 'Full candidate name' })
+  name?: string;
 
   @ApiPropertyOptional({ example: 'jane.doe@example.com', description: 'Contact email' })
   email?: string;

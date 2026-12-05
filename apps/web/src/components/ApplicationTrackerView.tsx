@@ -70,7 +70,13 @@ const STATUS_COLUMNS: {
   },
 ];
 
-export const ApplicationTrackerView: React.FC = () => {
+interface ApplicationTrackerViewProps {
+  onApplicationsChanged?: () => void;
+}
+
+export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
+  onApplicationsChanged,
+}) => {
   const [applications, setApplications] = useState<JobApplicationRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
@@ -105,6 +111,7 @@ export const ApplicationTrackerView: React.FC = () => {
         appliedAt: newStatus === 'APPLIED' ? new Date().toISOString() : undefined,
       });
       setApplications((prev) => prev.map((item) => (item.id === appId ? updated : item)));
+      onApplicationsChanged?.();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update application status.');
     }
@@ -116,6 +123,7 @@ export const ApplicationTrackerView: React.FC = () => {
         notes: notesDraft,
       });
       setApplications((prev) => prev.map((item) => (item.id === appId ? updated : item)));
+      onApplicationsChanged?.();
       setEditingNotesId(null);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save notes.');
@@ -127,6 +135,7 @@ export const ApplicationTrackerView: React.FC = () => {
       await api.deleteApplication(appId);
       setApplications((prev) => prev.filter((item) => item.id !== appId));
       setConfirmDeleteId(null);
+      onApplicationsChanged?.();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to delete application.');
     }

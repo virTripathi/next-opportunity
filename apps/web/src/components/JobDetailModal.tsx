@@ -7,7 +7,6 @@ import {
   Heart,
   ExternalLink,
   Sparkles,
-  ShieldCheck,
   Copy,
   Download,
   FileText,
@@ -140,8 +139,8 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                   {job.verdict}
                 </span>
               )}
-              <Badge variant="purple">{job.seniority}</Badge>
-              <Badge variant="blue">{job.workModeLabel}</Badge>
+              {job.seniority && <Badge variant="purple">{job.seniority}</Badge>}
+              {job.workModeLabel && <Badge variant="blue">{job.workModeLabel}</Badge>}
             </div>
             <DialogTitle style={{ marginTop: 4 }}>{cleanTypography(job.title)}</DialogTitle>
           </div>
@@ -180,7 +179,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                 COMPENSATION
               </div>
               <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#10b981' }}>
-                {job.salaryRange}
+                {job.salaryRange || job.salary || 'Not specified'}
               </div>
             </div>
           </div>
@@ -252,7 +251,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             {t.whyFitTitle}
           </div>
           <p style={{ fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.6 }}>
-            {cleanTypography(job.matchExplanation)}
+            {cleanTypography(job.matchExplanation || job.aiRecommendation || '')}
           </p>
 
           {job.breakdown && (
@@ -583,26 +582,6 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             </div>
           </div>
         )}
-
-        {/* Privacy Note */}
-        <div
-          style={{
-            padding: '12px 14px',
-            borderRadius: 'var(--vira-radius-sm, 10px)',
-            backgroundColor: 'var(--bg-card-subtle)',
-            fontSize: '0.78rem',
-            color: 'var(--text-dim)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <ShieldCheck size={18} color="#10b981" style={{ flexShrink: 0 }} />
-          <span>
-            <strong>Zero-Leakage Guarantee:</strong> Your profile data is stored purely on your
-            local machine and encrypted locally.
-          </span>
-        </div>
       </DialogContent>
 
       {/* Footer Actions */}

@@ -367,32 +367,44 @@ export const AutofillProfileSection: React.FC = () => {
               }}
             >
               <div>
-                <label style={labelStyle}>First Name *</label>
+                <label htmlFor="autofill-first-name" style={labelStyle}>
+                  First Name *
+                </label>
                 <input
+                  id="autofill-first-name"
                   style={inputStyle}
                   value={profile.firstName}
                   onChange={(e) => setProfile((p) => ({ ...p, firstName: e.target.value }))}
                 />
               </div>
               <div>
-                <label style={labelStyle}>Middle Name</label>
+                <label htmlFor="autofill-middle-name" style={labelStyle}>
+                  Middle Name
+                </label>
                 <input
+                  id="autofill-middle-name"
                   style={inputStyle}
                   value={profile.middleName || ''}
                   onChange={(e) => setProfile((p) => ({ ...p, middleName: e.target.value }))}
                 />
               </div>
               <div>
-                <label style={labelStyle}>Last Name *</label>
+                <label htmlFor="autofill-last-name" style={labelStyle}>
+                  Last Name *
+                </label>
                 <input
+                  id="autofill-last-name"
                   style={inputStyle}
                   value={profile.lastName}
                   onChange={(e) => setProfile((p) => ({ ...p, lastName: e.target.value }))}
                 />
               </div>
               <div>
-                <label style={labelStyle}>Mobile Phone</label>
+                <label htmlFor="autofill-mobile-phone" style={labelStyle}>
+                  Mobile Phone
+                </label>
                 <input
+                  id="autofill-mobile-phone"
                   style={inputStyle}
                   placeholder="+91 9876543210"
                   value={profile.mobilePhone || ''}
@@ -400,40 +412,55 @@ export const AutofillProfileSection: React.FC = () => {
                 />
               </div>
               <div>
-                <label style={labelStyle}>Address Line 1</label>
+                <label htmlFor="autofill-address-line1" style={labelStyle}>
+                  Address Line 1
+                </label>
                 <input
+                  id="autofill-address-line1"
                   style={inputStyle}
                   value={profile.addressLine1 || ''}
                   onChange={(e) => setProfile((p) => ({ ...p, addressLine1: e.target.value }))}
                 />
               </div>
               <div>
-                <label style={labelStyle}>City</label>
+                <label htmlFor="autofill-city" style={labelStyle}>
+                  City
+                </label>
                 <input
+                  id="autofill-city"
                   style={inputStyle}
                   value={profile.city || ''}
                   onChange={(e) => setProfile((p) => ({ ...p, city: e.target.value }))}
                 />
               </div>
               <div>
-                <label style={labelStyle}>State / Province</label>
+                <label htmlFor="autofill-state" style={labelStyle}>
+                  State / Province
+                </label>
                 <input
+                  id="autofill-state"
                   style={inputStyle}
                   value={profile.stateProvince || ''}
                   onChange={(e) => setProfile((p) => ({ ...p, stateProvince: e.target.value }))}
                 />
               </div>
               <div>
-                <label style={labelStyle}>Postal Code</label>
+                <label htmlFor="autofill-postal-code" style={labelStyle}>
+                  Postal Code
+                </label>
                 <input
+                  id="autofill-postal-code"
                   style={inputStyle}
                   value={profile.postalCode || ''}
                   onChange={(e) => setProfile((p) => ({ ...p, postalCode: e.target.value }))}
                 />
               </div>
               <div>
-                <label style={labelStyle}>Country Code (ISO-2)</label>
+                <label htmlFor="autofill-country-code" style={labelStyle}>
+                  Country Code (ISO-2)
+                </label>
                 <input
+                  id="autofill-country-code"
                   style={inputStyle}
                   placeholder="IN, US, GB..."
                   maxLength={2}
@@ -444,11 +471,15 @@ export const AutofillProfileSection: React.FC = () => {
                 />
               </div>
               <div>
-                <label style={labelStyle}>Notice Period (Days)</label>
+                <label htmlFor="autofill-notice-period" style={labelStyle}>
+                  Notice Period (Days)
+                </label>
                 <input
+                  id="autofill-notice-period"
                   style={inputStyle}
                   type="number"
                   min={0}
+                  max={365}
                   value={profile.noticePeriodDays ?? ''}
                   onChange={(e) =>
                     setProfile((p) => ({
@@ -459,8 +490,11 @@ export const AutofillProfileSection: React.FC = () => {
                 />
               </div>
               <div>
-                <label style={labelStyle}>LinkedIn URL</label>
+                <label htmlFor="autofill-linkedin-url" style={labelStyle}>
+                  LinkedIn URL
+                </label>
                 <input
+                  id="autofill-linkedin-url"
                   style={inputStyle}
                   placeholder="https://www.linkedin.com/in/..."
                   value={profile.linkedinUrl || ''}
@@ -468,8 +502,11 @@ export const AutofillProfileSection: React.FC = () => {
                 />
               </div>
               <div>
-                <label style={labelStyle}>GitHub URL</label>
+                <label htmlFor="autofill-github-url" style={labelStyle}>
+                  GitHub URL
+                </label>
                 <input
+                  id="autofill-github-url"
                   style={inputStyle}
                   placeholder="https://github.com/..."
                   value={profile.githubUrl || ''}
@@ -495,8 +532,11 @@ export const AutofillProfileSection: React.FC = () => {
                 }}
               >
                 <div>
-                  <label style={labelStyle}>Gender (Optional)</label>
+                  <label htmlFor="autofill-gender" style={labelStyle}>
+                    Gender (Optional)
+                  </label>
                   <select
+                    id="autofill-gender"
                     style={inputStyle}
                     value={profile.eeoPreferences?.gender || ''}
                     onChange={(e) =>
@@ -518,8 +558,11 @@ export const AutofillProfileSection: React.FC = () => {
                 </div>
 
                 <div>
-                  <label style={labelStyle}>Veteran Status (Optional)</label>
+                  <label htmlFor="autofill-veteran" style={labelStyle}>
+                    Veteran Status (Optional)
+                  </label>
                   <select
+                    id="autofill-veteran"
                     style={inputStyle}
                     value={profile.eeoPreferences?.veteranStatus || ''}
                     onChange={(e) =>
@@ -540,8 +583,11 @@ export const AutofillProfileSection: React.FC = () => {
                 </div>
 
                 <div>
-                  <label style={labelStyle}>Disability Status (Optional)</label>
+                  <label htmlFor="autofill-disability" style={labelStyle}>
+                    Disability Status (Optional)
+                  </label>
                   <select
+                    id="autofill-disability"
                     style={inputStyle}
                     value={profile.eeoPreferences?.disabilityStatus || ''}
                     onChange={(e) =>
@@ -631,6 +677,8 @@ export const AutofillProfileSection: React.FC = () => {
                       </span>
                       {edu.id && (
                         <button
+                          type="button"
+                          aria-label={`Remove education ${edu.institution}`}
                           onClick={() => handleDeleteEducation(edu.id!)}
                           style={{
                             background: 'none',
@@ -647,24 +695,33 @@ export const AutofillProfileSection: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
+                    aria-label="Education institution"
                     style={inputStyle}
                     placeholder="Institution"
                     value={eduInstitution}
                     onChange={(e) => setEduInstitution(e.target.value)}
                   />
                   <input
+                    aria-label="Education degree"
                     style={inputStyle}
                     placeholder="Degree"
                     value={eduDegree}
                     onChange={(e) => setEduDegree(e.target.value)}
                   />
                   <input
+                    aria-label="Education major"
                     style={inputStyle}
                     placeholder="Major"
                     value={eduField}
                     onChange={(e) => setEduField(e.target.value)}
                   />
-                  <Button variant="outline" size="sm" onClick={handleAddEducation}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Add education"
+                    onClick={handleAddEducation}
+                  >
                     <Plus size={14} />
                   </Button>
                 </div>
@@ -703,6 +760,8 @@ export const AutofillProfileSection: React.FC = () => {
                       </span>
                       {c.id && (
                         <button
+                          type="button"
+                          aria-label={`Remove certification ${c.name}`}
                           onClick={() => handleDeleteCertification(c.id!)}
                           style={{
                             background: 'none',
@@ -719,18 +778,26 @@ export const AutofillProfileSection: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
+                    aria-label="Certification name"
                     style={inputStyle}
                     placeholder="Certification name"
                     value={certName}
                     onChange={(e) => setCertName(e.target.value)}
                   />
                   <input
+                    aria-label="Certification issuer"
                     style={inputStyle}
                     placeholder="Issuer"
                     value={certAuthority}
                     onChange={(e) => setCertAuthority(e.target.value)}
                   />
-                  <Button variant="outline" size="sm" onClick={handleAddCertification}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Add certification"
+                    onClick={handleAddCertification}
+                  >
                     <Plus size={14} />
                   </Button>
                 </div>
@@ -768,6 +835,8 @@ export const AutofillProfileSection: React.FC = () => {
                       </span>
                       {lang.id && (
                         <button
+                          type="button"
+                          aria-label={`Remove language ${lang.language}`}
                           onClick={() => handleDeleteLanguage(lang.id!)}
                           style={{
                             background: 'none',
@@ -784,12 +853,14 @@ export const AutofillProfileSection: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
+                    aria-label="Language name"
                     style={inputStyle}
                     placeholder="Language"
                     value={langName}
                     onChange={(e) => setLangName(e.target.value)}
                   />
                   <select
+                    aria-label="Language proficiency"
                     style={inputStyle}
                     value={langLevel}
                     onChange={(e) => setLangLevel(e.target.value as any)}
@@ -800,7 +871,13 @@ export const AutofillProfileSection: React.FC = () => {
                     <option value="intermediate">Intermediate</option>
                     <option value="basic">Basic</option>
                   </select>
-                  <Button variant="outline" size="sm" onClick={handleAddLanguage}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Add language"
+                    onClick={handleAddLanguage}
+                  >
                     <Plus size={14} />
                   </Button>
                 </div>

@@ -149,9 +149,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               size="sm"
               onClick={() => setIsLangMenuOpen(!isLangMenuOpen)}
               style={{ padding: '6px 10px', fontSize: '0.8rem', gap: 6 }}
-              aria-label="Select Language"
+              aria-label={`${currentLangObj.code.toUpperCase()} — Select Language`}
             >
-              <span>{currentLangObj.flag}</span>
+              <span aria-hidden="true">{currentLangObj.flag}</span>
               <span style={{ fontWeight: 600 }}>{currentLangObj.code.toUpperCase()}</span>
               <ChevronDown size={13} color="var(--text-dim)" />
             </Button>

@@ -183,7 +183,14 @@ export const OutreachHubView: React.FC = () => {
             <Send size={14} />
             {runningJob === 'evening' ? 'Syncing Acceptances...' : 'Run Evening Sync'}
           </Button>
-          <Button variant="secondary" size="sm" onClick={loadData} disabled={isLoading}>
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label="Refresh outreach queues"
+            title="Refresh outreach queues"
+            onClick={loadData}
+            disabled={isLoading}
+          >
             <RefreshCw size={14} />
           </Button>
         </div>

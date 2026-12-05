@@ -45,18 +45,31 @@ export class DeterministicScorerService {
       requiredYears,
     );
 
+    const effectiveSkills =
+      (preferences.skills?.length ?? 0) > 0
+        ? preferences.skills
+        : (candidateContext?.skillsWithYears?.map((s) => s.name) ?? []);
+    const effectiveTitles =
+      (preferences.targetTitles?.length ?? 0) > 0
+        ? preferences.targetTitles
+        : (candidateContext?.targetTitles ?? []);
+    const effectiveWorkModes =
+      (preferences.workModes?.length ?? 0) > 0
+        ? preferences.workModes
+        : (candidateContext?.targetWorkModes ?? []);
+
     // 2. Skills Dimension Score
     const {
       score: skillsScore,
       matchedSkills,
       missingSkills,
-    } = this.scoreSkills(job, preferences.skills ?? []);
+    } = this.scoreSkills(job, effectiveSkills);
 
     // 3. Title / Role Match Score
-    const titleScore = this.scoreTitle(job.title, preferences.targetTitles ?? []);
+    const titleScore = this.scoreTitle(job.title, effectiveTitles);
 
     // 4. Work Mode / Location Score
-    const workModeScore = this.scoreWorkMode(job.workMode, preferences.workModes ?? []);
+    const workModeScore = this.scoreWorkMode(job.workMode, effectiveWorkModes);
 
     // 5. Compensation Alignment Score
     const compensationScore = this.scoreCompensation(
@@ -72,7 +85,11 @@ export class DeterministicScorerService {
       weights.workMode * workModeScore +
       weights.compensation * compensationScore;
 
-    const finalScore = Math.min(1.0, Math.max(0.0, Number(finalScoreRaw.toFixed(4))));
+    // Prevent unrelated jobs with zero skill & title overlap from inheriting high neutral defaults
+    const cappedScoreRaw =
+      skillsScore === 0 && titleScore === 0 ? Math.min(finalScoreRaw, 0.35) : finalScoreRaw;
+
+    const finalScore = Math.min(1.0, Math.max(0.0, Number(cappedScoreRaw.toFixed(4))));
 
     const breakdown: RankingScoreBreakdown = {
       experienceScore: Number(experienceScore.toFixed(3)),
@@ -85,7 +102,7 @@ export class DeterministicScorerService {
 
     const explanationParts: string[] = [
       `Experience: ${(experienceScore * 100).toFixed(0)}% (${experienceReason}) [weight: ${(weights.experience * 100).toFixed(0)}%]`,
-      `Skills: ${matchedSkills.length}/${(preferences.skills ?? []).length} found (${(skillsScore * 100).toFixed(0)}%) [weight: ${(weights.skills * 100).toFixed(0)}%]`,
+      `Skills: ${matchedSkills.length}/${effectiveSkills.length} found (${(skillsScore * 100).toFixed(0)}%) [weight: ${(weights.skills * 100).toFixed(0)}%]`,
       `Title: ${(titleScore * 100).toFixed(0)}% [weight: ${(weights.title * 100).toFixed(0)}%]`,
       `Work Mode: ${(workModeScore * 100).toFixed(0)}% [weight: ${(weights.workMode * 100).toFixed(0)}%]`,
     ];
@@ -200,7 +217,7 @@ export class DeterministicScorerService {
     const cleanUserSkills = userSkills.map((s) => s.toLowerCase().trim()).filter(Boolean);
 
     if (cleanUserSkills.length === 0) {
-      return { score: 0.5, matchedSkills: [], missingSkills: [] };
+      return { score: 0.0, matchedSkills: [], missingSkills: [] };
     }
 
     const matchedSkills: string[] = [];
@@ -227,7 +244,7 @@ export class DeterministicScorerService {
     const cleanTargets = targetTitles.map((t) => t.toLowerCase().trim()).filter(Boolean);
 
     if (cleanTargets.length === 0) {
-      return 1.0;
+      return 0.0;
     }
 
     for (const target of cleanTargets) {

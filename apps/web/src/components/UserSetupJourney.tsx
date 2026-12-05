@@ -208,11 +208,11 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
       if (extraction.headline) setHeadline(extraction.headline);
       if (extraction.bioSummary) setBio(extraction.bioSummary);
 
-      // Map extracted skills without arbitrary proficiency levels
+      // Map extracted skills without fabricating experience years
       if (extraction.skills && extraction.skills.length > 0) {
         const mappedSkills: CandidateSkill[] = extraction.skills.map((s) => ({
           name: s.name,
-          years: s.years || 3,
+          ...(s.years !== undefined ? { years: s.years } : {}),
           category: s.category as any,
         }));
         setSkills(mappedSkills);
@@ -259,7 +259,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
       setNewSkillName('');
       return;
     }
-    setSkills((prev) => [...prev, { name: sName, years: 3 }]);
+    setSkills((prev) => [...prev, { name: sName }]);
     setNewSkillName('');
   };
 
@@ -325,7 +325,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
     setStatusMessage('Saving your career profile & search funnel criteria...');
 
     try {
-      // 1. Update candidate profile
+      // 1. Update candidate profile & search preferences together
       await api.updateProfile({
         name: name.trim() || user.name || 'Candidate',
         headline: headline.trim() || targetTitles[0] || 'Software Engineer',
@@ -339,20 +339,27 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
         targetWorkTypes: ['full_time', 'b2b'],
       });
 
+      await api.updatePreferences({
+        skills: skills.map((s) => s.name).filter(Boolean),
+        targetTitles,
+        workModes: targetWorkModes,
+        seniority: targetSeniority,
+      });
+
       // 2. If an uploaded document was parsed, apply extraction
       if (uploadedDocumentId) {
         try {
           await api.applyExtraction(uploadedDocumentId, {
-            approvedSkills: skills.map((s) => ({
+            selectedSkills: skills.map((s) => ({
               name: s.name,
-              years: s.years,
+              ...(s.years !== undefined ? { years: s.years } : {}),
             })),
-            approvedTitles: targetTitles,
-            approvedSeniority: targetSeniority,
-            approvedWorkModes: targetWorkModes,
+            selectedTitles: targetTitles,
+            selectedSeniority: targetSeniority,
+            selectedWorkModes: targetWorkModes,
             headline: headline.trim(),
             bioSummary: bio.trim(),
-            syncPreferences: true,
+            syncSearchPreferences: true,
           });
         } catch (applyErr) {
           console.warn('Note: applyExtraction synced through updateProfile', applyErr);
@@ -799,8 +806,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                       Choose your CV file or drag it here
                     </h3>
                     <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
-                      Supports PDF, DOCX, Markdown, or plain text • Stored locally with Zero Cloud
-                      Leakage
+                      Supports PDF, DOCX, Markdown, or plain text
                     </p>
                   </div>
                 )}

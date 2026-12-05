@@ -163,5 +163,6 @@ describe('OutreachHubView', () => {
     await waitFor(() => {
       expect(screen.getByText('Gmail OAuth expired')).toBeTruthy();
     });
+    expect(screen.getByRole('button', { name: /refresh outreach/i })).toBeInTheDocument();
   });
 });

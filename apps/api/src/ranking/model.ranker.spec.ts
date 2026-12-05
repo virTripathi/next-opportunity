@@ -148,4 +148,32 @@ describe('ModelRanker', () => {
     await expect(modelRanker.rank(mockJob, mockPreferences)).rejects.toThrow(LlmQuotaExceededError);
     expect(mockBaselineRanker.rank).not.toHaveBeenCalled();
   });
+
+  it('caps calibrated score when LLM returns SKIP verdict with a low mismatch score', async () => {
+    const mismatchJob: NormalizedJob = {
+      ...mockJob,
+      title: 'IT-Berater DATEV',
+      description: 'Tax firm consulting in Berlin.',
+      seniority: null,
+    };
+    const emptyPrefs: SearchPreferences<Date> = {
+      ...mockPreferences,
+      targetTitles: [],
+      skills: [],
+      workModes: [],
+      seniority: [],
+    };
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      score: 0.12,
+      verdict: 'SKIP',
+      explanation: 'Complete role and skill mismatch.',
+      matchedSkills: [],
+      missingSkills: ['DATEV'],
+    });
+
+    const result = await modelRanker.rank(mismatchJob, emptyPrefs);
+
+    expect(result.verdict).toBe('SKIP');
+    expect(result.score).toBeLessThanOrEqual(0.35);
+  });
 });

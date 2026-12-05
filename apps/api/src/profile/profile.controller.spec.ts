@@ -64,4 +64,11 @@ describe('ProfileController', () => {
     mockProfileService.getProfile.mockRejectedValue(new UnauthorizedException());
     await expect(controller.getProfile('')).rejects.toThrow(UnauthorizedException);
   });
+
+  it('supports partial profile updates such as skills-only updates without wiping omitted fields', async () => {
+    await controller.updateProfile({ skills: [{ name: 'Go', years: 3 }] } as any, 'user-1');
+    expect(mockProfileService.upsertProfile).toHaveBeenCalledWith('user-1', {
+      skills: [{ name: 'Go', years: 3 }],
+    });
+  });
 });

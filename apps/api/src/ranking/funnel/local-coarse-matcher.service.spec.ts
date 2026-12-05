@@ -88,4 +88,25 @@ describe('LocalCoarseMatcher', () => {
     expect(res.matchedSkills.length).toBe(0);
     expect(res.missingSkills.length).toBe(3);
   });
+
+  it('does not inflate coarseScore above threshold when preferences have empty skills and targetTitles', () => {
+    const emptyPrefs: SearchPreferences<Date> = {
+      ...preferences,
+      targetTitles: [],
+      skills: [],
+      workModes: [],
+      seniority: [],
+    };
+    const unrelatedJob: NormalizedJob = {
+      ...matchingJob,
+      title: 'IT-Berater DATEV',
+      description: 'Steuerkanzleien und Digitalisierung',
+      seniority: null,
+      workMode: 'remote',
+    };
+
+    const res = matcher.score(unrelatedJob, emptyPrefs);
+    expect(res.coarseScore).toBeLessThan(0.35);
+    expect(res.isEligibleForLlm).toBe(false);
+  });
 });

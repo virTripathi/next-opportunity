@@ -94,6 +94,16 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     return row ? this.toSearchPreferences(row) : null;
   }
 
+  async findLatestConfigured(): Promise<SearchPreferences<Date> | null> {
+    const row = await this.prisma.searchPreferences.findFirst({
+      where: {
+        OR: [{ NOT: { skills: '[]' } }, { NOT: { targetTitles: '[]' } }],
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return row ? this.toSearchPreferences(row) : null;
+  }
+
   async findOrCreateForUser(userId: string): Promise<SearchPreferences<Date>> {
     const forUser = await this.findByUserId(userId);
     if (forUser) return forUser;

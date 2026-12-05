@@ -78,4 +78,16 @@ describe('AutofillProfileSection', () => {
       expect(screen.getByText('Bearer JWT authentication is required')).toBeInTheDocument();
     });
   });
+
+  it('exposes accessible labels on inputs, selects, and icon buttons', async () => {
+    render(<AutofillProfileSection />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/First Name/i)).toHaveValue('Virat');
+    });
+    expect(screen.getByLabelText(/Gender \(Optional\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Language proficiency/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add education/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Remove education/i })).toBeInTheDocument();
+  });
 });

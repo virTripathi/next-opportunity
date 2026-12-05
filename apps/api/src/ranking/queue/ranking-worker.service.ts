@@ -109,7 +109,17 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
 
     try {
       // 1. Discover unranked jobs from DB and apply Funnel
-      const defaultPrefs = await this.preferencesRepository.findOrCreateDefault();
+      let defaultPrefs = await this.preferencesRepository.findOrCreateDefault();
+      if (
+        (defaultPrefs.skills?.length ?? 0) === 0 &&
+        (defaultPrefs.targetTitles?.length ?? 0) === 0 &&
+        this.preferencesRepository.findLatestConfigured
+      ) {
+        const configuredPrefs = await this.preferencesRepository.findLatestConfigured();
+        if (configuredPrefs) {
+          defaultPrefs = configuredPrefs;
+        }
+      }
       const unranked = await this.jobRepository.findUnranked(this.batchSize * 3);
 
       for (const job of unranked) {

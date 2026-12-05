@@ -151,4 +151,26 @@ describe('App Component & Authentication Gate', () => {
 
     expect(await screen.findByText(/CV Intelligence & Skill Alignment/i)).toBeInTheDocument();
   });
+
+  it('uses proxied /docs link in footer and includes visible language label in accessible name', async () => {
+    localStorage.setItem(
+      'no_user',
+      JSON.stringify({ id: 'user-1', email: 'test@example.com', role: 'admin' }),
+    );
+    localStorage.setItem('no_onboarding_completed_user-1', 'true');
+    vi.mocked(api.getToken).mockReturnValue('valid-token-123');
+    vi.mocked(api.getProfile).mockResolvedValue({
+      id: 'user-1',
+      name: 'Test Candidate',
+      headline: 'Software Engineer',
+      skills: [{ name: 'TypeScript', years: 5 }],
+      targetTitles: ['Backend Engineer'],
+    } as any);
+
+    render(<App />);
+
+    const docsLink = await screen.findByRole('link', { name: /API Docs/i });
+    expect(docsLink).toHaveAttribute('href', '/docs');
+    expect(screen.getByRole('button', { name: /^EN\b/i })).toBeInTheDocument();
+  });
 });
