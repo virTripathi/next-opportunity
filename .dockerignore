@@ -16,7 +16,6 @@ coverage
 apps/api/prisma/data
 apps/api/data/documents/*
 !apps/api/data/documents/.gitkeep
-apps/web/src
 apps/extension/src
 docs/internal
 *.tsbuildinfo
