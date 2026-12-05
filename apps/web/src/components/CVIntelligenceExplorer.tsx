@@ -90,7 +90,12 @@ export const CVIntelligenceExplorer: React.FC<CVIntelligenceExplorerProps> = ({
       setIsUploading(true);
       setErrorMsg(null);
       try {
-        await api.uploadDocument(file, file.name);
+        const accounts =
+          typeof api.getStorageAccounts === 'function' ? await api.getStorageAccounts() : [];
+        const targetProvider = accounts.some((a) => a.provider === 'google_drive')
+          ? 'google_drive'
+          : 'local';
+        await api.uploadDocument(file, file.name, targetProvider);
         showToast(`Uploaded, parsed & synced autofill profile from ${file.name}`);
         if (onRefreshProfile) onRefreshProfile();
       } catch (err: any) {

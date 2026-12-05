@@ -74,7 +74,10 @@ async function bootstrap() {
 
   const allowedExtensionIds = configService.get('EXTENSION_ALLOWED_IDS', { infer: true }) ?? [];
   for (const extId of allowedExtensionIds) {
-    allowedOrigins.add(`chrome-extension://${extId}`);
+    const normalizedId = extId.replace(/^chrome-extension:\/\//i, '').replace(/\/+$/, '');
+    if (normalizedId) {
+      allowedOrigins.add(`chrome-extension://${normalizedId}`);
+    }
   }
   const nodeEnv = configService.get('NODE_ENV', { infer: true });
 

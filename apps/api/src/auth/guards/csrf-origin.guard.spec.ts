@@ -94,5 +94,30 @@ describe('CsrfOriginGuard', () => {
         }),
       ),
     ).toBe(true);
+
+    expect(
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { origin: 'https://app.example.com', 'sec-fetch-site': 'cross-site' },
+          cookies: { refresh_token: 'cookie' },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('blocks cross-site cookie-authenticated POST when only Referer is sent without Origin', () => {
+    expect(() =>
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: {
+            referer: 'https://app.example.com/radar',
+            'sec-fetch-site': 'cross-site',
+          },
+          cookies: { refresh_token: 'cookie' },
+        }),
+      ),
+    ).toThrow(ForbiddenException);
   });
 });

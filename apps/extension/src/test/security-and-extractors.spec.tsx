@@ -5,7 +5,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DEFAULT_EXTENSION_KEY } from '../utils/config';
+import { DEFAULT_EXTENSION_KEY, normalizeApiUrl } from '../utils/config';
 import { extractFromJsonLd } from '../content/extractors/jsonld.extractor';
 import { extractFromHeuristics } from '../content/extractors/heuristic.extractor';
 import { extractDomSnapshotFromDocument } from '../utils/dom-snapshot';
@@ -26,15 +26,24 @@ describe('Extension security, manifest hygiene & extractors', () => {
     expect(DEFAULT_EXTENSION_KEY).not.toContain('dev-extension-key-32chars-min-security!');
   });
 
-  it('excludes <all_urls> from manifest.json host_permissions and restricts content_scripts to http/https', () => {
+  it('excludes <all_urls> from manifest.json host_permissions, pins deterministic key, and includes Render host permission', () => {
     const manifest = JSON.parse(
       readFileSync(resolve(__dirname, '../../public/manifest.json'), 'utf8'),
     );
+    expect(manifest.key).toBeTruthy();
     expect(manifest.host_permissions).not.toContain('<all_urls>');
+    expect(manifest.host_permissions).toContain('https://*.onrender.com/*');
     expect(manifest.content_scripts[0].matches).not.toContain('<all_urls>');
     expect(manifest.content_scripts[0].matches).toEqual(
       expect.arrayContaining(['https://*/*', 'http://*/*']),
     );
+  });
+
+  it('normalizes valid HTTP(S) API URLs and rejects invalid protocols', () => {
+    expect(normalizeApiUrl('  https://api.example.com/// ')).toBe('https://api.example.com');
+    expect(normalizeApiUrl('http://localhost:3000/')).toBe('http://localhost:3000');
+    expect(normalizeApiUrl('javascript:alert(1)')).toBeNull();
+    expect(normalizeApiUrl('not-a-url')).toBeNull();
   });
 
   it('does not inject mock Vercel job detection in SidePanel when chrome.tabs is unavailable', async () => {

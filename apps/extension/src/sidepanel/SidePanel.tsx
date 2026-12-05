@@ -31,7 +31,7 @@ import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 import { AutofillPanel } from './AutofillPanel';
 import { OutreachProfileCard } from './OutreachProfileCard';
-import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY } from '../utils/config';
+import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY, normalizeApiUrl } from '../utils/config';
 
 export const SidePanel: React.FC = () => {
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
@@ -765,8 +765,14 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
             <button
               className="btn-primary"
               onClick={() => {
+                const normalized = normalizeApiUrl(apiUrl);
+                if (!normalized) {
+                  showToast('Enter a valid http:// or https:// API URL.');
+                  return;
+                }
+                setApiUrl(normalized);
                 if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-                  chrome.storage.local.set({ apiUrl }, () => {
+                  chrome.storage.local.set({ apiUrl: normalized }, () => {
                     showToast('Settings saved!');
                     setShowSettings(false);
                     checkFeedbackConfig();

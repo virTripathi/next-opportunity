@@ -21,6 +21,7 @@
     "build:web": "pnpm --filter @next-opportunity/web build",
     "build:types": "pnpm --filter @next-opportunity/shared-types build",
     "build:extension": "pnpm --filter @next-opportunity/extension build",
+    "package:extension": "node scripts/package-extension.mjs",
     "dev:extension": "pnpm --filter @next-opportunity/extension dev",
     "test": "pnpm -r test",
     "test:api": "pnpm --filter @next-opportunity/api test",

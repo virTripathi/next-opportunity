@@ -17,6 +17,7 @@ apps/api/prisma/data
 apps/api/data/documents/*
 !apps/api/data/documents/.gitkeep
 apps/extension/src
+apps/extension/releases
 docs/internal
 *.tsbuildinfo
 .DS_Store

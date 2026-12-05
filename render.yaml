@@ -10,8 +10,12 @@ services:
         value: production
       - key: HOST
         value: 0.0.0.0
+      - key: LOG_FILE_PATH
+        value: ""
       - key: APP_EDITION
         value: pro
+      - key: EXTENSION_ALLOWED_IDS
+        value: bdkbkphbladciffajpifhehagajcglpi
       - key: RANKING_PROVIDER
         value: gemini
       - key: GEMINI_MODEL

@@ -29,7 +29,7 @@ import {
   type ExtensionIngestResponse,
 } from '@next-opportunity/shared-types';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
-import { DEFAULT_API_URL } from '../utils/config';
+import { DEFAULT_API_URL, normalizeApiUrl } from '../utils/config';
 
 export const Popup: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -484,8 +484,14 @@ ${j?.description || 'No description extracted.'}
   };
 
   const handleSaveSettings = () => {
+    const normalized = normalizeApiUrl(apiUrl);
+    if (!normalized) {
+      showToast('Enter a valid http:// or https:// API URL.');
+      return;
+    }
+    setApiUrl(normalized);
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.set({ apiUrl }, () => {
+      chrome.storage.local.set({ apiUrl: normalized }, () => {
         showToast('Settings saved successfully!');
         setShowSettings(false);
       });

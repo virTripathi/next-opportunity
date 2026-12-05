@@ -95,6 +95,24 @@ The application binds to loopback (`127.0.0.1:3000`) by default for security.
 
 ---
 
+## Production Deployment & Chrome Extension
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the full production setup across **Supabase** (PostgreSQL), **Render** (NestJS API), **Vercel** (React frontend & static assets), and the **Chrome Extension**.
+
+### Installing the Chrome Extension (Local Repo Zip)
+
+1. Download [apps/extension/releases/next-opportunity-extension.zip](apps/extension/releases/next-opportunity-extension.zip) from this repository and extract it.
+2. Open `chrome://extensions` in Chrome, enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
+3. Open the extension side panel, configure **API Base URL** in Settings if targeting a custom API host, and sign in.
+
+To rebuild the repo zip with a baked-in API URL:
+
+```bash
+VITE_API_URL=https://<your-render-service>.onrender.com pnpm package:extension
+```
+
+---
+
 ## Verification & Testing
 
 ```bash
@@ -119,18 +137,24 @@ pnpm lint
 Interactive OpenAPI (Swagger) documentation is fully integrated across all modules with standardized response envelopes.
 
 ### Interactive Swagger UI & OpenAPI Specification
+
 - **Swagger UI**: Visit `http://localhost:3000/docs` (or `/api/docs`) in your browser to interactively test endpoints, view request bodies, schemas, and authorization requirements.
 - **OpenAPI JSON Spec**: Access `http://localhost:3000/docs-json` (or `/swagger.json`) directly for raw OpenAPI 3.0 specification.
 
 ### Exporting for Postman & Insomnia
+
 Generate an up-to-date OpenAPI JSON collection offline at any time without running the server:
+
 ```bash
 pnpm swagger:export
 ```
+
 This generates:
+
 - `docs/swagger.json`
 
 #### Importing into Postman:
+
 1. Open **Postman** and click **Import** (top left).
 2. Choose **File** and select `docs/swagger.json` (or paste the URL `http://localhost:3000/docs-json`).
 3. Postman automatically creates a collection organized by tags (`Auth`, `Profile`, `Preferences`, `Documents`, `Search & Ranking`, `Jobs`, `Outreach`, `Health`) with sample bodies, query parameters, and Bearer Token authentication variables.
@@ -191,11 +215,13 @@ OLLAMA_MODEL=llama3.2
 ### Architecture: Swappable Harness
 
 The `ModelRanker` only interacts with the `LlmHarness` interface:
+
 ```typescript
 export abstract class LlmHarness {
   abstract generateStructured<T>(request: LlmCompletionRequest<T>): Promise<T>;
 }
 ```
+
 - **`CustomLlmHarness`**: Implemented using Node 24's native `fetch` with raw payloads for Gemini (`responseMimeType: "application/json"`) and Ollama (`format: "json"`), requiring **zero extra npm dependencies**.
 - Can be replaced or extended with a Vercel AI SDK adapter (`VercelAiSdkHarness`) at any time without changing domain ranking logic.
 
@@ -290,20 +316,23 @@ Similar to Laravel and cloud-native observability standards, logs are emitted to
 Next-Opportunity supports candidate profiles, past work experiences with personal notes, and multi-document storage (CVs, cover letters) backed by Google Drive and local storage, with an extensible architecture designed for future managed cloud storage:
 
 ### Candidate Profile & Work Experience
+
 - **Profile Parameters**: Name, bio/tone, relocation preferences (`openToRelocation`, `relocationLocations`), visa requirements (`needsVisaSponsorship`, `citizenship`), target work types (`full_time`, `b2b`, `part_time`), and target work modes (`remote`, `hybrid`, `onsite`).
 - **Past Works (`UserExperience`)**: Role, company, dates, achievements, and **anecdotal notes** capturing lessons learned, metrics, and interview talking points for customized cover letters and LLM scoring.
 
 ### Document Storage & Tight Google Drive Security
+
 - **No Complex Cloud Setup**: Designed so non-tech users never have to configure S3 buckets, AWS IAM, or cloud credentials. In the future, a hosted version will manage document storage automatically.
 - **Least-Privilege Scope**: Operates strictly on `https://www.googleapis.com/auth/drive.file`. The app can only see and access files created by itself or explicitly selected by the user. Personal files on Google Drive remain completely private and inaccessible.
 - **Two Access Modes**:
-  - *Direct Upload*: Files are uploaded to an app-dedicated `NextOpportunity` folder on the user's Drive.
-  - *Google Picker*: Users select an existing CV or Google Doc; access is granted only to that specific document.
+  - _Direct Upload_: Files are uploaded to an app-dedicated `NextOpportunity` folder on the user's Drive.
+  - _Google Picker_: Users select an existing CV or Google Doc; access is granted only to that specific document.
 - **Extensible Provider Pattern**: Uses `StorageProviderRegistry` currently supporting `google_drive` and `local` (offline/development).
 - **OAuth & Credential Encryption**: OAuth tokens are refreshed automatically and encrypted at rest with AES-256-GCM.
 - **Fast Text Ingestion**: PDFs and Google Docs (`drive.files.export`) have clean text extracted and cached in `UserDocument.extractedText` for zero-overhead LLM prompt injection.
 
 ### Document & Profile API Endpoints
+
 - `GET /profile` — Retrieve candidate profile, linked documents, and past work experiences.
 - `PUT /profile` — Update candidate profile, visa sponsorship, work type, and relocation criteria.
 - `GET /profile/experiences` — List past works, projects, and personal context notes.

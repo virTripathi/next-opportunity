@@ -44,14 +44,16 @@ export class CsrfOriginGuard implements CanActivate {
       return true;
     }
 
-    const secFetchSite = String(headers['sec-fetch-site'] || '').toLowerCase();
-    if (secFetchSite === 'cross-site') {
-      throw new ForbiddenException('Cross-site cookie mutation blocked by CSRF policy');
-    }
-
+    const rawOriginHeader = headers['origin'] ? String(headers['origin']) : '';
+    const originHeader = this.extractOrigin(rawOriginHeader);
     const rawOrigin = headers['origin'] || headers['referer'];
     const requestOrigin = this.extractOrigin(rawOrigin ? String(rawOrigin) : '');
     const allowedOrigins = this.getAllowedOrigins();
+
+    const secFetchSite = String(headers['sec-fetch-site'] || '').toLowerCase();
+    if (secFetchSite === 'cross-site' && (!originHeader || !allowedOrigins.has(originHeader))) {
+      throw new ForbiddenException('Cross-site cookie mutation blocked by CSRF policy');
+    }
 
     if (!requestOrigin || !allowedOrigins.has(requestOrigin)) {
       throw new ForbiddenException('Untrusted request origin for cookie-authenticated mutation');

@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CVIntelligenceExplorer } from '../components/CVIntelligenceExplorer';
 import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: {
     getRankedJobs: vi.fn(),
+    getStorageAccounts: vi.fn(),
     updateProfile: vi.fn(),
     uploadDocument: vi.fn(),
     extractDocument: vi.fn(),
@@ -78,5 +79,63 @@ describe('CVIntelligenceExplorer integrity and accessibility', () => {
       />,
     );
     expect(screen.getByText('Updated_CV.pdf')).toBeInTheDocument();
+  });
+
+  it('uploads resume to google_drive when a Google Drive storage account is connected', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([
+      { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },
+    ]);
+    vi.mocked(api.uploadDocument).mockResolvedValue({ id: 'doc-1' });
+
+    const { container } = render(
+      <CVIntelligenceExplorer
+        userProfile={
+          {
+            id: 'u1',
+            name: 'Inspect Admin',
+            skills: [],
+            targetTitles: [],
+            documents: [],
+          } as any
+        }
+      />,
+    );
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-1.4 resume'], 'Resume_2026.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Resume_2026.pdf', 'google_drive');
+    });
+  });
+
+  it('falls back to local storage provider when Google Drive is not connected', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
+    vi.mocked(api.uploadDocument).mockResolvedValue({ id: 'doc-2' });
+
+    const { container } = render(
+      <CVIntelligenceExplorer
+        userProfile={
+          {
+            id: 'u1',
+            name: 'Inspect Admin',
+            skills: [],
+            targetTitles: [],
+            documents: [],
+          } as any
+        }
+      />,
+    );
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-1.4 resume'], 'Local_Resume.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Local_Resume.pdf', 'local');
+    });
   });
 });
