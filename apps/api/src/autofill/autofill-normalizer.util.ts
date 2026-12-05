@@ -161,7 +161,7 @@ export function parseCompensationSummary(rawComp?: string | null): {
   else if (/per\s*year|per\s*annum|annual|yearly|\bctc\b|\blpa\b/i.test(raw)) period = 'annual';
 
   const numbers: number[] = [];
-  const tokenRegex = /(\d+(?:[.,]\d+)?)\s*([klm]|lpa|lakhs?|cr)?/gi;
+  const tokenRegex = /((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?)\s*(lpa|lakhs?|cr|[klm])?/gi;
   let m: RegExpExecArray | null;
   while ((m = tokenRegex.exec(raw)) !== null) {
     const base = parseFloat(m[1].replace(/,/g, ''));
@@ -170,7 +170,7 @@ export function parseCompensationSummary(rawComp?: string | null): {
     let value = base;
     if (suffix === 'k') value = base * 1000;
     else if (suffix === 'm') value = base * 1000000;
-    else if (suffix === 'lpa' || suffix.startsWith('lakh')) value = base * 100000;
+    else if (suffix === 'l' || suffix === 'lpa' || suffix.startsWith('lakh')) value = base * 100000;
     else if (suffix === 'cr') value = base * 10000000;
 
     numbers.push(Math.round(value));

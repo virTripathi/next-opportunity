@@ -153,4 +153,11 @@ describe('DeterministicScorerService', () => {
     const result = scorer.evaluate(noReqJob, emptyPrefs);
     expect(result.finalScore).toBeLessThanOrEqual(0.35);
   });
+
+  it('scores same-currency LPA and multi-comma salaries accurately without false cross-currency penalties', () => {
+    expect(scorer.scoreCompensation('₹35 LPA', '2,800,000 INR')).toBe(1.0);
+    expect(scorer.scoreCompensation('2,800,000 INR', '4,000,000 INR')).toBe(0.7);
+    expect(scorer.scoreCompensation('$150,000', '2,800,000 INR')).toBe(1.0);
+    expect(scorer.scoreCompensation('$145,000', '140000 - 180000 USD')).toBe(1.0);
+  });
 });

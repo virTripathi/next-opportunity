@@ -1,0 +1,273 @@
+import React, { useState, useEffect } from 'react';
+import { FileText, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
+import type {
+  CandidateProfile,
+  CandidateSkill,
+  Seniority,
+  WorkMode,
+} from '@next-opportunity/shared-types';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { useResumeIngestion } from '../../hooks/useResumeIngestion';
+import { SkillsChipsEditor } from './SkillsChipsEditor';
+import { TargetRolesEditor } from './TargetRolesEditor';
+
+interface ProfileResumeTabProps {
+  userProfile?: CandidateProfile | null;
+  onRefreshProfile?: () => void;
+}
+
+/**
+ * Resume upload, extraction sync, skills list, and target roles editor inside the Profile hub.
+ */
+export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
+  userProfile,
+  onRefreshProfile,
+}) => {
+  const { isWorking, statusMessage, parseResume, saveCandidateSetup } = useResumeIngestion();
+
+  const [skills, setSkills] = useState<CandidateSkill[]>(userProfile?.skills || []);
+  const [targetTitles, setTargetTitles] = useState<string[]>(userProfile?.targetTitles || []);
+  const [headline, setHeadline] = useState<string>(userProfile?.headline || '');
+  const [bio, setBio] = useState<string>(userProfile?.bio || '');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userProfile) return;
+    setSkills(userProfile.skills || []);
+    setTargetTitles(userProfile.targetTitles || []);
+    setHeadline(userProfile.headline || '');
+    setBio(userProfile.bio || '');
+  }, [userProfile]);
+
+  const doc = (userProfile as any)?.documents?.[0];
+  const activeFileName = doc?.fileName || doc?.title || doc?.originalName || 'No resume uploaded';
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setErrorMsg(null);
+    try {
+      const { documentId, extraction } = await parseResume({ file, title: file.name });
+
+      const nextSkills: CandidateSkill[] =
+        extraction.skills && extraction.skills.length > 0
+          ? extraction.skills.map((s) => ({
+              name: s.name,
+              ...(s.years !== undefined ? { years: s.years } : {}),
+              category: s.category as CandidateSkill['category'],
+            }))
+          : skills;
+
+      const nextTitles =
+        extraction.targetTitles && extraction.targetTitles.length > 0
+          ? extraction.targetTitles
+          : targetTitles;
+
+      const nextHeadline = extraction.headline || headline;
+      const nextBio = extraction.bioSummary || bio;
+      const nextWorkModes = (extraction.inferredWorkModes as WorkMode[] | undefined)?.length
+        ? (extraction.inferredWorkModes as WorkMode[])
+        : (userProfile?.targetWorkModes as WorkMode[]) || ['remote'];
+      const nextSeniority = (extraction.inferredSeniority as Seniority[] | undefined)?.length
+        ? (extraction.inferredSeniority as Seniority[])
+        : (userProfile?.targetSeniority as Seniority[]) || ['senior'];
+
+      setSkills(nextSkills);
+      setTargetTitles(nextTitles);
+      setHeadline(nextHeadline);
+      setBio(nextBio);
+
+      await saveCandidateSetup({
+        name: userProfile?.name || 'Candidate',
+        headline: nextHeadline,
+        bio: nextBio,
+        targetCompensation: userProfile?.targetCompensation || undefined,
+        skills: nextSkills,
+        targetTitles: nextTitles,
+        targetWorkModes: nextWorkModes,
+        targetSeniority: nextSeniority,
+        documentId,
+      });
+
+      showToast(`Uploaded and synced ${file.name}`);
+      onRefreshProfile?.();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to process resume.');
+    }
+  };
+
+  const handleSaveChanges = async () => {
+    setErrorMsg(null);
+    try {
+      await saveCandidateSetup({
+        name: userProfile?.name || 'Candidate',
+        headline,
+        bio,
+        targetCompensation: userProfile?.targetCompensation || undefined,
+        skills,
+        targetTitles,
+        targetWorkModes: (userProfile?.targetWorkModes as WorkMode[]) || ['remote'],
+        targetSeniority: (userProfile?.targetSeniority as Seniority[]) || ['senior'],
+      });
+      showToast('Resume criteria saved.');
+      onRefreshProfile?.();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to save skills and target roles.');
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {toastMessage && (
+        <div
+          role="status"
+          style={{
+            padding: '10px 14px',
+            borderRadius: 8,
+            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            border: '1px solid rgba(16, 185, 129, 0.25)',
+            color: '#059669',
+            fontSize: '0.84rem',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <CheckCircle2 size={16} />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            padding: '10px 14px',
+            borderRadius: 8,
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            color: '#ef4444',
+            fontSize: '0.84rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={16} />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={() => setErrorMsg(null)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'inherit',
+              cursor: 'pointer',
+              fontWeight: 700,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      <Card style={{ padding: '18px 20px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 8,
+                backgroundColor: 'var(--bg-card-subtle)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--accent-primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <FileText size={19} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h2 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>{activeFileName}</h2>
+                <Badge variant={skills.length > 0 ? 'green' : 'subtle'}>
+                  {skills.length > 0 ? 'Active' : 'Awaiting upload'}
+                </Badge>
+              </div>
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', margin: '2px 0 0' }}>
+                {skills.length} skills · {targetTitles.length} target roles
+              </p>
+            </div>
+          </div>
+
+          <label
+            className="ui-btn ui-btn-secondary"
+            style={{
+              cursor: isWorking ? 'not-allowed' : 'pointer',
+              padding: '7px 14px',
+              fontSize: '0.84rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              borderRadius: 8,
+              border: '1px solid var(--border-subtle)',
+              backgroundColor: 'var(--bg-card-subtle)',
+              color: 'var(--text-main)',
+              fontWeight: 600,
+            }}
+          >
+            <Upload size={14} />
+            <span>{isWorking ? statusMessage || 'Processing...' : 'Upload New Resume'}</span>
+            <input
+              type="file"
+              accept=".pdf,.docx,.txt,.md"
+              style={{ display: 'none' }}
+              onChange={handleFileUpload}
+              disabled={isWorking}
+            />
+          </label>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle as="h2">Roles & Skills</CardTitle>
+          <CardDescription>Used to match and score openings across job sources.</CardDescription>
+        </CardHeader>
+        <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <TargetRolesEditor titles={targetTitles} onChange={setTargetTitles} />
+          <SkillsChipsEditor skills={skills} onChange={setSkills} />
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button type="button" onClick={handleSaveChanges} disabled={isWorking}>
+              {isWorking ? 'Saving...' : 'Save Roles & Skills'}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};

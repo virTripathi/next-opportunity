@@ -1,0 +1,204 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ProfileView } from '../components/ProfileView';
+import { api } from '../api/client';
+import { DEFAULT_RANKING_WEIGHTS } from '@next-opportunity/shared-types';
+
+vi.mock('../api/client', () => ({
+  api: {
+    getStorageAccounts: vi.fn(),
+    getGoogleAuthUrl: vi.fn(),
+    handleGoogleCallback: vi.fn(),
+    getOutreachQueue: vi.fn(),
+    uploadDocument: vi.fn(),
+    extractDocument: vi.fn(),
+    applyExtraction: vi.fn(),
+    getPreferences: vi.fn(),
+    updateProfile: vi.fn(),
+    updatePreferences: vi.fn(),
+    getAutofillProfileBundle: vi.fn(),
+  },
+}));
+
+describe('ProfileView (Centralized Profile Hub)', () => {
+  const sampleProfile = {
+    id: 'u1',
+    name: 'Virat Tripathi',
+    headline: 'Backend Engineer',
+    skills: [{ name: 'TypeScript', years: 4 }],
+    targetTitles: ['Backend Engineer'],
+    targetWorkModes: ['remote'],
+    targetSeniority: ['senior'],
+    documents: [],
+  } as any;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.history.pushState(null, '', '/profile');
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
+    vi.mocked(api.getOutreachQueue).mockResolvedValue({
+      gmailConnected: false,
+      gmailEmail: null,
+    } as any);
+    vi.mocked(api.getPreferences).mockResolvedValue({
+      id: 'pref-1',
+      name: 'default',
+      targetTitles: ['Backend Engineer'],
+      skills: ['TypeScript'],
+      locations: [],
+      workModes: ['remote'],
+      seniority: ['senior'],
+      excludedCompanies: [],
+      excludedKeywords: [],
+      rankingWeights: DEFAULT_RANKING_WEIGHTS,
+    });
+    vi.mocked(api.updateProfile).mockResolvedValue(sampleProfile);
+    vi.mocked(api.updatePreferences).mockResolvedValue({} as any);
+    vi.mocked(api.getAutofillProfileBundle).mockResolvedValue({
+      email: 'virat@example.com',
+      fullName: 'Virat Tripathi',
+      openToRelocation: false,
+      needsVisaSponsorship: false,
+      autofillProfile: {
+        firstName: 'Virat',
+        lastName: 'Tripathi',
+        workAuthByCountry: {},
+        eeoPreferences: {},
+        preferredDocFormat: 'pdf',
+      },
+      educations: [],
+      certifications: [],
+      languages: [],
+      experiences: [],
+      primaryResume: null,
+    } as any);
+  });
+
+  it('uploads resume to google_drive when connected, runs extraction, and never fabricates Primary_Resume.pdf', async () => {
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([
+      { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },
+    ]);
+    vi.mocked(api.uploadDocument).mockResolvedValue({ id: 'doc-1' });
+    vi.mocked(api.extractDocument).mockResolvedValue({
+      headline: 'Staff Backend Engineer',
+      skills: [{ name: 'Go' }],
+      targetTitles: ['Staff Backend Engineer'],
+      inferredWorkModes: ['remote'],
+      inferredSeniority: ['lead'],
+    } as any);
+    vi.mocked(api.applyExtraction).mockResolvedValue({} as any);
+
+    const onRefreshProfile = vi.fn();
+    const { container } = render(
+      <ProfileView userProfile={sampleProfile} onRefreshProfile={onRefreshProfile} />,
+    );
+
+    expect(screen.queryByText('Primary_Resume.pdf')).not.toBeInTheDocument();
+    expect(screen.getByText(/No resume uploaded/i)).toBeInTheDocument();
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-1.4'], 'Resume_2026.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Resume_2026.pdf', 'google_drive');
+      expect(api.extractDocument).toHaveBeenCalledWith('doc-1');
+      expect(api.applyExtraction).toHaveBeenCalledWith(
+        'doc-1',
+        expect.objectContaining({
+          selectedTitles: ['Staff Backend Engineer'],
+          syncSearchPreferences: true,
+        }),
+      );
+      expect(onRefreshProfile).toHaveBeenCalled();
+    });
+  });
+
+  it('falls back to local storage provider when Google Drive is not connected', async () => {
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
+    vi.mocked(api.uploadDocument).mockResolvedValue({ id: 'doc-2' });
+    vi.mocked(api.extractDocument).mockResolvedValue({
+      skills: [],
+      targetTitles: [],
+    } as any);
+    vi.mocked(api.applyExtraction).mockResolvedValue({} as any);
+
+    const { container } = render(<ProfileView userProfile={sampleProfile} />);
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-1.4'], 'Local.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Local.pdf', 'local');
+    });
+  });
+
+  it('centralizes preferences, tucks ranking weights into a collapsed disclosure, and omits unpersisted searchStatus or duplicate Saved grid', async () => {
+    render(<ProfileView userProfile={sampleProfile} initialTab="preferences" />);
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: /Professional Identity/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Actively Looking/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stealth \/ Exploring/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Saved Opportunities/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Current Compensation/i)).not.toBeInTheDocument();
+
+    const currencySelect = screen.getByLabelText(/Compensation currency/i);
+    const minCompInput = screen.getByLabelText(/Minimum Expected Compensation/i);
+    fireEvent.change(currencySelect, { target: { value: 'EUR' } });
+    fireEvent.change(minCompInput, { target: { value: '160000' } });
+
+    const weightsDetails = screen.getByText(/Advanced ranking weights/i).closest('details');
+    expect(weightsDetails).not.toHaveAttribute('open');
+
+    fireEvent.click(screen.getByText('Experience-First (50% Exp)'));
+    expect(screen.getByText('Total: 100%')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /Experience & Seniority/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Preferences/i }));
+
+    await waitFor(() => {
+      expect(api.updatePreferences).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rankingWeights: {
+            experience: 0.5,
+            skills: 0.25,
+            title: 0.15,
+            workMode: 0.1,
+            compensation: 0,
+          },
+        }),
+      );
+      expect(api.updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targetCompensation: '160000 EUR',
+        }),
+      );
+    });
+  });
+
+  it('hosts Google Drive OAuth and Gmail status inside the Connections tab', async () => {
+    vi.mocked(api.getGoogleAuthUrl).mockResolvedValue({
+      url: 'https://accounts.google.com/o/oauth2',
+    });
+    render(<ProfileView userProfile={sampleProfile} initialTab="connections" />);
+
+    expect(await screen.findByText('Google Drive')).toBeInTheDocument();
+    expect(screen.getByText('Gmail')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect Drive/i })).toBeInTheDocument();
+  });
+
+  it('handles drive_connected=true OAuth callback query parameter cleanly', async () => {
+    window.history.pushState(null, '', '/profile?tab=connections&drive_connected=true');
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([
+      { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },
+    ]);
+
+    render(<ProfileView userProfile={sampleProfile} initialTab="connections" />);
+
+    expect(await screen.findByText('Google Drive connected.')).toBeInTheDocument();
+    expect(screen.getByText(/Storing uploaded resumes in user@gmail\.com/i)).toBeInTheDocument();
+  });
+});

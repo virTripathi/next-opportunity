@@ -15,6 +15,16 @@ vi.mock('../api/client', () => ({
     getApplications: vi.fn().mockResolvedValue([]),
     getRankedJobs: vi.fn().mockResolvedValue([]),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
+    getOutreachQueue: vi.fn().mockResolvedValue({
+      gmailConnected: false,
+      gmailEmail: null,
+      syncState: null,
+      morningCampaigns: [],
+      readyForReferral: [],
+      needsReview: [],
+      targets: [],
+      connections: [],
+    }),
     getPreferences: vi.fn().mockResolvedValue({
       rankingWeights: {
         experience: 0.4,
@@ -31,7 +41,7 @@ vi.mock('../api/client', () => ({
   },
 }));
 
-describe('App Component & Authentication Gate', () => {
+describe('App Component & Centralized Navigation', () => {
   beforeEach(() => {
     localStorage.clear();
     window.history.pushState(null, '', '/');
@@ -39,12 +49,13 @@ describe('App Component & Authentication Gate', () => {
     vi.mocked(api.getToken).mockReturnValue(null);
   });
 
-  it('renders login screen when unauthenticated', async () => {
+  it('renders clean sign-in screen without promotional copy when unauthenticated', async () => {
     render(<App />);
 
+    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
     expect(
-      await screen.findByText(/Local-first zero-leakage job discovery platform/i),
-    ).toBeInTheDocument();
+      screen.queryByText(/Local-first zero-leakage job discovery platform/i),
+    ).not.toBeInTheDocument();
   });
 
   it('displays session expired message when auth:unauthorized event is dispatched', async () => {
@@ -59,26 +70,35 @@ describe('App Component & Authentication Gate', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders dashboard navigation when authenticated user exists without localStorage tokens', async () => {
+  it('hides Navbar and footer during first-run setup and restores 4 concise tabs when skipped', async () => {
     localStorage.setItem(
       'no_user',
       JSON.stringify({ id: 'user-1', email: 'test@example.com', role: 'admin' }),
     );
-    localStorage.setItem('no_onboarding_completed_user-1', 'true');
     vi.mocked(api.getToken).mockReturnValue('valid-token-123');
     vi.mocked(api.getProfile).mockResolvedValue({
       id: 'user-1',
-      name: 'Test Candidate',
-      headline: 'Software Engineer',
-      skills: [{ name: 'TypeScript', years: 5 }],
-      targetTitles: ['Backend Engineer'],
+      name: 'Candidate',
+      skills: [],
+      targetTitles: [],
+      documents: [],
     } as any);
 
     render(<App />);
 
-    expect(await screen.findByText('Tracker')).toBeInTheDocument();
-    expect(screen.getByText('Explore Opportunities')).toBeInTheDocument();
-    expect(screen.getByText('CV Intelligence')).toBeInTheDocument();
+    expect(await screen.findByText(/Add your resume/i)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Skip for now/i }));
+
+    expect(await screen.findByRole('button', { name: /^Jobs$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Tracker/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Outreach$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Profile$/i })).toBeInTheDocument();
+    expect(screen.queryByText('Explore Opportunities')).not.toBeInTheDocument();
+    expect(screen.queryByText('CV Intelligence')).not.toBeInTheDocument();
+    expect(screen.queryByText('Career Profile')).not.toBeInTheDocument();
   });
 
   it('hydrates in-memory session via HttpOnly refresh cookie when no_user exists without in-memory token', async () => {
@@ -102,7 +122,7 @@ describe('App Component & Authentication Gate', () => {
 
     render(<App />);
 
-    expect(await screen.findByText('Tracker')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Tracker/i })).toBeInTheDocument();
     expect(api.refreshTokens).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem('no_access_token')).toBeNull();
   });
@@ -130,8 +150,8 @@ describe('App Component & Authentication Gate', () => {
     expect(window.location.pathname).toBe('/tracker');
   });
 
-  it('deep links to /cv-intelligence directly based on initial window.location', async () => {
-    window.history.pushState(null, '', '/cv-intelligence');
+  it('maps legacy /cv-intelligence and /career-profile deep links to centralized Profile tabs', async () => {
+    window.history.pushState(null, '', '/career-profile');
 
     localStorage.setItem(
       'no_user',
@@ -149,10 +169,14 @@ describe('App Component & Authentication Gate', () => {
 
     render(<App />);
 
-    expect(await screen.findByText(/CV Intelligence & Skill Alignment/i)).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: /Preferences/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('heading', { name: /Professional Identity/i })).toBeInTheDocument();
   });
 
-  it('uses proxied /docs link in footer and includes visible language label in accessible name', async () => {
+  it('uses proxied /docs link in footer without redundant Setup Wizard button', async () => {
     localStorage.setItem(
       'no_user',
       JSON.stringify({ id: 'user-1', email: 'test@example.com', role: 'admin' }),
@@ -172,5 +196,6 @@ describe('App Component & Authentication Gate', () => {
     const docsLink = await screen.findByRole('link', { name: /API Docs/i });
     expect(docsLink).toHaveAttribute('href', '/docs');
     expect(screen.getByRole('button', { name: /^EN\b/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Setup Wizard/i })).not.toBeInTheDocument();
   });
 });

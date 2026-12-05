@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CheckCircle2,
   AlertCircle,
@@ -6,16 +6,17 @@ import {
   DollarSign,
   Heart,
   ExternalLink,
-  Sparkles,
   Copy,
   Download,
   FileText,
   ChevronDown,
   ChevronUp,
+  Target,
 } from 'lucide-react';
 import { isSafeHttpUrl, type RankingScoreBreakdown } from '@next-opportunity/shared-types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { cleanTypography } from '../utils/typography';
+import { api } from '../api/client';
 import {
   Dialog,
   DialogHeader,
@@ -82,8 +83,34 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   const { t } = useLanguage();
   const [copiedReport, setCopiedReport] = useState(false);
   const [showFullReport, setShowFullReport] = useState(true);
+  const [isDraftingPitch, setIsDraftingPitch] = useState(false);
+  const [pitchError, setPitchError] = useState<string | null>(null);
+  const [pitchData, setPitchData] = useState<{
+    pitchMarkdown: string;
+    keyStrengths: string[];
+  } | null>(null);
+  const [copiedPitch, setCopiedPitch] = useState(false);
+
+  useEffect(() => {
+    setPitchData(null);
+    setPitchError(null);
+    setCopiedPitch(false);
+  }, [job?.id]);
 
   if (!isOpen || !job) return null;
+
+  const handleDraftPitch = async () => {
+    setIsDraftingPitch(true);
+    setPitchError(null);
+    try {
+      const result = await api.tailorPitch(job.id);
+      setPitchData(result);
+    } catch (err: any) {
+      setPitchError(err?.message || 'Failed to draft pitch.');
+    } finally {
+      setIsDraftingPitch(false);
+    }
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -210,28 +237,28 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
               style={{
                 padding: 8,
                 borderRadius: 8,
-                backgroundColor: 'rgba(124, 58, 237, 0.1)',
-                color: 'var(--vira-accent)',
+                backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                color: 'var(--accent-primary)',
               }}
             >
-              <Sparkles size={18} />
+              <Target size={18} />
             </div>
             <div>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', fontWeight: 600 }}>
-                AI MATCH FIT
+                MATCH FIT
               </div>
-              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--vira-accent)' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--accent-primary)' }}>
                 {job.matchScore}% Match
               </div>
             </div>
           </div>
         </div>
 
-        {/* AI Match Fit Box */}
+        {/* Match Summary Box */}
         <div
           style={{
             padding: 16,
-            borderRadius: 'var(--vira-radius-sm, 10px)',
+            borderRadius: 'var(--vira-radius-sm, 8px)',
             border: '1px solid var(--border-subtle)',
             backgroundColor: 'var(--bg-card-subtle)',
           }}
@@ -242,12 +269,12 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
               alignItems: 'center',
               gap: 8,
               marginBottom: 8,
-              color: 'var(--vira-accent)',
+              color: 'var(--accent-primary)',
               fontWeight: 700,
               fontSize: '0.9rem',
             }}
           >
-            <Sparkles size={16} />
+            <Target size={16} />
             {t.whyFitTitle}
           </div>
           <p style={{ fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.6 }}>
@@ -410,14 +437,14 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
                 style={{
                   fontFamily: 'monospace',
                   fontSize: '0.8rem',
-                  color: 'var(--vira-accent)',
+                  color: 'var(--accent-primary)',
                   backgroundColor: 'var(--bg-card-subtle)',
                   padding: '4px 10px',
                   borderRadius: 6,
                   alignSelf: 'flex-start',
                 }}
               >
-                📄 {job.suggestedFilename}
+                {job.suggestedFilename}
               </div>
             )}
 
@@ -468,6 +495,92 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             )}
           </div>
         )}
+
+        {/* Tailored Application Pitch (On-Demand) */}
+        <div
+          style={{
+            padding: 14,
+            borderRadius: 'var(--vira-radius-sm, 8px)',
+            border: '1px solid var(--border-subtle)',
+            backgroundColor: 'var(--bg-card-subtle)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)' }}>
+              Application Pitch
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleDraftPitch}
+              disabled={isDraftingPitch}
+            >
+              {isDraftingPitch ? 'Drafting...' : 'Draft tailored pitch'}
+            </Button>
+          </div>
+
+          {pitchError && (
+            <p style={{ marginTop: 8, fontSize: '0.82rem', color: '#ef4444' }}>{pitchError}</p>
+          )}
+
+          {pitchData && (
+            <div style={{ marginTop: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginBottom: 8,
+                }}
+              >
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {pitchData.keyStrengths?.map((strength, idx) => (
+                    <Badge key={idx} variant="outline" style={{ fontSize: '0.72rem' }}>
+                      {strength}
+                    </Badge>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard.writeText(pitchData.pitchMarkdown);
+                    setCopiedPitch(true);
+                    setTimeout(() => setCopiedPitch(false), 1800);
+                  }}
+                >
+                  <Copy size={13} />
+                  {copiedPitch ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+              <div
+                style={{
+                  whiteSpace: 'pre-line',
+                  fontSize: '0.84rem',
+                  lineHeight: 1.55,
+                  padding: 12,
+                  borderRadius: 6,
+                  backgroundColor: 'var(--bg-card)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-main)',
+                }}
+              >
+                {pitchData.pitchMarkdown}
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Overview */}
         <div>

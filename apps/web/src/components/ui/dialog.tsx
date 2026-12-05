@@ -17,33 +17,27 @@ export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) 
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
+        backgroundColor: 'rgba(15, 23, 42, 0.55)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 1000,
         padding: '1rem',
-        animation: 'fadeIn 0.2s ease-out',
       }}
     >
       <div
         className="ui-dialog-content"
         onClick={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: 'var(--bg-card, rgba(255, 255, 255, 0.95))',
-          borderRadius: 'var(--vira-radius, 1rem)',
-          border: '1px solid var(--border-subtle, rgba(124, 58, 237, 0.2))',
-          boxShadow: 'var(--vira-shadow-lg, 0 8px 40px rgba(124, 58, 237, 0.2))',
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
+          backgroundColor: 'var(--bg-card, #ffffff)',
+          borderRadius: 'var(--vira-radius, 0.75rem)',
+          border: '1px solid var(--border-subtle, #e2e8f0)',
+          boxShadow: 'var(--vira-shadow-lg, 0 10px 25px rgba(15, 23, 42, 0.15))',
           width: '100%',
           maxWidth: '720px',
           maxHeight: '90vh',
           overflowY: 'auto',
           position: 'relative',
-          animation: 'slideUp 0.25s cubic-bezier(0.4, 0, 0.2, 1) both',
         }}
       >
         {children}

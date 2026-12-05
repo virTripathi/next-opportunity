@@ -10,6 +10,7 @@ vi.mock('../api/client', () => ({
     triggerSearchRun: vi.fn(),
     processQueue: vi.fn(),
     createJobWorkspace: vi.fn(),
+    tailorPitch: vi.fn(),
   },
 }));
 
@@ -18,7 +19,7 @@ describe('GoogleJobRadarView & JobDetailModal integrity', () => {
     vi.clearAllMocks();
   });
 
-  it('passes real explanation and omits synthetic salary, seniority, responsibilities, benefits, and marketing claims', async () => {
+  it('passes real explanation, omits synthetic fallbacks and AI slop labels, and supports on-demand pitch drafting', async () => {
     vi.mocked(api.getRankedJobs).mockResolvedValue([
       {
         id: 'score-1',
@@ -44,8 +45,13 @@ describe('GoogleJobRadarView & JobDetailModal integrity', () => {
         },
       } as any,
     ]);
+    vi.mocked(api.tailorPitch).mockResolvedValue({
+      jobId: 'job-1',
+      pitchMarkdown: 'Concise pitch highlighting backend experience.',
+      keyStrengths: ['TypeScript'],
+    });
 
-    render(
+    const { container } = render(
       <LanguageProvider>
         <GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />
       </LanguageProvider>,
@@ -53,6 +59,9 @@ describe('GoogleJobRadarView & JobDetailModal integrity', () => {
 
     expect(await screen.findByText('IT-Berater DATEV')).toBeInTheDocument();
     expect(screen.queryByText(/zero data leakage/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('AI Match')).not.toBeInTheDocument();
+    expect(screen.queryByText('MATCH ANALYSIS')).not.toBeInTheDocument();
+    expect(container.querySelector('.abril-fatface-regular')).toBeNull();
     expect(screen.getByRole('textbox', { name: /search/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /view details/i }));
@@ -61,11 +70,9 @@ describe('GoogleJobRadarView & JobDetailModal integrity', () => {
       expect(screen.getByText('Why this fits your profile')).toBeInTheDocument();
     });
 
-    // Explanation is shown inside modal (appears in card + modal)
     expect(screen.getAllByText('Complete role and domain mismatch.').length).toBeGreaterThanOrEqual(
       2,
     );
-    // Synthetic fallbacks must NOT appear
     expect(screen.queryByText('$130,000 - $185,000')).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Design, build, and optimize core distributed backend services/i),
@@ -75,5 +82,35 @@ describe('GoogleJobRadarView & JobDetailModal integrity', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/Zero-Leakage Guarantee/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Senior')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Draft tailored pitch/i }));
+
+    expect(
+      await screen.findByText('Concise pitch highlighting backend experience.'),
+    ).toBeInTheDocument();
+    expect(api.tailorPitch).toHaveBeenCalledWith('job-1');
+  });
+
+  it('auto-triggers initial job search when autoTriggerSearch is enabled and surfaces real search errors', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.triggerSearchRun).mockRejectedValue(new Error('Connector timeout'));
+    const onAutoTriggerConsumed = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <GoogleJobRadarView
+          savedJobIds={[]}
+          onToggleSaveJob={vi.fn()}
+          autoTriggerSearch={true}
+          onAutoTriggerConsumed={onAutoTriggerConsumed}
+        />
+      </LanguageProvider>,
+    );
+
+    await waitFor(() => {
+      expect(api.triggerSearchRun).toHaveBeenCalledTimes(1);
+      expect(onAutoTriggerConsumed).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText(/Connector timeout/i)).toBeInTheDocument();
   });
 });

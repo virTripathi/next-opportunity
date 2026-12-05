@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { api } from '../api/client';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -74,6 +74,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   }, [registrationAllowed, hasAdmin, edition, deferStatusFetch]);
 
+  // Keep resolvedEdition referenced cleanly if future edition-specific controls are added
+  void resolvedEdition;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) {
@@ -132,7 +135,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   return (
     <div
       style={{
-        minHeight: 'calc(100vh - 70px)',
+        minHeight: '100vh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -142,17 +145,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     >
       <div
         style={{
-          maxWidth: 480,
+          maxWidth: 420,
           width: '100%',
-          backgroundColor: 'var(--bg-card, rgba(255, 255, 255, 0.95))',
-          borderRadius: 'var(--vira-radius, 1rem)',
-          border: '1px solid var(--border-subtle, rgba(124, 58, 237, 0.2))',
-          boxShadow: 'var(--vira-shadow-lg, 0 8px 40px rgba(124, 58, 237, 0.2))',
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
+          backgroundColor: 'var(--bg-card, #ffffff)',
+          borderRadius: 'var(--vira-radius, 0.75rem)',
+          border: '1px solid var(--border-subtle, #e2e8f0)',
+          boxShadow: 'var(--shadow-card, 0 1px 3px rgba(15, 23, 42, 0.05))',
           padding: '32px',
           position: 'relative',
-          animation: 'slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1) both',
         }}
       >
         {/* Back Link */}
@@ -168,7 +168,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               gap: 6,
               background: 'transparent',
               border: 'none',
-              color: 'var(--text-dim, #6b7280)',
+              color: 'var(--text-dim, #64748b)',
               cursor: 'pointer',
               fontSize: '0.82rem',
               fontWeight: 500,
@@ -178,61 +178,50 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           </button>
         )}
 
-        {/* Brand Icon */}
-        <div style={{ textAlign: 'center', marginTop: 12, marginBottom: 16 }}>
+        {/* Wordmark & Heading */}
+        <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <div
             style={{
-              width: 48,
-              height: 48,
-              borderRadius: '50%',
-              background:
-                'linear-gradient(135deg, var(--vira-accent, #7c3aed) 0%, var(--vira-accent-light, #a855f7) 100%)',
-              color: '#ffffff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 16px var(--vira-accent-glow, rgba(124, 58, 237, 0.25))',
+              fontFamily: "'Outfit', sans-serif",
+              fontSize: '0.9rem',
+              fontWeight: 700,
+              letterSpacing: '-0.01em',
+              color: 'var(--text-dim, #64748b)',
             }}
           >
-            <Sparkles size={24} />
+            Next Opportunity
           </div>
 
           <h2
             style={{
               fontSize: '1.5rem',
               fontWeight: 700,
-              color: 'var(--text-main, #000000)',
-              marginTop: 14,
+              color: 'var(--text-main, #0f172a)',
+              marginTop: 8,
               letterSpacing: '-0.02em',
             }}
           >
-            {!hasAdmin
-              ? resolvedEdition === 'pro'
-                ? 'Initialize Workspace'
-                : 'Setup Community Instance'
-              : mode === 'signup'
-                ? 'Create an account'
-                : 'Log in'}
+            {!hasAdmin ? 'Administrator setup' : mode === 'signup' ? 'Create account' : 'Sign in'}
           </h2>
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim, #6b7280)', marginTop: 4 }}>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim, #64748b)', marginTop: 4 }}>
             {!hasAdmin
-              ? 'Initialize your administrator account'
-              : resolvedEdition === 'pro'
-                ? 'Sign in with your account credentials'
-                : 'Local-first zero-leakage job discovery platform'}
+              ? 'Create the initial administrator account'
+              : mode === 'signup'
+                ? 'Enter your details to get started'
+                : 'Enter your account credentials'}
           </p>
         </div>
 
         {/* Mode Switcher Tabs (Only displayed when registration is available) */}
-        {canRegister ? (
+        {canRegister && (
           <div
             style={{
               display: 'flex',
-              backgroundColor: 'var(--bg-card-subtle, rgba(243, 244, 246, 0.8))',
-              borderRadius: 'var(--vira-radius-full, 9999px)',
+              backgroundColor: 'var(--bg-card-subtle, #f1f5f9)',
+              borderRadius: 'var(--vira-radius-sm, 8px)',
               padding: 3,
               marginBottom: 20,
-              border: '1px solid var(--border-subtle, rgba(124, 58, 237, 0.12))',
+              border: '1px solid var(--border-subtle, #e2e8f0)',
             }}
           >
             <button
@@ -245,14 +234,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 flex: 1,
                 padding: '7px 14px',
                 border: 'none',
-                borderRadius: 'var(--vira-radius-full, 9999px)',
+                borderRadius: 6,
                 fontSize: '0.84rem',
                 fontWeight: 600,
                 cursor: 'pointer',
                 backgroundColor: mode === 'login' ? 'var(--bg-card, #ffffff)' : 'transparent',
-                color:
-                  mode === 'login' ? 'var(--vira-accent, #7c3aed)' : 'var(--text-dim, #6b7280)',
-                boxShadow: mode === 'login' ? '0 1px 3px rgba(0, 0, 0, 0.1)' : 'none',
+                color: mode === 'login' ? 'var(--text-main, #0f172a)' : 'var(--text-dim, #64748b)',
+                boxShadow: mode === 'login' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
                 transition: 'all 0.15s ease',
               }}
             >
@@ -268,37 +256,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 flex: 1,
                 padding: '7px 14px',
                 border: 'none',
-                borderRadius: 'var(--vira-radius-full, 9999px)',
+                borderRadius: 6,
                 fontSize: '0.84rem',
                 fontWeight: 600,
                 cursor: 'pointer',
                 backgroundColor: mode === 'signup' ? 'var(--bg-card, #ffffff)' : 'transparent',
-                color:
-                  mode === 'signup' ? 'var(--vira-accent, #7c3aed)' : 'var(--text-dim, #6b7280)',
-                boxShadow: mode === 'signup' ? '0 1px 3px rgba(0, 0, 0, 0.1)' : 'none',
+                color: mode === 'signup' ? 'var(--text-main, #0f172a)' : 'var(--text-dim, #64748b)',
+                boxShadow: mode === 'signup' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
                 transition: 'all 0.15s ease',
               }}
             >
               Create Account
             </button>
-          </div>
-        ) : (
-          <div
-            style={{
-              marginBottom: 20,
-              padding: '7px 12px',
-              borderRadius: 'var(--vira-radius-sm, 8px)',
-              backgroundColor: 'var(--bg-card-subtle, rgba(243, 244, 246, 0.8))',
-              border: '1px solid var(--border-subtle, rgba(124, 58, 237, 0.12))',
-              fontSize: '0.78rem',
-              color: 'var(--text-dim, #6b7280)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-            }}
-          >
-            <span>Community Edition • Single User Instance</span>
           </div>
         )}
 
@@ -422,19 +391,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </div>
           </div>
 
-          {resolvedEdition !== 'pro' && (
-            <p
-              style={{
-                fontSize: '0.74rem',
-                color: 'var(--text-dim, #6b7280)',
-                lineHeight: 1.45,
-                marginTop: 2,
-              }}
-            >
-              Your credentials and profiles are stored strictly on your local machine.
-            </p>
-          )}
-
           <Button
             type="submit"
             disabled={isLoading}
@@ -442,7 +398,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               width: '100%',
               padding: '0.75rem',
               fontSize: '0.95rem',
-              borderRadius: 'var(--vira-radius-sm, 10px)',
+              borderRadius: 'var(--vira-radius-sm, 8px)',
               marginTop: 4,
             }}
           >

@@ -12,15 +12,17 @@ Target architecture:
 ## 1. Supabase (PostgreSQL)
 
 1. Create a Supabase project in the same cloud region as your Render service.
-2. In **Project Settings → Database → Connect**, use the **Supavisor Pooler** (`*.pooler.supabase.com`) endpoints so Render's IPv4 network can reach PostgreSQL without the Supabase IPv4 add-on:
-   - **`DATABASE_URL`** (Transaction pooler, port `6543`):
+2. In **Project Settings → Database → Connect**, the **Method** dropdown only switches which URI is displayed—all three endpoints are active simultaneously. Use the **Supavisor Pooler** (`*.pooler.supabase.com`) endpoints so Render's IPv4 network can reach PostgreSQL without the Supabase IPv4 add-on:
+   - **`DATABASE_URL`** (switch Method to **Transaction pooler**, port `6543`):
      ```text
      postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=5&sslmode=require
      ```
-   - **`DIRECT_URL`** (Session pooler, port `5432`, required by `prisma migrate deploy`):
+   - **`DIRECT_URL`** (switch Method to **Session pooler**, port `5432`, required by `prisma migrate deploy`):
      ```text
      postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
      ```
+   _(Alternatively, if you prefer a single URI, choose **Session pooler** (`:5432`) and use it for both `DATABASE_URL` with `?connection_limit=5&sslmode=require` and `DIRECT_URL` with `?sslmode=require`.)_
+   *(Alternatively, if you prefer a single URI, choose **Session pooler** (`:5432`) and use it for both `DATABASE_URL` with `?connection_limit=5&sslmode=require` and `DIRECT_URL` with `?sslmode=require`.)*
 3. Schema migrations in `apps/api/prisma/migrations/` run automatically on container startup via `Dockerfile` (`prisma migrate deploy`).
 
 ---

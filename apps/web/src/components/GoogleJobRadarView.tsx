@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search,
-  Sparkles,
   MapPin,
   ExternalLink,
   Bookmark,
@@ -11,6 +10,7 @@ import {
   Compass,
   FolderPlus,
   Check,
+  AlertCircle,
 } from 'lucide-react';
 import { api } from '../api/client';
 import {
@@ -30,6 +30,8 @@ interface GoogleJobRadarViewProps {
   appliedJobIds?: string[];
   onApplyJob?: (job: any) => void;
   userProfile?: CandidateProfile | null;
+  autoTriggerSearch?: boolean;
+  onAutoTriggerConsumed?: () => void;
 }
 
 export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
@@ -38,6 +40,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   appliedJobIds = [],
   onApplyJob,
   userProfile,
+  autoTriggerSearch = false,
+  onAutoTriggerConsumed,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [jobs, setJobs] = useState<RankedJobRecord[]>([]);
@@ -49,6 +53,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   );
   const [selectedJobForModal, setSelectedJobForModal] = useState<any | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const didAutoTriggerRef = useRef(false);
 
   // Per-Job Application Workspace state
   const [workspaceLoading, setWorkspaceLoading] = useState<Record<string, boolean>>({});
@@ -66,8 +72,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     }
   };
 
-  // Fetch already ranked jobs on mount (Requirement 2.b)
-  const fetchRankedJobs = async () => {
+  // Fetch already ranked jobs on mount
+  const fetchRankedJobs = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await api.getRankedJobs();
@@ -79,35 +85,29 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchRankedJobs();
   }, []);
 
-  // Trigger Provider Search & Ranking (Requirement 4 & 5)
-  const handleTriggerSearch = async (overrideQuery?: string) => {
+  // Trigger Provider Search & Ranking
+  const handleTriggerSearch = useCallback(async (overrideQuery?: string) => {
     if (overrideQuery !== undefined) {
       setSearchQuery(overrideQuery);
     }
     setIsSearching(true);
-    setStatusMessage('Querying active connectors (Arbeitnow, Remotive, HN Who is Hiring)...');
+    setErrorMessage(null);
+    setStatusMessage('Fetching job listings...');
 
     try {
-      // 1. Run Search Ingestion & Deduplication across providers
       const summary = await api.triggerSearchRun();
       setSearchSummary(summary);
 
-      // 2. Process ranking queue with 3-stage funnel
-      setStatusMessage('Passing discovered jobs through 3-stage funnel & AI scoring...');
+      setStatusMessage('Scoring listings against your profile...');
       try {
         await api.processQueue();
       } catch (queueErr) {
         console.warn('Queue process warning:', queueErr);
       }
 
-      // 3. Fetch newly ranked jobs
-      setStatusMessage('Loading updated ranked jobs...');
+      setStatusMessage('Loading ranked opportunities...');
       const freshRanked = await api.getRankedJobs();
       if (freshRanked && Array.isArray(freshRanked)) {
         setJobs(freshRanked);
@@ -116,12 +116,24 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
       setStatusMessage(null);
     } catch (err: any) {
       console.error('Job Search Error:', err);
-      setStatusMessage(`Search failed: ${err.message || 'Network error'}`);
-      setTimeout(() => setStatusMessage(null), 4000);
+      setStatusMessage(null);
+      setErrorMessage(err?.message || 'Job search failed. Please try again.');
     } finally {
       setIsSearching(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchRankedJobs();
+  }, [fetchRankedJobs]);
+
+  useEffect(() => {
+    if (autoTriggerSearch && !didAutoTriggerRef.current) {
+      didAutoTriggerRef.current = true;
+      onAutoTriggerConsumed?.();
+      handleTriggerSearch();
+    }
+  }, [autoTriggerSearch, onAutoTriggerConsumed, handleTriggerSearch]);
 
   // Auto-Match using Candidate Profile target titles and top skills
   const handleAutoMatchProfile = () => {
@@ -202,75 +214,63 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   }, [jobs, searchQuery, activeFilter, savedJobIds]);
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '36px 20px 80px' }}>
-      {/* Google-Style Search Hero (Requirement 4) */}
-      <div style={{ textAlign: 'center', marginBottom: 36 }}>
-        {/* Brand Heading */}
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-            <span
-              className="abril-fatface-regular brand-gradient-text"
-              style={{ fontSize: '2.6rem', lineHeight: 1 }}
-            >
-              NEXT
-            </span>
-            <span
-              style={{
-                fontWeight: 800,
-                fontSize: '1.9rem',
-                letterSpacing: '-0.02em',
-                color: 'var(--text-main)',
-              }}
-            >
-              Opportunity
-            </span>
-          </div>
+    <div style={{ maxWidth: 1120, margin: '0 auto', padding: '32px 20px 80px' }}>
+      {/* Centered Search Hero */}
+      <div style={{ textAlign: 'center', marginBottom: 32 }}>
+        <div style={{ marginBottom: 18 }}>
+          <h1
+            style={{
+              fontFamily: "'Outfit', sans-serif",
+              fontSize: '1.85rem',
+              fontWeight: 700,
+              letterSpacing: '-0.02em',
+              color: 'var(--text-main)',
+              marginBottom: 4,
+            }}
+          >
+            Find your next role
+          </h1>
           <p
             style={{
               color: 'var(--text-dim)',
-              fontSize: '0.92rem',
-              maxWidth: 540,
+              fontSize: '0.9rem',
+              maxWidth: 480,
               margin: '0 auto',
             }}
           >
-            Job Discovery &amp; Multi-Stage Ranking
+            Opportunities ranked against your profile and preferences.
           </p>
         </div>
 
-        {/* Google-Style Centered Search Box */}
-        <div style={{ maxWidth: 660, margin: '0 auto 16px' }}>
+        {/* Search Box */}
+        <div style={{ maxWidth: 620, margin: '0 auto 14px' }}>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               backgroundColor: 'var(--bg-card)',
               borderRadius: 'var(--vira-radius-full, 9999px)',
-              border: '1px solid var(--border-subtle, rgba(124, 58, 237, 0.25))',
-              boxShadow: 'var(--vira-shadow-md, 0 4px 20px rgba(0, 0, 0, 0.08))',
-              padding: '6px 18px',
-              transition: 'all 0.2s ease',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: 'var(--shadow-card)',
+              padding: '4px 16px',
             }}
           >
-            <Search
-              size={20}
-              color="var(--vira-accent, #7c3aed)"
-              style={{ flexShrink: 0, marginRight: 12 }}
-            />
+            <Search size={18} color="var(--text-dim)" style={{ flexShrink: 0, marginRight: 10 }} />
             <input
               type="text"
               aria-label="Search job titles, skills, or keywords"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleTriggerSearch()}
-              placeholder="Search job titles, skills, or leave empty to rank by profile..."
+              placeholder="Filter by title, company, or skill..."
               style={{
                 flex: 1,
                 border: 'none',
                 outline: 'none',
                 backgroundColor: 'transparent',
                 color: 'var(--text-main)',
-                fontSize: '1rem',
-                padding: '10px 0',
+                fontSize: '0.95rem',
+                padding: '9px 0',
               }}
             />
             {searchQuery && (
@@ -288,44 +288,42 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                   alignItems: 'center',
                 }}
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             )}
           </div>
         </div>
 
-        {/* Google-Style Action Buttons */}
+        {/* Action Buttons */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 12,
+            gap: 10,
             flexWrap: 'wrap',
           }}
         >
           <Button
             onClick={() => handleTriggerSearch()}
             disabled={isSearching}
-            size="lg"
             style={{
-              padding: '11px 26px',
-              fontWeight: 700,
-              fontSize: '0.92rem',
+              padding: '9px 22px',
+              fontWeight: 600,
+              fontSize: '0.88rem',
               borderRadius: 'var(--vira-radius-full, 9999px)',
               gap: 8,
-              boxShadow: '0 2px 10px rgba(124, 58, 237, 0.2)',
             }}
           >
             {isSearching ? (
               <>
-                <RefreshCw size={17} className="animate-spin" />
-                Ingesting & Ranking...
+                <RefreshCw size={15} className="animate-spin" />
+                Searching...
               </>
             ) : (
               <>
-                <Search size={17} />
-                Search & Rank Jobs
+                <Search size={15} />
+                Search Jobs
               </>
             )}
           </Button>
@@ -334,20 +332,57 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             onClick={handleAutoMatchProfile}
             disabled={isSearching}
             variant="outline"
-            size="lg"
             style={{
-              padding: '11px 22px',
+              padding: '9px 18px',
               fontWeight: 600,
-              fontSize: '0.92rem',
+              fontSize: '0.88rem',
               borderRadius: 'var(--vira-radius-full, 9999px)',
-              gap: 8,
               backgroundColor: 'var(--bg-card)',
             }}
           >
-            <Sparkles size={17} color="var(--vira-accent)" />
-            Auto-Match My Profile
+            Auto-match profile
           </Button>
         </div>
+
+        {/* Error Notice */}
+        {errorMessage && (
+          <div
+            role="alert"
+            style={{
+              maxWidth: 620,
+              margin: '16px auto 0',
+              padding: '10px 14px',
+              borderRadius: 8,
+              backgroundColor: 'rgba(239, 68, 68, 0.08)',
+              border: '1px solid rgba(239, 68, 68, 0.25)',
+              color: '#ef4444',
+              fontSize: '0.84rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              textAlign: 'left',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertCircle size={16} />
+              <span>{errorMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Real-time Status / Execution Banner */}
         {statusMessage && (
@@ -538,14 +573,13 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               return (
                 <div
                   key={item.id}
-                  className="glass-panel"
                   style={{
                     backgroundColor: 'var(--bg-card)',
-                    borderRadius: 'var(--vira-radius, 14px)',
+                    borderRadius: 'var(--vira-radius, 12px)',
                     border: '1px solid var(--border-subtle)',
-                    padding: '22px 26px',
-                    boxShadow: 'var(--vira-shadow-sm, 0 2px 8px rgba(0,0,0,0.04))',
-                    transition: 'all 0.2s ease',
+                    padding: '20px 24px',
+                    boxShadow: 'var(--shadow-card)',
+                    transition: 'border-color 0.15s ease',
                   }}
                 >
                   <div
@@ -692,7 +726,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                             marginTop: 2,
                           }}
                         >
-                          AI Match
+                          Match
                         </div>
                       </div>
 
@@ -719,12 +753,12 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                     </div>
                   </div>
 
-                  {/* AI Explanation Line */}
+                  {/* Match Summary Line */}
                   {item.explanation && (
                     <div
                       style={{
-                        backgroundColor: 'rgba(124, 58, 237, 0.04)',
-                        borderLeft: '3px solid var(--vira-accent)',
+                        backgroundColor: 'var(--bg-card-subtle)',
+                        borderLeft: '3px solid var(--accent-primary)',
                         padding: '8px 14px',
                         borderRadius: '0 8px 8px 0',
                         fontSize: '0.84rem',
@@ -735,17 +769,13 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                     >
                       <div
                         style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
                           fontWeight: 700,
-                          fontSize: '0.78rem',
-                          color: 'var(--vira-accent)',
+                          fontSize: '0.76rem',
+                          color: 'var(--text-muted)',
                           marginBottom: 2,
                         }}
                       >
-                        <Sparkles size={13} />
-                        MATCH ANALYSIS
+                        Why it fits
                       </div>
                       <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-dim)' }}>
                         {cleanTypography(item.explanation)}
@@ -908,56 +938,55 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
         ) : (
           /* Empty State */
           <div
-            className="glass-panel"
             style={{
               padding: '48px 24px',
               textAlign: 'center',
               backgroundColor: 'var(--bg-card)',
-              borderRadius: 'var(--vira-radius, 14px)',
+              borderRadius: 'var(--vira-radius, 12px)',
               border: '1px dashed var(--border-subtle)',
             }}
           >
             <div
               style={{
-                width: 56,
-                height: 56,
+                width: 48,
+                height: 48,
                 borderRadius: '50%',
-                backgroundColor: 'rgba(124, 58, 237, 0.08)',
-                color: 'var(--vira-accent)',
+                backgroundColor: 'var(--bg-card-subtle)',
+                color: 'var(--accent-primary)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                marginBottom: 16,
+                marginBottom: 14,
               }}
             >
-              <Compass size={28} />
+              <Compass size={24} />
             </div>
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: 6 }}>
-              {searchQuery ? 'No matching jobs found' : 'Ready to search & rank market jobs'}
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: 6 }}>
+              {searchQuery ? 'No matching jobs found' : 'No ranked jobs yet'}
             </h3>
             <p
               style={{
                 color: 'var(--text-dim)',
                 fontSize: '0.88rem',
-                maxWidth: 460,
-                margin: '0 auto 20px',
+                maxWidth: 440,
+                margin: '0 auto 18px',
               }}
             >
               {searchQuery
-                ? 'Try refining your search keyword or click "Search & Rank Jobs" to ingest fresh postings from connectors.'
-                : 'Click "Search & Rank Jobs" above to query provider APIs (Arbeitnow, Remotive, HN Who is Hiring) and pass postings through your personalized ranking funnel.'}
+                ? 'Adjust your filter or run a fresh search to pull new listings.'
+                : 'Run a search to fetch and rank openings against your profile.'}
             </p>
             <Button
               onClick={() => handleTriggerSearch()}
               disabled={isSearching}
               style={{
                 borderRadius: 'var(--vira-radius-full, 9999px)',
-                padding: '10px 24px',
-                fontWeight: 700,
+                padding: '9px 22px',
+                fontWeight: 600,
               }}
             >
-              <Search size={16} style={{ marginRight: 8 }} />
-              Run First Job Search
+              <Search size={15} />
+              Search Jobs
             </Button>
           </div>
         )}

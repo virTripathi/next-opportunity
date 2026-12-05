@@ -11,15 +11,12 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
         ref={ref}
         className={`ui-card ${interactive ? 'ui-card-interactive' : ''} ${className}`}
         style={{
-          borderRadius: 'var(--vira-radius, 1rem)', // Vira's 16px radius
-          backgroundColor: 'var(--bg-card, rgba(255, 255, 255, 0.85))',
-          border: '1px solid var(--border-subtle, rgba(124, 58, 237, 0.15))',
-          boxShadow: 'var(--shadow-card, 0 4px 24px rgba(124, 58, 237, 0.08))',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
+          borderRadius: 'var(--vira-radius, 0.75rem)',
+          backgroundColor: 'var(--bg-card, #ffffff)',
+          border: '1px solid var(--border-subtle, #e2e8f0)',
+          boxShadow: 'var(--shadow-card, 0 1px 3px rgba(15, 23, 42, 0.05))',
           overflow: 'hidden',
-          transition:
-            'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease',
+          transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
           ...style,
         }}
         {...props}

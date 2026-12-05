@@ -7,6 +7,7 @@ import {
   SearchPreferences,
 } from '@next-opportunity/shared-types';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
+import { parseCompensationSummary } from '../../autofill/autofill-normalizer.util';
 
 export interface DeterministicEvaluationResult {
   finalScore: number;
@@ -283,13 +284,25 @@ export class DeterministicScorerService {
 
   scoreCompensation(rawSalary?: string | null, targetComp?: string | null): number {
     if (!rawSalary || !targetComp) {
-      return 1.0; // Neutral when compensation is not advertised or candidate hasn't set target
+      return 1.0; // Neutral when compensation is not advertised or candidate hasn't set floor
     }
 
-    const jobNum = this.extractNumericSalary(rawSalary);
-    const targetNum = this.extractNumericSalary(targetComp);
+    const jobParsed = parseCompensationSummary(rawSalary);
+    const targetParsed = parseCompensationSummary(targetComp);
+
+    const jobNum = jobParsed.max ?? jobParsed.min;
+    const targetNum = targetParsed.min ?? targetParsed.max;
 
     if (!jobNum || !targetNum) {
+      return 1.0;
+    }
+
+    // Leave cross-currency PPP/FX conversion to the LLM evaluation stage
+    if (
+      jobParsed.currency &&
+      targetParsed.currency &&
+      jobParsed.currency !== targetParsed.currency
+    ) {
       return 1.0;
     }
 
@@ -298,24 +311,6 @@ export class DeterministicScorerService {
     }
 
     return Number(Math.max(0.2, jobNum / targetNum).toFixed(3));
-  }
-
-  private extractNumericSalary(text: string): number | null {
-    // Extract max numeric token in string, e.g. "$140,000 - $180,000" -> 180000 or "€120k" -> 120000
-    const kMatch = text.match(/(\d+(?:\.\d+)?)\s*k/i);
-    if (kMatch) {
-      return parseFloat(kMatch[1]) * 1000;
-    }
-
-    const numbers = text.replace(/,/g, '').match(/\d{4,7}/g);
-    if (numbers && numbers.length > 0) {
-      const parsed = numbers.map((n) => parseInt(n, 10)).filter((n) => !isNaN(n));
-      if (parsed.length > 0) {
-        return Math.max(...parsed);
-      }
-    }
-
-    return null;
   }
 
   private normalizeWeights(raw: RankingWeights): RankingWeights {

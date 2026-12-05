@@ -11,12 +11,12 @@ vi.mock('../api/client', () => ({
   },
 }));
 
-describe('AuthPage edition copy & scope discipline', () => {
+describe('AuthPage edition copy & minimalist layout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('omits single-user local-machine claims when running in pro edition', async () => {
+  it('omits promotional slogans and renders clean sign-in controls in pro edition', async () => {
     vi.mocked(api.getAuthStatus).mockResolvedValue({
       edition: 'pro',
       registrationAllowed: true,
@@ -35,5 +35,22 @@ describe('AuthPage edition copy & scope discipline', () => {
     expect(screen.getByLabelText(/Email address/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Show password/i })).toBeInTheDocument();
+  });
+
+  it('omits promotional slogans and decorative AI icons in community edition too', async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue({
+      edition: 'community',
+      registrationAllowed: false,
+      hasAdmin: true,
+      userCount: 1,
+    });
+
+    const { container } = render(<AuthPage onSuccess={vi.fn()} />);
+
+    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Local-first zero-leakage job discovery platform/i),
+    ).not.toBeInTheDocument();
+    expect(container.querySelector('.lucide-sparkles')).toBeNull();
   });
 });

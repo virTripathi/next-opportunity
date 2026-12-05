@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Compass,
-  FileText,
   UserCheck,
   Sun,
   Moon,
@@ -24,7 +23,6 @@ interface NavbarProps {
   authStatus?: { registrationAllowed: boolean; hasAdmin: boolean; edition: string } | null;
   onOpenAuth: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
-  onStartOnboarding?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -35,7 +33,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   authStatus,
   onOpenAuth,
   onLogout,
-  onStartOnboarding,
 }) => {
   const { t, language, setLanguage, languages } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -46,8 +43,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'radar', label: t.navRadar, icon: Compass, count: null },
     { id: 'tracker', label: 'Tracker', icon: Briefcase, count: savedCount > 0 ? savedCount : null },
     { id: 'outreach', label: 'Outreach', icon: Send, count: null },
-    { id: 'cv', label: t.navCV, icon: FileText, count: null },
-    { id: 'preferences', label: t.navPreferences, icon: UserCheck, count: null },
+    { id: 'profile', label: t.navPreferences, icon: UserCheck, count: null },
   ];
 
   const currentLangObj = languages.find((l) => l.code === language) || languages[0];
@@ -66,7 +62,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           flexWrap: 'wrap',
         }}
       >
-        {/* Brand in Outfit */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
             onClick={() => setActiveTab('radar')}
@@ -74,35 +69,23 @@ export const Navbar: React.FC<NavbarProps> = ({
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
+              gap: 6,
             }}
           >
             <span
-              className="brand-gradient-text"
               style={{
                 fontFamily: "'Outfit', sans-serif",
-                fontSize: '1.65rem',
-                fontWeight: 800,
-                lineHeight: 1,
-                letterSpacing: '-0.03em',
-              }}
-            >
-              NEXT
-            </span>
-            <span
-              style={{
                 fontWeight: 700,
-                fontSize: '1rem',
+                fontSize: '1.1rem',
                 letterSpacing: '-0.02em',
                 color: 'var(--text-main)',
               }}
             >
-              Opportunity
+              Next Opportunity
             </span>
           </div>
         </div>
 
-        {/* Center Minimal Navigation Pills */}
         <div
           style={{
             display: 'flex',
@@ -127,8 +110,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                       fontSize: '0.7rem',
                       padding: '1px 6px',
                       borderRadius: 9999,
-                      backgroundColor: isActive ? 'var(--vira-accent)' : 'rgba(124, 58, 237, 0.1)',
-                      color: isActive ? '#fff' : 'var(--vira-accent)',
+                      backgroundColor: isActive
+                        ? 'var(--accent-primary)'
+                        : 'rgba(99, 102, 241, 0.12)',
+                      color: isActive ? '#fff' : 'var(--accent-primary)',
                       fontWeight: 700,
                     }}
                   >
@@ -140,9 +125,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           })}
         </div>
 
-        {/* Right Controls: Language Selector, Theme Toggle & User Auth */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {/* Language Selector Dropdown */}
           <div style={{ position: 'relative' }}>
             <Button
               variant="secondary"
@@ -169,13 +152,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                     right: 0,
                     zIndex: 70,
                     background: 'var(--bg-card)',
-                    backdropFilter: 'blur(20px)',
                     border: '1px solid var(--border-subtle)',
                     borderRadius: 'var(--vira-radius-sm)',
                     boxShadow: 'var(--vira-shadow-lg)',
                     minWidth: 160,
                     padding: 4,
-                    animation: 'fadeIn 0.15s ease',
                   }}
                 >
                   {languages.map((l) => (
@@ -192,8 +173,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                         justifyContent: 'space-between',
                         padding: '8px 12px',
                         border: 'none',
-                        background: language === l.code ? 'rgba(124, 58, 237, 0.1)' : 'transparent',
-                        color: language === l.code ? 'var(--vira-accent)' : 'var(--text-main)',
+                        background: language === l.code ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
+                        color: language === l.code ? 'var(--accent-primary)' : 'var(--text-main)',
                         borderRadius: 6,
                         cursor: 'pointer',
                         fontSize: '0.84rem',
@@ -205,7 +186,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <span>{l.flag}</span>
                         <span>{l.label}</span>
                       </span>
-                      {language === l.code && <Check size={14} color="var(--vira-accent)" />}
+                      {language === l.code && <Check size={14} color="var(--accent-primary)" />}
                     </button>
                   ))}
                 </div>
@@ -213,7 +194,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {/* Theme Toggle (Light / Dark Mode) */}
           <Button
             variant="secondary"
             size="sm"
@@ -228,13 +208,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               </>
             ) : (
               <>
-                <Moon size={15} color="var(--vira-accent-light)" />
+                <Moon size={15} color="var(--accent-primary-light)" />
                 <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>Dark</span>
               </>
             )}
           </Button>
 
-          {/* User Auth Pill / Dropdown (Matching Airbnb & Vira) */}
           {user ? (
             <div style={{ position: 'relative' }}>
               <Button
@@ -245,7 +224,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   padding: '5px 10px',
                   gap: 8,
                   borderRadius: 'var(--vira-radius-full, 9999px)',
-                  border: '1px solid var(--vira-border)',
+                  border: '1px solid var(--border-subtle)',
                 }}
               >
                 <div
@@ -253,7 +232,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     width: 22,
                     height: 22,
                     borderRadius: '50%',
-                    backgroundColor: 'var(--vira-accent)',
+                    backgroundColor: 'var(--accent-primary)',
                     color: '#ffffff',
                     display: 'flex',
                     alignItems: 'center',
@@ -283,13 +262,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                       right: 0,
                       zIndex: 70,
                       background: 'var(--bg-card)',
-                      backdropFilter: 'blur(20px)',
                       border: '1px solid var(--border-subtle)',
                       borderRadius: 'var(--vira-radius-sm)',
                       boxShadow: 'var(--vira-shadow-lg)',
                       minWidth: 180,
                       padding: 6,
-                      animation: 'fadeIn 0.15s ease',
                     }}
                   >
                     <div
@@ -318,7 +295,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     <button
                       onClick={() => {
-                        setActiveTab('preferences');
+                        setActiveTab('profile');
                         setIsUserMenuOpen(false);
                       }}
                       style={{
@@ -336,35 +313,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                         textAlign: 'left',
                       }}
                     >
-                      <UserCircle size={15} color="var(--vira-accent)" />
-                      <span>Career Profile</span>
+                      <UserCircle size={15} color="var(--accent-primary)" />
+                      <span>Profile</span>
                     </button>
-
-                    {onStartOnboarding && (
-                      <button
-                        onClick={() => {
-                          onStartOnboarding();
-                          setIsUserMenuOpen(false);
-                        }}
-                        style={{
-                          width: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          padding: '8px 12px',
-                          border: 'none',
-                          background: 'transparent',
-                          color: 'var(--text-main)',
-                          borderRadius: 6,
-                          cursor: 'pointer',
-                          fontSize: '0.84rem',
-                          textAlign: 'left',
-                        }}
-                      >
-                        <Compass size={15} color="var(--vira-accent)" />
-                        <span>Setup Journey Wizard</span>
-                      </button>
-                    )}
 
                     <button
                       onClick={() => {

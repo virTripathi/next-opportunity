@@ -4,11 +4,9 @@ import { LanguageProvider } from './i18n/LanguageContext';
 import { Navbar } from './components/Navbar';
 import { GoogleJobRadarView } from './components/GoogleJobRadarView';
 import { UserSetupJourney } from './components/UserSetupJourney';
-import { CVIntelligenceExplorer } from './components/CVIntelligenceExplorer';
-import { PreferencesExplorer } from './components/PreferencesExplorer';
+import { ProfileView } from './components/ProfileView';
 import { ApplicationTrackerView } from './components/ApplicationTrackerView';
 import { OutreachHubView } from './components/OutreachHubView';
-import { JobDetailModal, type JobDetailItem } from './components/JobDetailModal';
 import { AuthPage } from './components/AuthPage';
 import {
   isSafeHttpUrl,
@@ -16,16 +14,15 @@ import {
   type CandidateProfile,
 } from '@next-opportunity/shared-types';
 import { api } from './api/client';
-import { ExternalLink, Compass } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useRouter, type AppRoute } from './router/router';
 
 export const MainAppContent: React.FC = () => {
-  const { route, navigate } = useRouter();
+  const { route, profileTab, navigate } = useRouter();
   const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
   const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
-  const [detailModalJob, setDetailModalJob] = useState<JobDetailItem | null>(null);
+  const [autoTriggerInitialSearch, setAutoTriggerInitialSearch] = useState<boolean>(false);
 
-  // Authentication & Registration Status State
   const [user, setUser] = useState<any>(() => {
     const saved = localStorage.getItem('no_user');
     if (!saved) return null;
@@ -51,7 +48,6 @@ export const MainAppContent: React.FC = () => {
       .catch((err) => console.warn('Could not fetch registration status', err));
   };
 
-  // Inspect user profile to check if preferences journey has been completed
   const checkAndLoadUserProfile = async (currentUser: any) => {
     if (!currentUser) return;
     setIsCheckingProfile(true);
@@ -60,7 +56,6 @@ export const MainAppContent: React.FC = () => {
       const profile = await api.getProfile();
       setUserProfile(profile);
 
-      // Check whether user left setup incomplete
       const onboardingFlag = localStorage.getItem(`no_onboarding_completed_${currentUser.id}`);
       const hasSkills = profile?.skills && profile.skills.length > 0;
       const hasTitles = profile?.targetTitles && profile.targetTitles.length > 0;
@@ -202,11 +197,19 @@ export const MainAppContent: React.FC = () => {
   };
 
   const handleOnboardingComplete = async () => {
+    setAutoTriggerInitialSearch(true);
     navigate('radar');
     if (user) {
       localStorage.setItem(`no_onboarding_completed_${user.id}`, 'true');
       await checkAndLoadUserProfile(user);
     }
+  };
+
+  const handleOnboardingSkip = () => {
+    if (user) {
+      localStorage.setItem(`no_onboarding_completed_${user.id}`, 'true');
+    }
+    navigate('radar');
   };
 
   if (isHydratingSession) {
@@ -226,7 +229,6 @@ export const MainAppContent: React.FC = () => {
     );
   }
 
-  // Requirement: "By default the whole app should be locked under authenticated state"
   if (!user || !api.getToken()) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-page)' }}>
@@ -243,7 +245,6 @@ export const MainAppContent: React.FC = () => {
     );
   }
 
-  // Profile resolution state
   if (isCheckingProfile && !userProfile) {
     return (
       <div
@@ -259,17 +260,31 @@ export const MainAppContent: React.FC = () => {
       >
         <div
           style={{
-            width: 44,
-            height: 44,
+            width: 36,
+            height: 36,
             borderRadius: '50%',
-            border: '3px solid var(--border-subtle)',
-            borderTopColor: 'var(--vira-accent, #7c3aed)',
+            border: '2.5px solid var(--border-subtle)',
+            borderTopColor: 'var(--accent-primary)',
             animation: 'spin 0.8s linear infinite',
           }}
         />
-        <span style={{ fontSize: '0.9rem', color: 'var(--text-dim)', fontWeight: 600 }}>
-          Loading candidate profile...
+        <span style={{ fontSize: '0.88rem', color: 'var(--text-dim)', fontWeight: 500 }}>
+          Loading profile...
         </span>
+      </div>
+    );
+  }
+
+  if (route === 'setup') {
+    return (
+      <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-page)' }}>
+        <UserSetupJourney
+          user={user}
+          initialProfile={userProfile}
+          onComplete={handleOnboardingComplete}
+          onSkip={handleOnboardingSkip}
+          onLogout={handleLogout}
+        />
       </div>
     );
   }
@@ -283,19 +298,16 @@ export const MainAppContent: React.FC = () => {
         backgroundColor: 'var(--bg-page)',
       }}
     >
-      {/* Top Header / Navigation with synchronized URL routing */}
       <Navbar
-        activeTab={route === 'setup' ? '' : route}
+        activeTab={route}
         setActiveTab={(tab) => navigate(tab as AppRoute)}
         savedCount={savedJobIds.length}
         user={user}
         authStatus={authStatus}
         onOpenAuth={() => {}}
         onLogout={handleLogout}
-        onStartOnboarding={() => navigate('setup')}
       />
 
-      {/* Main Content Area */}
       <main style={{ flex: 1, paddingBottom: 60 }}>
         {actionError && (
           <div
@@ -330,65 +342,34 @@ export const MainAppContent: React.FC = () => {
             </button>
           </div>
         )}
-        {route === 'setup' ? (
-          <UserSetupJourney
-            user={user}
-            initialProfile={userProfile}
-            onComplete={handleOnboardingComplete}
+
+        {route === 'radar' && (
+          <GoogleJobRadarView
+            savedJobIds={savedJobIds}
+            onToggleSaveJob={handleToggleSaveJob}
+            appliedJobIds={appliedJobIds}
+            onApplyJob={handleApplyJob}
+            userProfile={userProfile}
+            autoTriggerSearch={autoTriggerInitialSearch}
+            onAutoTriggerConsumed={() => setAutoTriggerInitialSearch(false)}
           />
-        ) : (
-          <>
-            {route === 'radar' && (
-              <GoogleJobRadarView
-                savedJobIds={savedJobIds}
-                onToggleSaveJob={handleToggleSaveJob}
-                appliedJobIds={appliedJobIds}
-                onApplyJob={handleApplyJob}
-                userProfile={userProfile}
-              />
-            )}
+        )}
 
-            {route === 'tracker' && (
-              <ApplicationTrackerView onApplicationsChanged={loadApplications} />
-            )}
+        {route === 'tracker' && <ApplicationTrackerView onApplicationsChanged={loadApplications} />}
 
-            {route === 'outreach' && <OutreachHubView />}
+        {route === 'outreach' && <OutreachHubView />}
 
-            {route === 'cv' && (
-              <CVIntelligenceExplorer
-                userProfile={userProfile}
-                user={user}
-                onRefreshProfile={() => checkAndLoadUserProfile(user)}
-              />
-            )}
-
-            {route === 'preferences' && (
-              <PreferencesExplorer
-                savedJobIds={savedJobIds}
-                onToggleSaveJob={handleToggleSaveJob}
-                onOpenJobDetail={(job) => setDetailModalJob(job)}
-                userProfile={userProfile}
-                onRefreshProfile={() => checkAndLoadUserProfile(user)}
-              />
-            )}
-          </>
+        {route === 'profile' && (
+          <ProfileView
+            userProfile={userProfile}
+            initialTab={profileTab}
+            onRefreshProfile={() => checkAndLoadUserProfile(user)}
+            onNavigateOutreach={() => navigate('outreach')}
+            onTabChange={(tab) => navigate(`/profile?tab=${tab}`)}
+          />
         )}
       </main>
 
-      {/* Shared Job Detail Modal when opened from bookmarks */}
-      {detailModalJob && (
-        <JobDetailModal
-          job={detailModalJob}
-          isOpen={true}
-          onClose={() => setDetailModalJob(null)}
-          isSaved={savedJobIds.includes(detailModalJob.id)}
-          onToggleSave={handleToggleSaveJob}
-          onApply={handleApplyJob}
-          hasApplied={appliedJobIds.includes(detailModalJob.id)}
-        />
-      )}
-
-      {/* Clean Minimal Footer */}
       <footer
         style={{
           backgroundColor: 'var(--bg-card)',
@@ -418,23 +399,6 @@ export const MainAppContent: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <button
-              onClick={() => navigate('setup')}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-dim)',
-                cursor: 'pointer',
-                fontSize: '0.8rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-            >
-              <Compass size={13} color="var(--vira-accent)" />
-              Setup Wizard
-            </button>
-
             <span>Next-Opportunity v0.2.0</span>
             <a
               href={`${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/docs`}

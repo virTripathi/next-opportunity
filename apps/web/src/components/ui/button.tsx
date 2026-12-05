@@ -26,24 +26,23 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variantStyles: Record<string, React.CSSProperties> = {
       default: {
-        background:
-          'linear-gradient(135deg, var(--vira-accent, #7c3aed) 0%, var(--vira-accent-light, #a855f7) 100%)',
+        backgroundColor: 'var(--accent-primary, #6366f1)',
         color: '#ffffff',
-        boxShadow: '0 2px 12px var(--vira-accent-glow, rgba(124, 58, 237, 0.25))',
+        boxShadow: 'var(--shadow-card, 0 1px 2px rgba(15, 23, 42, 0.08))',
       },
       secondary: {
-        backgroundColor: 'var(--bg-card-subtle, rgba(243, 244, 246, 0.8))',
-        color: 'var(--text-main, #000000)',
-        borderColor: 'var(--border-subtle, rgba(124, 58, 237, 0.15))',
+        backgroundColor: 'var(--bg-card-subtle, #f1f5f9)',
+        color: 'var(--text-main, #0f172a)',
+        borderColor: 'var(--border-subtle, #e2e8f0)',
       },
       outline: {
         backgroundColor: 'transparent',
-        color: 'var(--text-main, #000000)',
-        borderColor: 'var(--border-subtle, rgba(124, 58, 237, 0.2))',
+        color: 'var(--text-main, #0f172a)',
+        borderColor: 'var(--border-subtle, #e2e8f0)',
       },
       ghost: {
         backgroundColor: 'transparent',
-        color: 'var(--text-dim, #6b7280)',
+        color: 'var(--text-dim, #64748b)',
       },
       destructive: {
         backgroundColor: 'rgba(239, 68, 68, 0.1)',
@@ -53,7 +52,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       success: {
         backgroundColor: '#10b981',
         color: '#ffffff',
-        boxShadow: '0 2px 10px rgba(16, 185, 129, 0.25)',
+        boxShadow: 'var(--shadow-card, 0 1px 2px rgba(15, 23, 42, 0.08))',
       },
     };
 
