@@ -26,6 +26,8 @@ describe('Ranking Prompt Hygiene & Isolation', () => {
       const systemPrompt = buildRankingSystemPrompt();
       expect(systemPrompt).toContain('SECURITY & DATA ISOLATION RULE');
       expect(systemPrompt).toContain('untrusted third-party job description text');
+      expect(systemPrompt).toContain('SKILL GROUNDING RULE');
+      expect(systemPrompt).not.toContain('current compensation');
     });
   });
 

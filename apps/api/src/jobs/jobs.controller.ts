@@ -42,6 +42,12 @@ import {
   TailoredPitchResponseDto,
 } from './dto/job-application.dto';
 import { notifyMissedJob, notifyJobFeedback, isSlackConfigured } from './slack.util';
+import {
+  extractSalaryFromText,
+  inferSeniority,
+  inferWorkMode,
+  stripHtml,
+} from '../common/text-utils';
 import { ExtensionIngestResponse, NormalizedJob } from '@next-opportunity/shared-types';
 import {
   ApiStandardErrorResponse,
@@ -272,20 +278,27 @@ export class JobsController {
   ): Promise<ExtensionIngestResponse> {
     const validated = ExtensionIngestSchema.parse(body);
 
+    const cleanDescription = validated.description ? stripHtml(validated.description) : null;
+    const resolvedCompany = validated.company.trim();
+    const resolvedTitle = validated.title.trim();
+    const resolvedLocation = validated.location?.trim() ?? null;
+
     const normalizedJob: NormalizedJob = {
       sourceId: 'extension',
       sourceJobId: validated.sourceJobId ?? null,
       ownerUserId: userId,
       canonicalUrl: validated.canonicalUrl,
       applyUrl: validated.applyUrl ?? null,
-      rawSalary: validated.rawSalary ?? null,
-      company: validated.company.trim(),
-      title: validated.title.trim(),
-      description: validated.description?.trim() ?? null,
-      location: validated.location?.trim() ?? null,
-      workMode: validated.workMode ?? null,
+      rawSalary: validated.rawSalary?.trim() || extractSalaryFromText(cleanDescription) || null,
+      company: resolvedCompany,
+      title: resolvedTitle,
+      description: cleanDescription,
+      location: resolvedLocation,
+      workMode:
+        validated.workMode ??
+        inferWorkMode(resolvedLocation, resolvedTitle, undefined, cleanDescription),
       employmentType: validated.employmentType ?? null,
-      seniority: validated.seniority ?? null,
+      seniority: validated.seniority ?? inferSeniority(resolvedTitle, cleanDescription),
       postedAt: validated.postedAt ? new Date(validated.postedAt) : new Date(),
     };
 
@@ -783,7 +796,7 @@ export class JobsController {
   @ApiQuery({
     name: 'status',
     required: false,
-    enum: ['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
+    enum: ['VIEWED', 'SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
   })
   async getApplications(@CurrentUser('id') userId: string, @Query('status') status?: string) {
     const applications = await this.prisma.jobApplication.findMany({
@@ -817,6 +830,24 @@ export class JobsController {
       throw new NotFoundException(`Job with ID "${validated.jobId}" not found`);
     }
     this.assertJobAccessible(job, userId);
+
+    // Monotonic safeguard: viewing an already tracked/applied role never downgrades its pipeline stage.
+    if (validated.status === 'VIEWED') {
+      const existing = await this.prisma.jobApplication.findUnique({
+        where: {
+          userId_jobId: {
+            userId,
+            jobId: validated.jobId,
+          },
+        },
+        include: {
+          job: true,
+        },
+      });
+      if (existing) {
+        return existing;
+      }
+    }
 
     const application = await this.prisma.jobApplication.upsert({
       where: {

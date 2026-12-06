@@ -1,3 +1,5 @@
+import type { UserDocument } from './documents';
+
 export type WorkMode = 'remote' | 'hybrid' | 'onsite' | 'any';
 export type Seniority = 'entry' | 'mid' | 'senior' | 'lead' | 'any';
 export type EmploymentType = 'full_time' | 'part_time' | 'b2b' | 'contract' | 'internship';
@@ -51,7 +53,7 @@ export interface CandidateProfile<TDate = Date | string> {
   currentCompensation?: string | null;
   targetCompensation?: string | null;
   experiences?: CandidateExperience<TDate>[];
-  documents?: unknown[];
+  documents?: UserDocument<TDate>[];
   createdAt?: TDate;
   updatedAt?: TDate;
 }

@@ -8,8 +8,6 @@ import {
   CheckCircle2,
   X,
   Compass,
-  FolderPlus,
-  Check,
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -19,16 +17,17 @@ import {
   type SearchRunSummary,
   type CandidateProfile,
 } from '@next-opportunity/shared-types';
-import { JobDetailModal } from './JobDetailModal';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { cleanTypography } from '../utils/typography';
 
 interface GoogleJobRadarViewProps {
   savedJobIds: string[];
+  viewedJobIds?: string[];
   onToggleSaveJob: (id: string) => void;
   appliedJobIds?: string[];
   onApplyJob?: (job: any) => void;
+  onOpenJobDetail?: (jobId: string) => void;
   userProfile?: CandidateProfile | null;
   autoTriggerSearch?: boolean;
   onAutoTriggerConsumed?: () => void;
@@ -36,9 +35,11 @@ interface GoogleJobRadarViewProps {
 
 export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   savedJobIds,
+  viewedJobIds = [],
   onToggleSaveJob,
   appliedJobIds = [],
   onApplyJob,
+  onOpenJobDetail,
   userProfile,
   autoTriggerSearch = false,
   onAutoTriggerConsumed,
@@ -51,26 +52,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   const [activeFilter, setActiveFilter] = useState<'all' | 'high_match' | 'remote' | 'saved'>(
     'all',
   );
-  const [selectedJobForModal, setSelectedJobForModal] = useState<any | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const didAutoTriggerRef = useRef(false);
-
-  // Per-Job Application Workspace state
-  const [workspaceLoading, setWorkspaceLoading] = useState<Record<string, boolean>>({});
-  const [workspaces, setWorkspaces] = useState<Record<string, any>>({});
-
-  const handleCreateWorkspace = async (jobId: string) => {
-    setWorkspaceLoading((prev) => ({ ...prev, [jobId]: true }));
-    try {
-      const res = await api.createJobWorkspace(jobId);
-      setWorkspaces((prev) => ({ ...prev, [jobId]: res }));
-    } catch (err: any) {
-      alert('Could not create application workspace: ' + (err.message || String(err)));
-    } finally {
-      setWorkspaceLoading((prev) => ({ ...prev, [jobId]: false }));
-    }
-  };
 
   // Fetch already ranked jobs on mount
   const fetchRankedJobs = useCallback(async () => {
@@ -153,36 +137,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     }
   };
 
-  // Convert RankedJobRecord to JobDetailModal compatible object
-  const handleOpenDetailModal = (rankedJob: RankedJobRecord) => {
-    const job = rankedJob.job;
-    const modalJob = {
-      id: rankedJob.jobId,
-      title: cleanTypography(job?.title || 'Untitled Role'),
-      company: cleanTypography(job?.company || 'Unknown Company'),
-      location: cleanTypography(job?.location || 'Location not specified'),
-      salary: job?.rawSalary || undefined,
-      salaryRange: job?.rawSalary || undefined,
-      workMode: (job?.workMode as any) || undefined,
-      workModeLabel: job?.workMode ? job.workMode.toUpperCase() : undefined,
-      seniority: job?.seniority || undefined,
-      matchScore: Math.round(rankedJob.score * 100),
-      matchExplanation: cleanTypography(rankedJob.explanation || ''),
-      matchedSkills: rankedJob.matchedSkills || [],
-      missingSkills: rankedJob.missingSkills || [],
-      description: cleanTypography(job?.description || 'No detailed description available.'),
-      requirements: (rankedJob.matchedSkills || []).concat(rankedJob.missingSkills || []),
-      logoBg: '#7c3aed',
-      logoInitial: (job?.company || 'T').charAt(0).toUpperCase(),
-      postedTimeAgo: 'Recently',
-      applyUrl: job?.canonicalUrl || '#',
-      verdict: rankedJob.verdict || undefined,
-      suggestedFilename: rankedJob.suggestedFilename || undefined,
-      reportMarkdown: rankedJob.reportMarkdown || undefined,
-      reportWebViewUrl: rankedJob.reportWebViewUrl || undefined,
-      breakdown: rankedJob.breakdown || null,
-    };
-    setSelectedJobForModal(modalJob);
+  const handleOpenDetailPage = (jobId: string) => {
+    onOpenJobDetail?.(jobId);
   };
 
   // Filtered and sorted jobs list
@@ -557,6 +513,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             {filteredJobs.map((item) => {
               const job = item.job;
               const isSaved = savedJobIds.includes(item.jobId);
+              const isApplied = appliedJobIds.includes(item.jobId);
+              const isViewed = viewedJobIds.includes(item.jobId);
               const scorePct = Math.round(item.score * 100);
 
               // Color badge based on score
@@ -664,10 +622,20 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                             {item.verdict}
                           </span>
                         )}
+                        {isApplied && (
+                          <Badge variant="green" style={{ fontSize: '0.72rem' }}>
+                            Applied
+                          </Badge>
+                        )}
+                        {!isApplied && isViewed && (
+                          <Badge variant="subtle" style={{ fontSize: '0.72rem' }}>
+                            Viewed
+                          </Badge>
+                        )}
                       </div>
 
                       <h3
-                        onClick={() => handleOpenDetailModal(item)}
+                        onClick={() => handleOpenDetailPage(item.jobId)}
                         style={{
                           fontSize: '1.2rem',
                           fontWeight: 700,
@@ -834,101 +802,34 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                         ))}
                     </div>
 
-                    {/* View Details, Drive Workspace & External Apply */}
+                    {/* View Details & External Apply */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {workspaces[item.jobId] ? (
-                        isSafeHttpUrl(workspaces[item.jobId].files?.[0]?.url) ? (
-                          <a
-                            href={workspaces[item.jobId].files?.[0]?.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              fontSize: '0.78rem',
-                              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                              color: '#10b981',
-                              border: '1px solid rgba(16, 185, 129, 0.25)',
-                              borderRadius: 8,
-                              padding: '5px 10px',
-                              textDecoration: 'none',
-                              fontWeight: 600,
-                            }}
-                          >
-                            <Check size={13} />{' '}
-                            {workspaces[item.jobId].storageProvider === 'google_drive'
-                              ? 'Drive Dossier'
-                              : 'Local Dossier'}
-                          </a>
-                        ) : (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              fontSize: '0.78rem',
-                              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                              color: '#10b981',
-                              border: '1px solid rgba(16, 185, 129, 0.25)',
-                              borderRadius: 8,
-                              padding: '5px 10px',
-                              fontWeight: 600,
-                            }}
-                          >
-                            <Check size={13} />{' '}
-                            {workspaces[item.jobId].storageProvider === 'google_drive'
-                              ? 'Drive Dossier'
-                              : 'Local Dossier'}
-                          </span>
-                        )
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={workspaceLoading[item.jobId]}
-                          onClick={() => handleCreateWorkspace(item.jobId)}
-                          style={{
-                            fontSize: '0.78rem',
-                            padding: '5px 10px',
-                            gap: 5,
-                            color: 'var(--text-dim)',
-                          }}
-                          title="Creates a markdown dossier (overview & tailored pitch) in your Drive or local storage"
-                        >
-                          <FolderPlus size={14} />
-                          {workspaceLoading[item.jobId] ? 'Saving...' : 'Drive Workspace'}
-                        </Button>
-                      )}
-
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => handleOpenDetailModal(item)}
+                        onClick={() => handleOpenDetailPage(item.jobId)}
                         style={{ fontSize: '0.8rem', padding: '5px 14px' }}
                       >
                         View Details
                       </Button>
 
-                      {job?.canonicalUrl && isSafeHttpUrl(job.canonicalUrl) && (
-                        <a
-                          href={job.canonicalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            fontSize: '0.8rem',
-                            color: 'var(--vira-accent)',
-                            fontWeight: 600,
-                            textDecoration: 'none',
-                            padding: '5px 10px',
-                          }}
-                        >
-                          Apply <ExternalLink size={13} />
-                        </a>
-                      )}
+                      {(job?.applyUrl || job?.canonicalUrl) &&
+                        isSafeHttpUrl(job?.applyUrl || job?.canonicalUrl) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onApplyJob?.(job)}
+                            style={{
+                              fontSize: '0.8rem',
+                              color: 'var(--vira-accent)',
+                              fontWeight: 600,
+                              padding: '5px 10px',
+                              gap: 5,
+                            }}
+                          >
+                            Apply <ExternalLink size={13} />
+                          </Button>
+                        )}
                     </div>
                   </div>
                 </div>
@@ -991,19 +892,6 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           </div>
         )}
       </div>
-
-      {/* Shared Job Detail Modal */}
-      {selectedJobForModal && (
-        <JobDetailModal
-          job={selectedJobForModal}
-          isOpen={true}
-          onClose={() => setSelectedJobForModal(null)}
-          isSaved={savedJobIds.includes(selectedJobForModal.id)}
-          onToggleSave={onToggleSaveJob}
-          onApply={onApplyJob || (() => {})}
-          hasApplied={appliedJobIds.includes(selectedJobForModal.id)}
-        />
-      )}
     </div>
   );
 };

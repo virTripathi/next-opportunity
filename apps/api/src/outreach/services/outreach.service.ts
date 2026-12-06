@@ -15,6 +15,7 @@ import {
   UpdateOutreachTargetRequest,
 } from '@next-opportunity/shared-types';
 import { PrismaService } from '../../storage/prisma.service';
+import { formatGoogleUpstreamError } from '../../common/http/google-error.util';
 import { toJobRecord } from '../../jobs/job-deduplication';
 import { PeopleSearchUrlBuilder } from '../engine/people-search-url.builder';
 import {
@@ -119,10 +120,16 @@ export class OutreachService {
         ? {
             lastMorningRunAt: syncState.lastMorningRunAt,
             lastEveningRunAt: syncState.lastEveningRunAt,
-            lastMorningStatus: syncState.lastMorningStatus,
-            lastEveningStatus: syncState.lastEveningStatus,
-            lastMorningError: syncState.lastMorningError,
-            lastEveningError: syncState.lastEveningError,
+            lastMorningStatus: gmailStatus.connected ? syncState.lastMorningStatus : 'idle',
+            lastEveningStatus: gmailStatus.connected ? syncState.lastEveningStatus : 'idle',
+            lastMorningError:
+              gmailStatus.connected && syncState.lastMorningError
+                ? formatGoogleUpstreamError(syncState.lastMorningError, 'Gmail')
+                : null,
+            lastEveningError:
+              gmailStatus.connected && syncState.lastEveningError
+                ? formatGoogleUpstreamError(syncState.lastEveningError, 'Gmail')
+                : null,
             lastSyncedEmailAt: syncState.lastSyncedEmailAt,
             updatedAt: syncState.updatedAt,
           }

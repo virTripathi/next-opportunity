@@ -273,11 +273,25 @@ export const OutreachHubView: React.FC = () => {
                 {formatTs(queue?.syncState?.lastEveningRunAt)} (
                 {queue?.syncState?.lastEveningStatus || 'idle'})
               </div>
-              {(queue?.syncState?.lastMorningError || queue?.syncState?.lastEveningError) && (
-                <div style={{ fontSize: '0.78rem', color: '#ef4444', marginTop: 4 }}>
-                  {queue.syncState.lastEveningError || queue.syncState.lastMorningError}
-                </div>
-              )}
+              {queue?.gmailConnected &&
+                (queue?.syncState?.lastMorningError || queue?.syncState?.lastEveningError) && (
+                  <div
+                    role="alert"
+                    style={{
+                      fontSize: '0.78rem',
+                      color: '#ef4444',
+                      marginTop: 6,
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                      border: '1px solid rgba(239, 68, 68, 0.25)',
+                      wordBreak: 'break-word',
+                      maxWidth: 680,
+                    }}
+                  >
+                    {queue.syncState.lastEveningError || queue.syncState.lastMorningError}
+                  </div>
+                )}
             </div>
           </div>
 

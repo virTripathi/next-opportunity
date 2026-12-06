@@ -516,7 +516,7 @@ model JobApplication {
   id               String            @id @default(uuid())
   userId           String
   jobId            String
-  status           String            @default("SAVED") // SAVED | APPLIED | INTERVIEWING | OFFERED | REJECTED
+  status           String            @default("SAVED") // VIEWED | SAVED | APPLIED | INTERVIEWING | OFFERED | REJECTED
   appliedAt        DateTime?
   notes            String?
   createdAt        DateTime          @default(now())

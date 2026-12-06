@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
-import { inferSeniority, inferWorkMode, stripHtml } from '../../common/text-utils';
+import {
+  extractSalaryFromText,
+  inferSeniority,
+  inferWorkMode,
+  stripHtml,
+} from '../../common/text-utils';
 import { HttpClientService } from '../../common/http/http-client.service';
 
 interface HnAlgoliaStoryHit {
@@ -148,8 +153,9 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
       }
     }
 
-    const workMode = inferWorkMode(location, title, isRemote);
+    const workMode = inferWorkMode(location, title, isRemote, rawClean);
     const seniority = inferSeniority(title, rawClean);
+    const rawSalary = extractSalaryFromText(rawClean);
     const canonicalUrl = `https://news.ycombinator.com/item?id=${comment.id}`;
 
     return {
@@ -161,6 +167,7 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
       description: rawClean,
       location: location ? location.slice(0, 80) : isRemote ? 'Remote' : null,
       workMode,
+      ...(rawSalary ? { rawSalary } : {}),
       employmentType: 'full_time',
       seniority,
       postedAt: comment.created_at ? new Date(comment.created_at) : new Date(),

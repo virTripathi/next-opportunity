@@ -95,4 +95,47 @@ describe('ApplicationTrackerView (Kanban Pipeline)', () => {
       expect(screen.queryByText(/Staff Fullstack Engineer/i)).not.toBeInTheDocument();
     });
   });
+
+  it('surfaces VIEWED roles in Recently Viewed tray with Mark Applied and Open Role navigation', async () => {
+    const onOpenJobDetail = vi.fn();
+    vi.mocked(api.getApplications).mockResolvedValue([
+      ...mockApplications,
+      {
+        id: 'app-viewed',
+        userId: 'user-1',
+        jobId: 'job-202',
+        status: 'VIEWED',
+        notes: null,
+        appliedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        job: {
+          id: 'job-202',
+          title: 'Principal API Engineer',
+          company: 'Linear',
+          location: 'Remote',
+          canonicalUrl: 'https://linear.app/careers/202',
+        },
+      } as any,
+    ]);
+    vi.mocked(api.updateApplication).mockResolvedValue({
+      id: 'app-viewed',
+      status: 'APPLIED',
+    } as any);
+
+    render(<ApplicationTrackerView onOpenJobDetail={onOpenJobDetail} />);
+
+    expect(await screen.findByText(/Recently Viewed/i)).toBeInTheDocument();
+    const viewedTitle = screen.getByRole('button', { name: /Principal API Engineer/i });
+    fireEvent.click(viewedTitle);
+    expect(onOpenJobDetail).toHaveBeenCalledWith('job-202');
+
+    fireEvent.click(screen.getByRole('button', { name: /Mark Applied/i }));
+    await waitFor(() => {
+      expect(api.updateApplication).toHaveBeenCalledWith(
+        'app-viewed',
+        expect.objectContaining({ status: 'APPLIED' }),
+      );
+    });
+  });
 });

@@ -204,6 +204,52 @@ export class SearchController {
   }
 
   /**
+   * GET /search/jobs/:id/detail
+   * Returns a hydrated job view (job, latest score, application state, and workspace dossier).
+   */
+  @Get('jobs/:id/detail')
+  @ApiOperation({
+    summary: 'Get hydrated job detail',
+    description:
+      'Retrieves full job details alongside the authenticated user ranking, application state, and Google Drive workspace link.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
+  async getJobDetail(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    try {
+      return await this.jobsService.findDetailById(id, userId);
+    } catch (err) {
+      if (err instanceof NotFoundError) {
+        throw new NotFoundException(err.message);
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * POST /search/jobs/:id/rerank
+   * Normalizes stale job metadata and re-evaluates fit score against the user profile.
+   */
+  @Post('jobs/:id/rerank')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Re-evaluate job fit score',
+    description:
+      'Cleans job description/metadata and recomputes AI match score against the authenticated user profile and preferences.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
+  async rerankJob(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    const reranked = await this.rankingWorkerService.rerankJob(id, userId);
+    if (!reranked) {
+      throw new NotFoundException(`Job with ID ${id} not found`);
+    }
+    return this.jobsService.findDetailById(id, userId);
+  }
+
+  /**
    * GET /search/jobs/:id
    * Returns a single persisted job by ID.
    */

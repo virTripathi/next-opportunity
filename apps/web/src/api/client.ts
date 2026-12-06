@@ -16,6 +16,8 @@ import type {
   ApplyExtractionRequest,
   ApplyExtractionResponse,
   JobApplicationRecord,
+  JobDetailResponse,
+  JobWorkspaceSummary,
   TrackApplicationDto,
   UpdateApplicationDto,
   TailoredPitchResponse,
@@ -338,8 +340,18 @@ class ApiClient {
     return (res as any)?.storageAccounts || [];
   }
 
-  async createJobWorkspace(jobId: string): Promise<any> {
-    return this.request<any>(`/documents/jobs/${jobId}/workspace`, {
+  async createJobWorkspace(jobId: string): Promise<JobWorkspaceSummary> {
+    return this.request<JobWorkspaceSummary>(`/documents/jobs/${jobId}/workspace`, {
+      method: 'POST',
+    });
+  }
+
+  async getJobDetail(jobId: string): Promise<JobDetailResponse> {
+    return this.request<JobDetailResponse>(`/search/jobs/${encodeURIComponent(jobId)}/detail`);
+  }
+
+  async rerankJob(jobId: string): Promise<JobDetailResponse> {
+    return this.request<JobDetailResponse>(`/search/jobs/${encodeURIComponent(jobId)}/rerank`, {
       method: 'POST',
     });
   }

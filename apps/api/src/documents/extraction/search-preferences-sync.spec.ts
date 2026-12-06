@@ -92,9 +92,9 @@ describe('Search Preferences Synchronization & Funnel Integration (NO-904)', () 
     const scoreAfter = coarseMatcher.score(targetJob, synchronizedPreferences);
 
     // The target job should now match TypeScript, NestJS, and Kafka!
-    expect(scoreAfter.matchedSkills).toContain('typescript');
-    expect(scoreAfter.matchedSkills).toContain('nestjs');
-    expect(scoreAfter.matchedSkills).toContain('kafka');
+    expect(scoreAfter.matchedSkills).toContain('TypeScript');
+    expect(scoreAfter.matchedSkills).toContain('NestJS');
+    expect(scoreAfter.matchedSkills).toContain('Kafka');
     expect(scoreAfter.titleOverlapScore).toBeGreaterThan(0.8);
     expect(scoreAfter.coarseScore).toBeGreaterThan(0.6);
     expect(scoreAfter.isEligibleForLlm).toBe(true);

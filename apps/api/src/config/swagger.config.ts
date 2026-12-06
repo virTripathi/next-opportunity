@@ -1,6 +1,68 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
-import { Request, Response } from 'express';
+import * as crypto from 'node:crypto';
+import { NextFunction, Request, Response } from 'express';
+
+export interface SwaggerAccessOptions {
+  nodeEnv?: string;
+  accessKey?: string;
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Protects Swagger UI and OpenAPI JSON endpoints when a key is configured
+ * or when running outside local development.
+ */
+export function createSwaggerAccessMiddleware(options: SwaggerAccessOptions = {}) {
+  const accessKey = options.accessKey?.trim();
+  const isDev = !options.nodeEnv || options.nodeEnv === 'development';
+
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!accessKey && isDev) {
+      next();
+      return;
+    }
+
+    if (accessKey) {
+      const headerKey = req.headers['x-docs-key'];
+      if (typeof headerKey === 'string' && constantTimeEquals(headerKey, accessKey)) {
+        next();
+        return;
+      }
+
+      const authHeader = req.headers.authorization;
+      if (typeof authHeader === 'string' && authHeader.startsWith('Basic ')) {
+        try {
+          const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf8');
+          const colonIdx = decoded.indexOf(':');
+          const password = colonIdx >= 0 ? decoded.slice(colonIdx + 1) : '';
+          if (constantTimeEquals(password, accessKey)) {
+            next();
+            return;
+          }
+        } catch {
+          // Invalid Base64 Authorization header falls through to 401
+        }
+      }
+    }
+
+    res.setHeader('WWW-Authenticate', 'Basic realm="Next Opportunity API Docs"');
+    res.status(401).json({
+      success: false,
+      statusCode: 401,
+      error: 'Unauthorized',
+      message: 'API documentation requires authentication',
+    });
+  };
+}
 
 export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
@@ -68,8 +130,21 @@ export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
   return SwaggerModule.createDocument(app, config);
 }
 
-export function setupSwagger(app: INestApplication): OpenAPIObject {
+export function setupSwagger(
+  app: INestApplication,
+  accessOptions: SwaggerAccessOptions = {},
+): OpenAPIObject {
   const document = createSwaggerDocument(app);
+  const httpAdapter = app.getHttpAdapter();
+  const expressApp = httpAdapter.getInstance();
+  const accessGuard = createSwaggerAccessMiddleware(accessOptions);
+
+  if (typeof expressApp?.use === 'function') {
+    expressApp.use(
+      ['/docs', '/api/docs', '/docs-json', '/api/docs-json', '/swagger.json'],
+      accessGuard,
+    );
+  }
 
   SwaggerModule.setup('docs', app, document, {
     swaggerOptions: {
@@ -93,7 +168,6 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
   });
 
   // Explicit endpoints to download raw OpenAPI JSON for Postman / Insomnia import
-  const httpAdapter = app.getHttpAdapter();
   const jsonHandler = (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');
     res.send(document);

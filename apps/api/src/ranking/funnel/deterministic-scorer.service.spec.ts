@@ -47,16 +47,38 @@ describe('DeterministicScorerService', () => {
       totalExperienceYears: 3,
     });
 
-    // Required min is 4. Candidate has 3. Ratio is 3 / 4 = 0.75.
-    expect(result.breakdown.experienceScore).toBe(0.75);
-    // Experience weight is 50%, so contribution from experience is 0.50 * 0.75 = 0.375
-    // Skills match: TypeScript and PostgreSQL found in description -> 2/3 = 0.667. Contribution: 0.25 * 0.667 = 0.1667
-    // Title match: 'Senior Backend Engineer' exact match -> 1.0. Contribution: 0.15 * 1.0 = 0.15
-    // WorkMode: 'remote' exact match -> 1.0. Contribution: 0.10 * 1.0 = 0.10
-    // Total expected: ~0.375 + 0.1667 + 0.15 + 0.10 = ~0.7917
-    expect(result.finalScore).toBeCloseTo(0.7917, 2);
+    // Required min is 4. Candidate has 3. Ratio is 3 / 4 = 0.75 (contribution 0.50 * 0.75 = 0.375)
+    // Skills match: TypeScript and PostgreSQL both requested by JD and both held -> 2/2 = 1.0 (contribution 0.25 * 1.0 = 0.25)
+    // Title match: 'Senior Backend Engineer' exact match -> 1.0 (contribution 0.15 * 1.0 = 0.15)
+    // WorkMode: 'remote' exact match -> 1.0 (contribution 0.10 * 1.0 = 0.10)
+    // Total expected: 0.375 + 0.25 + 0.15 + 0.10 = 0.875
+    expect(result.finalScore).toBeCloseTo(0.875, 2);
+    expect(result.matchedSkills).toEqual(['TypeScript', 'PostgreSQL']);
+    expect(result.missingSkills).toEqual([]);
     expect(result.explanation).toContain('Experience: 75%');
     expect(result.explanation).toContain('[weight: 50%]');
+  });
+
+  it('never leaks unrelated candidate CV skills like CakePHP/Laravel into missingSkills for a Python role', () => {
+    const pythonJob: NormalizedJob = {
+      ...baseJob,
+      title: 'Software Engineer - Science of Evaluation',
+      description: 'Write maintainable Python software on AWS, Kubernetes, Docker, and Linux.',
+      seniority: null,
+      workMode: null,
+    };
+    const polyglotPrefs: SearchPreferences<Date> = {
+      ...basePreferences,
+      skills: ['TypeScript', 'PHP', 'Laravel', 'CakePHP', 'AWS', 'Docker', 'Linux'],
+    };
+
+    const result = scorer.evaluate(pythonJob, polyglotPrefs);
+
+    expect(result.matchedSkills).toEqual(expect.arrayContaining(['AWS', 'Docker', 'Linux']));
+    expect(result.missingSkills).toEqual(expect.arrayContaining(['Python', 'Kubernetes']));
+    expect(result.missingSkills).not.toContain('cakephp');
+    expect(result.missingSkills).not.toContain('laravel');
+    expect(result.missingSkills).not.toContain('typescript');
   });
 
   it('gives 1.0 experience score when candidate meets or exceeds required years', () => {

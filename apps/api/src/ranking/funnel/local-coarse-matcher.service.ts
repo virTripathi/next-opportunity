@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { AppConfig } from '../../config/configuration';
+import { evaluateJobSkillFit } from './job-skill-extractor';
+import { inferWorkMode } from '../../common/text-utils';
 
 export interface CoarseMatchResult {
   coarseScore: number;
@@ -51,24 +53,14 @@ export class LocalCoarseMatcher {
   }
 
   score(job: NormalizedJob, preferences: SearchPreferences<Date>): CoarseMatchResult {
-    const jobText = `${job.title} ${job.description ?? ''} ${job.company}`.toLowerCase();
-    const userSkills = (preferences.skills ?? [])
-      .map((s) => s.toLowerCase().trim())
-      .filter(Boolean);
+    const userSkills = (preferences.skills ?? []).map((s) => s.trim()).filter(Boolean);
 
-    // 1. Skill Match Score (0.0 to 1.0)
-    const matchedSkills: string[] = [];
-    const missingSkills: string[] = [];
-
-    for (const skill of userSkills) {
-      if (this.containsToken(jobText, skill)) {
-        matchedSkills.push(skill);
-      } else {
-        missingSkills.push(skill);
-      }
-    }
-
-    const skillScore = userSkills.length > 0 ? matchedSkills.length / userSkills.length : 0.0;
+    // 1. Skill Match Score (0.0 to 1.0) evaluated against JD requirements
+    const {
+      score: skillScore,
+      matchedSkills,
+      missingSkills,
+    } = evaluateJobSkillFit(job.title, job.description, userSkills);
 
     // 2. Title Match Score (0.0 to 1.0)
     const targetTitles = (preferences.targetTitles ?? [])
@@ -88,13 +80,15 @@ export class LocalCoarseMatcher {
     }
 
     // 4. Work Mode Match Score (0.0 to 1.0)
+    const effectiveJobWorkMode =
+      job.workMode ?? inferWorkMode(job.location, job.title, undefined, job.description);
     const preferredWorkModes = preferences.workModes ?? [];
     let workModeScore = 0.5; // Neutral default if unknown
     if (preferredWorkModes.length === 0 || preferredWorkModes.includes('any')) {
       workModeScore = 1.0;
-    } else if (job.workMode && preferredWorkModes.includes(job.workMode)) {
+    } else if (effectiveJobWorkMode && preferredWorkModes.includes(effectiveJobWorkMode)) {
       workModeScore = 1.0;
-    } else if (job.workMode) {
+    } else if (effectiveJobWorkMode) {
       workModeScore = 0.0;
     }
 

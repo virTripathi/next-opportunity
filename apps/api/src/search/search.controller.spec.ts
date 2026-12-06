@@ -12,6 +12,7 @@ describe('SearchController', () => {
     findRanked: jest.fn(),
     findAll: jest.fn(),
     findById: jest.fn(),
+    findDetailById: jest.fn(),
   };
 
   const mockRankingQueue: any = {
@@ -20,6 +21,7 @@ describe('SearchController', () => {
 
   const mockRankingWorker: any = {
     processNextBatch: jest.fn(),
+    rerankJob: jest.fn(),
   };
 
   let controller: SearchController;
@@ -74,5 +76,37 @@ describe('SearchController', () => {
 
     mockRankingWorker.processNextBatch.mockResolvedValue(3);
     expect(await controller.processRankingBatch()).toEqual({ status: 'ok', processed: 3 });
+
+    mockJobsService.findDetailById.mockResolvedValue({
+      job: { id: 'job-1' },
+      ranking: null,
+      application: null,
+      workspace: null,
+    });
+    expect(await controller.getJobDetail('job-1', 'user-1')).toEqual({
+      job: { id: 'job-1' },
+      ranking: null,
+      application: null,
+      workspace: null,
+    });
+    expect(mockJobsService.findDetailById).toHaveBeenCalledWith('job-1', 'user-1');
+  });
+
+  it('delegates rerankJob to worker and returns refreshed job detail, or throws NotFoundException', async () => {
+    mockRankingWorker.rerankJob.mockResolvedValueOnce(true);
+    mockJobsService.findDetailById.mockResolvedValueOnce({
+      job: { id: 'job-1' },
+      ranking: { score: 0.42 },
+      application: null,
+      workspace: null,
+    });
+
+    const refreshed = await controller.rerankJob('job-1', 'user-1');
+    expect(mockRankingWorker.rerankJob).toHaveBeenCalledWith('job-1', 'user-1');
+    expect(mockJobsService.findDetailById).toHaveBeenCalledWith('job-1', 'user-1');
+    expect(refreshed.ranking?.score).toBe(0.42);
+
+    mockRankingWorker.rerankJob.mockResolvedValueOnce(false);
+    await expect(controller.rerankJob('missing', 'user-1')).rejects.toThrow(NotFoundException);
   });
 });

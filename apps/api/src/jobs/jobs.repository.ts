@@ -1,4 +1,9 @@
-import { NormalizedJob, JobRecord, RankedJobRecord } from '@next-opportunity/shared-types';
+import {
+  NormalizedJob,
+  JobRecord,
+  RankedJobRecord,
+  JobDetailResponse,
+} from '@next-opportunity/shared-types';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**
@@ -12,6 +17,8 @@ export abstract class JobRepository {
   abstract upsertJob(job: NormalizedJob): Promise<{ record: JobRecord; isNew: boolean }>;
 
   abstract findById(id: string, userId?: string): Promise<JobRecord | null>;
+
+  abstract findDetailById(id: string, userId: string): Promise<JobDetailResponse | null>;
 
   abstract findAll(options?: FindJobsOptions): Promise<JobRecord[]>;
 

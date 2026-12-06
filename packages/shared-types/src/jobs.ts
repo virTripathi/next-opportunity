@@ -110,7 +110,29 @@ export interface SearchPreferences<TDate = Date | string> {
   updatedAt?: TDate;
 }
 
-export type ApplicationStatus = 'SAVED' | 'APPLIED' | 'INTERVIEWING' | 'OFFERED' | 'REJECTED';
+export type ApplicationStatus =
+  'VIEWED' | 'SAVED' | 'APPLIED' | 'INTERVIEWING' | 'OFFERED' | 'REJECTED';
+
+export interface JobWorkspaceFile {
+  name: string;
+  url?: string | null;
+}
+
+export interface JobWorkspaceSummary {
+  status?: string;
+  storageProvider: 'google_drive' | 'local' | string;
+  folderName?: string;
+  webViewUrl?: string | null;
+  files?: JobWorkspaceFile[];
+  message?: string;
+}
+
+export interface JobDetailResponse<TDate = Date | string> {
+  job: JobRecord<TDate>;
+  ranking: RankedJobRecord<TDate> | null;
+  application: JobApplicationRecord<TDate> | null;
+  workspace: JobWorkspaceSummary | null;
+}
 
 export interface JobApplicationRecord<TDate = Date | string> {
   id: string;

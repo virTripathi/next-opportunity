@@ -86,7 +86,7 @@ describe('LocalCoarseMatcher', () => {
     expect(res.coarseScore).toBeLessThan(0.35);
     expect(res.isEligibleForLlm).toBe(false);
     expect(res.matchedSkills.length).toBe(0);
-    expect(res.missingSkills.length).toBe(3);
+    expect(res.missingSkills).toEqual(['Figma', 'Adobe Photoshop']);
   });
 
   it('does not inflate coarseScore above threshold when preferences have empty skills and targetTitles', () => {

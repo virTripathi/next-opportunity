@@ -168,6 +168,38 @@ describe('Configuration', () => {
       };
       const result = AppConfigSchema.safeParse(prodEnvWithSecureKeys);
       expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.ENABLE_SWAGGER_DOCS).toBe(false);
+      }
+    });
+
+    it('enables Swagger docs by default only in development and requires DOCS_ACCESS_KEY if enabled in production', () => {
+      const devResult = AppConfigSchema.safeParse(validEnv);
+      expect(devResult.success).toBe(true);
+      if (devResult.success) {
+        expect(devResult.data.ENABLE_SWAGGER_DOCS).toBe(true);
+      }
+
+      const prodWithoutKey = AppConfigSchema.safeParse({
+        ...validEnv,
+        NODE_ENV: 'production',
+        ENABLE_SWAGGER_DOCS: 'true',
+        JWT_SECRET: 'production-super-secret-jwt-key-minimum-32-chars-long!',
+        ENCRYPTION_KEY: 'production-super-secret-aes-key-minimum-32-chars-long!',
+        EXTENSION_API_KEY: 'production-super-secret-ext-key-minimum-32-chars-long!',
+      });
+      expect(prodWithoutKey.success).toBe(false);
+
+      const prodWithKey = AppConfigSchema.safeParse({
+        ...validEnv,
+        NODE_ENV: 'production',
+        ENABLE_SWAGGER_DOCS: 'true',
+        DOCS_ACCESS_KEY: 'super-secret-docs-access-key-16',
+        JWT_SECRET: 'production-super-secret-jwt-key-minimum-32-chars-long!',
+        ENCRYPTION_KEY: 'production-super-secret-aes-key-minimum-32-chars-long!',
+        EXTENSION_API_KEY: 'production-super-secret-ext-key-minimum-32-chars-long!',
+      });
+      expect(prodWithKey.success).toBe(true);
     });
   });
 

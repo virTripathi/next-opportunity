@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { HttpClientError } from '../../common/http/http-client.service';
 import * as slackUtil from '../../jobs/slack.util';
 import { OutreachJobsService } from './outreach-jobs.service';
 import { ApplicationEmailParser } from '../parsers/application-email.parser';
@@ -213,5 +214,47 @@ describe('OutreachJobsService', () => {
     expect(slackSpy).not.toHaveBeenCalled();
     slackSpy.mockRestore();
     delete process.env.SLACK_WEBHOOK_URL;
+  });
+
+  it('sanitizes raw Gmail 403 API JSON into a clean error and throws HTTP 500 on runEveningSync failure', async () => {
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({
+      connected: true,
+      email: 'virat@example.com',
+    });
+    mockGmailOAuth.getValidAccessToken.mockResolvedValue('access-token-123');
+
+    const rawBody = JSON.stringify({
+      error: {
+        code: 403,
+        message: 'Gmail API has not been used in project 959376411702 before or it is disabled.',
+        errors: [{ reason: 'accessNotConfigured', message: 'disabled' }],
+        status: 'PERMISSION_DENIED',
+      },
+    });
+    mockGmailClient.listMessages.mockRejectedValue(
+      new HttpClientError(
+        `[Gmail-API] request failed with status 403: ${rawBody}`,
+        403,
+        'Forbidden',
+        rawBody,
+      ),
+    );
+
+    await expect(jobsService.runEveningSync('user-1')).rejects.toThrow(
+      InternalServerErrorException,
+    );
+
+    expect(mockPrisma.gmailSyncState.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          lastEveningStatus: 'failed',
+          lastEveningError: expect.stringContaining('Gmail API is not enabled'),
+        }),
+      }),
+    );
+
+    const savedError = mockPrisma.gmailSyncState.upsert.mock.calls[0][0].update.lastEveningError;
+    expect(savedError).not.toContain('{"error"');
+    expect(savedError).not.toContain('{ "error"');
   });
 });

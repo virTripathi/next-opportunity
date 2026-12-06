@@ -165,4 +165,32 @@ describe('OutreachHubView', () => {
     });
     expect(screen.getByRole('button', { name: /refresh outreach/i })).toBeInTheDocument();
   });
+
+  it('hides stale Gmail sync errors when Gmail is disconnected', async () => {
+    (api.getOutreachQueue as any).mockResolvedValue({
+      gmailConnected: false,
+      gmailEmail: null,
+      syncState: {
+        lastMorningRunAt: null,
+        lastEveningRunAt: '2026-12-06T02:00:17.000Z',
+        lastMorningStatus: 'idle',
+        lastEveningStatus: 'failed',
+        lastMorningError: null,
+        lastEveningError: '[Gmail-API] request failed with status 403',
+        lastSyncedEmailAt: null,
+        updatedAt: null,
+      },
+      morningCampaigns: [],
+      readyForReferral: [],
+      needsReview: [],
+      targets: [],
+      connections: [],
+    });
+    (api.getApplications as any).mockResolvedValue([]);
+
+    render(<OutreachHubView />);
+
+    expect(await screen.findByText(/Not Connected/i)).toBeInTheDocument();
+    expect(screen.queryByText(/request failed with status 403/i)).not.toBeInTheDocument();
+  });
 });

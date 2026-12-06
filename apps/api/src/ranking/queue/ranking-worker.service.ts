@@ -7,6 +7,13 @@ import { RankingService } from '../ranking.service';
 import { RankingQueue } from './ranking-queue.interface';
 import { RequestContext } from '../../common/context/request-context';
 
+import { NormalizedJob } from '@next-opportunity/shared-types';
+import {
+  extractSalaryFromText,
+  inferSeniority,
+  inferWorkMode,
+  stripHtml,
+} from '../../common/text-utils';
 import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
 import { PrismaService } from '../../storage/prisma.service';
@@ -201,65 +208,10 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
             }
 
             // Load candidate profile CV & experience context if userId is present
-            let candidateContext: CandidateRankingContext | undefined;
             const targetUserId = task.userId || preferences.userId;
-
-            if (targetUserId) {
-              const profile = await this.prisma.userProfile.findUnique({
-                where: { id: targetUserId },
-                include: {
-                  user: {
-                    select: {
-                      documents: { where: { isPrimary: true }, take: 1 },
-                      experiences: {
-                        take: 10,
-                        orderBy: { displayOrder: 'asc' },
-                        select: {
-                          startDate: true,
-                          endDate: true,
-                          isCurrent: true,
-                          notes: true,
-                        },
-                      },
-                    },
-                  },
-                },
-              });
-
-              if (profile) {
-                let totalExperienceYears = 0;
-                for (const exp of profile.user?.experiences ?? []) {
-                  if (exp.startDate) {
-                    const start = new Date(exp.startDate).getTime();
-                    const end = exp.endDate ? new Date(exp.endDate).getTime() : Date.now();
-                    const diff = (end - start) / (1000 * 60 * 60 * 24 * 365.25);
-                    if (diff > 0) totalExperienceYears += diff;
-                  }
-                }
-
-                candidateContext = {
-                  userId: profile.id,
-                  name: profile.name,
-                  headline: profile.headline,
-                  bio: profile.bio,
-                  currentCompensation: profile.currentCompensation,
-                  targetCompensation: profile.targetCompensation,
-                  openToRelocation: profile.openToRelocation,
-                  relocationLocations: JSON.parse(profile.relocationLocations || '[]'),
-                  needsVisaSponsorship: profile.needsVisaSponsorship,
-                  targetWorkModes: JSON.parse(profile.targetWorkModes || '[]'),
-                  targetSeniority: JSON.parse(profile.targetSeniority || '[]'),
-                  targetTitles: JSON.parse(profile.targetTitles || '[]'),
-                  cvText: profile.user?.documents[0]?.extractedText,
-                  experienceNotes: (profile.user?.experiences ?? [])
-                    .map((e) => e.notes)
-                    .filter((n): n is string => Boolean(n)),
-                  totalExperienceYears:
-                    totalExperienceYears > 0 ? Number(totalExperienceYears.toFixed(1)) : undefined,
-                  skillsWithYears: JSON.parse(profile.skills || '[]'),
-                };
-              }
-            }
+            const candidateContext = targetUserId
+              ? await this.loadCandidateContext(targetUserId)
+              : undefined;
 
             const rankingResult = await this.rankingService.rankJob(
               job,
@@ -312,5 +264,133 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     }
 
     return processedCount;
+  }
+
+  /**
+   * Re-evaluates a single persisted job for the user: repairs stale HTML/metadata
+   * in storage if needed, re-runs fit ranking against latest profile/preferences,
+   * and persists a refreshed JobScore.
+   */
+  async rerankJob(jobId: string, userId: string): Promise<boolean> {
+    const job = await this.jobRepository.findById(jobId, userId);
+    if (!job) {
+      return false;
+    }
+
+    const cleanDescription = stripHtml(job.description);
+    const repairedWorkMode =
+      job.workMode ?? inferWorkMode(job.title, job.location, undefined, cleanDescription);
+    const repairedSeniority = job.seniority ?? inferSeniority(job.title, cleanDescription);
+    const repairedSalary = job.rawSalary ?? extractSalaryFromText(cleanDescription);
+
+    if (
+      (cleanDescription !== (job.description ?? '') ||
+        repairedWorkMode !== (job.workMode ?? null) ||
+        repairedSeniority !== (job.seniority ?? null) ||
+        repairedSalary !== (job.rawSalary ?? null)) &&
+      typeof this.prisma.job?.update === 'function'
+    ) {
+      await this.prisma.job.update({
+        where: { id: job.id },
+        data: {
+          description: cleanDescription || null,
+          workMode: repairedWorkMode,
+          seniority: repairedSeniority,
+          rawSalary: repairedSalary,
+        },
+      });
+    }
+
+    const preferences = this.preferencesRepository.findOrCreateForUser
+      ? await this.preferencesRepository.findOrCreateForUser(userId)
+      : await this.preferencesRepository.findOrCreateDefault();
+    const candidateContext = await this.loadCandidateContext(userId);
+
+    const normalizedJob: NormalizedJob = {
+      sourceId: job.sourceId,
+      sourceJobId: job.sourceJobId,
+      canonicalUrl: job.canonicalUrl,
+      applyUrl: job.applyUrl ?? undefined,
+      company: job.company,
+      title: job.title,
+      description: cleanDescription,
+      location: job.location ?? null,
+      workMode: repairedWorkMode ?? null,
+      employmentType: job.employmentType ?? null,
+      seniority: repairedSeniority ?? null,
+      rawSalary: repairedSalary ?? undefined,
+      postedAt: job.postedAt ?? null,
+    };
+
+    const rankingResult = await this.rankingService.rankJob(
+      normalizedJob,
+      preferences,
+      candidateContext,
+    );
+    await this.jobRepository.saveScore(job.id, rankingResult, userId);
+    return true;
+  }
+
+  private async loadCandidateContext(userId: string): Promise<CandidateRankingContext | undefined> {
+    if (typeof this.prisma.userProfile?.findUnique !== 'function') {
+      return undefined;
+    }
+
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { id: userId },
+      include: {
+        user: {
+          select: {
+            documents: { where: { isPrimary: true }, take: 1 },
+            experiences: {
+              take: 10,
+              orderBy: { displayOrder: 'asc' },
+              select: {
+                startDate: true,
+                endDate: true,
+                isCurrent: true,
+                notes: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!profile) {
+      return undefined;
+    }
+
+    let totalExperienceYears = 0;
+    for (const exp of profile.user?.experiences ?? []) {
+      if (exp.startDate) {
+        const start = new Date(exp.startDate).getTime();
+        const end = exp.endDate ? new Date(exp.endDate).getTime() : Date.now();
+        const diff = (end - start) / (1000 * 60 * 60 * 24 * 365.25);
+        if (diff > 0) totalExperienceYears += diff;
+      }
+    }
+
+    return {
+      userId: profile.id,
+      name: profile.name,
+      headline: profile.headline,
+      bio: profile.bio,
+      currentCompensation: profile.currentCompensation,
+      targetCompensation: profile.targetCompensation,
+      openToRelocation: profile.openToRelocation,
+      relocationLocations: JSON.parse(profile.relocationLocations || '[]'),
+      needsVisaSponsorship: profile.needsVisaSponsorship,
+      targetWorkModes: JSON.parse(profile.targetWorkModes || '[]'),
+      targetSeniority: JSON.parse(profile.targetSeniority || '[]'),
+      targetTitles: JSON.parse(profile.targetTitles || '[]'),
+      cvText: profile.user?.documents[0]?.extractedText,
+      experienceNotes: (profile.user?.experiences ?? [])
+        .map((e) => e.notes)
+        .filter((n): n is string => Boolean(n)),
+      totalExperienceYears:
+        totalExperienceYears > 0 ? Number(totalExperienceYears.toFixed(1)) : undefined,
+      skillsWithYears: JSON.parse(profile.skills || '[]'),
+    };
   }
 }

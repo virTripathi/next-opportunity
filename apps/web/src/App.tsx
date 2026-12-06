@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ThemeProvider } from './theme/ThemeContext';
-import { LanguageProvider } from './i18n/LanguageContext';
 import { Navbar } from './components/Navbar';
 import { GoogleJobRadarView } from './components/GoogleJobRadarView';
 import { UserSetupJourney } from './components/UserSetupJourney';
 import { ProfileView } from './components/ProfileView';
 import { ApplicationTrackerView } from './components/ApplicationTrackerView';
 import { OutreachHubView } from './components/OutreachHubView';
+import { JobDetailView } from './components/JobDetailView';
 import { AuthPage } from './components/AuthPage';
 import {
   isSafeHttpUrl,
@@ -14,14 +14,27 @@ import {
   type CandidateProfile,
 } from '@next-opportunity/shared-types';
 import { api } from './api/client';
-import { ExternalLink } from 'lucide-react';
 import { useRouter, type AppRoute } from './router/router';
 
+interface PendingApplyConfirmation {
+  jobId: string;
+  title: string;
+  company: string;
+}
+
+const PENDING_APPLY_STORAGE_KEY = 'no_pending_apply_confirm';
+
 export const MainAppContent: React.FC = () => {
-  const { route, profileTab, navigate } = useRouter();
+  const { route, profileTab, jobId, jobOrigin, navigate, navigateToJob } = useRouter();
   const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
+  const [viewedJobIds, setViewedJobIds] = useState<string[]>([]);
   const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
   const [autoTriggerInitialSearch, setAutoTriggerInitialSearch] = useState<boolean>(false);
+  const [detailRefreshSignal, setDetailRefreshSignal] = useState<number>(0);
+  const [pendingApplyConfirm, setPendingApplyConfirm] = useState<PendingApplyConfirmation | null>(
+    null,
+  );
+  const armedApplyIntentRef = useRef<PendingApplyConfirmation | null>(null);
 
   const [user, setUser] = useState<any>(() => {
     const saved = localStorage.getItem('no_user');
@@ -120,17 +133,52 @@ export const MainAppContent: React.FC = () => {
     };
   }, [user]);
 
-  const loadApplications = async () => {
+  const loadApplications = useCallback(async () => {
     try {
       const apps = await api.getApplications();
       const saved = apps.filter((a) => a.status === 'SAVED').map((a) => a.jobId);
-      const applied = apps.filter((a) => a.status !== 'SAVED').map((a) => a.jobId);
+      const viewed = apps.filter((a) => a.status === 'VIEWED').map((a) => a.jobId);
+      const applied = apps
+        .filter((a) => a.status !== 'SAVED' && a.status !== 'VIEWED')
+        .map((a) => a.jobId);
       setSavedJobIds(saved);
+      setViewedJobIds(viewed);
       setAppliedJobIds(applied);
     } catch (err) {
       console.warn('Could not load applications from server', err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const surfacePendingApply = () => {
+      if (document.visibilityState && document.visibilityState === 'hidden') {
+        return;
+      }
+      let intent = armedApplyIntentRef.current;
+      if (!intent) {
+        try {
+          const raw = sessionStorage.getItem(PENDING_APPLY_STORAGE_KEY);
+          if (raw) {
+            intent = JSON.parse(raw) as PendingApplyConfirmation;
+          }
+        } catch {
+          sessionStorage.removeItem(PENDING_APPLY_STORAGE_KEY);
+        }
+      }
+      if (intent && !appliedJobIds.includes(intent.jobId)) {
+        armedApplyIntentRef.current = null;
+        sessionStorage.removeItem(PENDING_APPLY_STORAGE_KEY);
+        setPendingApplyConfirm(intent);
+      }
+    };
+
+    window.addEventListener('focus', surfacePendingApply);
+    document.addEventListener('visibilitychange', surfacePendingApply);
+    return () => {
+      window.removeEventListener('focus', surfacePendingApply);
+      document.removeEventListener('visibilitychange', surfacePendingApply);
+    };
+  }, [appliedJobIds]);
 
   const handleToggleSaveJob = async (id: string) => {
     const isCurrentlySaved = savedJobIds.includes(id);
@@ -150,7 +198,9 @@ export const MainAppContent: React.FC = () => {
         }
       } else {
         await api.trackApplication({ jobId: id, status: 'SAVED' });
+        setViewedJobIds((prev) => prev.filter((item) => item !== id));
       }
+      setDetailRefreshSignal((s) => s + 1);
     } catch (err: any) {
       setSavedJobIds(prevSaved);
       setActionError(err?.message || 'Failed to update saved job on server.');
@@ -159,22 +209,85 @@ export const MainAppContent: React.FC = () => {
 
   const handleApplyJob = async (job: any) => {
     if (!job?.id) return;
-    const prevApplied = appliedJobIds;
+    const prevViewed = viewedJobIds;
     setActionError(null);
-    setAppliedJobIds((prev) => (prev.includes(job.id) ? prev : [...prev, job.id]));
+
     const targetUrl = job.applyUrl || job.canonicalUrl;
     if (targetUrl && isSafeHttpUrl(targetUrl)) {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
+
+    if (appliedJobIds.includes(job.id)) {
+      return;
+    }
+
+    const intent: PendingApplyConfirmation = {
+      jobId: job.id,
+      title: job.title || 'this role',
+      company: job.company || 'this company',
+    };
+    armedApplyIntentRef.current = intent;
+    try {
+      sessionStorage.setItem(PENDING_APPLY_STORAGE_KEY, JSON.stringify(intent));
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+
+    if (!savedJobIds.includes(job.id) && !viewedJobIds.includes(job.id)) {
+      setViewedJobIds((prev) => (prev.includes(job.id) ? prev : [...prev, job.id]));
+    }
+
     try {
       await api.trackApplication({
         jobId: job.id,
+        status: 'VIEWED',
+      });
+      setDetailRefreshSignal((s) => s + 1);
+    } catch (err: any) {
+      setViewedJobIds(prevViewed);
+      setActionError(err?.message || 'Failed to record job view on server.');
+    }
+  };
+
+  const handleConfirmApplied = async () => {
+    if (!pendingApplyConfirm) return;
+    const target = pendingApplyConfirm;
+    setPendingApplyConfirm(null);
+    setActionError(null);
+    setAppliedJobIds((prev) => (prev.includes(target.jobId) ? prev : [...prev, target.jobId]));
+    setViewedJobIds((prev) => prev.filter((id) => id !== target.jobId));
+    setSavedJobIds((prev) => prev.filter((id) => id !== target.jobId));
+    try {
+      await api.trackApplication({
+        jobId: target.jobId,
         status: 'APPLIED',
         appliedAt: new Date().toISOString(),
       });
+      await loadApplications();
+      setDetailRefreshSignal((s) => s + 1);
     } catch (err: any) {
-      setAppliedJobIds(prevApplied);
-      setActionError(err?.message || 'Failed to record job application on server.');
+      setActionError(err?.message || 'Failed to mark job as applied.');
+      await loadApplications();
+    }
+  };
+
+  const handleSaveForLaterFromConfirm = async () => {
+    if (!pendingApplyConfirm) return;
+    const target = pendingApplyConfirm;
+    setPendingApplyConfirm(null);
+    setActionError(null);
+    setSavedJobIds((prev) => (prev.includes(target.jobId) ? prev : [...prev, target.jobId]));
+    setViewedJobIds((prev) => prev.filter((id) => id !== target.jobId));
+    try {
+      await api.trackApplication({
+        jobId: target.jobId,
+        status: 'SAVED',
+      });
+      await loadApplications();
+      setDetailRefreshSignal((s) => s + 1);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to save job for later.');
+      await loadApplications();
     }
   };
 
@@ -300,6 +413,7 @@ export const MainAppContent: React.FC = () => {
     >
       <Navbar
         activeTab={route}
+        originTab={jobOrigin}
         setActiveTab={(tab) => navigate(tab as AppRoute)}
         savedCount={savedJobIds.length}
         user={user}
@@ -309,6 +423,82 @@ export const MainAppContent: React.FC = () => {
       />
 
       <main style={{ flex: 1, paddingBottom: 60 }}>
+        {pendingApplyConfirm && (
+          <div
+            role="status"
+            style={{
+              maxWidth: 1100,
+              margin: '12px auto 0',
+              padding: '12px 16px',
+              borderRadius: 10,
+              backgroundColor: 'var(--bg-card)',
+              border: '1px solid var(--accent-primary)',
+              boxShadow: 'var(--shadow-card)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12,
+              fontSize: '0.86rem',
+            }}
+          >
+            <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>
+              Did you finish applying to {pendingApplyConfirm.title} at{' '}
+              {pendingApplyConfirm.company}?
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleConfirmApplied}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  border: 'none',
+                  backgroundColor: 'var(--accent-primary)',
+                  color: '#ffffff',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Yes, mark Applied
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveForLaterFromConfirm}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Save for later
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingApplyConfirm(null)}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: 6,
+                  border: 'none',
+                  backgroundColor: 'transparent',
+                  color: 'var(--text-dim)',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        )}
+
         {actionError && (
           <div
             role="alert"
@@ -346,16 +536,35 @@ export const MainAppContent: React.FC = () => {
         {route === 'radar' && (
           <GoogleJobRadarView
             savedJobIds={savedJobIds}
+            viewedJobIds={viewedJobIds}
             onToggleSaveJob={handleToggleSaveJob}
             appliedJobIds={appliedJobIds}
             onApplyJob={handleApplyJob}
+            onOpenJobDetail={(targetId) => navigateToJob(targetId, 'radar')}
             userProfile={userProfile}
             autoTriggerSearch={autoTriggerInitialSearch}
             onAutoTriggerConsumed={() => setAutoTriggerInitialSearch(false)}
           />
         )}
 
-        {route === 'tracker' && <ApplicationTrackerView onApplicationsChanged={loadApplications} />}
+        {route === 'job-detail' && jobId && (
+          <JobDetailView
+            jobId={jobId}
+            fromTab={jobOrigin}
+            onBack={() => navigate(jobOrigin)}
+            onApplyJob={handleApplyJob}
+            onApplicationsChanged={loadApplications}
+            onNavigateConnections={() => navigate('/profile?tab=connections')}
+            refreshSignal={detailRefreshSignal}
+          />
+        )}
+
+        {route === 'tracker' && (
+          <ApplicationTrackerView
+            onApplicationsChanged={loadApplications}
+            onOpenJobDetail={(targetId) => navigateToJob(targetId, 'tracker')}
+          />
+        )}
 
         {route === 'outreach' && <OutreachHubView />}
 
@@ -374,48 +583,13 @@ export const MainAppContent: React.FC = () => {
         style={{
           backgroundColor: 'var(--bg-card)',
           borderTop: '1px solid var(--border-subtle)',
-          padding: '16px 24px',
+          padding: '14px 24px',
           color: 'var(--text-dim)',
-          fontSize: '0.8rem',
+          fontSize: '0.78rem',
+          textAlign: 'center',
         }}
       >
-        <div
-          style={{
-            maxWidth: 1380,
-            margin: '0 auto',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 16,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            {user && (
-              <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>
-                Signed in as {user.name || user.email}
-              </span>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <span>Next-Opportunity v0.2.0</span>
-            <a
-              href={`${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/docs`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                color: 'var(--text-dim)',
-                textDecoration: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-            >
-              API Docs <ExternalLink size={12} />
-            </a>
-          </div>
-        </div>
+        <span>Next-Opportunity v0.2.0</span>
       </footer>
     </div>
   );
@@ -424,9 +598,7 @@ export const MainAppContent: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <ThemeProvider>
-      <LanguageProvider>
-        <MainAppContent />
-      </LanguageProvider>
+      <MainAppContent />
     </ThemeProvider>
   );
 };

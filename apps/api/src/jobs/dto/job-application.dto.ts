@@ -2,9 +2,18 @@ import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ApplicationStatus } from '@next-opportunity/shared-types';
 
+const APPLICATION_STATUS_VALUES = [
+  'VIEWED',
+  'SAVED',
+  'APPLIED',
+  'INTERVIEWING',
+  'OFFERED',
+  'REJECTED',
+] as const;
+
 export const TrackApplicationSchema = z.object({
   jobId: z.string().min(1, 'Job ID is required'),
-  status: z.enum(['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED']).default('SAVED'),
+  status: z.enum(APPLICATION_STATUS_VALUES).default('SAVED'),
   notes: z.string().max(5000).optional(),
   appliedAt: z.string().datetime().optional().nullable(),
 });
@@ -16,7 +25,7 @@ export class TrackApplicationDto {
   jobId!: string;
 
   @ApiPropertyOptional({
-    enum: ['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
+    enum: ['VIEWED', 'SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
     default: 'SAVED',
   })
   status?: ApplicationStatus;
@@ -29,7 +38,7 @@ export class TrackApplicationDto {
 }
 
 export const UpdateApplicationSchema = z.object({
-  status: z.enum(['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED']).optional(),
+  status: z.enum(APPLICATION_STATUS_VALUES).optional(),
   notes: z.string().max(5000).optional(),
   appliedAt: z.string().datetime().optional().nullable(),
 });
@@ -38,7 +47,7 @@ export type UpdateApplicationInput = z.infer<typeof UpdateApplicationSchema>;
 
 export class UpdateApplicationDto {
   @ApiPropertyOptional({
-    enum: ['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
+    enum: ['VIEWED', 'SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
   })
   status?: ApplicationStatus;
 

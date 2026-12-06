@@ -284,6 +284,18 @@ export class GmailOAuthService {
       where: { userId, provider: GMAIL_PROVIDER },
     });
 
+    if (typeof this.prisma.gmailSyncState?.updateMany === 'function') {
+      await this.prisma.gmailSyncState.updateMany({
+        where: { userId },
+        data: {
+          lastMorningError: null,
+          lastEveningError: null,
+          lastMorningStatus: 'idle',
+          lastEveningStatus: 'idle',
+        },
+      });
+    }
+
     return { disconnected: true };
   }
 

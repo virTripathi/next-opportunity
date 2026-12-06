@@ -919,6 +919,166 @@
         ]
       }
     },
+    "/search/jobs/{id}/detail": {
+      "get": {
+        "description": "Retrieves full job details alongside the authenticated user ranking, application state, and Google Drive workspace link.",
+        "operationId": "SearchController_getJobDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get hydrated job detail",
+        "tags": [
+          "Search & Ranking"
+        ]
+      }
+    },
+    "/search/jobs/{id}/rerank": {
+      "post": {
+        "description": "Cleans job description/metadata and recomputes AI match score against the authenticated user profile and preferences.",
+        "operationId": "SearchController_rerankJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Re-evaluate job fit score",
+        "tags": [
+          "Search & Ranking"
+        ]
+      }
+    },
     "/search/jobs/{id}": {
       "get": {
         "description": "Retrieves a single persisted job by its unique identifier.",
@@ -1566,6 +1726,7 @@
             "in": "query",
             "schema": {
               "enum": [
+                "VIEWED",
                 "SAVED",
                 "APPLIED",
                 "INTERVIEWING",
@@ -6301,6 +6462,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "VIEWED",
               "SAVED",
               "APPLIED",
               "INTERVIEWING",
@@ -6328,6 +6490,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "VIEWED",
               "SAVED",
               "APPLIED",
               "INTERVIEWING",

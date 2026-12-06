@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   getRouteFromPath,
   getProfileTabFromLocation,
+  getJobIdFromPath,
+  getJobOriginFromSearch,
   navigateTo,
   ROUTE_PATHS,
 } from '../router/router';
@@ -23,7 +25,17 @@ describe('Router & Path Resolution', () => {
     expect(getRouteFromPath('/preferences')).toBe('profile');
     expect(getRouteFromPath('/setup')).toBe('setup');
     expect(getRouteFromPath('/onboarding')).toBe('setup');
+    expect(getRouteFromPath('/jobs/job-123')).toBe('job-detail');
     expect(getRouteFromPath('/unknown-path')).toBe('radar');
+  });
+
+  it('extracts jobId and origin tab from /jobs/:jobId URLs', () => {
+    expect(getJobIdFromPath('/jobs/job-123')).toBe('job-123');
+    expect(getJobIdFromPath('/jobs/abc%20def/')).toBe('abc def');
+    expect(getJobIdFromPath('/jobs')).toBeNull();
+    expect(getJobOriginFromSearch('?from=tracker')).toBe('tracker');
+    expect(getJobOriginFromSearch('?from=outreach')).toBe('outreach');
+    expect(getJobOriginFromSearch('')).toBe('radar');
   });
 
   it('resolves profile tab from query parameter or legacy path', () => {

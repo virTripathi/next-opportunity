@@ -7,6 +7,15 @@ describe('PrismaJobRepository tenant isolation', () => {
       findFirst: jest.fn(),
       findMany: jest.fn(),
     },
+    jobScore: {
+      findFirst: jest.fn(),
+    },
+    jobApplication: {
+      findUnique: jest.fn(),
+    },
+    userDocument: {
+      findMany: jest.fn(),
+    },
   };
 
   let repo: PrismaJobRepository;
@@ -42,5 +51,68 @@ describe('PrismaJobRepository tenant isolation', () => {
         OR: [{ ownerUserId: 'user-1' }, { ownerUserId: null }],
       },
     });
+  });
+
+  it('findDetailById returns hydrated job, ranking, application, and workspace for accessible job', async () => {
+    prismaMock.job.findFirst.mockResolvedValue({
+      id: 'job-1',
+      sourceId: 'remotive',
+      sourceJobId: 'ext-1',
+      ownerUserId: null,
+      deduplicationKey: 'k1',
+      canonicalUrl: 'https://acme.com/jobs/1',
+      applyUrl: 'https://acme.com/jobs/1/apply',
+      rawSalary: '$180k',
+      company: 'Acme',
+      title: 'Staff Engineer',
+      description: 'Build reliable APIs',
+      location: 'Remote',
+      workMode: 'remote',
+      employmentType: 'full_time',
+      seniority: 'senior',
+      postedAt: null,
+      firstSeenAt: new Date(),
+      lastSeenAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    prismaMock.jobScore.findFirst.mockResolvedValue({
+      id: 'score-1',
+      jobId: 'job-1',
+      userId: 'user-1',
+      score: 0.9,
+      coarseScore: 0.85,
+      verdict: 'PRIORITIZE',
+      explanation: 'Strong TypeScript match',
+      matchedSkills: '["TypeScript"]',
+      missingSkills: '[]',
+      suggestedFilename: null,
+      reportMarkdown: '# Strategy',
+      reportStorageProvider: null,
+      reportStorageKey: null,
+      reportWebViewUrl: null,
+      breakdown: null,
+      rankingVersion: 'v1',
+      scoredAt: new Date(),
+    });
+    prismaMock.jobApplication.findUnique.mockResolvedValue({
+      id: 'app-1',
+      userId: 'user-1',
+      jobId: 'job-1',
+      status: 'VIEWED',
+      appliedAt: null,
+      notes: 'Checking team details',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    prismaMock.userDocument.findMany.mockResolvedValue([]);
+
+    const detail = await repo.findDetailById('job-1', 'user-1');
+
+    expect(detail).not.toBeNull();
+    expect(detail?.job.id).toBe('job-1');
+    expect(detail?.ranking?.score).toBe(0.9);
+    expect(detail?.application?.status).toBe('VIEWED');
+    expect(detail?.workspace).toBeNull();
   });
 });

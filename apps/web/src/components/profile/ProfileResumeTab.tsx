@@ -42,8 +42,12 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
     setBio(userProfile.bio || '');
   }, [userProfile]);
 
-  const doc = (userProfile as any)?.documents?.[0];
-  const activeFileName = doc?.fileName || doc?.title || doc?.originalName || 'No resume uploaded';
+  const docs = userProfile?.documents ?? [];
+  const doc =
+    docs.find((d) => d.type === 'cv' && d.isPrimary) ??
+    docs.find((d) => d.type === 'cv') ??
+    docs[0];
+  const activeFileName = doc?.fileName || doc?.title || 'No resume uploaded';
 
   const showToast = (msg: string) => {
     setToastMessage(msg);

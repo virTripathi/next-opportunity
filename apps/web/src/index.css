@@ -265,3 +265,31 @@ h1, h2, h3, h4, h5, h6 {
 *::-webkit-scrollbar-thumb:hover {
   background: var(--text-dim);
 }
+
+/* ───────────────────────────────────────────────
+   Full-Screen Job Detail Layout
+─────────────────────────────────────────────── */
+.job-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.job-detail-rail {
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .job-detail-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .job-detail-rail {
+    position: static;
+  }
+}

@@ -1,7 +1,15 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isSafeHttpUrl, OutreachJobRunResult } from '@next-opportunity/shared-types';
 import { AppConfig } from '../../config/configuration';
+import { HttpClientError } from '../../common/http/http-client.service';
+import { formatGoogleUpstreamError } from '../../common/http/google-error.util';
 import { PrismaService } from '../../storage/prisma.service';
 import {
   buildDeduplicationKey,
@@ -113,7 +121,7 @@ export class OutreachJobsService {
               },
             });
           } catch (err: any) {
-            errors.push(`Email ${ref.id}: ${err.message || String(err)}`);
+            errors.push(`Email ${ref.id}: ${formatGoogleUpstreamError(err, 'Gmail')}`);
           }
         }
       } else {
@@ -191,21 +199,28 @@ export class OutreachJobsService {
         ranAt: ranAt.toISOString(),
       };
     } catch (err: any) {
-      const msg = err?.message || 'Morning outreach intake failed';
+      const msg = formatGoogleUpstreamError(err, 'Gmail') || 'Morning outreach intake failed';
+      this.logger.error(`Morning outreach intake failed for user ${userId}: ${msg}`);
       await this.prisma.gmailSyncState.upsert({
         where: { userId },
         create: {
           userId,
           lastMorningRunAt: ranAt,
           lastMorningStatus: 'failed',
-          lastMorningError: msg.slice(0, 1000),
+          lastMorningError: msg.slice(0, 500),
         },
         update: {
           lastMorningRunAt: ranAt,
           lastMorningStatus: 'failed',
-          lastMorningError: msg.slice(0, 1000),
+          lastMorningError: msg.slice(0, 500),
         },
       });
+      if (err instanceof HttpException) {
+        throw err;
+      }
+      if (err instanceof HttpClientError) {
+        throw new InternalServerErrorException(msg);
+      }
       throw err;
     } finally {
       this.activeMorningUsers.delete(userId);
@@ -289,7 +304,7 @@ export class OutreachJobsService {
             },
           });
         } catch (err: any) {
-          errors.push(`Email ${ref.id}: ${err.message || String(err)}`);
+          errors.push(`Email ${ref.id}: ${formatGoogleUpstreamError(err, 'Gmail')}`);
         }
       }
 
@@ -342,21 +357,28 @@ export class OutreachJobsService {
         ranAt: ranAt.toISOString(),
       };
     } catch (err: any) {
-      const msg = err?.message || 'Evening outreach sync failed';
+      const msg = formatGoogleUpstreamError(err, 'Gmail') || 'Evening outreach sync failed';
+      this.logger.error(`Evening outreach sync failed for user ${userId}: ${msg}`);
       await this.prisma.gmailSyncState.upsert({
         where: { userId },
         create: {
           userId,
           lastEveningRunAt: ranAt,
           lastEveningStatus: 'failed',
-          lastEveningError: msg.slice(0, 1000),
+          lastEveningError: msg.slice(0, 500),
         },
         update: {
           lastEveningRunAt: ranAt,
           lastEveningStatus: 'failed',
-          lastEveningError: msg.slice(0, 1000),
+          lastEveningError: msg.slice(0, 500),
         },
       });
+      if (err instanceof HttpException) {
+        throw err;
+      }
+      if (err instanceof HttpClientError) {
+        throw new InternalServerErrorException(msg);
+      }
       throw err;
     } finally {
       this.activeEveningUsers.delete(userId);
@@ -443,7 +465,7 @@ export class OutreachJobsService {
       return created.id;
     }
 
-    if (existingApp.status === 'SAVED') {
+    if (existingApp.status === 'SAVED' || existingApp.status === 'VIEWED') {
       const updated = await this.prisma.jobApplication.update({
         where: { id: existingApp.id },
         data: {
@@ -468,7 +490,7 @@ export class OutreachJobsService {
     const apps = await this.prisma.jobApplication.findMany({
       where: {
         userId,
-        status: { in: ['SAVED', 'APPLIED', 'INTERVIEWING'] },
+        status: { in: ['VIEWED', 'SAVED', 'APPLIED', 'INTERVIEWING'] },
       },
       include: { job: true },
     });

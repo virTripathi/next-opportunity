@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type AppRoute = 'radar' | 'tracker' | 'outreach' | 'profile' | 'setup';
+export type AppRoute = 'radar' | 'tracker' | 'outreach' | 'profile' | 'setup' | 'job-detail';
 export type ProfileTab = 'resume' | 'preferences' | 'autofill' | 'connections';
+export type JobOriginTab = 'radar' | 'tracker' | 'outreach';
 
-export const ROUTE_PATHS: Record<AppRoute, string> = {
+export const ROUTE_PATHS: Record<Exclude<AppRoute, 'job-detail'>, string> = {
   radar: '/radar',
   tracker: '/tracker',
   outreach: '/outreach',
@@ -36,8 +37,35 @@ function normalizePath(pathname: string): string {
   return pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
 }
 
+export function getJobIdFromPath(pathname: string): string | null {
+  const normalized = normalizePath(pathname);
+  if (!normalized.startsWith('/jobs/')) {
+    return null;
+  }
+  const raw = normalized.slice('/jobs/'.length);
+  if (!raw || raw.includes('/')) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export function getJobOriginFromSearch(search: string = ''): JobOriginTab {
+  const from = new URLSearchParams(search).get('from');
+  if (from === 'tracker' || from === 'outreach' || from === 'radar') {
+    return from;
+  }
+  return 'radar';
+}
+
 export function getRouteFromPath(pathname: string): AppRoute {
   const normalized = normalizePath(pathname);
+  if (getJobIdFromPath(normalized)) {
+    return 'job-detail';
+  }
   return PATH_TO_ROUTE[normalized] || 'radar';
 }
 
@@ -79,6 +107,8 @@ export function useRouter() {
 
   const activeRoute = getRouteFromPath(locationState.pathname);
   const profileTab = getProfileTabFromLocation(locationState.pathname, locationState.search);
+  const jobId = getJobIdFromPath(locationState.pathname);
+  const jobOrigin = getJobOriginFromSearch(locationState.search);
 
   useEffect(() => {
     const handleLocationChange = () => {
@@ -104,11 +134,21 @@ export function useRouter() {
     }
   }, []);
 
+  const navigateToJob = useCallback(
+    (targetJobId: string, from: JobOriginTab = 'radar') => {
+      navigate(`/jobs/${encodeURIComponent(targetJobId)}?from=${from}`);
+    },
+    [navigate],
+  );
+
   return {
     path: locationState.pathname,
     search: locationState.search,
     route: activeRoute,
     profileTab,
+    jobId,
+    jobOrigin,
     navigate,
+    navigateToJob,
   };
 }

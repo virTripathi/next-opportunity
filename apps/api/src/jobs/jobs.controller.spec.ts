@@ -675,6 +675,27 @@ describe('JobsController', () => {
       expect(prisma.jobApplication.upsert).toHaveBeenCalled();
     });
 
+    it('supports VIEWED status without downgrading existing APPLIED applications', async () => {
+      prisma.job.findUnique.mockResolvedValue({ id: 'job-1', title: 'Engineer' });
+      const appliedApp = {
+        id: 'app-1',
+        userId: 'user-abc',
+        jobId: 'job-1',
+        status: 'APPLIED',
+        appliedAt: new Date('2026-12-01T10:00:00Z'),
+        job: { id: 'job-1', title: 'Engineer' },
+      };
+      prisma.jobApplication.findUnique.mockResolvedValue(appliedApp);
+
+      const res = await controller.trackApplication('user-abc', {
+        jobId: 'job-1',
+        status: 'VIEWED' as any,
+      });
+
+      expect(res.status).toBe('APPLIED');
+      expect(prisma.jobApplication.upsert).not.toHaveBeenCalled();
+    });
+
     it('should update tracked application status and notes', async () => {
       prisma.jobApplication.findUnique.mockResolvedValue({
         id: 'app-1',

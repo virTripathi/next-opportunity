@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { GoogleJobRadarView } from '../components/GoogleJobRadarView';
-import { LanguageProvider } from '../i18n/LanguageContext';
 import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -9,17 +8,21 @@ vi.mock('../api/client', () => ({
     getRankedJobs: vi.fn(),
     triggerSearchRun: vi.fn(),
     processQueue: vi.fn(),
+    getStorageAccounts: vi.fn().mockResolvedValue([]),
     createJobWorkspace: vi.fn(),
-    tailorPitch: vi.fn(),
   },
 }));
 
-describe('GoogleJobRadarView & JobDetailModal integrity', () => {
+describe('GoogleJobRadarView full-page navigation and clean card actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
   });
 
-  it('passes real explanation, omits synthetic fallbacks and AI slop labels, and supports on-demand pitch drafting', async () => {
+  it('navigates to full-page JobDetailView on View Details and omits Drive Workspace/Local Dossier clutter when Drive is disconnected', async () => {
+    const onOpenJobDetail = vi.fn();
+    const onApplyJob = vi.fn();
+
     vi.mocked(api.getRankedJobs).mockResolvedValue([
       {
         id: 'score-1',
@@ -45,50 +48,30 @@ describe('GoogleJobRadarView & JobDetailModal integrity', () => {
         },
       } as any,
     ]);
-    vi.mocked(api.tailorPitch).mockResolvedValue({
-      jobId: 'job-1',
-      pitchMarkdown: 'Concise pitch highlighting backend experience.',
-      keyStrengths: ['TypeScript'],
-    });
 
     const { container } = render(
-      <LanguageProvider>
-        <GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />
-      </LanguageProvider>,
+      <GoogleJobRadarView
+        savedJobIds={[]}
+        onToggleSaveJob={vi.fn()}
+        onApplyJob={onApplyJob}
+        onOpenJobDetail={onOpenJobDetail}
+      />,
     );
 
     expect(await screen.findByText('IT-Berater DATEV')).toBeInTheDocument();
     expect(screen.queryByText(/zero data leakage/i)).not.toBeInTheDocument();
     expect(screen.queryByText('AI Match')).not.toBeInTheDocument();
     expect(screen.queryByText('MATCH ANALYSIS')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Drive Workspace/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Local Dossier/i)).not.toBeInTheDocument();
     expect(container.querySelector('.abril-fatface-regular')).toBeNull();
     expect(screen.getByRole('textbox', { name: /search/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /view details/i }));
+    expect(onOpenJobDetail).toHaveBeenCalledWith('job-1');
 
-    await waitFor(() => {
-      expect(screen.getByText('Why this fits your profile')).toBeInTheDocument();
-    });
-
-    expect(screen.getAllByText('Complete role and domain mismatch.').length).toBeGreaterThanOrEqual(
-      2,
-    );
-    expect(screen.queryByText('$130,000 - $185,000')).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Design, build, and optimize core distributed backend services/i),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Comprehensive health, dental, and vision insurance/i),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/Zero-Leakage Guarantee/i)).not.toBeInTheDocument();
-    expect(screen.queryByText('Senior')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Draft tailored pitch/i }));
-
-    expect(
-      await screen.findByText('Concise pitch highlighting backend experience.'),
-    ).toBeInTheDocument();
-    expect(api.tailorPitch).toHaveBeenCalledWith('job-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Apply/i }));
+    expect(onApplyJob).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-1' }));
   });
 
   it('auto-triggers initial job search when autoTriggerSearch is enabled and surfaces real search errors', async () => {
@@ -97,14 +80,12 @@ describe('GoogleJobRadarView & JobDetailModal integrity', () => {
     const onAutoTriggerConsumed = vi.fn();
 
     render(
-      <LanguageProvider>
-        <GoogleJobRadarView
-          savedJobIds={[]}
-          onToggleSaveJob={vi.fn()}
-          autoTriggerSearch={true}
-          onAutoTriggerConsumed={onAutoTriggerConsumed}
-        />
-      </LanguageProvider>,
+      <GoogleJobRadarView
+        savedJobIds={[]}
+        onToggleSaveJob={vi.fn()}
+        autoTriggerSearch={true}
+        onAutoTriggerConsumed={onAutoTriggerConsumed}
+      />,
     );
 
     await waitFor(() => {

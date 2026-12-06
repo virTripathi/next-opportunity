@@ -306,4 +306,38 @@ describe('OutreachService', () => {
     expect(queue.morningCampaigns[0].knownConnections).toHaveLength(1);
     expect(queue.morningCampaigns[0].knownConnections?.[0].fullName).toBe('Priya Nair');
   });
+
+  it('normalizes legacy raw Gmail 403 JSON in syncState when connected and clears stale errors when disconnected', async () => {
+    mockPrisma.outreachCampaign.findMany.mockResolvedValue([]);
+    mockPrisma.outreachTarget.findMany.mockResolvedValue([]);
+    mockPrisma.networkConnection.findMany.mockResolvedValue([]);
+    mockPrisma.gmailSyncState.findUnique.mockResolvedValue({
+      userId: 'user-1',
+      lastMorningRunAt: null,
+      lastEveningRunAt: new Date('2026-12-06T02:00:17.000Z'),
+      lastMorningStatus: 'idle',
+      lastEveningStatus: 'failed',
+      lastMorningError: null,
+      lastEveningError:
+        '[Gmail-API] request failed with status 403: { "error": { "code": 403, "message": "Gmail API has not been used in project 959376411702 before or it is disabled.", "status": "PERMISSION_DENIED", "details": [ { "@ty',
+      lastSyncedEmailAt: null,
+      updatedAt: new Date(),
+    });
+
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({
+      connected: true,
+      email: 'virat@example.com',
+    });
+    const connectedQueue = await service.getQueue('user-1');
+    expect(connectedQueue.syncState?.lastEveningError).toContain('Gmail API is not enabled');
+    expect(connectedQueue.syncState?.lastEveningError).not.toContain('{ "error"');
+
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({
+      connected: false,
+      email: null,
+    });
+    const disconnectedQueue = await service.getQueue('user-1');
+    expect(disconnectedQueue.syncState?.lastEveningError).toBeNull();
+    expect(disconnectedQueue.syncState?.lastMorningError).toBeNull();
+  });
 });

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
-import { inferSeniority, stripHtml } from '../../common/text-utils';
+import { extractSalaryFromText, inferSeniority, stripHtml } from '../../common/text-utils';
 import { HttpClientService } from '../../common/http/http-client.service';
 
 interface RemotiveJobItem {
@@ -62,6 +62,7 @@ export class RemotiveConnector implements JobSourceConnector {
       const normalizedJobs: NormalizedJob[] = body.jobs.map((item) => {
         const cleanDesc = stripHtml(item.description);
         const seniority = inferSeniority(item.title, cleanDesc);
+        const rawSalary = item.salary?.trim() || extractSalaryFromText(cleanDesc);
 
         return {
           sourceId: this.sourceId,
@@ -72,6 +73,7 @@ export class RemotiveConnector implements JobSourceConnector {
           description: cleanDesc || null,
           location: item.candidate_required_location?.trim() || 'Remote',
           workMode: 'remote',
+          ...(rawSalary ? { rawSalary } : {}),
           employmentType: 'full_time',
           seniority,
           postedAt: item.publication_date ? new Date(item.publication_date) : new Date(),

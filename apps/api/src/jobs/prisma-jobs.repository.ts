@@ -1,8 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../storage/prisma.service';
 import { JobRepository, FindJobsOptions, FindRankedJobsOptions } from './jobs.repository';
-import { NormalizedJob, JobRecord, RankedJobRecord } from '@next-opportunity/shared-types';
+import {
+  NormalizedJob,
+  JobRecord,
+  RankedJobRecord,
+  JobDetailResponse,
+  JobWorkspaceSummary,
+  ApplicationStatus,
+} from '@next-opportunity/shared-types';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
+import {
+  extractSalaryFromText,
+  inferSeniority,
+  inferWorkMode,
+  stripHtml,
+} from '../common/text-utils';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**
@@ -14,21 +27,41 @@ export class PrismaJobRepository implements JobRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async upsertJob(job: NormalizedJob): Promise<{ record: JobRecord; isNew: boolean }> {
-    const deduplicationKey = buildDeduplicationKey(job);
+    const cleanDescription = job.description ? stripHtml(job.description) : null;
+    const resolvedWorkMode =
+      job.workMode ?? inferWorkMode(job.location, job.title, undefined, cleanDescription);
+    const resolvedSeniority = job.seniority ?? inferSeniority(job.title, cleanDescription);
+    const resolvedSalary = job.rawSalary ?? extractSalaryFromText(cleanDescription);
+
+    const normalizedInput: NormalizedJob = {
+      ...job,
+      description: cleanDescription,
+      workMode: resolvedWorkMode,
+      seniority: resolvedSeniority,
+      rawSalary: resolvedSalary,
+    };
+
+    const deduplicationKey = buildDeduplicationKey(normalizedInput);
 
     const existing = await this.prisma.job.findUnique({
       where: { deduplicationKey },
     });
 
     if (existing) {
-      // Update lastSeenAt to indicate the job is still active
+      // Update lastSeenAt and backfill/clean description and missing metadata
       const updated = await this.prisma.job.update({
         where: { deduplicationKey },
         data: {
           lastSeenAt: new Date(),
-          ...(job.applyUrl ? { applyUrl: job.applyUrl } : {}),
-          ...(job.description ? { description: job.description } : {}),
-          ...(job.rawSalary ? { rawSalary: job.rawSalary } : {}),
+          ...(normalizedInput.applyUrl ? { applyUrl: normalizedInput.applyUrl } : {}),
+          ...(normalizedInput.description ? { description: normalizedInput.description } : {}),
+          ...(normalizedInput.rawSalary ? { rawSalary: normalizedInput.rawSalary } : {}),
+          ...(!existing.workMode && normalizedInput.workMode
+            ? { workMode: normalizedInput.workMode }
+            : {}),
+          ...(!existing.seniority && normalizedInput.seniority
+            ? { seniority: normalizedInput.seniority }
+            : {}),
         },
       });
       return { record: toJobRecord(updated), isNew: false };
@@ -36,21 +69,21 @@ export class PrismaJobRepository implements JobRepository {
 
     const created = await this.prisma.job.create({
       data: {
-        sourceId: job.sourceId,
-        sourceJobId: job.sourceJobId,
-        ownerUserId: job.ownerUserId ?? null,
+        sourceId: normalizedInput.sourceId,
+        sourceJobId: normalizedInput.sourceJobId,
+        ownerUserId: normalizedInput.ownerUserId ?? null,
         deduplicationKey,
-        canonicalUrl: job.canonicalUrl,
-        applyUrl: job.applyUrl ?? null,
-        rawSalary: job.rawSalary ?? null,
-        company: job.company,
-        title: job.title,
-        description: job.description,
-        location: job.location,
-        workMode: job.workMode,
-        employmentType: job.employmentType,
-        seniority: job.seniority,
-        postedAt: job.postedAt,
+        canonicalUrl: normalizedInput.canonicalUrl,
+        applyUrl: normalizedInput.applyUrl ?? null,
+        rawSalary: normalizedInput.rawSalary ?? null,
+        company: normalizedInput.company,
+        title: normalizedInput.title,
+        description: normalizedInput.description,
+        location: normalizedInput.location,
+        workMode: normalizedInput.workMode,
+        employmentType: normalizedInput.employmentType,
+        seniority: normalizedInput.seniority,
+        postedAt: normalizedInput.postedAt,
       },
     });
 
@@ -172,7 +205,114 @@ export class PrismaJobRepository implements JobRepository {
       skip: offset,
     });
 
-    return rows.map((row) => ({
+    return rows.map((row) => this.mapScoreRowToRankedRecord(row, toJobRecord(row.job)));
+  }
+
+  async findDetailById(id: string, userId: string): Promise<JobDetailResponse | null> {
+    const jobRow = await this.prisma.job.findFirst({
+      where: {
+        id,
+        OR: [{ ownerUserId: userId }, { ownerUserId: null }],
+      },
+    });
+    if (!jobRow) {
+      return null;
+    }
+
+    const jobRecord = toJobRecord(jobRow);
+
+    const [userScoreRow, sharedScoreRow, appRow, dossierDocs] = await Promise.all([
+      this.prisma.jobScore.findFirst({
+        where: { jobId: id, userId },
+        orderBy: { scoredAt: 'desc' },
+      }),
+      this.prisma.jobScore.findFirst({
+        where: { jobId: id, userId: null },
+        orderBy: { scoredAt: 'desc' },
+      }),
+      this.prisma.jobApplication.findUnique({
+        where: { userId_jobId: { userId, jobId: id } },
+      }),
+      this.prisma.userDocument.findMany({
+        where: { userId, type: 'workspace_dossier' },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+
+    const scoreRow = userScoreRow ?? sharedScoreRow;
+
+    const matchedWorkspaceDoc = dossierDocs.find((doc) => {
+      try {
+        const meta = JSON.parse(doc.storageMetadata || '{}') as { jobId?: string };
+        return meta.jobId === id;
+      } catch {
+        return false;
+      }
+    });
+
+    let workspace: JobWorkspaceSummary | null = null;
+    if (matchedWorkspaceDoc) {
+      let files: JobWorkspaceSummary['files'] = undefined;
+      try {
+        const meta = JSON.parse(matchedWorkspaceDoc.storageMetadata || '{}') as {
+          files?: JobWorkspaceSummary['files'];
+        };
+        files = meta.files;
+      } catch {
+        files = undefined;
+      }
+      workspace = {
+        status: 'created',
+        storageProvider: matchedWorkspaceDoc.storageProvider,
+        folderName: matchedWorkspaceDoc.title,
+        webViewUrl: matchedWorkspaceDoc.webViewUrl ?? null,
+        files,
+      };
+    }
+
+    return {
+      job: jobRecord,
+      ranking: scoreRow ? this.mapScoreRowToRankedRecord(scoreRow, jobRecord) : null,
+      application: appRow
+        ? {
+            id: appRow.id,
+            userId: appRow.userId,
+            jobId: appRow.jobId,
+            status: appRow.status as ApplicationStatus,
+            appliedAt: appRow.appliedAt,
+            notes: appRow.notes,
+            createdAt: appRow.createdAt,
+            updatedAt: appRow.updatedAt,
+            job: jobRecord,
+          }
+        : null,
+      workspace,
+    };
+  }
+
+  private mapScoreRowToRankedRecord(
+    row: {
+      id: string;
+      jobId: string;
+      userId: string | null;
+      score: number;
+      coarseScore: number | null;
+      verdict: string | null;
+      explanation: string;
+      matchedSkills: string;
+      missingSkills: string;
+      suggestedFilename: string | null;
+      reportMarkdown: string | null;
+      reportStorageProvider: string | null;
+      reportStorageKey: string | null;
+      reportWebViewUrl: string | null;
+      breakdown: string | null;
+      rankingVersion: string;
+      scoredAt: Date;
+    },
+    jobRecord: JobRecord,
+  ): RankedJobRecord {
+    return {
       id: row.id,
       jobId: row.jobId,
       userId: row.userId,
@@ -190,8 +330,8 @@ export class PrismaJobRepository implements JobRepository {
       breakdown: row.breakdown ? JSON.parse(row.breakdown) : null,
       rankingVersion: row.rankingVersion,
       scoredAt: row.scoredAt,
-      job: toJobRecord(row.job),
-    }));
+      job: jobRecord,
+    };
   }
 
   async count(): Promise<number> {

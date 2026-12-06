@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as crypto from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
@@ -44,6 +44,9 @@ describe('DocumentsService', () => {
     },
     job: {
       findUnique: jest.fn(),
+    },
+    jobScore: {
+      findFirst: jest.fn(),
     },
   };
 
@@ -591,6 +594,113 @@ describe('DocumentsService', () => {
         await expect(
           service.createJobApplicationWorkspace('attacker-user', 'job-victim'),
         ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('rejects createJobApplicationWorkspace cleanly when Google Drive is not connected instead of writing local files', async () => {
+        mockPrisma.job.findUnique.mockResolvedValue({
+          id: 'job-1',
+          ownerUserId: null,
+          company: 'Acme',
+          title: 'Staff Engineer',
+          canonicalUrl: 'https://acme.com/jobs/1',
+        });
+        mockPrisma.jobScore.findFirst.mockResolvedValue(null);
+        mockPrisma.userStorageAccount.findFirst.mockResolvedValue(null);
+
+        await expect(service.createJobApplicationWorkspace('user-1', 'job-1')).rejects.toThrow(
+          BadRequestException,
+        );
+      });
+
+      it('sanitizes HTML, infers metadata, grounds skills, and appends reportMarkdown in Drive dossiers', async () => {
+        const key = 'test-encryption-key-32-characters-long!';
+        const googleProvider = module.get<GoogleDriveStorageProvider>(GoogleDriveStorageProvider);
+        jest.spyOn(googleProvider, 'getValidAccessToken').mockResolvedValue('ya29.valid');
+        jest
+          .spyOn(googleProvider, 'getOrCreateAppFolder')
+          .mockResolvedValueOnce('root-folder')
+          .mockResolvedValueOnce('apps-folder')
+          .mockResolvedValueOnce('job-folder');
+
+        const uploadedPayloads: Record<string, string> = {};
+        jest.spyOn(googleProvider, 'upload').mockImplementation(async (input) => {
+          uploadedPayloads[input.name] = input.buffer.toString('utf-8');
+          return {
+            storageProvider: 'google_drive',
+            storageKey: `drive-${input.name}`,
+            fileName: input.name,
+            mimeType: input.mimeType,
+            fileSize: input.buffer.length,
+            fileHash: 'hash',
+            webViewUrl: `https://drive.google.com/file/d/${input.name}`,
+          };
+        });
+
+        const encryptedCreds = EncryptionUtil.encrypt(
+          JSON.stringify({ accessToken: 'ya29.valid', refreshToken: '1//ref' }),
+          key,
+        );
+        mockPrisma.userStorageAccount.findFirst.mockResolvedValue({
+          id: 'acc-drive-1',
+          userId: 'user-1',
+          provider: 'google_drive',
+          credentialsEncrypted: encryptedCreds,
+        });
+        mockPrisma.userDocument.findMany.mockResolvedValue([]);
+        mockPrisma.userDocument.create.mockResolvedValue({ id: 'doc-ws-1' });
+
+        mockPrisma.job.findUnique.mockResolvedValue({
+          id: 'job-aisi',
+          ownerUserId: null,
+          company: 'Aisi',
+          title: 'Software Engineer - Science of Evaluation',
+          location: 'London',
+          workMode: null,
+          rawSalary: null,
+          employmentType: 'full_time',
+          canonicalUrl: 'https://www.arbeitnow.co.uk/jobs/companies/aisi/software-engineer',
+          description:
+            '&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;We use Python, Docker, and Kubernetes. Hybrid working in Central London.&lt;/p&gt;&lt;p&gt;Salary between £65,000 and £145,000 plus pension.&lt;/p&gt;&lt;p&gt; Requires UK BPSS security clearance.&lt;/p&gt;&lt;a href=&quot;https://eur02.safelinks.protection.outlook.com/?url=https%3A%2F%2Faisi.org&amp;data=abc&quot;&gt;https://eur02.safelinks.protection.outlook.com/?url=https%3A%2F%2Faisi.org&amp;data=abc&lt;/a&gt;&lt;p&gt;Find Jobs in United Kingdom on Arbeitnow&lt;/p&gt;&lt;/div&gt;',
+        });
+
+        mockPrisma.jobScore.findFirst.mockResolvedValue({
+          score: 0.42,
+          verdict: 'SKIP',
+          explanation: 'Python stack and UK security clearance mismatch.',
+          matchedSkills: JSON.stringify(['Docker', 'TypeScript']),
+          missingSkills: JSON.stringify(['Docker', 'Python', 'CakePHP', 'PyTorch', 'Laravel']),
+          reportMarkdown: '## Detailed Fit\nRequires onsite UK presence and BPSS clearance.',
+        });
+
+        const res = await service.createJobApplicationWorkspace('user-1', 'job-aisi');
+
+        expect(res.webViewUrl).toBe('https://drive.google.com/drive/folders/job-folder');
+
+        const overview = uploadedPayloads['job_overview.md'];
+        expect(overview).toContain('- **Work Mode:** hybrid');
+        expect(overview).toContain('- **Compensation:** £65,000 - £145,000');
+        expect(overview).not.toContain('<div');
+        expect(overview).not.toContain('safelinks.protection.outlook.com');
+        expect(overview).not.toContain('Find Jobs in United Kingdom on Arbeitnow');
+        expect(overview).not.toContain('');
+        expect(overview).toContain('https://aisi.org');
+
+        const pitch = uploadedPayloads['tailored_pitch.md'];
+        expect(pitch).toContain('- **Match Score:** 42%');
+        expect(pitch).toContain('- **Verdict:** SKIP');
+        expect(pitch).toContain('## Aligned Technical Skills');
+        expect(pitch).not.toContain('## Interview Pitch & Key Talking Points');
+        expect(pitch).toContain('- Docker');
+        expect(pitch).not.toContain('TypeScript');
+        expect(pitch).toContain('## Missing Requirements & Gaps');
+        const missingSection = pitch.split('## Missing Requirements & Gaps')[1] ?? '';
+        expect(missingSection).toContain('- Python');
+        expect(missingSection).not.toContain('Docker');
+        expect(pitch).not.toContain('CakePHP');
+        expect(pitch).not.toContain('PyTorch');
+        expect(pitch).not.toContain('Laravel');
+        expect(pitch).toContain('## Strategy & Evaluation Report');
+        expect(pitch).toContain('Requires onsite UK presence and BPSS clearance.');
       });
     });
   });

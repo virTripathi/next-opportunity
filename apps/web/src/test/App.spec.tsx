@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, fireEvent } from '@testing-library/react';
+import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import App from '../App';
 import { api } from '../api/client';
 
@@ -13,7 +13,16 @@ vi.mock('../api/client', () => ({
     }),
     getProfile: vi.fn().mockResolvedValue(null),
     getApplications: vi.fn().mockResolvedValue([]),
+    trackApplication: vi.fn().mockResolvedValue({
+      id: 'app-1',
+      userId: 'user-1',
+      jobId: 'job-1',
+      status: 'VIEWED',
+      appliedAt: null,
+      notes: null,
+    }),
     getRankedJobs: vi.fn().mockResolvedValue([]),
+    getJobDetail: vi.fn(),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
     getOutreachQueue: vi.fn().mockResolvedValue({
       gmailConnected: false,
@@ -70,7 +79,7 @@ describe('App Component & Centralized Navigation', () => {
     ).toBeInTheDocument();
   });
 
-  it('hides Navbar and footer during first-run setup and restores 4 concise tabs when skipped', async () => {
+  it('hides Navbar and footer during first-run setup and restores 3 concise workflow tabs when skipped', async () => {
     localStorage.setItem(
       'no_user',
       JSON.stringify({ id: 'user-1', email: 'test@example.com', role: 'admin' }),
@@ -92,13 +101,21 @@ describe('App Component & Centralized Navigation', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Skip for now/i }));
 
-    expect(await screen.findByRole('button', { name: /^Jobs$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Tracker/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Outreach$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Profile$/i })).toBeInTheDocument();
+    const nav = await screen.findByRole('navigation');
+    expect(within(nav).getByRole('button', { name: /^Jobs$/i })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: /^Tracker/i })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: /^Outreach$/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole('button', { name: /^Profile$/i })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('button', { name: /^EN\b/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Explore Opportunities')).not.toBeInTheDocument();
     expect(screen.queryByText('CV Intelligence')).not.toBeInTheDocument();
     expect(screen.queryByText('Career Profile')).not.toBeInTheDocument();
+
+    fireEvent.click(within(nav).getByRole('button', { name: /test/i }));
+    expect(screen.queryByText(/Signed in as/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Profile$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dark Mode|Light Mode/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Log Out/i })).toBeInTheDocument();
   });
 
   it('hydrates in-memory session via HttpOnly refresh cookie when no_user exists without in-memory token', async () => {
@@ -176,10 +193,10 @@ describe('App Component & Centralized Navigation', () => {
     expect(screen.getByRole('heading', { name: /Professional Identity/i })).toBeInTheDocument();
   });
 
-  it('uses proxied /docs link in footer without redundant Setup Wizard button', async () => {
+  it('omits Signed in as, API Docs link, Language button, and Setup Wizard from footer/navbar', async () => {
     localStorage.setItem(
       'no_user',
-      JSON.stringify({ id: 'user-1', email: 'test@example.com', role: 'admin' }),
+      JSON.stringify({ id: 'user-1', email: 'test@example.com', name: 'Virat', role: 'admin' }),
     );
     localStorage.setItem('no_onboarding_completed_user-1', 'true');
     vi.mocked(api.getToken).mockReturnValue('valid-token-123');
@@ -193,9 +210,70 @@ describe('App Component & Centralized Navigation', () => {
 
     render(<App />);
 
-    const docsLink = await screen.findByRole('link', { name: /API Docs/i });
-    expect(docsLink).toHaveAttribute('href', '/docs');
-    expect(screen.getByRole('button', { name: /^EN\b/i })).toBeInTheDocument();
+    await screen.findByRole('button', { name: /^Jobs$/i });
+    expect(screen.queryByRole('link', { name: /API Docs/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Signed in as/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^EN\b/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Setup Wizard/i })).not.toBeInTheDocument();
+  });
+
+  it('marks clicked Apply role as VIEWED and prompts optionally upon window focus return', async () => {
+    localStorage.setItem(
+      'no_user',
+      JSON.stringify({ id: 'user-1', email: 'test@example.com', name: 'Virat', role: 'admin' }),
+    );
+    localStorage.setItem('no_onboarding_completed_user-1', 'true');
+    vi.mocked(api.getToken).mockReturnValue('valid-token-123');
+    vi.mocked(api.getProfile).mockResolvedValue({
+      id: 'user-1',
+      name: 'Test Candidate',
+      headline: 'Software Engineer',
+      skills: [{ name: 'TypeScript', years: 5 }],
+      targetTitles: ['Backend Engineer'],
+    } as any);
+    vi.mocked(api.getRankedJobs).mockResolvedValue([
+      {
+        id: 'score-1',
+        jobId: 'job-1',
+        score: 0.91,
+        verdict: 'PRIORITIZE',
+        explanation: 'Strong backend match.',
+        matchedSkills: ['TypeScript'],
+        missingSkills: [],
+        scoredAt: new Date().toISOString(),
+        job: {
+          id: 'job-1',
+          company: 'Acme',
+          title: 'Staff Backend Engineer',
+          canonicalUrl: 'https://acme.com/jobs/1',
+          location: 'Remote',
+          workMode: 'remote',
+        },
+      } as any,
+    ]);
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(<App />);
+
+    const applyBtn = await screen.findByRole('button', { name: /^Apply/i });
+    fireEvent.click(applyBtn);
+
+    expect(api.trackApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: 'job-1', status: 'VIEWED' }),
+    );
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(
+      await screen.findByText(/Did you finish applying to Staff Backend Engineer at Acme\?/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Yes, mark Applied/i }));
+
+    expect(api.trackApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: 'job-1', status: 'APPLIED' }),
+    );
+    openSpy.mockRestore();
   });
 });

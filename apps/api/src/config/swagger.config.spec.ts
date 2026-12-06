@@ -1,0 +1,65 @@
+import { createSwaggerAccessMiddleware } from './swagger.config';
+
+describe('createSwaggerAccessMiddleware', () => {
+  const createRes = () => {
+    const res: any = {
+      statusCode: 200,
+      headers: {} as Record<string, string>,
+      body: undefined,
+      setHeader: jest.fn((k: string, v: string) => {
+        res.headers[k] = v;
+      }),
+      status: jest.fn((code: number) => {
+        res.statusCode = code;
+        return res;
+      }),
+      json: jest.fn((payload: unknown) => {
+        res.body = payload;
+        return res;
+      }),
+    };
+    return res;
+  };
+
+  it('allows requests when accessKey is not configured in development', () => {
+    const mw = createSwaggerAccessMiddleware({ nodeEnv: 'development' });
+    const next = jest.fn();
+    mw(
+      { headers: {}, ip: '127.0.0.1', socket: { remoteAddress: '127.0.0.1' } } as any,
+      createRes(),
+      next,
+    );
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks unauthenticated requests when DOCS_ACCESS_KEY is configured and returns 401 with Basic challenge', () => {
+    const mw = createSwaggerAccessMiddleware({
+      nodeEnv: 'production',
+      accessKey: 'super-secret-docs-key-16',
+    });
+    const next = jest.fn();
+    const res = createRes();
+
+    mw({ headers: {}, ip: '10.0.0.5', socket: { remoteAddress: '10.0.0.5' } } as any, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(401);
+    expect(res.headers['WWW-Authenticate']).toContain('Basic');
+  });
+
+  it('allows requests carrying matching x-docs-key or Basic auth password', () => {
+    const mw = createSwaggerAccessMiddleware({
+      nodeEnv: 'production',
+      accessKey: 'super-secret-docs-key-16',
+    });
+
+    const nextHeader = jest.fn();
+    mw({ headers: { 'x-docs-key': 'super-secret-docs-key-16' } } as any, createRes(), nextHeader);
+    expect(nextHeader).toHaveBeenCalledTimes(1);
+
+    const nextBasic = jest.fn();
+    const encoded = Buffer.from('docs:super-secret-docs-key-16').toString('base64');
+    mw({ headers: { authorization: `Basic ${encoded}` } } as any, createRes(), nextBasic);
+    expect(nextBasic).toHaveBeenCalledTimes(1);
+  });
+});

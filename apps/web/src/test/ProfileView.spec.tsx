@@ -201,4 +201,34 @@ describe('ProfileView (Centralized Profile Hub)', () => {
     expect(await screen.findByText('Google Drive connected.')).toBeInTheDocument();
     expect(screen.getByText(/Storing uploaded resumes in user@gmail\.com/i)).toBeInTheDocument();
   });
+
+  it('displays the primary CV filename cleanly rather than strategy reports or No resume uploaded', () => {
+    render(
+      <ProfileView
+        userProfile={{
+          ...sampleProfile,
+          documents: [
+            {
+              id: 'doc-strategy',
+              type: 'career_strategy',
+              fileName: 'Acme_Strategy.md',
+              isPrimary: false,
+            },
+            {
+              id: 'doc-cv',
+              type: 'cv',
+              fileName: 'Virat_Backend_CV.pdf',
+              title: 'Virat_Backend_CV.pdf',
+              isPrimary: true,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Virat_Backend_CV.pdf' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No resume uploaded/i)).not.toBeInTheDocument();
+  });
 });

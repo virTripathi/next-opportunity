@@ -158,6 +158,19 @@ export const AppConfigSchema = z
         return normalized;
       }),
     OUTREACH_DAILY_BATCH_LIMIT: z.coerce.number().int().min(1).max(50).default(15),
+
+    // API Documentation (Swagger UI & OpenAPI JSON)
+    ENABLE_SWAGGER_DOCS: z
+      .preprocess((val) => {
+        if (typeof val === 'string') {
+          const lower = val.trim().toLowerCase();
+          if (lower === 'false' || lower === '0') return false;
+          if (lower === 'true' || lower === '1') return true;
+        }
+        return val;
+      }, z.boolean())
+      .optional(),
+    DOCS_ACCESS_KEY: z.string().min(16).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.RANKING_PROVIDER === 'gemini' && !data.GEMINI_API_KEY) {
@@ -207,8 +220,21 @@ export const AppConfigSchema = z
             'EXTENSION_API_KEY must be explicitly set with a unique 32+ character key in production (do not use dev default)',
         });
       }
+
+      if (data.ENABLE_SWAGGER_DOCS === true && !data.DOCS_ACCESS_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['DOCS_ACCESS_KEY'],
+          message:
+            'DOCS_ACCESS_KEY (min 16 characters) is required when ENABLE_SWAGGER_DOCS is true in production',
+        });
+      }
     }
-  });
+  })
+  .transform((data) => ({
+    ...data,
+    ENABLE_SWAGGER_DOCS: data.ENABLE_SWAGGER_DOCS ?? data.NODE_ENV === 'development',
+  }));
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;
 

@@ -120,15 +120,22 @@ async function bootstrap() {
   app.useGlobalInterceptors(new LoggingInterceptor());
   app.useGlobalFilters(new GlobalExceptionFilter());
 
-  // Initialize Swagger UI and OpenAPI JSON endpoints
-  setupSwagger(app);
+  const enableSwaggerDocs = configService.get('ENABLE_SWAGGER_DOCS', { infer: true });
+  const docsAccessKey = configService.get('DOCS_ACCESS_KEY', { infer: true });
+
+  // Initialize Swagger UI and OpenAPI JSON endpoints only when enabled
+  if (enableSwaggerDocs) {
+    setupSwagger(app, { nodeEnv, accessKey: docsAccessKey });
+  }
 
   // Restrict to loopback by default for local-only operation
   await app.listen(port, host);
 
   appLogger.log(`Next-Opportunity API listening on http://${host}:${port}`);
-  appLogger.log(`API Documentation available at: http://${host}:${port}/docs`);
-  appLogger.log(`OpenAPI JSON specification at: http://${host}:${port}/docs-json`);
+  if (enableSwaggerDocs) {
+    appLogger.log(`API Documentation available at: http://${host}:${port}/docs`);
+    appLogger.log(`OpenAPI JSON specification at: http://${host}:${port}/docs-json`);
+  }
   appLogger.log(`Environment: ${configService.get('NODE_ENV', { infer: true })}`);
   appLogger.log(`Log level: ${logLevel}`);
   appLogger.log(`Structured logs: ${logFilePath}`);

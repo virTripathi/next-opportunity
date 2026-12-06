@@ -72,10 +72,12 @@ const STATUS_COLUMNS: {
 
 interface ApplicationTrackerViewProps {
   onApplicationsChanged?: () => void;
+  onOpenJobDetail?: (jobId: string) => void;
 }
 
 export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   onApplicationsChanged,
+  onOpenJobDetail,
 }) => {
   const [applications, setApplications] = useState<JobApplicationRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -192,6 +194,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     (a) => a.status === 'APPLIED' || a.status === 'INTERVIEWING',
   ).length;
   const offersCount = applications.filter((a) => a.status === 'OFFERED').length;
+  const viewedApps = filteredApps.filter((a) => a.status === 'VIEWED');
 
   return (
     <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 24px 60px 24px' }}>
@@ -365,6 +368,105 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         </div>
       )}
 
+      {/* Recently Viewed (Outbound Clicks Awaiting Confirmation) */}
+      {viewedApps.length > 0 && (
+        <Card style={{ marginBottom: 20, padding: '14px 18px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 10,
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Clock size={15} style={{ color: 'var(--text-dim)' }} />
+              <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                Recently Viewed ({viewedApps.length})
+              </span>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                Opened external listing without confirming submission
+              </span>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+              gap: 10,
+            }}
+          >
+            {viewedApps.map((app) => (
+              <div
+                key={app.id}
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => app.jobId && onOpenJobDetail?.(app.jobId)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      textAlign: 'left',
+                      fontWeight: 700,
+                      fontSize: '0.86rem',
+                      color: 'var(--text-main)',
+                      cursor: onOpenJobDetail ? 'pointer' : 'default',
+                    }}
+                  >
+                    {cleanTypography(app.job?.title || 'Job Application')}
+                  </button>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                    {cleanTypography(app.job?.company || 'Company')}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleStatusChange(app.id, 'APPLIED')}
+                    style={{ height: 26, fontSize: '0.74rem', padding: '0 10px' }}
+                  >
+                    Mark Applied
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleStatusChange(app.id, 'SAVED')}
+                    style={{ height: 26, fontSize: '0.74rem', padding: '0 10px' }}
+                  >
+                    Save
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDelete(app.id)}
+                    style={{ height: 26, fontSize: '0.74rem', padding: '0 8px' }}
+                  >
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {/* Kanban Board with Drag & Drop */}
       <div
         style={{
@@ -456,9 +558,29 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                       >
                         {/* Job Header */}
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.92rem', marginBottom: 2 }}>
-                            {cleanTypography(app.job?.title || 'Job Application')}
-                          </div>
+                          {onOpenJobDetail ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenJobDetail(app.jobId)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                textAlign: 'left',
+                                fontWeight: 700,
+                                fontSize: '0.92rem',
+                                marginBottom: 2,
+                                color: 'var(--text-main)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {cleanTypography(app.job?.title || 'Job Application')}
+                            </button>
+                          ) : (
+                            <div style={{ fontWeight: 700, fontSize: '0.92rem', marginBottom: 2 }}>
+                              {cleanTypography(app.job?.title || 'Job Application')}
+                            </div>
+                          )}
                           <div style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
                             {cleanTypography(app.job?.company || 'Company')}
                             {app.job?.location && ` • ${app.job.location}`}

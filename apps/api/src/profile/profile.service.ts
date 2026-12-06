@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
-import type { CandidateProfile, CandidateExperience } from '@next-opportunity/shared-types';
+import type {
+  CandidateProfile,
+  CandidateExperience,
+  UserDocument,
+} from '@next-opportunity/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { PreferencesService } from '../preferences/preferences.service';
 import { CreateExperienceDto, UpdateExperienceDto, UpsertProfileDto } from './dto/profile.dto';
@@ -351,6 +355,7 @@ export class ProfileService {
     },
   >(raw: T): CandidateProfile<Date> {
     const rawExperiences = raw.user?.experiences ?? raw.experiences ?? [];
+    const rawDocuments = raw.user?.documents ?? (raw as { documents?: unknown[] }).documents ?? [];
     return {
       ...raw,
       id: raw.id,
@@ -375,6 +380,7 @@ export class ProfileService {
       targetCompensation: raw.targetCompensation ?? null,
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
+      documents: rawDocuments as UserDocument<Date>[],
       experiences: rawExperiences.map((exp) => ({
         ...exp,
         skills: this.safeParseJson(exp.skills, []),

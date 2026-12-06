@@ -176,4 +176,48 @@ describe('ModelRanker', () => {
     expect(result.verdict).toBe('SKIP');
     expect(result.score).toBeLessThanOrEqual(0.35);
   });
+
+  it('strips LLM-hallucinated skills not in JD, removes CV skills from missingSkills, and respects lower LLM feasibility scores', async () => {
+    const aisiJob: NormalizedJob = {
+      ...mockJob,
+      company: 'Aisi',
+      title: 'Software Engineer - Science of Evaluation',
+      description:
+        'Build maintainable Python systems and sandboxes on AWS, Kubernetes, Docker, and Linux. Hybrid working in London. BPSS security clearance required.',
+      location: 'London',
+      workMode: 'hybrid',
+      seniority: null,
+    };
+    const polyglotPrefs: SearchPreferences<Date> = {
+      ...mockPreferences,
+      targetTitles: ['Software Engineer'],
+      skills: ['TypeScript', 'Node.js', 'PHP', 'Laravel', 'CakePHP', 'AWS', 'Docker', 'Linux'],
+      workModes: ['remote'],
+      seniority: ['senior'],
+    };
+
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      score: 0.42,
+      verdict: 'SKIP',
+      explanation: 'Strong AWS/Docker overlap, but misses Python/Kubernetes and UK clearance.',
+      matchedSkills: ['TypeScript', 'Node.js', 'AWS', 'Docker'],
+      missingSkills: ['Python', 'PyTorch', 'LangChain', 'Kubernetes', 'typescript', 'cakephp'],
+    });
+
+    const result = await modelRanker.rank(aisiJob, polyglotPrefs, {
+      totalExperienceYears: 6,
+      openToRelocation: false,
+      needsVisaSponsorship: true,
+    });
+
+    expect(result.score).toBeLessThanOrEqual(0.42);
+    expect(result.verdict).toBe('SKIP');
+    expect(result.matchedSkills).toEqual(expect.arrayContaining(['AWS', 'Docker', 'Linux']));
+    expect(result.matchedSkills).not.toContain('TypeScript');
+    expect(result.missingSkills).toEqual(expect.arrayContaining(['Python', 'Kubernetes']));
+    expect(result.missingSkills).not.toContain('PyTorch');
+    expect(result.missingSkills).not.toContain('LangChain');
+    expect(result.missingSkills).not.toContain('cakephp');
+    expect(result.missingSkills).not.toContain('typescript');
+  });
 });

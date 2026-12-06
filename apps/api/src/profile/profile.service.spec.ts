@@ -76,6 +76,43 @@ describe('ProfileService', () => {
       expect(profile.skills).toEqual([{ name: 'TypeScript', years: 8, level: 'expert' }]);
     });
 
+    it('exposes user.documents at top level of deserialized profile', async () => {
+      mockPrisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-1',
+        name: 'Virat Tripathi',
+        relocationLocations: '[]',
+        targetWorkTypes: '[]',
+        targetWorkModes: '[]',
+        targetSeniority: '[]',
+        targetLocations: '[]',
+        targetTitles: '[]',
+        skills: '[]',
+        excludedCompanies: '[]',
+        excludedKeywords: '[]',
+        user: {
+          email: 'virat@example.com',
+          experiences: [],
+          documents: [
+            {
+              id: 'doc-1',
+              userId: 'user-1',
+              type: 'cv',
+              title: 'Resume.pdf',
+              fileName: 'Resume.pdf',
+              isPrimary: true,
+              storageProvider: 'local',
+              storageKey: '123_Resume.pdf',
+              mimeType: 'application/pdf',
+            },
+          ],
+        },
+      });
+
+      const profile = await service.getProfile('user-1');
+      expect(profile.documents).toHaveLength(1);
+      expect(profile.documents?.[0]?.fileName).toBe('Resume.pdf');
+    });
+
     it('should auto-create default profile if not found', async () => {
       mockPrisma.userProfile.findUnique.mockResolvedValue(null);
       mockPrisma.userProfile.create.mockResolvedValue({

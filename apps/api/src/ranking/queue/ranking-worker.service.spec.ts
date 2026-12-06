@@ -85,6 +85,7 @@ describe('RankingWorkerService', () => {
     mockJobRepository = {
       findUnranked: jest.fn().mockResolvedValue([]),
       findById: jest.fn().mockResolvedValue(mockJobRecord),
+      findDetailById: jest.fn().mockResolvedValue(null),
       saveScore: jest.fn().mockResolvedValue(undefined),
       findRanked: jest.fn().mockResolvedValue([]),
       upsertJob: jest.fn(),
@@ -291,5 +292,45 @@ describe('RankingWorkerService', () => {
       'user-1',
       expect.any(Number),
     );
+  });
+
+  it('rerankJob repairs dirty HTML/metadata, re-ranks for user, and saves updated score', async () => {
+    const dirtyJob: JobRecord = {
+      ...mockJobRecord,
+      id: 'job-dirty',
+      location: 'London',
+      description: '&lt;p&gt;Python developer in London. Hybrid working.&lt;/p&gt;',
+      workMode: null,
+      rawSalary: null,
+    };
+    mockJobRepository.findById.mockResolvedValueOnce(dirtyJob);
+    mockPrismaService.job = { update: jest.fn().mockResolvedValue(dirtyJob) };
+
+    const result = await worker.rerankJob('job-dirty', 'user-1');
+
+    expect(result).toBe(true);
+    expect(mockJobRepository.findById).toHaveBeenCalledWith('job-dirty', 'user-1');
+    expect(mockPrismaService.job.update).toHaveBeenCalledWith({
+      where: { id: 'job-dirty' },
+      data: expect.objectContaining({
+        description: expect.stringContaining('Python developer in London.'),
+        workMode: 'hybrid',
+      }),
+    });
+    expect(mockRankingService.rankJob).toHaveBeenCalled();
+    expect(mockJobRepository.saveScore).toHaveBeenCalledWith(
+      'job-dirty',
+      expect.objectContaining({ score: 0.85 }),
+      'user-1',
+    );
+  });
+
+  it('rerankJob returns false when job is missing or inaccessible', async () => {
+    mockJobRepository.findById.mockResolvedValueOnce(null);
+
+    const result = await worker.rerankJob('missing-job', 'user-1');
+
+    expect(result).toBe(false);
+    expect(mockRankingService.rankJob).not.toHaveBeenCalled();
   });
 });

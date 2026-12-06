@@ -8,6 +8,8 @@ import {
 } from '@next-opportunity/shared-types';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
 import { parseCompensationSummary } from '../../autofill/autofill-normalizer.util';
+import { evaluateJobSkillFit } from './job-skill-extractor';
+import { extractSalaryFromText, inferWorkMode } from '../../common/text-utils';
 
 export interface DeterministicEvaluationResult {
   finalScore: number;
@@ -70,11 +72,14 @@ export class DeterministicScorerService {
     const titleScore = this.scoreTitle(job.title, effectiveTitles);
 
     // 4. Work Mode / Location Score
-    const workModeScore = this.scoreWorkMode(job.workMode, effectiveWorkModes);
+    const resolvedWorkMode =
+      job.workMode ?? inferWorkMode(job.location, job.title, undefined, job.description);
+    const workModeScore = this.scoreWorkMode(resolvedWorkMode, effectiveWorkModes);
 
     // 5. Compensation Alignment Score
+    const resolvedSalary = job.rawSalary ?? extractSalaryFromText(job.description);
     const compensationScore = this.scoreCompensation(
-      job.rawSalary,
+      resolvedSalary,
       candidateContext?.targetCompensation,
     );
 
@@ -101,9 +106,15 @@ export class DeterministicScorerService {
       appliedWeights: weights,
     };
 
+    const totalSkillCount = matchedSkills.length + missingSkills.length;
+    const skillsSummary =
+      totalSkillCount > 0
+        ? `${matchedSkills.length}/${totalSkillCount} job skills matched`
+        : `${matchedSkills.length}/${effectiveSkills.length} found`;
+
     const explanationParts: string[] = [
       `Experience: ${(experienceScore * 100).toFixed(0)}% (${experienceReason}) [weight: ${(weights.experience * 100).toFixed(0)}%]`,
-      `Skills: ${matchedSkills.length}/${effectiveSkills.length} found (${(skillsScore * 100).toFixed(0)}%) [weight: ${(weights.skills * 100).toFixed(0)}%]`,
+      `Skills: ${skillsSummary} (${(skillsScore * 100).toFixed(0)}%) [weight: ${(weights.skills * 100).toFixed(0)}%]`,
       `Title: ${(titleScore * 100).toFixed(0)}% [weight: ${(weights.title * 100).toFixed(0)}%]`,
       `Work Mode: ${(workModeScore * 100).toFixed(0)}% [weight: ${(weights.workMode * 100).toFixed(0)}%]`,
     ];
@@ -214,30 +225,13 @@ export class DeterministicScorerService {
     job: NormalizedJob,
     userSkills: string[],
   ): { score: number; matchedSkills: string[]; missingSkills: string[] } {
-    const jobText = `${job.title} ${job.description ?? ''} ${job.company}`.toLowerCase();
-    const cleanUserSkills = userSkills.map((s) => s.toLowerCase().trim()).filter(Boolean);
-
-    if (cleanUserSkills.length === 0) {
-      return { score: 0.0, matchedSkills: [], missingSkills: [] };
-    }
-
-    const matchedSkills: string[] = [];
-    const missingSkills: string[] = [];
-
-    for (const skill of cleanUserSkills) {
-      if (this.containsToken(jobText, skill)) {
-        matchedSkills.push(skill);
-      } else {
-        missingSkills.push(skill);
-      }
-    }
-
-    const score = matchedSkills.length / cleanUserSkills.length;
-    return {
-      score: Number(score.toFixed(3)),
-      matchedSkills,
-      missingSkills,
-    };
+    const cleanUserSkills = userSkills.map((s) => s.trim()).filter(Boolean);
+    const { score, matchedSkills, missingSkills } = evaluateJobSkillFit(
+      job.title,
+      job.description,
+      cleanUserSkills,
+    );
+    return { score, matchedSkills, missingSkills };
   }
 
   scoreTitle(jobTitle: string, targetTitles: string[]): number {
@@ -324,13 +318,5 @@ export class DeterministicScorerService {
       workMode: raw.workMode / safeSum,
       compensation: raw.compensation / safeSum,
     };
-  }
-
-  private containsToken(text: string, token: string): boolean {
-    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const delimiter = '[\\s,;:!?()\\[\\]{}"\'<>/]';
-    return new RegExp(`(?:^|${delimiter})${escaped}(?:$|${delimiter}|\\.(?:\\s|$))`, 'i').test(
-      text,
-    );
   }
 }
