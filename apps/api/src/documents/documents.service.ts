@@ -35,6 +35,7 @@ import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
 import { AutofillSyncService } from '../autofill/autofill-sync.service';
 import { DocumentExtractionResult } from '@next-opportunity/shared-types';
+import { assertSupportedDocumentFormat } from './extraction/document-format.util';
 import { ApplyExtractionDto, ApplyExtractionResponseDto } from './dto/extraction.dto';
 import {
   CreateDocumentInput,
@@ -113,12 +114,19 @@ export class DocumentsService {
     file: { name: string; buffer: Buffer; mimeType: string },
   ) {
     await this.ensureUserProfile(userId);
+    assertSupportedDocumentFormat({
+      fileName: file.name,
+      mimeType: file.mimeType,
+      buffer: file.buffer,
+    });
+
     const defaultProvider =
       this.configService.get('DEFAULT_STORAGE_PROVIDER', { infer: true }) ?? 'google_drive';
     const providerName = input.storageProvider ?? defaultProvider;
 
     const provider = this.storageRegistry.get(providerName);
     const creds = await this.getDecryptedCredentials(userId, providerName);
+    this.assertProviderConnected(providerName, creds);
 
     // 1. Upload to storage
     const descriptor = await provider.upload(
@@ -184,6 +192,7 @@ export class DocumentsService {
     }
     const provider = this.storageRegistry.get(doc.storageProvider);
     const creds = await this.getDecryptedCredentials(userId, doc.storageProvider);
+    this.assertProviderConnected(doc.storageProvider, creds);
     const buffer = await provider.download(doc.storageKey, creds);
     return {
       buffer,
@@ -285,6 +294,7 @@ export class DocumentsService {
 
     let extractedText = input.extractedText ?? '';
     if (!extractedText) {
+      this.assertProviderConnected('google_drive', creds);
       try {
         extractedText = await provider.extractText(input.driveFileId, input.driveMimeType, creds);
       } catch (err) {
@@ -330,6 +340,7 @@ export class DocumentsService {
     const doc = await this.getDocumentById(id);
     const provider = this.storageRegistry.get(doc.storageProvider);
     const creds = await this.getDecryptedCredentials(doc.userId, doc.storageProvider);
+    this.assertProviderConnected(doc.storageProvider, creds);
 
     const latestText = await provider.extractText(doc.storageKey, doc.mimeType, creds);
 
@@ -489,6 +500,14 @@ export class DocumentsService {
         updatedAt: true,
       },
     });
+  }
+
+  private assertProviderConnected(providerName: string, creds?: Record<string, unknown>): void {
+    if (providerName === 'google_drive' && !creds) {
+      throw new BadRequestException(
+        'Google Drive is not connected. Connect Google Drive in Profile -> Connections or use local storage.',
+      );
+    }
   }
 
   async getDecryptedCredentials(

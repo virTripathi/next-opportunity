@@ -265,7 +265,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".pdf,.docx,.txt,.md"
+                  accept=".pdf,.txt,.md"
                   style={{ display: 'none' }}
                   onChange={handleFileChange}
                 />
@@ -297,7 +297,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                       Drop your resume here or browse
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: 4 }}>
-                      PDF, DOCX, Markdown, or plain text
+                      PDF, Markdown, or plain text
                     </div>
                   </div>
                 )}

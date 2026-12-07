@@ -149,6 +149,46 @@ describe('DocumentsService', () => {
       );
     });
 
+    it('should reject google_drive upload with BadRequestException when Drive is not connected', async () => {
+      mockPrisma.userStorageAccount.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.uploadDocument(
+          'user-1',
+          {
+            type: 'cv',
+            title: 'Drive Resume',
+            isPrimary: true,
+            storageProvider: 'google_drive',
+          },
+          {
+            name: 'cv.pdf',
+            buffer: Buffer.from('%PDF-1.4\nResume'),
+            mimeType: 'application/pdf',
+          },
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject unsupported .docx uploads with BadRequestException instead of writing binary bytes', async () => {
+      await expect(
+        service.uploadDocument(
+          'user-1',
+          {
+            type: 'cv',
+            title: 'Word Resume',
+            isPrimary: true,
+            storageProvider: 'local',
+          },
+          {
+            name: 'resume.docx',
+            buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]),
+            mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          },
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
     it('should create document from text content and delegate to upload', async () => {
       jest.spyOn(service, 'uploadDocument').mockResolvedValue({
         id: 'doc-created-1',

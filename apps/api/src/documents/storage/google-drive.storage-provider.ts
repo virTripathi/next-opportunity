@@ -8,6 +8,7 @@ import {
 } from '../contracts/storage-provider.interface';
 import { HttpClientService } from '../../common/http/http-client.service';
 import { PdfParserService } from '../extraction/pdf-parser.service';
+import { extractPlainTextFromDocumentBuffer } from '../extraction/document-format.util';
 import { PrismaService } from '../../storage/prisma.service';
 import { EncryptionUtil } from '../../common/crypto/encryption';
 
@@ -418,14 +419,22 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     }
 
     const buffer = await this.download(storageKey, credentials);
-    if (this.pdfParser) {
-      try {
-        return await this.pdfParser.extractText(buffer);
-      } catch (err) {
-        this.logger.warn(`PdfParser failed on Drive file, falling back to regex: ${err}`);
+    if (mimeType === 'application/pdf' || mimeType.includes('pdf')) {
+      if (this.pdfParser) {
+        try {
+          return await this.pdfParser.extractText(buffer);
+        } catch (err) {
+          this.logger.warn(`PdfParser failed on Drive file, falling back to regex: ${err}`);
+        }
       }
+      return this.extractFromPdfBuffer(buffer);
     }
-    return this.extractFromPdfBuffer(buffer);
+
+    return extractPlainTextFromDocumentBuffer({
+      mimeType,
+      buffer,
+      pdfParser: this.pdfParser,
+    });
   }
 
   private extractFromPdfBuffer(buffer: Buffer): string {

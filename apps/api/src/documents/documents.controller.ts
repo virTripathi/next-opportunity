@@ -32,6 +32,10 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { DocumentsService } from './documents.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { PdfParserService } from './extraction/pdf-parser.service';
+import {
+  assertSupportedDocumentFormat,
+  extractPlainTextFromDocumentBuffer,
+} from './extraction/document-format.util';
 import { GmailOAuthService } from '../outreach/services/gmail-oauth.service';
 import {
   CreateDocumentDto,
@@ -180,7 +184,7 @@ export class DocumentsController {
   @ApiOperation({
     summary: 'Upload document file (multipart/form-data)',
     description:
-      'Uploads a resume/cover-letter file (.pdf, .txt, .md, .docx), stores it via Google Drive or Local storage, and extracts plain text for ranking.',
+      'Uploads a resume/cover-letter file (.pdf, .txt, .md), stores it via Google Drive or Local storage, and extracts plain text for ranking.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: UploadDocumentFileDto })
@@ -203,6 +207,11 @@ export class DocumentsController {
     if (!file) {
       throw new BadRequestException('A file is required in multipart field "file"');
     }
+    assertSupportedDocumentFormat({
+      fileName: file.originalname,
+      mimeType: file.mimetype,
+      buffer: file.buffer,
+    });
     const parsed = UploadDocumentSchema.parse({
       title: body.title || file.originalname,
       type: body.type,
@@ -243,21 +252,12 @@ export class DocumentsController {
     @Body() body?: Record<string, unknown>,
   ) {
     if (file) {
-      let text = '';
-      const isPdf =
-        file.mimetype === 'application/pdf' ||
-        file.mimetype?.includes('pdf') ||
-        file.originalname.toLowerCase().endsWith('.pdf');
-
-      try {
-        if (isPdf && this.pdfParser) {
-          text = await this.pdfParser.extractText(file.buffer);
-        } else {
-          text = file.buffer.toString('utf-8');
-        }
-      } catch {
-        throw new BadRequestException('Could not read uploaded file content as text');
-      }
+      const text = await extractPlainTextFromDocumentBuffer({
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        buffer: file.buffer,
+        pdfParser: this.pdfParser,
+      });
       return this.documentsService.parsePreview(userId, text, file.originalname);
     }
 

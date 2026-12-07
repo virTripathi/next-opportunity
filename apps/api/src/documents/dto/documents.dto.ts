@@ -18,7 +18,7 @@ export class UploadDocumentFileDto {
   @ApiProperty({
     type: 'string',
     format: 'binary',
-    description: 'Document file (.pdf, .txt, .md, .docx)',
+    description: 'Document file (.pdf, .txt, .md)',
   })
   file!: unknown;
 
@@ -138,7 +138,7 @@ export class CreateDocumentDto {
 
   @ApiPropertyOptional({
     example: 'JVBERi0xLjQKJcTl8uXr...',
-    description: 'Base64 encoded binary payload (for PDF/Docx upload)',
+    description: 'Base64 encoded binary payload (for PDF upload)',
   })
   fileBase64?: string;
 

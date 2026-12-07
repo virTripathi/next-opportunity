@@ -127,6 +127,20 @@ describe('DocumentsController', () => {
         }),
       ).rejects.toThrow();
     });
+
+    it('should reject .docx uploads in parsePreview with BadRequestException', async () => {
+      const file: UploadedFileObject = {
+        fieldname: 'file',
+        originalname: 'resume.docx',
+        encoding: '7bit',
+        mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        size: 6,
+        buffer: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]),
+      };
+
+      await expect(controller.parsePreview('user-1', file)).rejects.toThrow(BadRequestException);
+      expect(mockDocumentsService.parsePreview).not.toHaveBeenCalled();
+    });
   });
 
   describe('extractDocument', () => {

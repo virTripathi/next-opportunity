@@ -8,6 +8,7 @@ import {
   UploadFileInput,
 } from '../contracts/storage-provider.interface';
 import { PdfParserService } from '../extraction/pdf-parser.service';
+import { extractPlainTextFromDocumentBuffer } from '../extraction/document-format.util';
 
 /**
  * LocalStorageProvider — stores documents on the local filesystem.
@@ -60,20 +61,12 @@ export class LocalStorageProvider implements StorageProvider {
 
   async extractText(storageKey: string, mimeType: string): Promise<string> {
     const buffer = await this.download(storageKey);
-    const isPdf =
-      mimeType === 'application/pdf' ||
-      mimeType.includes('pdf') ||
-      storageKey.toLowerCase().endsWith('.pdf');
-
-    if (isPdf && this.pdfParser) {
-      return this.pdfParser.extractText(buffer);
-    }
-
-    if (mimeType.includes('text') || mimeType.includes('json') || mimeType.includes('markdown')) {
-      return buffer.toString('utf8');
-    }
-    // For other binary documents in local storage, attempt utf8 string conversion with fallback
-    return buffer.toString('utf8');
+    return extractPlainTextFromDocumentBuffer({
+      fileName: storageKey,
+      mimeType,
+      buffer,
+      pdfParser: this.pdfParser,
+    });
   }
 
   async delete(storageKey: string): Promise<void> {

@@ -247,7 +247,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
             <span>{isWorking ? statusMessage || 'Processing...' : 'Upload New Resume'}</span>
             <input
               type="file"
-              accept=".pdf,.docx,.txt,.md"
+              accept=".pdf,.txt,.md"
               style={{ display: 'none' }}
               onChange={handleFileUpload}
               disabled={isWorking}
