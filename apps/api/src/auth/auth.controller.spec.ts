@@ -84,4 +84,47 @@ describe('AuthController', () => {
       expect(exchanged.accessToken).toBe('jwt');
     });
   });
+
+  describe('cookie options via ConfigService', () => {
+    it('sets secure and sameSite=none cookies when ConfigService NODE_ENV is production', async () => {
+      const prodModule: TestingModule = await Test.createTestingModule({
+        controllers: [AuthController],
+        providers: [
+          { provide: AuthService, useValue: authService },
+          { provide: PrismaService, useValue: {} },
+          {
+            provide: ConfigService,
+            useValue: {
+              get: jest.fn((key: string) => (key === 'NODE_ENV' ? 'production' : undefined)),
+            },
+          },
+        ],
+      })
+        .overrideGuard(ThrottlerGuard)
+        .useValue({ canActivate: () => true })
+        .overrideGuard(RegistrationGuard)
+        .useValue({ canActivate: () => true })
+        .compile();
+
+      const prodController = prodModule.get<AuthController>(AuthController);
+      authService.login.mockResolvedValue({
+        accessToken: 'at-prod',
+        refreshToken: 'rt-prod',
+        user: { id: 'u1', email: 'u@example.com', role: 'user' },
+      });
+      const res = { cookie: jest.fn(), clearCookie: jest.fn() } as any;
+
+      await prodController.login(
+        { email: 'u@example.com', password: 'StrongPassword1!' },
+        { ip: '127.0.0.1', headers: {} } as Request,
+        res,
+      );
+
+      expect(res.cookie).toHaveBeenCalledWith(
+        'access_token',
+        'at-prod',
+        expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'none', path: '/' }),
+      );
+    });
+  });
 });

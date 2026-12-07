@@ -32,6 +32,8 @@ import {
   CreateLanguageDto,
   EducationSchema,
   LanguageSchema,
+  SyncFromCvDto,
+  SyncFromCvSchema,
   UpdateCertificationDto,
   UpdateCertificationSchema,
   UpdateEducationDto,
@@ -72,13 +74,15 @@ export class AutofillController {
   @ApiOperation({
     summary: 'Parse uploaded CV and sync missing autofill profile fields non-destructively',
   })
-  async syncFromCv(@CurrentUser('id') userId: string, @Body() body?: { documentId?: string }) {
+  @ApiBody({ type: SyncFromCvDto, required: false })
+  async syncFromCv(@CurrentUser('id') userId: string, @Body() body?: SyncFromCvDto) {
     if (!this.documentsService) {
       throw new ServiceUnavailableException('Document service unavailable');
     }
+    const validated = SyncFromCvSchema.parse(body ?? {});
     const syncReport = await this.documentsService.syncCvToAutofillProfile(
       userId,
-      body?.documentId,
+      validated.documentId,
     );
     const bundle = await this.autofillService.getProfileBundle(userId);
     return { syncReport, bundle };

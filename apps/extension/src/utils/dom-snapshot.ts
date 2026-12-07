@@ -9,9 +9,33 @@ export function extractDomSnapshotFromDocument(): MissedJobDomSnapshot {
   const clone = document.documentElement.cloneNode(true) as HTMLElement;
   clone
     .querySelectorAll(
-      'script:not([type="application/ld+json"]), style, svg, img, iframe, noscript, canvas, video, audio',
+      'script:not([type="application/ld+json"]), style, svg, img, iframe, noscript, canvas, video, audio, input[type="password"], input[type="hidden"]',
     )
     .forEach((el) => el.remove());
+
+  clone.querySelectorAll('input').forEach((el) => {
+    el.removeAttribute('value');
+  });
+  clone.querySelectorAll('textarea').forEach((el) => {
+    el.textContent = '';
+  });
+  clone.querySelectorAll('option[selected]').forEach((el) => {
+    el.removeAttribute('selected');
+  });
+  clone.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const attrName = attr.name.toLowerCase();
+      const attrVal = attr.value || '';
+      if (
+        (attrName.startsWith('data-') &&
+          /token|secret|auth|csrf|session|key|jwt|nonce/i.test(attrName)) ||
+        /^eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(attrVal.trim()) ||
+        /^Bearer\s+/i.test(attrVal.trim())
+      ) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
 
   const jsonLdScripts: string[] = [];
   document.querySelectorAll('script[type="application/ld+json"]').forEach((s) => {

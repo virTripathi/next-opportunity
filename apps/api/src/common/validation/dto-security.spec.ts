@@ -5,7 +5,8 @@ import {
   BindOutreachTargetSchema,
   ResolveProfileQuerySchema,
 } from '../../outreach/dto/outreach.dto';
-import { LinkDriveDocumentSchema } from '../../documents/dto/documents.dto';
+import { LinkDriveDocumentSchema, ParsePreviewBodySchema } from '../../documents/dto/documents.dto';
+import { SyncFromCvSchema } from '../../autofill/dto/autofill-profile.dto';
 
 describe('Shared URL & DTO Security Validation', () => {
   it('exports isSafeHttpUrl helper that permits only http/https URLs', () => {
@@ -102,5 +103,17 @@ describe('Shared URL & DTO Security Validation', () => {
         webViewLink: 'javascript:alert(1)',
       }),
     ).toThrow();
+  });
+
+  it('enforces UUID format on SyncFromCvSchema and max length on ParsePreviewBodySchema', () => {
+    expect(() => SyncFromCvSchema.parse({})).not.toThrow();
+    expect(() =>
+      SyncFromCvSchema.parse({ documentId: '550e8400-e29b-41d4-a716-446655440000' }),
+    ).not.toThrow();
+    expect(() => SyncFromCvSchema.parse({ documentId: 'not-a-uuid' })).toThrow();
+    expect(() => SyncFromCvSchema.parse({ documentId: 123 })).toThrow();
+
+    expect(() => ParsePreviewBodySchema.parse({ text: 'Resume content' })).not.toThrow();
+    expect(() => ParsePreviewBodySchema.parse({ text: 'x'.repeat(200_001) })).toThrow();
   });
 });

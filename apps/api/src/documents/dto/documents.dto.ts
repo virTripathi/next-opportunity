@@ -391,3 +391,12 @@ export class GoogleOAuthCallbackSuccessDto {
   @ApiProperty({ type: StorageAccountResponseDto })
   account!: StorageAccountResponseDto;
 }
+
+export const ParsePreviewBodySchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'text must not be empty')
+    .max(200_000, 'text must not exceed 200,000 characters'),
+  title: z.string().trim().max(300, 'title must not exceed 300 characters').optional(),
+});

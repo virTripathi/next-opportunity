@@ -189,6 +189,34 @@ describe('Extension security, manifest hygiene & extractors', () => {
     expect(Array.isArray(snapshot.detectedHeadings)).toBe(true);
   });
 
+  it('redacts sensitive form inputs, textareas, and auth attributes from DOM snapshot while keeping job content', () => {
+    document.body.innerHTML = `
+      <main>
+        <h1>Senior Infrastructure Engineer</h1>
+        <form data-token="eyJhbGciOiJIUzI1NiJ9.secretpayload.sig">
+          <input type="hidden" name="csrf" value="csrf-secret-xyz" />
+          <input type="password" name="pwd" value="MySecretPass!" />
+          <input type="email" name="email" value="private@example.com" />
+          <textarea name="cover_letter">Private personal cover letter draft</textarea>
+          <select name="visa">
+            <option value="yes" selected>Yes</option>
+          </select>
+        </form>
+      </main>
+    `;
+
+    const snapshot = extractDomSnapshotFromDocument();
+
+    expect(snapshot.detectedHeadings).toContain('Senior Infrastructure Engineer');
+    expect(snapshot.htmlSnippet).toContain('Senior Infrastructure Engineer');
+    expect(snapshot.htmlSnippet).not.toContain('csrf-secret-xyz');
+    expect(snapshot.htmlSnippet).not.toContain('MySecretPass!');
+    expect(snapshot.htmlSnippet).not.toContain('private@example.com');
+    expect(snapshot.htmlSnippet).not.toContain('Private personal cover letter draft');
+    expect(snapshot.htmlSnippet).not.toContain('secretpayload');
+    expect(snapshot.htmlSnippet).not.toContain('selected');
+  });
+
   it('renders clean sign-in prompts in AutofillPanel and OutreachProfileCard when unauthenticated', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

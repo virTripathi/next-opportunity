@@ -21,15 +21,25 @@ describe('createSwaggerAccessMiddleware', () => {
     return res;
   };
 
-  it('allows requests when accessKey is not configured in development', () => {
+  it('allows loopback requests without accessKey in development, but blocks non-loopback requests', () => {
     const mw = createSwaggerAccessMiddleware({ nodeEnv: 'development' });
-    const next = jest.fn();
+    const nextLocal = jest.fn();
     mw(
       { headers: {}, ip: '127.0.0.1', socket: { remoteAddress: '127.0.0.1' } } as any,
       createRes(),
-      next,
+      nextLocal,
     );
-    expect(next).toHaveBeenCalledTimes(1);
+    expect(nextLocal).toHaveBeenCalledTimes(1);
+
+    const nextRemote = jest.fn();
+    const resRemote = createRes();
+    mw(
+      { headers: {}, ip: '172.18.0.1', socket: { remoteAddress: '172.18.0.1' } } as any,
+      resRemote,
+      nextRemote,
+    );
+    expect(nextRemote).not.toHaveBeenCalled();
+    expect(resRemote.statusCode).toBe(401);
   });
 
   it('blocks unauthenticated requests when DOCS_ACCESS_KEY is configured and returns 401 with Basic challenge', () => {

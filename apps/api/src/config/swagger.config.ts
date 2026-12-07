@@ -17,16 +17,21 @@ function constantTimeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function isLoopbackClient(req: Request): boolean {
+  const addr = req.ip || req.socket?.remoteAddress || '';
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+}
+
 /**
  * Protects Swagger UI and OpenAPI JSON endpoints when a key is configured
- * or when running outside local development.
+ * or when accessed outside local loopback development.
  */
 export function createSwaggerAccessMiddleware(options: SwaggerAccessOptions = {}) {
   const accessKey = options.accessKey?.trim();
   const isDev = !options.nodeEnv || options.nodeEnv === 'development';
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    if (!accessKey && isDev) {
+    if (!accessKey && isDev && isLoopbackClient(req)) {
       next();
       return;
     }

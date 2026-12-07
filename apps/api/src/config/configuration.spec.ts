@@ -56,13 +56,29 @@ describe('Configuration', () => {
       expect(result.success).toBe(false);
     });
 
-    it('should accept postgres:// DATABASE_URL and DIRECT_URL', () => {
+    it('should accept postgres:// DATABASE_URL and default DIRECT_URL when omitted', () => {
       const result = AppConfigSchema.safeParse({
+        ...validEnv,
+        DATABASE_URL: 'postgres://user:pass@pooler.supabase.com:6543/postgres?pgbouncer=true',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.DIRECT_URL).toBe(
+          'postgres://user:pass@pooler.supabase.com:6543/postgres?pgbouncer=true',
+        );
+      }
+
+      const explicitDirect = AppConfigSchema.safeParse({
         ...validEnv,
         DATABASE_URL: 'postgres://user:pass@pooler.supabase.com:6543/postgres?pgbouncer=true',
         DIRECT_URL: 'postgresql://user:pass@pooler.supabase.com:5432/postgres',
       });
-      expect(result.success).toBe(true);
+      expect(explicitDirect.success).toBe(true);
+      if (explicitDirect.success) {
+        expect(explicitDirect.data.DIRECT_URL).toBe(
+          'postgresql://user:pass@pooler.supabase.com:5432/postgres',
+        );
+      }
     });
 
     it('should normalize IST outreach timezone to Asia/Kolkata', () => {

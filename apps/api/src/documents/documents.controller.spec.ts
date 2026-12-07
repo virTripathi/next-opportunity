@@ -113,6 +113,20 @@ describe('DocumentsController', () => {
         BadRequestException,
       );
     });
+
+    it('should reject oversized or invalid JSON text payload in parsePreview', async () => {
+      await expect(
+        controller.parsePreview('user-1', undefined, {
+          text: 'x'.repeat(200_001),
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        controller.parsePreview('user-1', undefined, {
+          text: 12345 as any,
+        }),
+      ).rejects.toThrow();
+    });
   });
 
   describe('extractDocument', () => {

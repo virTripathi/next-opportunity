@@ -158,28 +158,45 @@ export class JobsController {
       });
     }
 
-    // 2. If not found, try clean canonicalUrl contains/match
+    // 2. If not found, try exact normalized canonicalUrl match (and bounded prefix candidates verified after normalization)
     if (!jobRecord && url) {
       const cleanUrl = normalizeJobUrl(url);
+      const exactUrls = Array.from(new Set([cleanUrl, url]));
+      const scoreInclude = {
+        scores: {
+          where: {
+            userId,
+            NOT: [
+              { rankingVersion: { contains: 'fallback' } },
+              { explanation: { startsWith: '[Fallback:' } },
+            ],
+          },
+          orderBy: { scoredAt: 'desc' as const },
+          take: 1,
+        },
+      };
+
       jobRecord = await this.prisma.job.findFirst({
         where: {
           ownerUserId: userId,
-          canonicalUrl: { contains: cleanUrl },
+          canonicalUrl: { in: exactUrls },
         },
-        include: {
-          scores: {
-            where: {
-              userId,
-              NOT: [
-                { rankingVersion: { contains: 'fallback' } },
-                { explanation: { startsWith: '[Fallback:' } },
-              ],
-            },
-            orderBy: { scoredAt: 'desc' },
-            take: 1,
-          },
-        },
+        include: scoreInclude,
       });
+
+      if (!jobRecord && typeof this.prisma.job.findMany === 'function') {
+        const candidates = await this.prisma.job.findMany({
+          where: {
+            ownerUserId: userId,
+            canonicalUrl: { startsWith: cleanUrl },
+          },
+          take: 20,
+          include: scoreInclude,
+        });
+        jobRecord =
+          candidates.find((candidate) => normalizeJobUrl(candidate.canonicalUrl) === cleanUrl) ??
+          null;
+      }
     }
 
     // 3. Fallback: match by company and title
@@ -751,6 +768,9 @@ export class JobsController {
       where: { id: validated.jobId },
       select: { title: true, company: true, canonicalUrl: true, ownerUserId: true },
     });
+    if (!job) {
+      throw new NotFoundException(`Job with ID "${validated.jobId}" not found`);
+    }
     this.assertJobAccessible(job, userId);
 
     const domSnapshotStr =

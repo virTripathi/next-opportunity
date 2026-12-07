@@ -1,5 +1,10 @@
 import { EncryptionUtil } from './encryption';
-import { buildEncryptedOAuthState, parseEncryptedOAuthState } from './oauth-state.util';
+import {
+  buildEncryptedOAuthState,
+  InMemoryOAuthNonceStore,
+  OAuthNonceStore,
+  parseEncryptedOAuthState,
+} from './oauth-state.util';
 
 describe('oauth-state.util', () => {
   const key = 'test-encryption-key-min-32-chars-security!';
@@ -45,5 +50,28 @@ describe('oauth-state.util', () => {
     const token = buildEncryptedOAuthState({ userId: 'user-1' }, key);
     expect(parseEncryptedOAuthState(token, 'wrong-key-different-32-chars-minimum!')).toBeNull();
     expect(parseEncryptedOAuthState(token.slice(0, -4) + 'ffff', key)).toBeNull();
+  });
+
+  it('delegates nonce replay checks to an injected OAuthNonceStore and bounds in-memory store', () => {
+    const customStore: OAuthNonceStore = {
+      consume: jest.fn().mockReturnValueOnce(true).mockReturnValueOnce(false),
+    };
+    const token = buildEncryptedOAuthState({ userId: 'user-custom' }, key);
+
+    expect(parseEncryptedOAuthState(token, key, customStore)).toEqual({
+      userId: 'user-custom',
+      returnUrl: undefined,
+      purpose: 'google_drive',
+    });
+    expect(parseEncryptedOAuthState(token, key, customStore)).toBeNull();
+    expect(customStore.consume).toHaveBeenCalledTimes(2);
+
+    const boundedStore = new InMemoryOAuthNonceStore(2);
+    const future = Date.now() + 60_000;
+    expect(boundedStore.consume('n1', future)).toBe(true);
+    expect(boundedStore.consume('n2', future)).toBe(true);
+    expect(boundedStore.consume('n3', future)).toBe(true);
+    // Earliest entry evicted when maxEntries reached, preventing unbounded memory growth
+    expect(boundedStore.size).toBe(2);
   });
 });

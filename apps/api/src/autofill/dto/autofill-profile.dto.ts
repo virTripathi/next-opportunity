@@ -342,3 +342,15 @@ export class BatchSaveApplicationAnswersDto {
   @ApiPropertyOptional()
   company?: string;
 }
+
+export const SyncFromCvSchema = z.object({
+  documentId: z.string().uuid('documentId must be a valid UUID').optional(),
+});
+
+export class SyncFromCvDto {
+  @ApiPropertyOptional({
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    description: 'Optional document UUID to sync from (defaults to primary CV)',
+  })
+  documentId?: string;
+}

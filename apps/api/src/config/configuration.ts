@@ -233,6 +233,7 @@ export const AppConfigSchema = z
   })
   .transform((data) => ({
     ...data,
+    DIRECT_URL: data.DIRECT_URL || data.DATABASE_URL,
     ENABLE_SWAGGER_DOCS: data.ENABLE_SWAGGER_DOCS ?? data.NODE_ENV === 'development',
   }));
 

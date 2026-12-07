@@ -428,6 +428,34 @@ describe('JobsController', () => {
       expect(res.job).toBeNull();
       expect(res.latestScore).toBeNull();
     });
+
+    it('should not false-match another job whose URL shares the queried URL prefix', async () => {
+      prisma.job.findFirst
+        .mockResolvedValueOnce(null) // dedup key miss
+        .mockResolvedValueOnce(null); // exact canonicalUrl miss
+      prisma.job.findMany.mockResolvedValueOnce([
+        {
+          id: 'job-longer',
+          title: 'Other Role',
+          company: 'Acme',
+          canonicalUrl: 'https://acme.com/jobs/1234',
+          applyUrl: null,
+          ownerUserId: 'user-abc',
+          scores: [],
+        },
+      ]);
+
+      const res = await controller.lookupJob('user-abc', 'https://acme.com/jobs/12');
+      expect(res.exists).toBe(false);
+      expect(res.job).toBeNull();
+      expect(prisma.job.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.not.objectContaining({
+            canonicalUrl: expect.objectContaining({ contains: expect.anything() }),
+          }),
+        }),
+      );
+    });
   });
 
   describe('getUserSavedJobs', () => {
@@ -636,6 +664,19 @@ describe('JobsController', () => {
           pageMarkdown: '# Markdown',
         }),
       ).rejects.toThrow();
+    });
+
+    it('should throw NotFoundException when jobId does not exist instead of hitting FK error', async () => {
+      prisma.job.findUnique.mockResolvedValue(null);
+
+      await expect(
+        controller.submitJobFeedback('user-abc', 'user@example.com', {
+          jobId: 'missing-job-id',
+          feedback: 'Could not rank',
+          pageMarkdown: '# Markdown',
+        }),
+      ).rejects.toThrow('Job with ID "missing-job-id" not found');
+      expect(prisma.jobFeedback.create).not.toHaveBeenCalled();
     });
   });
 

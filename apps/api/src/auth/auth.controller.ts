@@ -4,13 +4,16 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Post,
   Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
+import { AppConfig } from '../config/configuration';
 import { AuthService } from './auth.service';
 import {
   AuthMessageDto,
@@ -35,19 +38,24 @@ import {
   ApiStandardResponse,
 } from '../common/swagger/api-response.decorator';
 
-const IS_PRODUCTION = process.env.NODE_ENV === 'production';
-
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: IS_PRODUCTION,
-  sameSite: (IS_PRODUCTION ? 'none' : 'lax') as 'none' | 'lax',
-  path: '/',
-};
-
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Optional() private readonly configService?: ConfigService<AppConfig, true>,
+  ) {}
+
+  private getCookieOptions() {
+    const nodeEnv = this.configService?.get('NODE_ENV', { infer: true }) ?? process.env.NODE_ENV;
+    const isProduction = nodeEnv === 'production';
+    return {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
+      path: '/',
+    };
+  }
 
   @Public()
   @Get('status')
@@ -103,13 +111,14 @@ export class AuthController {
     const result = await this.authService.register(validated, meta);
 
     // Set HttpOnly access and refresh cookies
+    const cookieOptions = this.getCookieOptions();
     res.cookie('access_token', result.accessToken, {
-      ...COOKIE_OPTIONS,
+      ...cookieOptions,
       maxAge: 15 * 60 * 1000, // 15 mins
     });
     if (result.refreshToken) {
       res.cookie('refresh_token', result.refreshToken, {
-        ...COOKIE_OPTIONS,
+        ...cookieOptions,
         maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       });
     }
@@ -153,13 +162,14 @@ export class AuthController {
     const result = await this.authService.login(validated, meta);
 
     // Set HttpOnly cookies
+    const cookieOptions = this.getCookieOptions();
     res.cookie('access_token', result.accessToken, {
-      ...COOKIE_OPTIONS,
+      ...cookieOptions,
       maxAge: 15 * 60 * 1000,
     });
     if (result.refreshToken) {
       res.cookie('refresh_token', result.refreshToken, {
-        ...COOKIE_OPTIONS,
+        ...cookieOptions,
         maxAge: 30 * 24 * 60 * 60 * 1000,
       });
     }
@@ -199,12 +209,13 @@ export class AuthController {
 
     const result = await this.authService.refreshTokens(rawToken, meta);
 
+    const cookieOptions = this.getCookieOptions();
     res.cookie('access_token', result.accessToken, {
-      ...COOKIE_OPTIONS,
+      ...cookieOptions,
       maxAge: 15 * 60 * 1000,
     });
     res.cookie('refresh_token', result.refreshToken, {
-      ...COOKIE_OPTIONS,
+      ...cookieOptions,
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
 
@@ -235,8 +246,9 @@ export class AuthController {
 
     await this.authService.logout(rawToken);
 
-    res.clearCookie('access_token', COOKIE_OPTIONS);
-    res.clearCookie('refresh_token', COOKIE_OPTIONS);
+    const cookieOptions = this.getCookieOptions();
+    res.clearCookie('access_token', cookieOptions);
+    res.clearCookie('refresh_token', cookieOptions);
 
     return { message: 'Logged out successfully' };
   }

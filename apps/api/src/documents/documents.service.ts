@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   HttpException,
+  Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -20,6 +21,8 @@ import { EncryptionUtil } from '../common/crypto/encryption';
 import {
   buildEncryptedOAuthState,
   GoogleOAuthPurpose,
+  OAUTH_NONCE_STORE,
+  OAuthNonceStore,
   parseEncryptedOAuthState,
 } from '../common/crypto/oauth-state.util';
 import { AppConfig } from '../config/configuration';
@@ -53,6 +56,7 @@ export class DocumentsService {
     @Optional() private readonly profileService?: ProfileService,
     @Optional() private readonly preferencesService?: PreferencesService,
     @Optional() private readonly autofillSyncService?: AutofillSyncService,
+    @Optional() @Inject(OAUTH_NONCE_STORE) private readonly nonceStore?: OAuthNonceStore,
   ) {}
 
   private get encryptionKey(): string {
@@ -392,7 +396,7 @@ export class DocumentsService {
   decryptOAuthState(
     state: string,
   ): { userId?: string; returnUrl?: string; purpose?: GoogleOAuthPurpose } | null {
-    const parsed = parseEncryptedOAuthState(state, this.encryptionKey);
+    const parsed = parseEncryptedOAuthState(state, this.encryptionKey, this.nonceStore);
     if (!parsed) {
       this.logger.warn('Failed to decrypt or verify OAuth state');
       return null;

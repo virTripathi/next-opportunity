@@ -41,6 +41,7 @@ import {
   GoogleOAuthCallbackSuccessDto,
   LinkDriveDocumentDto,
   LinkDriveDocumentSchema,
+  ParsePreviewBodySchema,
   SaveStorageAccountDto,
   SaveStorageAccountSchema,
   StorageAccountResponseDto,
@@ -260,9 +261,9 @@ export class DocumentsController {
       return this.documentsService.parsePreview(userId, text, file.originalname);
     }
 
-    if (body && typeof body.text === 'string' && body.text.trim().length > 0) {
-      const title = typeof body.title === 'string' ? body.title : undefined;
-      return this.documentsService.parsePreview(userId, body.text, title);
+    if (body && typeof body === 'object' && 'text' in body) {
+      const validated = ParsePreviewBodySchema.parse(body);
+      return this.documentsService.parsePreview(userId, validated.text, validated.title);
     }
 
     throw new BadRequestException(
