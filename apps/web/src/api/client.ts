@@ -327,10 +327,13 @@ class ApiClient {
     return this.request<{ url: string }>(`/documents/google/auth-url${params}`);
   }
 
-  async handleGoogleCallback(code: string, redirectUri?: string): Promise<any> {
-    const params = new URLSearchParams({ code });
-    if (redirectUri) params.append('redirectUri', redirectUri);
-    return this.request<any>(`/documents/google/callback?${params.toString()}`);
+  async disconnectStorageAccount(provider: string): Promise<{ status?: string; message?: string }> {
+    return this.request<{ status?: string; message?: string }>(
+      `/documents/storage-accounts/${encodeURIComponent(provider)}`,
+      {
+        method: 'DELETE',
+      },
+    );
   }
 
   async getStorageAccounts(): Promise<any[]> {

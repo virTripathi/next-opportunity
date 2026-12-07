@@ -8,7 +8,7 @@ vi.mock('../api/client', () => ({
   api: {
     getStorageAccounts: vi.fn(),
     getGoogleAuthUrl: vi.fn(),
-    handleGoogleCallback: vi.fn(),
+    disconnectStorageAccount: vi.fn(),
     getOutreachQueue: vi.fn(),
     uploadDocument: vi.fn(),
     extractDocument: vi.fn(),
@@ -200,6 +200,26 @@ describe('ProfileView (Centralized Profile Hub)', () => {
 
     expect(await screen.findByText('Google Drive connected.')).toBeInTheDocument();
     expect(screen.getByText(/Storing uploaded resumes in user@gmail\.com/i)).toBeInTheDocument();
+  });
+
+  it('disconnects Google Drive via api.disconnectStorageAccount when Disconnect is clicked', async () => {
+    vi.mocked(api.getStorageAccounts)
+      .mockResolvedValueOnce([
+        { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },
+      ])
+      .mockResolvedValueOnce([]);
+    vi.mocked(api.disconnectStorageAccount).mockResolvedValue({} as any);
+
+    render(<ProfileView userProfile={sampleProfile} initialTab="connections" />);
+
+    const disconnectBtn = await screen.findByRole('button', { name: /Disconnect/i });
+    fireEvent.click(disconnectBtn);
+
+    await waitFor(() => {
+      expect(api.disconnectStorageAccount).toHaveBeenCalledWith('google_drive');
+    });
+    expect(await screen.findByText(/Google Drive disconnected/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect Drive/i })).toBeInTheDocument();
   });
 
   it('displays the primary CV filename cleanly rather than strategy reports or No resume uploaded', () => {

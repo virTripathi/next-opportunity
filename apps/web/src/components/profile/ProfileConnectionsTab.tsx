@@ -21,6 +21,7 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
     email: null,
   });
   const [isConnectingDrive, setIsConnectingDrive] = useState(false);
+  const [isDisconnectingDrive, setIsDisconnectingDrive] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -44,7 +45,6 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
 
     const urlParams = new URLSearchParams(window.location.search);
     const driveConnected = urlParams.get('drive_connected');
-    const code = urlParams.get('code');
 
     if (driveConnected === 'true') {
       window.history.replaceState({}, document.title, '/profile?tab=connections');
@@ -53,26 +53,24 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
         .getStorageAccounts()
         .then(setStorageAccounts)
         .catch(() => {});
-    } else if (code) {
-      setIsConnectingDrive(true);
-      api
-        .handleGoogleCallback(code)
-        .then(() => {
-          window.history.replaceState({}, document.title, '/profile?tab=connections');
-          return api.getStorageAccounts();
-        })
-        .then((accounts) => {
-          setStorageAccounts(accounts);
-          setStatusMessage('Google Drive connected.');
-        })
-        .catch((err: any) => {
-          setErrorMessage(err?.message || 'Google Drive connection failed.');
-        })
-        .finally(() => {
-          setIsConnectingDrive(false);
-        });
     }
   }, []);
+
+  const handleDisconnectDrive = async () => {
+    setIsDisconnectingDrive(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      await api.disconnectStorageAccount('google_drive');
+      const accounts = await api.getStorageAccounts().catch(() => []);
+      setStorageAccounts(accounts);
+      setStatusMessage('Google Drive disconnected.');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to disconnect Google Drive.');
+    } finally {
+      setIsDisconnectingDrive(false);
+    }
+  };
 
   const handleConnectDrive = async () => {
     setIsConnectingDrive(true);
@@ -174,7 +172,7 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
               </div>
             </div>
 
-            {!driveAccount && (
+            {!driveAccount ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -183,6 +181,16 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
                 disabled={isConnectingDrive}
               >
                 {isConnectingDrive ? 'Connecting...' : 'Connect Drive'}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDisconnectDrive}
+                disabled={isDisconnectingDrive}
+              >
+                {isDisconnectingDrive ? 'Disconnecting...' : 'Disconnect'}
               </Button>
             )}
           </div>

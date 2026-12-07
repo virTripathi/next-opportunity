@@ -81,7 +81,7 @@ export function getProfileTabFromLocation(pathname: string, search: string = '')
   if (queryTab && VALID_PROFILE_TABS.includes(queryTab)) {
     return queryTab;
   }
-  if (params.get('drive_connected') === 'true' || params.get('code')) {
+  if (params.get('drive_connected') === 'true') {
     return 'connections';
   }
   const normalized = normalizePath(pathname);

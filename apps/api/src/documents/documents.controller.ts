@@ -386,6 +386,11 @@ export class DocumentsController {
     let returnUrl = decrypted.returnUrl;
     const purpose = (decrypted as { purpose?: 'google_drive' | 'google_gmail' }).purpose;
 
+    const fallbackOrigin = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(
+      /\/+$/,
+      '',
+    );
+
     // Fallback: If returnUrl is missing, resolve from referer header or default to frontend origin
     if (!returnUrl) {
       const referer = req.headers['referer'] || req.headers['referrer'];
@@ -396,7 +401,7 @@ export class DocumentsController {
           returnUrl = String(referer);
         }
       } else {
-        returnUrl = process.env.FRONTEND_URL || 'http://localhost:5174';
+        returnUrl = fallbackOrigin;
       }
     }
 
@@ -414,20 +419,19 @@ export class DocumentsController {
     }
 
     // OWASP A01: Defend against Open Redirect by validating returnUrl against trusted origins
-    const safeTargetUrl =
-      returnUrl && isAllowedRedirectUrl(returnUrl)
-        ? returnUrl
-        : process.env.FRONTEND_URL || 'http://localhost:5174';
+    const safeTargetUrl = returnUrl && isAllowedRedirectUrl(returnUrl) ? returnUrl : fallbackOrigin;
 
     try {
-      const target = new URL(safeTargetUrl);
+      const target = safeTargetUrl.startsWith('/')
+        ? new URL(safeTargetUrl, fallbackOrigin)
+        : new URL(safeTargetUrl);
       target.searchParams.set(
         purpose === 'google_gmail' ? 'gmail_connected' : 'drive_connected',
         'true',
       );
       return res.redirect(target.toString());
     } catch {
-      return res.redirect(safeTargetUrl);
+      return res.redirect(fallbackOrigin);
     }
   }
 

@@ -242,9 +242,34 @@ describe('DocumentsController', () => {
       );
 
       expect(mockRes.redirect).toHaveBeenCalledWith(
-        expect.stringContaining('http://localhost:5174'),
+        expect.stringContaining('http://localhost:5173'),
       );
       expect(mockRes.redirect).not.toHaveBeenCalledWith(expect.stringContaining('evil.com'));
+    });
+
+    it('resolves relative returnUrl paths against frontend origin and preserves drive_connected/gmail_connected query params', async () => {
+      mockDocumentsService.decryptOAuthState.mockReturnValue({
+        userId: 'user-1',
+        returnUrl: '/profile?tab=connections',
+        purpose: 'google_drive',
+      });
+      mockDocumentsService.handleGoogleOAuthCallback.mockResolvedValue({} as any);
+
+      const mockReq = { headers: {} } as any;
+      const mockRes = { redirect: jest.fn() } as any;
+
+      await controller.handleGoogleCallback(
+        'auth-code',
+        undefined,
+        'valid-state',
+        undefined,
+        mockReq,
+        mockRes,
+      );
+
+      expect(mockRes.redirect).toHaveBeenCalledWith(
+        'http://localhost:5173/profile?tab=connections&drive_connected=true',
+      );
     });
 
     it('should reject untrusted redirectUri in getGoogleAuthUrl', async () => {

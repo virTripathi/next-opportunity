@@ -71,7 +71,19 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
         if (!res.ok) {
           throw new Error(`Extension metadata unavailable for ${variant} (HTTP ${res.status})`);
         }
-        return (await res.json()) as ExtensionMeta;
+        const contentType = res.headers?.get?.('content-type');
+        if (contentType && !contentType.toLowerCase().includes('application/json')) {
+          throw new Error(
+            `Extension metadata unavailable for ${variant} (received ${contentType} instead of JSON). Switch to Local or build with --target=${variant}.`,
+          );
+        }
+        try {
+          return (await res.json()) as ExtensionMeta;
+        } catch {
+          throw new Error(
+            `Extension metadata unavailable for ${variant} (invalid JSON manifest). Switch to Local or build with --target=${variant}.`,
+          );
+        }
       })
       .then((data) => {
         if (!cancelled) {

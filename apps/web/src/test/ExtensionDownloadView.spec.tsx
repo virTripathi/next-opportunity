@@ -73,6 +73,27 @@ describe('ExtensionDownloadView', () => {
     });
   });
 
+  it('surfaces a clear error when SPA fallback serves HTML instead of JSON for a missing build', async () => {
+    vi.stubGlobal('location', { ...window.location, hostname: 'app.example.com' });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: {
+        get: (name: string) => (name.toLowerCase() === 'content-type' ? 'text/html' : null),
+      },
+      json: async () => {
+        throw new SyntaxError("Unexpected token '<'");
+      },
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ExtensionDownloadView user={null} onRequestSignIn={vi.fn()} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/cloud/i);
+    expect(alert).toHaveTextContent(/unavailable/i);
+    expect(screen.getByRole('button', { name: /Build Unavailable/i })).toBeDisabled();
+  });
+
   it('auto-selects cloud variant when served from a non-loopback host', async () => {
     vi.stubGlobal('location', { ...window.location, hostname: 'app.example.com' });
     const fetchMock = vi.fn().mockResolvedValue({
