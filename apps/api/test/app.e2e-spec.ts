@@ -1,17 +1,52 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { NormalizedJob } from '@next-opportunity/shared-types';
 import { AppModule } from './../src/app.module';
-
+import { AppConfig } from '../src/config/configuration';
+import { buildEncryptedOAuthState } from '../src/common/crypto/oauth-state.util';
+import { GoogleDriveStorageProvider } from '../src/documents/storage/google-drive.storage-provider';
+import { JobSourceConnector } from '../src/job-sources/contracts/job-source-connector';
+import { JobSourceRegistry } from '../src/job-sources/registry/job-source.registry';
 import { RankingProvider } from '../src/ranking/contracts/ranking-provider';
 import { BaselineRanker } from '../src/ranking/baseline.ranker';
 import { GlobalExceptionFilter } from '../src/common/filters/global-exception.filter';
 import { PrismaService } from '../src/storage/prisma.service';
-import { JwtService } from '@nestjs/jwt';
+
+function createOfflineJobConnector(jobs: NormalizedJob<Date>[]): JobSourceRegistry {
+  const connector: JobSourceConnector = {
+    sourceId: 'arbeitnow',
+    displayName: 'E2E Offline Stub Connector',
+    fetchJobs: async () => jobs,
+  };
+  return new JobSourceRegistry([connector]);
+}
 
 describe('Next-Opportunity (e2e)', () => {
   let app: INestApplication;
+  let prisma: PrismaService;
+  let testUserId: string;
   let authToken: string;
+  const previousSlackWebhook = process.env.SLACK_WEBHOOK_URL;
+  const e2eStubJobs: NormalizedJob<Date>[] = [
+    {
+      sourceId: 'arbeitnow',
+      sourceJobId: 'e2e-stub-1',
+      canonicalUrl: 'https://e2e-jobs.example.com/staff-ts-engineer',
+      applyUrl: 'https://e2e-jobs.example.com/staff-ts-engineer/apply',
+      rawSalary: '$180k - $210k',
+      company: 'Acme Cloud',
+      title: 'Staff TypeScript Engineer',
+      description: 'Build distributed TypeScript services, NestJS APIs, and React interfaces.',
+      location: 'Remote',
+      workMode: 'remote',
+      employmentType: 'full_time',
+      seniority: 'staff',
+      postedAt: new Date('2026-10-01T00:00:00Z'),
+    },
+  ];
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -19,6 +54,8 @@ describe('Next-Opportunity (e2e)', () => {
     })
       .overrideProvider(RankingProvider)
       .useClass(BaselineRanker)
+      .overrideProvider(JobSourceRegistry)
+      .useValue(createOfflineJobConnector(e2eStubJobs))
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -26,7 +63,7 @@ describe('Next-Opportunity (e2e)', () => {
     await app.init();
 
     // Authenticate e2e test agent with valid JWT
-    const prisma = app.get(PrismaService);
+    prisma = app.get(PrismaService);
     const jwtService = app.get(JwtService);
 
     const testUser = await prisma.user.upsert({
@@ -43,6 +80,7 @@ describe('Next-Opportunity (e2e)', () => {
       },
     });
 
+    testUserId = testUser.id;
     authToken = jwtService.sign({
       sub: testUser.id,
       email: testUser.email,
@@ -51,10 +89,33 @@ describe('Next-Opportunity (e2e)', () => {
   });
 
   afterAll(async () => {
-    if (app) {
-      const prisma = app.get(PrismaService);
-      await prisma.user.deleteMany({ where: { email: 'e2e-tester@example.com' } });
-      await app.close();
+    try {
+      if (previousSlackWebhook === undefined) {
+        delete process.env.SLACK_WEBHOOK_URL;
+      } else {
+        process.env.SLACK_WEBHOOK_URL = previousSlackWebhook;
+      }
+      if (prisma && testUserId) {
+        await prisma.sourceRunResult.deleteMany({
+          where: { searchRun: { preferences: { userId: testUserId } } },
+        });
+        await prisma.searchRun.deleteMany({
+          where: { preferences: { userId: testUserId } },
+        });
+        await prisma.job.deleteMany({
+          where: {
+            OR: [
+              { ownerUserId: testUserId },
+              { sourceJobId: { in: ['e2e-stub-1', 'lookup-e2e-1'] } },
+            ],
+          },
+        });
+        await prisma.user.deleteMany({ where: { id: testUserId } });
+      }
+    } finally {
+      if (app) {
+        await app.close();
+      }
     }
   });
 
@@ -184,6 +245,99 @@ describe('Next-Opportunity (e2e)', () => {
       expect(res.body.issues).toEqual(
         expect.arrayContaining([expect.objectContaining({ path: 'credentials.accessToken' })]),
       );
+    });
+  });
+
+  describe('Audit Regression Flows (feedback 404, exact URL lookup, relative OAuth callback)', () => {
+    it('returns 404 Not Found when submitting feedback for a non-existent job ID', async () => {
+      process.env.SLACK_WEBHOOK_URL = 'https://hooks.slack.com/services/T00/B00/E2ETEST';
+
+      const res = await request(app.getHttpServer())
+        .post('/jobs/feedback')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          jobId: '00000000-0000-4000-8000-000000000404',
+          feedback: 'Missing role context',
+          pageMarkdown: '# Non-existent job',
+        })
+        .expect(404);
+
+      expect(res.body.success).toBe(false);
+      expect(res.body.statusCode).toBe(404);
+    });
+
+    it('performs exact normalized URL lookup without false prefix matches', async () => {
+      await request(app.getHttpServer())
+        .post('/jobs/user-ingest')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          sourceJobId: 'lookup-e2e-1',
+          canonicalUrl: 'https://lookup-e2e.example.com/careers/staff-role?utm_source=newsletter',
+          company: 'Lookup Corp',
+          title: 'Staff Lookup Engineer',
+          description: 'TypeScript backend distributed systems role.',
+        })
+        .expect(200);
+
+      const exactMatch = await request(app.getHttpServer())
+        .get('/jobs/lookup')
+        .query({
+          url: 'https://lookup-e2e.example.com/careers/staff-role?utm_source=linkedin',
+        })
+        .set('Authorization', `Bearer ${authToken}`)
+        .expect(200);
+
+      expect(exactMatch.body.success).toBe(true);
+      expect(exactMatch.body.data.exists).toBe(true);
+      expect(exactMatch.body.data.job.title).toBe('Staff Lookup Engineer');
+
+      const partialPrefixMiss = await request(app.getHttpServer())
+        .get('/jobs/lookup')
+        .query({ url: 'https://lookup-e2e.example.com/careers/staff-rol' })
+        .set('Authorization', `Bearer ${authToken}`)
+        .expect(200);
+
+      expect(partialPrefixMiss.body.success).toBe(true);
+      expect(partialPrefixMiss.body.data.exists).toBe(false);
+      expect(partialPrefixMiss.body.data.job).toBeNull();
+    });
+
+    it('redirects Google OAuth callback safely to relative returnUrl preserving path', async () => {
+      const configService = app.get(ConfigService<AppConfig, true>);
+      const encryptionKey = configService.get('ENCRYPTION_KEY', { infer: true });
+      const frontendOrigin = (
+        configService.get('FRONTEND_URL', { infer: true }) || 'http://localhost:5173'
+      ).replace(/\/+$/, '');
+      const state = buildEncryptedOAuthState(
+        {
+          userId: testUserId,
+          returnUrl: '/profile?tab=connections',
+          purpose: 'google_drive',
+        },
+        encryptionKey,
+      );
+
+      const googleProvider = app.get(GoogleDriveStorageProvider);
+      const exchangeSpy = jest.spyOn(googleProvider, 'exchangeAuthCode').mockResolvedValueOnce({
+        accessToken: 'e2e-oauth-access-token',
+        refreshToken: 'e2e-oauth-refresh-token',
+        tokenExpiry: new Date(Date.now() + 3600_000),
+        email: 'e2e-tester@example.com',
+        appFolderId: 'e2e-folder-id',
+      });
+
+      try {
+        const res = await request(app.getHttpServer())
+          .get('/documents/google/callback')
+          .query({ code: 'e2e-auth-code', state })
+          .expect(302);
+
+        expect(res.headers.location).toBe(
+          `${frontendOrigin}/profile?tab=connections&drive_connected=true`,
+        );
+      } finally {
+        exchangeSpy.mockRestore();
+      }
     });
   });
 });

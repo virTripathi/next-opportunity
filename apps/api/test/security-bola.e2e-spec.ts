@@ -1,10 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
+import { NormalizedJob } from '@next-opportunity/shared-types';
 import { AppModule } from '../src/app.module';
+import { JobSourceConnector } from '../src/job-sources/contracts/job-source-connector';
+import { JobSourceRegistry } from '../src/job-sources/registry/job-source.registry';
 import { RankingProvider } from '../src/ranking/contracts/ranking-provider';
 import { BaselineRanker } from '../src/ranking/baseline.ranker';
+import { RankingWorkerService } from '../src/ranking/queue/ranking-worker.service';
 import { GlobalExceptionFilter } from '../src/common/filters/global-exception.filter';
 import { PrismaService } from '../src/storage/prisma.service';
 
@@ -19,16 +24,44 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
   let docAId: string;
   let jobAId: string;
   let prefAId: string;
+  let prefBId: string;
+  const sharedSourceJobId = 'bola-shared-job-1';
+  const offlineSharedJobs: NormalizedJob<Date>[] = [
+    {
+      sourceId: 'arbeitnow',
+      sourceJobId: sharedSourceJobId,
+      canonicalUrl: 'https://shared-bola.example.com/jobs/staff-ts',
+      applyUrl: 'https://shared-bola.example.com/jobs/staff-ts/apply',
+      rawSalary: '$170k - $200k',
+      company: 'Shared Tech',
+      title: 'Staff TypeScript Engineer',
+      description: 'TypeScript Node.js React remote architecture.',
+      location: 'Remote',
+      workMode: 'remote',
+      employmentType: 'full_time',
+      seniority: 'staff',
+      postedAt: new Date('2026-10-01T00:00:00Z'),
+    },
+  ];
 
   beforeAll(async () => {
+    const offlineConnector: JobSourceConnector = {
+      sourceId: 'arbeitnow',
+      displayName: 'BOLA E2E Stub Connector',
+      fetchJobs: async () => offlineSharedJobs,
+    };
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
       .overrideProvider(RankingProvider)
       .useClass(BaselineRanker)
+      .overrideProvider(JobSourceRegistry)
+      .useValue(new JobSourceRegistry([offlineConnector]))
       .compile();
 
     app = moduleFixture.createNestApplication();
+    app.use(cookieParser());
     app.useGlobalFilters(new GlobalExceptionFilter());
     await app.init();
 
@@ -75,8 +108,8 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       data: {
         userId: userA.id,
         name: 'User A Prefs',
-        targetTitles: '["Staff Engineer"]',
-        skills: '["TypeScript"]',
+        targetTitles: '["Staff TypeScript Engineer"]',
+        skills: '["TypeScript","Node.js","React"]',
         locations: '["Remote"]',
         workModes: '["remote"]',
         seniority: '["staff"]',
@@ -85,17 +118,46 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       },
     });
     prefAId = prefA.id;
+
+    const prefB = await prisma.searchPreferences.create({
+      data: {
+        userId: userB.id,
+        name: 'User B Prefs',
+        targetTitles: '["Staff Backend Engineer"]',
+        skills: '["TypeScript","Rust","Kubernetes","GraphQL"]',
+        locations: '["Remote"]',
+        workModes: '["remote"]',
+        seniority: '["staff"]',
+        excludedCompanies: '[]',
+        excludedKeywords: '[]',
+      },
+    });
+    prefBId = prefB.id;
   });
 
   afterAll(async () => {
-    if (prisma) {
-      await prisma.user.deleteMany({
-        where: { email: { in: ['bola-a@example.com', 'bola-b@example.com'] } },
-      });
-      await prisma.job.deleteMany({ where: { id: jobAId } });
-    }
-    if (app) {
-      await app.close();
+    try {
+      if (prisma) {
+        const prefIds = [prefAId, prefBId].filter(Boolean);
+        await prisma.sourceRunResult.deleteMany({
+          where: { searchRun: { preferencesId: { in: prefIds } } },
+        });
+        await prisma.searchRun.deleteMany({
+          where: { preferencesId: { in: prefIds } },
+        });
+        await prisma.user.deleteMany({
+          where: { email: { in: ['bola-a@example.com', 'bola-b@example.com'] } },
+        });
+        await prisma.job.deleteMany({
+          where: {
+            OR: [{ id: jobAId }, { sourceJobId: sharedSourceJobId }],
+          },
+        });
+      }
+    } finally {
+      if (app) {
+        await app.close();
+      }
     }
   });
 
@@ -123,7 +185,7 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       .expect(404);
 
     await request(app.getHttpServer())
-      .post(`/documents/applications/${jobAId}/workspace`)
+      .post(`/documents/jobs/${jobAId}/workspace`)
       .set('Authorization', `Bearer ${tokenB}`)
       .expect(403);
   });
@@ -143,5 +205,64 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       .set('Origin', 'https://attacker.example.com')
       .send({ name: 'Hijacked' })
       .expect(403);
+  });
+
+  it('isolates multi-user search scoring and RankingWorkerService tasks across tenants', async () => {
+    await request(app.getHttpServer())
+      .post('/search/run')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ preferencesId: prefAId })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/search/run')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({ preferencesId: prefBId })
+      .expect(200);
+
+    // Non-admin User B cannot trigger global admin ranking queue sweep
+    await request(app.getHttpServer())
+      .post('/search/ranking/process')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(403);
+
+    // User B processes only their own queued batch; User A's private job stays un-touched by User B
+    await request(app.getHttpServer())
+      .post('/search/ranking/process-user')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/search/ranking/process-user')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+
+    const sharedJob = await prisma.job.findFirstOrThrow({
+      where: { sourceJobId: sharedSourceJobId },
+    });
+
+    // RankingWorkerService global pass evaluates User A's unranked private job strictly against User A prefs
+    const worker = app.get(RankingWorkerService);
+    await worker.processNextBatch();
+
+    const [scoreA, scoreB, privateJobScoreForB] = await Promise.all([
+      prisma.jobScore.findFirst({
+        where: { jobId: sharedJob.id, userId: userA.id },
+        orderBy: { scoredAt: 'desc' },
+      }),
+      prisma.jobScore.findFirst({
+        where: { jobId: sharedJob.id, userId: userB.id },
+        orderBy: { scoredAt: 'desc' },
+      }),
+      prisma.jobScore.findFirst({
+        where: { jobId: jobAId, userId: userB.id },
+        orderBy: { scoredAt: 'desc' },
+      }),
+    ]);
+
+    expect(scoreA).not.toBeNull();
+    expect(scoreB).not.toBeNull();
+    expect(scoreA!.score).toBeGreaterThan(scoreB!.score);
+    expect(privateJobScoreForB).toBeNull();
   });
 });
