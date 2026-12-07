@@ -124,6 +124,17 @@ describe('Configuration', () => {
       expect(result.success).toBe(false);
     });
 
+    it('should reject unimplemented provider/driver options (openai, anthropic, vercel, redis)', () => {
+      expect(AppConfigSchema.safeParse({ ...validEnv, RANKING_PROVIDER: 'openai' }).success).toBe(
+        false,
+      );
+      expect(
+        AppConfigSchema.safeParse({ ...validEnv, RANKING_PROVIDER: 'anthropic' }).success,
+      ).toBe(false);
+      expect(AppConfigSchema.safeParse({ ...validEnv, LLM_HARNESS: 'vercel' }).success).toBe(false);
+      expect(AppConfigSchema.safeParse({ ...validEnv, QUEUE_DRIVER: 'redis' }).success).toBe(false);
+    });
+
     it('should reject gemini RANKING_PROVIDER when GEMINI_API_KEY is missing', () => {
       const result = AppConfigSchema.safeParse({
         ...validEnv,

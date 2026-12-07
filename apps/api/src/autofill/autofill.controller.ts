@@ -9,15 +9,12 @@ import {
   Post,
   Put,
   ServiceUnavailableException,
-  UseGuards,
   Optional,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { RequireResourceOwnership, RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { StrictJwtAuthGuard } from '../auth/guards/strict-jwt-auth.guard';
-import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 import { DocumentsService } from '../documents/documents.service';
 import { AutofillService } from './autofill.service';
 import { AutofillAiService } from './autofill-ai.service';
@@ -50,7 +47,6 @@ import {
 @ApiTags('Autofill')
 @ApiBearerAuth('bearerAuth')
 @RequireStrictJwt()
-@UseGuards(StrictJwtAuthGuard)
 @Controller('autofill')
 export class AutofillController {
   constructor(
@@ -89,7 +85,6 @@ export class AutofillController {
   }
 
   @RequireResourceOwnership('document')
-  @UseGuards(StrictJwtAuthGuard, ResourceOwnershipGuard)
   @Get('resumes/:id/file')
   @ApiOperation({
     summary: 'Fetch owned CV binary payload as base64 for browser <input type="file"> autofill',
@@ -237,7 +232,6 @@ export class AutofillController {
   }
 
   @RequireResourceOwnership('applicationAnswer')
-  @UseGuards(StrictJwtAuthGuard, ResourceOwnershipGuard)
   @Delete('answers/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete saved application answer' })

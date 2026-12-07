@@ -414,17 +414,6 @@ class ApiClient {
     });
   }
 
-  async getQueueStatus(): Promise<{
-    pending: number;
-    active: number;
-    completed: number;
-    failed: number;
-  }> {
-    return this.request<{ pending: number; active: number; completed: number; failed: number }>(
-      '/search/ranking/status',
-    );
-  }
-
   async processQueue(): Promise<{ processed: number }> {
     return this.request<{ processed: number }>('/search/ranking/process', {
       method: 'POST',

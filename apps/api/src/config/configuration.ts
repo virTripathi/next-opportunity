@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-const RankingProviderSchema = z.enum(['baseline', 'gemini', 'ollama', 'openai', 'anthropic']);
-const LlmHarnessSchema = z.enum(['custom', 'vercel']);
+const RankingProviderSchema = z.enum(['baseline', 'gemini', 'ollama']);
+const LlmHarnessSchema = z.enum(['custom']);
 
 const BooleanEnvSchema = (defaultValue: boolean) =>
   z
@@ -106,7 +106,7 @@ export const AppConfigSchema = z
     RANKING_MAX_LLM_CANDIDATES: z.coerce.number().int().min(1).max(100).default(15),
 
     // Background ranking queue & worker
-    QUEUE_DRIVER: z.enum(['internal', 'redis']).default('internal'),
+    QUEUE_DRIVER: z.enum(['internal']).default('internal'),
     RANKING_WORKER_ENABLED: BooleanEnvSchema(true),
     RANKING_WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).default(60000),
     RANKING_WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(50).default(5),
@@ -119,10 +119,6 @@ export const AppConfigSchema = z
     // Ollama (local)
     OLLAMA_BASE_URL: z.string().default('http://127.0.0.1:11434'),
     OLLAMA_MODEL: z.string().default('llama3.2'),
-
-    // Optional legacy credentials
-    OPENAI_API_KEY: z.string().optional(),
-    ANTHROPIC_API_KEY: z.string().optional(),
 
     // Slack Integration (optional)
     SLACK_WEBHOOK_URL: z.string().optional(),
