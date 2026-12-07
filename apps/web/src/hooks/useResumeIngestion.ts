@@ -94,21 +94,6 @@ export function useResumeIngestion() {
         workModes: input.targetWorkModes,
         seniority: input.targetSeniority,
       });
-
-      if (input.documentId) {
-        await api.applyExtraction(input.documentId, {
-          selectedSkills: input.skills.map((s) => ({
-            name: s.name,
-            ...(s.years !== undefined ? { years: s.years } : {}),
-          })),
-          selectedTitles: input.targetTitles,
-          selectedSeniority: input.targetSeniority,
-          selectedWorkModes: input.targetWorkModes,
-          headline: input.headline.trim() || undefined,
-          bioSummary: input.bio.trim() || undefined,
-          syncSearchPreferences: true,
-        });
-      }
     } finally {
       setIsWorking(false);
       setStatusMessage('');

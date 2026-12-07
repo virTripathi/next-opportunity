@@ -6,6 +6,7 @@ import {
   RankingResult,
 } from './contracts/ranking-provider';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
+import { resolveRankingVerdict } from './verdict.util';
 
 /**
  * BaselineRanker — deterministic, no external calls, no API key required.
@@ -24,37 +25,11 @@ export class BaselineRanker implements RankingProvider {
     preferences: SearchPreferences<Date>,
     candidateContext?: CandidateRankingContext,
   ): Promise<RankingResult> {
-    if (this.deterministicScorer) {
-      const detResult = this.deterministicScorer.evaluate(job, preferences, candidateContext);
-      return {
-        score: detResult.finalScore,
-        verdict:
-          detResult.finalScore >= 0.75
-            ? 'PRIORITIZE'
-            : detResult.finalScore >= 0.5
-              ? 'APPLY'
-              : 'SKIP',
-        explanation: detResult.explanation,
-        matchedSkills: detResult.matchedSkills,
-        missingSkills: detResult.missingSkills,
-        breakdown: detResult.breakdown,
-        suggestedFilename: null,
-        reportMarkdown: null,
-        rankingVersion: BaselineRanker.VERSION,
-      };
-    }
-
-    // Fallback if service not injected (e.g. isolated legacy unit test)
-    const scorer = new DeterministicScorerService();
+    const scorer = this.deterministicScorer ?? new DeterministicScorerService();
     const detResult = scorer.evaluate(job, preferences, candidateContext);
     return {
       score: detResult.finalScore,
-      verdict:
-        detResult.finalScore >= 0.75
-          ? 'PRIORITIZE'
-          : detResult.finalScore >= 0.5
-            ? 'APPLY'
-            : 'SKIP',
+      verdict: resolveRankingVerdict(detResult.finalScore),
       explanation: detResult.explanation,
       matchedSkills: detResult.matchedSkills,
       missingSkills: detResult.missingSkills,

@@ -103,13 +103,20 @@ describe('ProfileView (Centralized Profile Hub)', () => {
     await waitFor(() => {
       expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Resume_2026.pdf', 'google_drive');
       expect(api.extractDocument).toHaveBeenCalledWith('doc-1');
-      expect(api.applyExtraction).toHaveBeenCalledWith(
-        'doc-1',
+      expect(api.updateProfile).toHaveBeenCalledWith(
         expect.objectContaining({
-          selectedTitles: ['Staff Backend Engineer'],
-          syncSearchPreferences: true,
+          headline: 'Staff Backend Engineer',
+          skills: [{ name: 'Go' }],
+          targetTitles: ['Staff Backend Engineer'],
         }),
       );
+      expect(api.updatePreferences).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skills: ['Go'],
+          targetTitles: ['Staff Backend Engineer'],
+        }),
+      );
+      expect(api.applyExtraction).not.toHaveBeenCalled();
       expect(onRefreshProfile).toHaveBeenCalled();
     });
   });

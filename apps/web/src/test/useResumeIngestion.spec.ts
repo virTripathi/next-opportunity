@@ -82,10 +82,9 @@ describe('useResumeIngestion', () => {
     ).rejects.toThrow('Upload limit exceeded');
   });
 
-  it('persists profile, preferences, and extraction together', async () => {
+  it('persists profile and preferences once without redundant applyExtraction double-write', async () => {
     vi.mocked(api.updateProfile).mockResolvedValue({ id: 'u1' } as any);
     vi.mocked(api.updatePreferences).mockResolvedValue({ id: 'p1' } as any);
-    vi.mocked(api.applyExtraction).mockResolvedValue({} as any);
 
     const { result } = renderHook(() => useResumeIngestion());
 
@@ -102,6 +101,7 @@ describe('useResumeIngestion', () => {
       });
     });
 
+    expect(api.updateProfile).toHaveBeenCalledTimes(1);
     expect(api.updateProfile).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Ada',
@@ -109,6 +109,7 @@ describe('useResumeIngestion', () => {
         targetTitles: ['Staff Engineer'],
       }),
     );
+    expect(api.updatePreferences).toHaveBeenCalledTimes(1);
     expect(api.updatePreferences).toHaveBeenCalledWith(
       expect.objectContaining({
         skills: ['TypeScript'],
@@ -117,12 +118,6 @@ describe('useResumeIngestion', () => {
         seniority: ['lead'],
       }),
     );
-    expect(api.applyExtraction).toHaveBeenCalledWith(
-      'doc-9',
-      expect.objectContaining({
-        selectedTitles: ['Staff Engineer'],
-        syncSearchPreferences: true,
-      }),
-    );
+    expect(api.applyExtraction).not.toHaveBeenCalled();
   });
 });

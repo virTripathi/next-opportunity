@@ -17,6 +17,7 @@ import {
   stripHtml,
 } from '../common/text-utils';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
+import { resolveRankingVerdict } from '../ranking/verdict.util';
 
 /**
  * Prisma-backed implementation of JobRepository.
@@ -163,9 +164,7 @@ export class PrismaJobRepository implements JobRepository {
 
     const scoreData = {
       score: result.score,
-      verdict:
-        result.verdict ??
-        (result.score >= 0.75 ? 'PRIORITIZE' : result.score >= 0.5 ? 'APPLY' : 'SKIP'),
+      verdict: result.verdict ?? resolveRankingVerdict(result.score),
       explanation: result.explanation,
       matchedSkills: JSON.stringify(result.matchedSkills),
       missingSkills: JSON.stringify(result.missingSkills),

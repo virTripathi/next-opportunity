@@ -4,6 +4,7 @@ import { AppConfig } from '../../config/configuration';
 import { LlmCompletionRequest, LlmHarness } from './llm-harness.interface';
 import { HttpClientService } from '../../common/http/http-client.service';
 import { LlmQuotaExceededError, parseQuotaExceeded } from './llm-quota-exceeded.error';
+import { resolveRankingVerdict } from '../verdict.util';
 
 /**
  * CustomLlmHarness — zero-dependency LLM orchestration harness using HttpClientService.
@@ -380,7 +381,7 @@ export class CustomLlmHarness implements LlmHarness {
         }
         if (!obj.verdict || !['APPLY', 'PRIORITIZE', 'SKIP'].includes(obj.verdict as string)) {
           const s = typeof obj.score === 'number' ? obj.score : 0;
-          obj.verdict = s >= 0.85 ? 'PRIORITIZE' : s >= 0.5 ? 'APPLY' : 'SKIP';
+          obj.verdict = resolveRankingVerdict(s);
         }
 
         // Ensure array fields

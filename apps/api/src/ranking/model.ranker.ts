@@ -15,6 +15,7 @@ import { DeterministicScorerService } from './funnel/deterministic-scorer.servic
 import { extractJobSkills, filterGroundedSkills } from './funnel/job-skill-extractor';
 import { extractSalaryFromText, inferWorkMode, stripHtml } from '../common/text-utils';
 import { LlmQuotaExceededError } from './harness/llm-quota-exceeded.error';
+import { resolveRankingVerdict } from './verdict.util';
 
 /**
  * ModelRanker — ranks job opportunities combining deterministic weight-based scoring
@@ -88,9 +89,7 @@ export class ModelRanker implements RankingProvider {
       });
 
       const resolvedVerdict =
-        finalScore < 0.5
-          ? 'SKIP'
-          : (payload.verdict ?? (finalScore >= 0.75 ? 'PRIORITIZE' : 'APPLY'));
+        finalScore < 0.5 ? 'SKIP' : (payload.verdict ?? resolveRankingVerdict(finalScore));
 
       return {
         score: finalScore,

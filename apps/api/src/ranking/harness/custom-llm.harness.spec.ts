@@ -262,5 +262,38 @@ describe('CustomLlmHarness', () => {
         }),
       ).rejects.toThrow(/LLM output did not conform to schema/);
     });
+
+    it('normalizes omitted verdict with score >= 0.75 (e.g. 0.78) to PRIORITIZE instead of 0.85 drift', async () => {
+      const verdictSchema = testSchema.extend({
+        verdict: testSchema.shape.explanation.optional(),
+      });
+      global.fetch = jest.fn().mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      score: 0.78,
+                      explanation: 'Strong backend alignment.',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      }));
+
+      const result = await harness.generateStructured({
+        systemPrompt: 'Sys',
+        userPrompt: 'User',
+        schema: verdictSchema,
+      });
+
+      expect(result.verdict).toBe('PRIORITIZE');
+    });
   });
 });
