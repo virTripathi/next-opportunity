@@ -18,7 +18,6 @@ import {
   ChevronDown,
   ChevronUp,
   Database,
-  Send,
   MessageSquare,
 } from 'lucide-react';
 import {
@@ -30,6 +29,8 @@ import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 import { AutofillPanel } from './AutofillPanel';
 import { OutreachProfileCard } from './OutreachProfileCard';
+import { SidePanelAuthModal } from './SidePanelAuthModal';
+import { MissedJobFeedbackSection } from './MissedJobFeedbackSection';
 import { getApiBaseUrl, getWebBaseUrl } from '../utils/config';
 
 export const SidePanel: React.FC = () => {
@@ -799,64 +800,18 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
 
       {/* Auth Form */}
       {showAuthModal ? (
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to Next-Opportunity</h3>
-            <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{apiHostLabel}</span>
-          </div>
-          {loginError && <div className="error-message">{loginError}</div>}
-          <form
-            onSubmit={handleLogin}
-            style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-          >
-            <div>
-              <label className="input-label">Email</label>
-              <input
-                className="text-input"
-                type="email"
-                placeholder="you@example.com"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label className="input-label">Password</label>
-              <input
-                className="text-input"
-                type="password"
-                placeholder="••••••••"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                required
-              />
-            </div>
-            <div className="btn-group-row">
-              <button className="btn-primary" type="submit" disabled={isLoggingIn}>
-                {isLoggingIn ? 'Signing in...' : 'Sign In'}
-              </button>
-              <button
-                className="btn-secondary"
-                type="button"
-                onClick={() => setShowAuthModal(false)}
-              >
-                Cancel
-              </button>
-            </div>
-            {safeWebBaseUrl && (
-              <div style={{ textAlign: 'center', marginTop: 2 }}>
-                <a
-                  href={safeWebBaseUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ fontSize: '11px', color: '#a5b4fc', textDecoration: 'none' }}
-                >
-                  Open web app to create an account
-                </a>
-              </div>
-            )}
-          </form>
-        </div>
+        <SidePanelAuthModal
+          apiHostLabel={apiHostLabel}
+          loginError={loginError}
+          loginEmail={loginEmail}
+          setLoginEmail={setLoginEmail}
+          loginPassword={loginPassword}
+          setLoginPassword={setLoginPassword}
+          isLoggingIn={isLoggingIn}
+          safeWebBaseUrl={safeWebBaseUrl}
+          onSubmit={handleLogin}
+          onCancel={() => setShowAuthModal(false)}
+        />
       ) : (
         /* Main Companion Body */
         <>
@@ -1220,99 +1175,18 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                   onShowToast={showToast}
                 />
               ) : (
-                /* Idle / Non-Job View */
-                <div className="card" style={{ textAlign: 'center', padding: '24px 16px' }}>
-                  <div className="status-badge status-db" style={{ margin: '0 auto 10px auto' }}>
-                    <Briefcase size={13} />
-                    <span>Ready</span>
-                  </div>
-                  <p
-                    style={{
-                      color: 'var(--text-muted)',
-                      fontSize: '12px',
-                      marginBottom: safeWebBaseUrl || feedbackEnabled ? '12px' : '0',
-                    }}
-                  >
-                    Open a job posting, application form, or LinkedIn/X profile to analyze fit,
-                    autofill fields, or draft outreach.
-                  </p>
-                  {safeWebBaseUrl && (
-                    <a
-                      href={safeWebBaseUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-secondary"
-                      style={{
-                        textDecoration: 'none',
-                        marginBottom: feedbackEnabled ? '12px' : '0',
-                      }}
-                    >
-                      <ExternalLink size={13} /> Open Web Dashboard
-                    </a>
-                  )}
-
-                  {feedbackEnabled && (
-                    <div
-                      style={{
-                        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                        paddingTop: '14px',
-                      }}
-                    >
-                      <p style={{ fontSize: '12px', fontWeight: 600, marginBottom: '8px' }}>
-                        Is this actually a job posting?
-                      </p>
-                      {showMissedJobNote && (
-                        <textarea
-                          className="text-input"
-                          rows={2}
-                          placeholder="Optional note (e.g. description layout, iframe)..."
-                          value={missedJobNote}
-                          onChange={(e) => setMissedJobNote(e.target.value)}
-                          style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
-                        />
-                      )}
-                      <label
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          gap: '6px',
-                          fontSize: '11px',
-                          color: 'var(--text-muted)',
-                          cursor: 'pointer',
-                          margin: '8px auto 12px auto',
-                          maxWidth: '280px',
-                          textAlign: 'left',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={includeDomForMissed}
-                          onChange={(e) => setIncludeDomForMissed(e.target.checked)}
-                          style={{ marginTop: '2px', cursor: 'pointer' }}
-                        />
-                        <span>Include page HTML snapshot for troubleshooting (optional).</span>
-                      </label>
-                      <div className="btn-group-row" style={{ justifyContent: 'center' }}>
-                        <button
-                          className="btn-primary"
-                          onClick={handleReportMissedJob}
-                          disabled={isReportingMissed}
-                        >
-                          <Send size={13} />
-                          {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
-                        </button>
-                        {!showMissedJobNote && (
-                          <button
-                            className="btn-secondary"
-                            onClick={() => setShowMissedJobNote(true)}
-                          >
-                            Add Note
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <MissedJobFeedbackSection
+                  safeWebBaseUrl={safeWebBaseUrl}
+                  feedbackEnabled={feedbackEnabled}
+                  showMissedJobNote={showMissedJobNote}
+                  setShowMissedJobNote={setShowMissedJobNote}
+                  missedJobNote={missedJobNote}
+                  setMissedJobNote={setMissedJobNote}
+                  includeDomForMissed={includeDomForMissed}
+                  setIncludeDomForMissed={setIncludeDomForMissed}
+                  isReportingMissed={isReportingMissed}
+                  onReportMissedJob={handleReportMissedJob}
+                />
               )}
             </>
           )}

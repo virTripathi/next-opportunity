@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
-  Bookmark,
   CheckCircle2,
   AlertCircle,
   MapPin,
   DollarSign,
   ExternalLink,
   Copy,
-  Download,
   FileText,
-  FolderPlus,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -25,6 +22,7 @@ import { cleanTypography } from '../utils/typography';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { JobDetailRail } from './job-detail/JobDetailRail';
 
 interface JobDetailViewProps {
   jobId: string;
@@ -35,15 +33,6 @@ interface JobDetailViewProps {
   onNavigateConnections: () => void;
   refreshSignal?: number;
 }
-
-const PIPELINE_STATUS_OPTIONS: { value: ApplicationStatus; label: string }[] = [
-  { value: 'VIEWED', label: 'Viewed' },
-  { value: 'SAVED', label: 'Saved' },
-  { value: 'APPLIED', label: 'Applied' },
-  { value: 'INTERVIEWING', label: 'Interviewing' },
-  { value: 'OFFERED', label: 'Offer Received' },
-  { value: 'REJECTED', label: 'Archived / Rejected' },
-];
 
 function buildBriefMarkdown(detail: JobDetailResponse): string {
   const { job, ranking } = detail;
@@ -887,221 +876,26 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
           </Card>
         </div>
 
-        {/* Sticky Right Rail */}
-        <aside className="job-detail-rail">
-          {/* Primary Apply & Pipeline Status Card */}
-          <Card>
-            <CardHeader>
-              <CardTitle as="h2">Application</CardTitle>
-            </CardHeader>
-            <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {hasSafeApplyUrl ? (
-                <Button
-                  type="button"
-                  onClick={() => onApplyJob(job)}
-                  style={{ width: '100%', justifyContent: 'center', fontWeight: 700 }}
-                >
-                  <ExternalLink size={15} />
-                  <span>
-                    {isAppliedOrFurther
-                      ? 'Open Listing Again'
-                      : currentStatus === 'VIEWED'
-                        ? 'Apply Externally (Viewed)'
-                        : 'Apply Externally'}
-                  </span>
-                </Button>
-              ) : (
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
-                  No valid external application URL is available for this listing.
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: 8 }}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isSavingStatus}
-                  onClick={handleToggleBookmark}
-                  style={{ flex: 1, justifyContent: 'center' }}
-                >
-                  <Bookmark size={14} fill={currentStatus === 'SAVED' ? 'currentColor' : 'none'} />
-                  <span>{currentStatus === 'SAVED' ? 'Saved' : 'Save'}</span>
-                </Button>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="job-detail-status"
-                  style={{
-                    display: 'block',
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    color: 'var(--text-dim)',
-                    marginBottom: 6,
-                  }}
-                >
-                  Pipeline Stage
-                </label>
-                <select
-                  id="job-detail-status"
-                  value={currentStatus || ''}
-                  disabled={isSavingStatus}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      handleStatusChange(e.target.value as ApplicationStatus);
-                    }
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    border: '1px solid var(--border-subtle)',
-                    backgroundColor: 'var(--bg-page)',
-                    color: 'var(--text-main)',
-                    fontSize: '0.86rem',
-                    fontWeight: 600,
-                  }}
-                >
-                  <option value="" disabled>
-                    Not tracked yet
-                  </option>
-                  {PIPELINE_STATUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="job-detail-notes"
-                  style={{
-                    display: 'block',
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    color: 'var(--text-dim)',
-                    marginBottom: 6,
-                  }}
-                >
-                  Notes
-                </label>
-                <textarea
-                  id="job-detail-notes"
-                  rows={3}
-                  value={notesDraft}
-                  onChange={(e) => setNotesDraft(e.target.value)}
-                  placeholder="Recruiter details, compensation notes, referral contacts..."
-                  style={{
-                    width: '100%',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    border: '1px solid var(--border-subtle)',
-                    backgroundColor: 'var(--bg-page)',
-                    color: 'var(--text-main)',
-                    fontSize: '0.84rem',
-                    resize: 'vertical',
-                    boxSizing: 'border-box',
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={isSavingStatus}
-                  onClick={handleSaveNotes}
-                  style={{ marginTop: 8, width: '100%', justifyContent: 'center' }}
-                >
-                  Save Notes
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Google Drive Dossier / Markdown Brief Export Card */}
-          <Card>
-            <CardHeader>
-              <CardTitle as="h2">Dossier & Brief</CardTitle>
-            </CardHeader>
-            <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {hasGoogleDrive ? (
-                <>
-                  {workspace?.storageProvider === 'google_drive' &&
-                  driveFolderUrl &&
-                  isSafeHttpUrl(driveFolderUrl) ? (
-                    <a
-                      href={driveFolderUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ textDecoration: 'none' }}
-                    >
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        style={{ width: '100%', justifyContent: 'center' }}
-                      >
-                        <ExternalLink size={14} />
-                        <span>Open Drive Folder</span>
-                      </Button>
-                    </a>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={isCreatingWorkspace}
-                    onClick={handleCreateDriveWorkspace}
-                    style={{ width: '100%', justifyContent: 'center' }}
-                  >
-                    <FolderPlus size={14} />
-                    <span>
-                      {isCreatingWorkspace
-                        ? 'Saving to Drive...'
-                        : workspace?.storageProvider === 'google_drive'
-                          ? 'Update Drive Dossier'
-                          : 'Save Dossier to Google Drive'}
-                    </span>
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '0.8rem',
-                      color: 'var(--text-dim)',
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    Connect Google Drive to sync job dossiers directly into your Drive folder.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={onNavigateConnections}
-                    style={{ width: '100%', justifyContent: 'center' }}
-                  >
-                    Connect Google Drive
-                  </Button>
-                </>
-              )}
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleDownloadBrief}
-                style={{ width: '100%', justifyContent: 'center' }}
-              >
-                <Download size={14} />
-                <span>Download Brief (.md)</span>
-              </Button>
-            </CardContent>
-          </Card>
-        </aside>
+        <JobDetailRail
+          job={job}
+          workspace={workspace}
+          hasSafeApplyUrl={hasSafeApplyUrl}
+          currentStatus={currentStatus}
+          isAppliedOrFurther={isAppliedOrFurther}
+          notesDraft={notesDraft}
+          setNotesDraft={setNotesDraft}
+          isSavingStatus={isSavingStatus}
+          isCreatingWorkspace={isCreatingWorkspace}
+          hasGoogleDrive={hasGoogleDrive}
+          driveFolderUrl={driveFolderUrl}
+          onApplyJob={onApplyJob}
+          onToggleBookmark={handleToggleBookmark}
+          onStatusChange={handleStatusChange}
+          onSaveNotes={handleSaveNotes}
+          onCreateDriveWorkspace={handleCreateDriveWorkspace}
+          onNavigateConnections={onNavigateConnections}
+          onDownloadBrief={handleDownloadBrief}
+        />
       </div>
     </div>
   );
