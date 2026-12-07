@@ -1560,6 +1560,259 @@
         ]
       }
     },
+    "/jobs/applications": {
+      "get": {
+        "description": "Retrieves job applications tracked by the authenticated user with optional status filter.",
+        "operationId": "JobApplicationsController_getApplications",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "VIEWED",
+                "SAVED",
+                "APPLIED",
+                "INTERVIEWING",
+                "OFFERED",
+                "REJECTED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List tracked job applications",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "post": {
+        "description": "Saves or updates application status for a specific job.",
+        "operationId": "JobApplicationsController_trackApplication",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackApplicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Track a job application",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/applications/{id}": {
+      "patch": {
+        "description": "Updates application tracking metadata such as status, notes, or appliedAt date.",
+        "operationId": "JobApplicationsController_updateApplication",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateApplicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update tracked application status or notes",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "delete": {
+        "description": "Deletes a job application record from candidate tracker.",
+        "operationId": "JobApplicationsController_deleteApplication",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove tracked application",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/feedback-config": {
+      "get": {
+        "operationId": "JobFeedbackController_getFeedbackConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Check if feedback and missed job reporting features are enabled",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/missed-job": {
+      "post": {
+        "operationId": "JobFeedbackController_reportMissedJob",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MissedJobDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report a page where a job was missed by extension detection",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/missed-job/{id}": {
+      "get": {
+        "description": "Authorized via x-switch-key header matching SWITCH_API_KEY or an authenticated admin JWT.",
+        "operationId": "JobFeedbackController_getMissedJobReport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-switch-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Fetch missed job report details for Switch agent or admin",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/feedback": {
+      "post": {
+        "operationId": "JobFeedbackController_submitJobFeedback",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobFeedbackDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Submit candidate feedback and page markdown for an evaluated job",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
     "/jobs/lookup": {
       "get": {
         "description": "Performs deterministic lookup using platform ID, clean URL, or company/title metadata.",
@@ -1809,259 +2062,6 @@
         ]
       }
     },
-    "/jobs/feedback-config": {
-      "get": {
-        "operationId": "JobsController_getFeedbackConfig",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Check if feedback and missed job reporting features are enabled",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/jobs/missed-job": {
-      "post": {
-        "operationId": "JobsController_reportMissedJob",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MissedJobDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Report a page where a job was missed by extension detection",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/jobs/missed-job/{id}": {
-      "get": {
-        "description": "Authorized via x-switch-key header matching SWITCH_API_KEY or an authenticated admin JWT.",
-        "operationId": "JobsController_getMissedJobReport",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-switch-key",
-            "required": true,
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Fetch missed job report details for Switch agent or admin",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/jobs/feedback": {
-      "post": {
-        "operationId": "JobsController_submitJobFeedback",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JobFeedbackDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Submit candidate feedback and page markdown for an evaluated job",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/jobs/applications": {
-      "get": {
-        "description": "Retrieves job applications tracked by the authenticated user with optional status filter.",
-        "operationId": "JobsController_getApplications",
-        "parameters": [
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "VIEWED",
-                "SAVED",
-                "APPLIED",
-                "INTERVIEWING",
-                "OFFERED",
-                "REJECTED"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "List tracked job applications",
-        "tags": [
-          "Jobs"
-        ]
-      },
-      "post": {
-        "description": "Saves or updates application status for a specific job.",
-        "operationId": "JobsController_trackApplication",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TrackApplicationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Track a job application",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/jobs/applications/{id}": {
-      "patch": {
-        "description": "Updates application tracking metadata such as status, notes, or appliedAt date.",
-        "operationId": "JobsController_updateApplication",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateApplicationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Update tracked application status or notes",
-        "tags": [
-          "Jobs"
-        ]
-      },
-      "delete": {
-        "description": "Deletes a job application record from candidate tracker.",
-        "operationId": "JobsController_deleteApplication",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Remove tracked application",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
     "/jobs/{id}/tailor-pitch": {
       "post": {
         "description": "Synthesizes a 2-paragraph bespoke application pitch grounded in candidate verified CV and experience notes using LlmHarness.",
@@ -2200,7 +2200,7 @@
     },
     "/documents/upload": {
       "post": {
-        "description": "Uploads a resume/cover-letter file (.pdf, .txt, .md, .docx), stores it via Google Drive or Local storage, and extracts plain text for ranking.",
+        "description": "Uploads a resume/cover-letter file (.pdf, .txt, .md), stores it via Google Drive or Local storage, and extracts plain text for ranking.",
         "operationId": "DocumentsController_uploadFile",
         "parameters": [],
         "requestBody": {
@@ -6578,6 +6578,115 @@
           "processed"
         ]
       },
+      "TrackApplicationDto": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "Job UUID"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "VIEWED",
+              "SAVED",
+              "APPLIED",
+              "INTERVIEWING",
+              "OFFERED",
+              "REJECTED"
+            ],
+            "default": "SAVED"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional personal application notes"
+          },
+          "appliedAt": {
+            "type": "object",
+            "description": "ISO date string when applied"
+          }
+        },
+        "required": [
+          "jobId"
+        ]
+      },
+      "UpdateApplicationDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "VIEWED",
+              "SAVED",
+              "APPLIED",
+              "INTERVIEWING",
+              "OFFERED",
+              "REJECTED"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "description": "Personal application notes"
+          },
+          "appliedAt": {
+            "type": "object",
+            "description": "ISO date string when applied"
+          }
+        }
+      },
+      "MissedJobDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://careers.company.com/job/123"
+          },
+          "title": {
+            "type": "string",
+            "example": "Staff Backend Engineer"
+          },
+          "message": {
+            "type": "string",
+            "example": "Apply button is in an iframe"
+          },
+          "domSnapshot": {
+            "type": "object",
+            "example": "<html><body>...</body></html>"
+          },
+          "metadata": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "JobFeedbackDto": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "feedback": {
+            "type": "string",
+            "example": "I have 5 years in Rust, but score was 40% skipping this role."
+          },
+          "pageMarkdown": {
+            "type": "string",
+            "example": "# Senior Software Engineer\n\nJob description..."
+          },
+          "domSnapshot": {
+            "type": "object",
+            "example": "<html><body>...</body></html>"
+          }
+        },
+        "required": [
+          "jobId",
+          "feedback",
+          "pageMarkdown"
+        ]
+      },
       "ExtensionIngestDto": {
         "type": "object",
         "properties": {
@@ -6652,115 +6761,6 @@
           "title",
           "company"
         ]
-      },
-      "MissedJobDto": {
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string",
-            "example": "https://careers.company.com/job/123"
-          },
-          "title": {
-            "type": "string",
-            "example": "Staff Backend Engineer"
-          },
-          "message": {
-            "type": "string",
-            "example": "Apply button is in an iframe"
-          },
-          "domSnapshot": {
-            "type": "object",
-            "example": "<html><body>...</body></html>"
-          },
-          "metadata": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "url"
-        ]
-      },
-      "JobFeedbackDto": {
-        "type": "object",
-        "properties": {
-          "jobId": {
-            "type": "string",
-            "example": "550e8400-e29b-41d4-a716-446655440000"
-          },
-          "feedback": {
-            "type": "string",
-            "example": "I have 5 years in Rust, but score was 40% skipping this role."
-          },
-          "pageMarkdown": {
-            "type": "string",
-            "example": "# Senior Software Engineer\n\nJob description..."
-          },
-          "domSnapshot": {
-            "type": "object",
-            "example": "<html><body>...</body></html>"
-          }
-        },
-        "required": [
-          "jobId",
-          "feedback",
-          "pageMarkdown"
-        ]
-      },
-      "TrackApplicationDto": {
-        "type": "object",
-        "properties": {
-          "jobId": {
-            "type": "string",
-            "description": "Job UUID"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "VIEWED",
-              "SAVED",
-              "APPLIED",
-              "INTERVIEWING",
-              "OFFERED",
-              "REJECTED"
-            ],
-            "default": "SAVED"
-          },
-          "notes": {
-            "type": "string",
-            "description": "Optional personal application notes"
-          },
-          "appliedAt": {
-            "type": "object",
-            "description": "ISO date string when applied"
-          }
-        },
-        "required": [
-          "jobId"
-        ]
-      },
-      "UpdateApplicationDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "VIEWED",
-              "SAVED",
-              "APPLIED",
-              "INTERVIEWING",
-              "OFFERED",
-              "REJECTED"
-            ]
-          },
-          "notes": {
-            "type": "string",
-            "description": "Personal application notes"
-          },
-          "appliedAt": {
-            "type": "object",
-            "description": "ISO date string when applied"
-          }
-        }
       },
       "DocumentResponseDto": {
         "type": "object",
@@ -6901,7 +6901,7 @@
           "fileBase64": {
             "type": "string",
             "example": "JVBERi0xLjQKJcTl8uXr...",
-            "description": "Base64 encoded binary payload (for PDF/Docx upload)"
+            "description": "Base64 encoded binary payload (for PDF upload)"
           },
           "fileName": {
             "type": "string",
@@ -6945,7 +6945,7 @@
           "file": {
             "type": "string",
             "format": "binary",
-            "description": "Document file (.pdf, .txt, .md, .docx)"
+            "description": "Document file (.pdf, .txt, .md)"
           },
           "title": {
             "type": "string",

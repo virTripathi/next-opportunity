@@ -1,0 +1,144 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { JobApplicationsController } from './job-applications.controller';
+import { PrismaService } from '../storage/prisma.service';
+
+describe('JobApplicationsController', () => {
+  let controller: JobApplicationsController;
+  let prisma: any;
+
+  beforeEach(async () => {
+    prisma = {
+      job: {
+        findUnique: jest.fn(),
+      },
+      jobApplication: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        upsert: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [JobApplicationsController],
+      providers: [{ provide: PrismaService, useValue: prisma }],
+    }).compile();
+
+    controller = module.get<JobApplicationsController>(JobApplicationsController);
+  });
+
+  it('should list tracked applications for user', async () => {
+    const mockApps = [
+      { id: 'app-1', userId: 'user-abc', jobId: 'job-1', status: 'SAVED', job: {} },
+    ];
+    prisma.jobApplication.findMany.mockResolvedValue(mockApps);
+
+    const res = await controller.getApplications('user-abc', 'SAVED');
+
+    expect(res).toEqual(mockApps);
+    expect(prisma.jobApplication.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-abc', status: 'SAVED' },
+      include: { job: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+  });
+
+  it('should track application and upsert record', async () => {
+    prisma.job.findUnique.mockResolvedValue({ id: 'job-1', title: 'Engineer' });
+    prisma.jobApplication.upsert.mockResolvedValue({
+      id: 'app-1',
+      userId: 'user-abc',
+      jobId: 'job-1',
+      status: 'APPLIED',
+    });
+
+    const res = await controller.trackApplication('user-abc', {
+      jobId: 'job-1',
+      status: 'APPLIED',
+      notes: 'Applied on website',
+    });
+
+    expect(res.status).toBe('APPLIED');
+    expect(prisma.jobApplication.upsert).toHaveBeenCalled();
+  });
+
+  it('supports VIEWED status without downgrading existing APPLIED applications', async () => {
+    prisma.job.findUnique.mockResolvedValue({ id: 'job-1', title: 'Engineer' });
+    const appliedApp = {
+      id: 'app-1',
+      userId: 'user-abc',
+      jobId: 'job-1',
+      status: 'APPLIED',
+      appliedAt: new Date('2026-12-01T10:00:00Z'),
+      job: { id: 'job-1', title: 'Engineer' },
+    };
+    prisma.jobApplication.findUnique.mockResolvedValue(appliedApp);
+
+    const res = await controller.trackApplication('user-abc', {
+      jobId: 'job-1',
+      status: 'VIEWED' as any,
+    });
+
+    expect(res.status).toBe('APPLIED');
+    expect(prisma.jobApplication.upsert).not.toHaveBeenCalled();
+  });
+
+  it('blocks trackApplication when job belongs to a different ownerUserId', async () => {
+    prisma.job.findUnique.mockResolvedValue({
+      id: 'job-private',
+      ownerUserId: 'victim-user',
+    });
+
+    await expect(
+      controller.trackApplication('attacker-user', {
+        jobId: 'job-private',
+        status: 'SAVED',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('throws NotFoundException when updating missing or unowned application', async () => {
+    prisma.jobApplication.findUnique.mockResolvedValue(null);
+
+    await expect(
+      controller.updateApplication('user-abc', 'missing-app', { status: 'INTERVIEWING' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('should update tracked application status and notes', async () => {
+    prisma.jobApplication.findUnique.mockResolvedValue({
+      id: 'app-1',
+      userId: 'user-abc',
+      jobId: 'job-1',
+      status: 'SAVED',
+    });
+    prisma.jobApplication.update.mockResolvedValue({
+      id: 'app-1',
+      userId: 'user-abc',
+      jobId: 'job-1',
+      status: 'INTERVIEWING',
+    });
+
+    const res = await controller.updateApplication('user-abc', 'app-1', {
+      status: 'INTERVIEWING',
+      notes: 'Screen call scheduled',
+    });
+
+    expect(res.status).toBe('INTERVIEWING');
+  });
+
+  it('should delete tracked application', async () => {
+    prisma.jobApplication.findUnique.mockResolvedValue({
+      id: 'app-1',
+      userId: 'user-abc',
+    });
+    prisma.jobApplication.delete.mockResolvedValue({ id: 'app-1' });
+
+    const res = await controller.deleteApplication('user-abc', 'app-1');
+
+    expect(res.success).toBe(true);
+    expect(prisma.jobApplication.delete).toHaveBeenCalledWith({ where: { id: 'app-1' } });
+  });
+});

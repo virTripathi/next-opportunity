@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { SearchService } from './search.service';
 import { SearchController } from './search.controller';
 import { JobsController } from '../jobs/jobs.controller';
+import { JobApplicationsController } from '../jobs/job-applications.controller';
+import { JobFeedbackController } from '../jobs/job-feedback.controller';
 import { JobSourcesModule } from '../job-sources/job-sources.module';
 import { JobsModule } from '../jobs/jobs.module';
 import { PreferencesModule } from '../preferences/preferences.module';
@@ -19,7 +21,7 @@ import { DocumentsModule } from '../documents/documents.module';
     DocumentsModule,
   ],
   providers: [SearchService],
-  controllers: [SearchController, JobsController],
+  controllers: [SearchController, JobApplicationsController, JobFeedbackController, JobsController],
   exports: [SearchService],
 })
 export class SearchModule {}

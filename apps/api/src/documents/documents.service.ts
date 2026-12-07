@@ -1,10 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
-  HttpException,
   Inject,
   Injectable,
-  InternalServerErrorException,
   Logger,
   NotFoundException,
   Optional,
@@ -12,24 +10,12 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
-import { StorageFileDescriptor } from './contracts/storage-provider.interface';
 import {
-  GoogleDriveStorageProvider,
-  GoogleDriveCredentials,
-} from './storage/google-drive.storage-provider';
-import { EncryptionUtil } from '../common/crypto/encryption';
-import {
-  buildEncryptedOAuthState,
   GoogleOAuthPurpose,
   OAUTH_NONCE_STORE,
   OAuthNonceStore,
-  parseEncryptedOAuthState,
 } from '../common/crypto/oauth-state.util';
 import { AppConfig } from '../config/configuration';
-import { HttpClientError } from '../common/http/http-client.service';
-import { formatGoogleUpstreamError } from '../common/http/google-error.util';
-import { extractSalaryFromText, inferWorkMode, stripHtml } from '../common/text-utils';
-import { isSkillEvidencedInText } from '../ranking/funnel/job-skill-extractor';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
@@ -44,10 +30,14 @@ import {
   SaveStorageAccountDto,
   UploadDocumentDto,
 } from './dto/documents.dto';
+import { DriveAccountService } from './drive-account.service';
+import { DocumentWorkspaceService } from './document-workspace.service';
 
 @Injectable()
 export class DocumentsService {
   private readonly logger = new Logger(DocumentsService.name);
+  private readonly driveAccounts: DriveAccountService;
+  private readonly workspaces: DocumentWorkspaceService;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -57,11 +47,15 @@ export class DocumentsService {
     @Optional() private readonly profileService?: ProfileService,
     @Optional() private readonly preferencesService?: PreferencesService,
     @Optional() private readonly autofillSyncService?: AutofillSyncService,
-    @Optional() @Inject(OAUTH_NONCE_STORE) private readonly nonceStore?: OAuthNonceStore,
-  ) {}
-
-  private get encryptionKey(): string {
-    return this.configService.get('ENCRYPTION_KEY', { infer: true });
+    @Optional() @Inject(OAUTH_NONCE_STORE) nonceStore?: OAuthNonceStore,
+    @Optional() driveAccountService?: DriveAccountService,
+    @Optional() workspaceService?: DocumentWorkspaceService,
+  ) {
+    this.driveAccounts =
+      driveAccountService ??
+      new DriveAccountService(prisma, storageRegistry, configService, nonceStore);
+    this.workspaces =
+      workspaceService ?? new DocumentWorkspaceService(prisma, storageRegistry, this.driveAccounts);
   }
 
   // ---------------------------------------------------------------------------
@@ -88,22 +82,6 @@ export class DocumentsService {
     return doc;
   }
 
-  private async ensureUserProfile(userId: string) {
-    const existing = await this.prisma.userProfile.findUnique({ where: { id: userId } });
-    if (!existing) {
-      await this.prisma.userProfile.create({
-        data: {
-          id: userId,
-          name: 'Candidate',
-          headline: 'Software Engineer',
-          targetWorkTypes: JSON.stringify(['full_time', 'b2b']),
-          targetWorkModes: JSON.stringify(['remote']),
-          targetSeniority: JSON.stringify(['senior']),
-        },
-      });
-    }
-  }
-
   /**
    * Uploads a document via the active storage provider (Google Drive or Local)
    * and saves the document record with pre-extracted text.
@@ -113,7 +91,7 @@ export class DocumentsService {
     input: UploadDocumentDto,
     file: { name: string; buffer: Buffer; mimeType: string },
   ) {
-    await this.ensureUserProfile(userId);
+    await this.driveAccounts.ensureUserProfile(userId);
     assertSupportedDocumentFormat({
       fileName: file.name,
       mimeType: file.mimeType,
@@ -126,7 +104,7 @@ export class DocumentsService {
 
     const provider = this.storageRegistry.get(providerName);
     const creds = await this.getDecryptedCredentials(userId, providerName);
-    this.assertProviderConnected(providerName, creds);
+    this.driveAccounts.assertProviderConnected(providerName, creds);
 
     // 1. Upload to storage
     const descriptor = await provider.upload(
@@ -192,7 +170,7 @@ export class DocumentsService {
     }
     const provider = this.storageRegistry.get(doc.storageProvider);
     const creds = await this.getDecryptedCredentials(userId, doc.storageProvider);
-    this.assertProviderConnected(doc.storageProvider, creds);
+    this.driveAccounts.assertProviderConnected(doc.storageProvider, creds);
     const buffer = await provider.download(doc.storageKey, creds);
     return {
       buffer,
@@ -288,13 +266,13 @@ export class DocumentsService {
    * Links an existing document from the user's Google Drive (e.g. chosen via Google Drive Picker).
    */
   async linkDriveDocument(userId: string, input: LinkDriveDocumentDto) {
-    await this.ensureUserProfile(userId);
+    await this.driveAccounts.ensureUserProfile(userId);
     const provider = this.storageRegistry.get('google_drive');
     const creds = await this.getDecryptedCredentials(userId, 'google_drive');
 
     let extractedText = input.extractedText ?? '';
     if (!extractedText) {
-      this.assertProviderConnected('google_drive', creds);
+      this.driveAccounts.assertProviderConnected('google_drive', creds);
       try {
         extractedText = await provider.extractText(input.driveFileId, input.driveMimeType, creds);
       } catch (err) {
@@ -340,7 +318,7 @@ export class DocumentsService {
     const doc = await this.getDocumentById(id);
     const provider = this.storageRegistry.get(doc.storageProvider);
     const creds = await this.getDecryptedCredentials(doc.userId, doc.storageProvider);
-    this.assertProviderConnected(doc.storageProvider, creds);
+    this.driveAccounts.assertProviderConnected(doc.storageProvider, creds);
 
     const latestText = await provider.extractText(doc.storageKey, doc.mimeType, creds);
 
@@ -393,182 +371,36 @@ export class DocumentsService {
     returnUrl?: string,
     redirectUri?: string,
   ): Promise<string> {
-    const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
-    const state =
-      userId || returnUrl
-        ? buildEncryptedOAuthState(
-            { userId, returnUrl, purpose: 'google_drive' },
-            this.encryptionKey,
-          )
-        : undefined;
-    return googleProvider.getAuthorizationUrl(redirectUri, state);
+    return this.driveAccounts.getGoogleAuthUrl(userId, returnUrl, redirectUri);
   }
 
   decryptOAuthState(
     state: string,
   ): { userId?: string; returnUrl?: string; purpose?: GoogleOAuthPurpose } | null {
-    const parsed = parseEncryptedOAuthState(state, this.encryptionKey, this.nonceStore);
-    if (!parsed) {
-      this.logger.warn('Failed to decrypt or verify OAuth state');
-      return null;
-    }
-    return parsed;
+    return this.driveAccounts.decryptOAuthState(state);
   }
 
   async handleGoogleOAuthCallback(userId: string, code: string, redirectUri?: string) {
-    const googleProvider = this.storageRegistry.get('google_drive') as GoogleDriveStorageProvider;
-    const authResult = await googleProvider.exchangeAuthCode(code, redirectUri);
-
-    await this.ensureUserProfile(userId);
-
-    const account = await this.saveStorageAccount(userId, {
-      provider: 'google_drive',
-      accountIdentifier: authResult.email,
-      isDefault: true,
-      credentials: {
-        accessToken: authResult.accessToken,
-        refreshToken: authResult.refreshToken,
-        tokenExpiry: authResult.tokenExpiry,
-        appFolderId: authResult.appFolderId,
-      },
-    });
-
-    return {
-      status: 'success',
-      message: `Google Drive account "${authResult.email}" successfully connected! App folder "NextOpportunity" initialized.`,
-      account,
-    };
+    return this.driveAccounts.handleGoogleOAuthCallback(userId, code, redirectUri);
   }
 
-  // ---------------------------------------------------------------------------
-  // Storage Accounts & Credentials
-  // ---------------------------------------------------------------------------
-
   async saveStorageAccount(userId: string, input: SaveStorageAccountDto) {
-    await this.ensureUserProfile(userId);
-
-    const encrypted = EncryptionUtil.encrypt(JSON.stringify(input.credentials), this.encryptionKey);
-
-    if (input.isDefault) {
-      await this.prisma.userStorageAccount.updateMany({
-        where: { userId, provider: input.provider },
-        data: { isDefault: false },
-      });
-    }
-
-    return this.prisma.userStorageAccount.upsert({
-      where: {
-        userId_provider_accountIdentifier: {
-          userId,
-          provider: input.provider,
-          accountIdentifier: input.accountIdentifier,
-        },
-      },
-      create: {
-        userId,
-        provider: input.provider,
-        accountIdentifier: input.accountIdentifier,
-        isDefault: input.isDefault,
-        credentialsEncrypted: encrypted,
-      },
-      update: {
-        isDefault: input.isDefault,
-        credentialsEncrypted: encrypted,
-      },
-      select: {
-        id: true,
-        userId: true,
-        provider: true,
-        accountIdentifier: true,
-        isDefault: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    return this.driveAccounts.saveStorageAccount(userId, input);
   }
 
   async listStorageAccounts(userId: string) {
-    return this.prisma.userStorageAccount.findMany({
-      where: { userId },
-      select: {
-        id: true,
-        userId: true,
-        provider: true,
-        accountIdentifier: true,
-        isDefault: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
-  }
-
-  private assertProviderConnected(providerName: string, creds?: Record<string, unknown>): void {
-    if (providerName === 'google_drive' && !creds) {
-      throw new BadRequestException(
-        'Google Drive is not connected. Connect Google Drive in Profile -> Connections or use local storage.',
-      );
-    }
+    return this.driveAccounts.listStorageAccounts(userId);
   }
 
   async getDecryptedCredentials(
     userId: string,
     provider: string,
   ): Promise<Record<string, unknown> | undefined> {
-    const account = await this.prisma.userStorageAccount.findFirst({
-      where: { userId, provider, isDefault: true },
-    });
-
-    if (!account) {
-      return undefined;
-    }
-
-    try {
-      const decrypted = EncryptionUtil.decrypt(account.credentialsEncrypted, this.encryptionKey);
-      const parsed = JSON.parse(decrypted) as Record<string, unknown>;
-      return {
-        ...parsed,
-        _accountId: account.id,
-        _userId: account.userId,
-      };
-    } catch (err) {
-      this.logger.error(`Failed to decrypt credentials for provider ${provider}: ${err}`);
-      return undefined;
-    }
+    return this.driveAccounts.getDecryptedCredentials(userId, provider);
   }
 
   async disconnectStorageAccount(userId: string, provider: string) {
-    const account = await this.prisma.userStorageAccount.findFirst({
-      where: { userId, provider },
-    });
-    if (!account) {
-      throw new NotFoundException(`No connected storage account found for provider "${provider}"`);
-    }
-
-    if (provider === 'google_drive') {
-      try {
-        const creds = await this.getDecryptedCredentials(userId, provider);
-        const token =
-          (creds as GoogleDriveCredentials | undefined)?.refreshToken ||
-          (creds as GoogleDriveCredentials | undefined)?.accessToken;
-        if (token) {
-          const googleProvider = this.storageRegistry.get(
-            'google_drive',
-          ) as GoogleDriveStorageProvider;
-          await googleProvider.revokeToken(token);
-        }
-      } catch (err) {
-        this.logger.warn(`Could not revoke credentials for provider ${provider}: ${err}`);
-      }
-    }
-
-    await this.prisma.userStorageAccount.deleteMany({
-      where: { userId, provider },
-    });
-
-    return {
-      status: 'success',
-      message: `Storage account "${provider}" successfully disconnected and revoked.`,
-    };
+    return this.driveAccounts.disconnectStorageAccount(userId, provider);
   }
 
   // ---------------------------------------------------------------------------
@@ -856,391 +688,15 @@ export class DocumentsService {
    * (Google Drive for Community Edition, or Local fallback) containing markdown dossiers for a job.
    */
   async createJobApplicationWorkspace(userId: string, jobId: string) {
-    const job = await this.prisma.job.findUnique({ where: { id: jobId } });
-    if (!job) {
-      throw new NotFoundException(`Job with ID ${jobId} not found`);
-    }
-    if (job.ownerUserId && job.ownerUserId !== userId) {
-      throw new ForbiddenException('Access denied: job belongs to another user');
-    }
-
-    const jobScore = await this.prisma.jobScore.findFirst({
-      where: { jobId, userId },
-    });
-
-    const cleanDescription = stripHtml(job.description);
-    const resolvedWorkMode =
-      job.workMode ||
-      inferWorkMode(job.title, job.location, undefined, cleanDescription) ||
-      'Not specified';
-    const resolvedSalary =
-      job.rawSalary || extractSalaryFromText(cleanDescription) || 'Not specified';
-    const jdText = `${job.title}\n${cleanDescription}`;
-
-    const safeCompany = job.company.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const safeTitle = job.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
-    const folderName = `${safeCompany} - ${safeTitle}`;
-
-    // 1. Prepare job_overview.md
-    const overviewContent = `# ${job.title} — ${job.company}
-
-- **Company:** ${job.company}
-- **Role:** ${job.title}
-- **Location:** ${job.location || 'Not specified'}
-- **Work Mode:** ${resolvedWorkMode}
-- **Compensation:** ${resolvedSalary}
-- **Employment Type:** ${job.employmentType || 'Not specified'}
-- **Canonical URL:** ${job.canonicalUrl}
-- **Saved At:** ${new Date().toISOString()}
-
-## Job Description
-${cleanDescription || 'No description provided.'}
-`;
-
-    // 2. Prepare tailored_pitch.md
-    const scorePct = jobScore ? Math.round(jobScore.score * 100) : null;
-    const groundedMatched = this.parseGroundedSkillList(jobScore?.matchedSkills, jdText);
-    const matchedLower = new Set(groundedMatched.map((s) => s.toLowerCase()));
-    const groundedMissing = this.parseGroundedSkillList(
-      jobScore?.missingSkills,
-      jdText,
-      matchedLower,
-    );
-
-    const strengthsList =
-      groundedMatched.length > 0
-        ? groundedMatched.map((s) => `- ${s}`).join('\n')
-        : '- No explicit technical skill overlap identified in the posting';
-    const gapsList =
-      groundedMissing.length > 0
-        ? groundedMissing.map((g) => `- ${g}`).join('\n')
-        : '- None identified from posting requirements';
-    const strategySection = jobScore?.reportMarkdown?.trim()
-      ? `\n## Strategy & Evaluation Report\n${jobScore.reportMarkdown.trim()}\n`
-      : '';
-
-    const pitchContent = `# Application Strategy & AI Match Analysis: ${job.title}
-
-- **Match Score:** ${scorePct !== null ? `${scorePct}%` : 'Pending ranking'}
-- **Verdict:** ${jobScore?.verdict || 'Pending evaluation'}
-- **Analyzed At:** ${new Date().toISOString()}
-
-## Match Rationale & Summary
-${jobScore?.explanation || 'Evaluation pending or based on initial candidate profile match.'}
-
-## Aligned Technical Skills
-${strengthsList}
-
-## Missing Requirements & Gaps
-${gapsList}
-${strategySection}`;
-
-    // 3. Require connected Google Drive account (no silent local fallback)
-    const googleAccount = await this.prisma.userStorageAccount.findFirst({
-      where: { userId, provider: 'google_drive' },
-      orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
-    });
-
-    if (!googleAccount) {
-      throw new BadRequestException(
-        'Google Drive is not connected. Connect Google Drive in Profile > Connections to create a Drive workspace.',
-      );
-    }
-
-    const provider = this.storageRegistry.get('google_drive');
-    const rawCreds = (await this.getDecryptedCredentials(userId, 'google_drive')) ?? undefined;
-    const creds = rawCreds as GoogleDriveCredentials | undefined;
-
-    if (!(provider instanceof GoogleDriveStorageProvider) || !creds?.accessToken) {
-      throw new BadRequestException(
-        'Google Drive credentials are missing or invalid. Reconnect Google Drive in Profile > Connections.',
-      );
-    }
-
-    try {
-      const validToken = await provider.getValidAccessToken(creds);
-      const rootFolderId = await provider.getOrCreateAppFolder(validToken, 'NextOpportunity');
-      const appsFolderId = await provider.getOrCreateAppFolder(
-        validToken,
-        'Applications',
-        rootFolderId,
-      );
-      const parentFolderId = await provider.getOrCreateAppFolder(
-        validToken,
-        folderName,
-        appsFolderId,
-      );
-      creds.appFolderId = parentFolderId;
-
-      const overviewDesc = await provider.upload(
-        {
-          name: 'job_overview.md',
-          buffer: Buffer.from(overviewContent, 'utf-8'),
-          mimeType: 'text/markdown',
-        },
-        creds,
-      );
-
-      const pitchDesc = await provider.upload(
-        {
-          name: 'tailored_pitch.md',
-          buffer: Buffer.from(pitchContent, 'utf-8'),
-          mimeType: 'text/markdown',
-        },
-        creds,
-      );
-
-      const folderUrl = `https://drive.google.com/drive/folders/${parentFolderId}`;
-
-      try {
-        const existingDocs = await this.prisma.userDocument.findMany({
-          where: { userId, type: 'workspace_dossier' },
-        });
-        const matchedDoc = existingDocs.find((d) => {
-          try {
-            const meta = JSON.parse(d.storageMetadata || '{}') as { jobId?: string };
-            return meta.jobId === jobId;
-          } catch {
-            return false;
-          }
-        });
-        const metaPayload = JSON.stringify({
-          jobId,
-          folderId: parentFolderId,
-          folderUrl,
-          files: [
-            { name: 'job_overview.md', url: overviewDesc.webViewUrl },
-            { name: 'tailored_pitch.md', url: pitchDesc.webViewUrl },
-          ],
-        });
-        if (matchedDoc) {
-          await this.prisma.userDocument.update({
-            where: { id: matchedDoc.id },
-            data: {
-              storageKey: parentFolderId,
-              storageLocation: parentFolderId,
-              webViewUrl: folderUrl,
-              storageMetadata: metaPayload,
-              lastSyncedAt: new Date(),
-            },
-          });
-        } else {
-          await this.prisma.userDocument.create({
-            data: {
-              userId,
-              type: 'workspace_dossier',
-              title: folderName,
-              targetRole: job.title,
-              isPrimary: false,
-              storageProvider: 'google_drive',
-              storageKey: parentFolderId,
-              storageLocation: parentFolderId,
-              fileName: `${folderName}.md`,
-              mimeType: 'text/markdown',
-              webViewUrl: folderUrl,
-              storageMetadata: metaPayload,
-            },
-          });
-        }
-      } catch (regErr) {
-        this.logger.warn(`Could not persist workspace dossier index: ${regErr}`);
-      }
-
-      return {
-        status: 'created',
-        storageProvider: 'google_drive',
-        folderName,
-        webViewUrl: folderUrl,
-        files: [
-          { name: 'job_overview.md', url: overviewDesc.webViewUrl },
-          { name: 'tailored_pitch.md', url: pitchDesc.webViewUrl },
-        ],
-        message: `Application dossier created in Google Drive under NextOpportunity/Applications/${folderName}`,
-      };
-    } catch (err: unknown) {
-      if (err instanceof HttpException) {
-        throw err;
-      }
-      const msg = formatGoogleUpstreamError(err, 'Google Drive');
-      this.logger.error(`Google Drive workspace creation failed for user ${userId}: ${msg}`);
-      if (err instanceof HttpClientError && err.status === 401) {
-        throw new BadRequestException(msg);
-      }
-      throw new InternalServerErrorException(msg);
-    }
+    return this.workspaces.createJobApplicationWorkspace(userId, jobId);
   }
 
-  /**
-   * Saves an AI-generated career strategy report markdown to the user's storage provider
-   * (Google Drive if connected, or Local fallback) and registers it as a UserDocument.
-   */
   async saveCareerStrategyReport(
     userId: string,
     job: { id: string; title: string; company: string },
     filename: string,
     markdownContent: string,
   ): Promise<{ storageProvider: string; storageKey: string; webViewUrl?: string }> {
-    const safeCompany = job.company.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const safeTitle = job.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
-    const folderName = `${safeCompany} - ${safeTitle}`;
-    const safeFilename = filename.endsWith('.md') ? filename : `${filename}.md`;
-
-    // 1. Resolve storage provider
-    const googleAccount = await this.prisma.userStorageAccount.findFirst({
-      where: { userId, provider: 'google_drive' },
-    });
-
-    const providerName = googleAccount ? 'google_drive' : 'local';
-    const provider = this.storageRegistry.get(providerName);
-    const rawCreds = await this.getDecryptedCredentials(userId, providerName);
-    const creds = rawCreds as GoogleDriveCredentials | undefined;
-
-    let descriptor: StorageFileDescriptor;
-    const buffer = Buffer.from(markdownContent, 'utf-8');
-
-    if (
-      providerName === 'google_drive' &&
-      provider instanceof GoogleDriveStorageProvider &&
-      creds?.accessToken
-    ) {
-      try {
-        const validToken = await provider.getValidAccessToken(creds);
-        const rootFolderId = await provider.getOrCreateAppFolder(validToken, 'NextOpportunity');
-        const appsFolderId = await provider.getOrCreateAppFolder(
-          validToken,
-          'Applications',
-          rootFolderId,
-        );
-        const parentFolderId = await provider.getOrCreateAppFolder(
-          validToken,
-          folderName,
-          appsFolderId,
-        );
-        creds.appFolderId = parentFolderId;
-
-        descriptor = await provider.upload(
-          {
-            name: safeFilename,
-            buffer,
-            mimeType: 'text/markdown',
-          },
-          creds,
-        );
-      } catch (driveErr) {
-        this.logger.warn(
-          `Google Drive upload failed for user ${userId} (${driveErr instanceof Error ? driveErr.message : String(driveErr)}). Falling back to local storage.`,
-        );
-        const localProvider = this.storageRegistry.get('local');
-        descriptor = await localProvider.upload(
-          {
-            name: safeFilename,
-            buffer,
-            mimeType: 'text/markdown',
-          },
-          undefined,
-        );
-      }
-    } else {
-      descriptor = await provider.upload(
-        {
-          name: safeFilename,
-          buffer,
-          mimeType: 'text/markdown',
-        },
-        creds,
-      );
-    }
-
-    // Register or update in UserDocument for candidate document tracking
-    try {
-      const existingDoc = await this.prisma.userDocument.findFirst({
-        where: {
-          userId,
-          title: safeFilename,
-          type: 'career_strategy',
-        },
-      });
-
-      if (existingDoc) {
-        await this.prisma.userDocument.update({
-          where: { id: existingDoc.id },
-          data: {
-            storageProvider: descriptor.storageProvider,
-            storageKey: descriptor.storageKey,
-            storageLocation: descriptor.storageLocation,
-            fileName: descriptor.fileName,
-            fileSize: descriptor.fileSize,
-            fileHash: descriptor.fileHash,
-            webViewUrl: descriptor.webViewUrl,
-            extractedText: markdownContent,
-            lastSyncedAt: new Date(),
-          },
-        });
-      } else {
-        await this.prisma.userDocument.create({
-          data: {
-            userId,
-            type: 'career_strategy',
-            title: safeFilename,
-            targetRole: job.title,
-            isPrimary: false,
-            storageProvider: descriptor.storageProvider,
-            storageKey: descriptor.storageKey,
-            storageLocation: descriptor.storageLocation,
-            fileName: descriptor.fileName,
-            mimeType: 'text/markdown',
-            fileSize: descriptor.fileSize,
-            fileHash: descriptor.fileHash,
-            webViewUrl: descriptor.webViewUrl,
-            extractedText: markdownContent,
-          },
-        });
-      }
-    } catch (docErr) {
-      this.logger.warn(`Could not register UserDocument for strategy report: ${docErr}`);
-    }
-
-    return {
-      storageProvider: descriptor.storageProvider,
-      storageKey: descriptor.storageKey,
-      webViewUrl: descriptor.webViewUrl,
-    };
-  }
-
-  private parseGroundedSkillList(
-    raw: string | null | undefined,
-    jdText: string,
-    excludeLower?: Set<string>,
-  ): string[] {
-    if (!raw) return [];
-
-    let items: string[] = [];
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        items = parsed.map((v) => String(v).trim()).filter(Boolean);
-      }
-    } catch {
-      items = raw
-        .split(/[\n,]/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
-
-    const seen = new Set<string>();
-    const hasJdText = jdText.trim().length > 0;
-    const result: string[] = [];
-    for (const item of items) {
-      const lower = item.toLowerCase();
-      if (seen.has(lower) || excludeLower?.has(lower)) {
-        continue;
-      }
-      if (hasJdText && !isSkillEvidencedInText(jdText, item)) {
-        continue;
-      }
-      seen.add(lower);
-      result.push(item);
-    }
-    return result;
+    return this.workspaces.saveCareerStrategyReport(userId, job, filename, markdownContent);
   }
 }
