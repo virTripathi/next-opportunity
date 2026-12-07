@@ -26,7 +26,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variantStyles: Record<string, React.CSSProperties> = {
       default: {
-        backgroundColor: 'var(--accent-primary, #6366f1)',
+        backgroundColor: 'var(--accent-button-bg, #4f46e5)',
         color: '#ffffff',
         boxShadow: 'var(--shadow-card, 0 1px 2px rgba(15, 23, 42, 0.08))',
       },
@@ -50,7 +50,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         borderColor: 'rgba(239, 68, 68, 0.25)',
       },
       success: {
-        backgroundColor: '#10b981',
+        backgroundColor: '#047857',
         color: '#ffffff',
         boxShadow: 'var(--shadow-card, 0 1px 2px rgba(15, 23, 42, 0.08))',
       },

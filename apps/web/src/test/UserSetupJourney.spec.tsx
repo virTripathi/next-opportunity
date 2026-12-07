@@ -32,6 +32,11 @@ describe('UserSetupJourney Component (Minimal Onboarding)', () => {
     const onSkip = vi.fn();
     render(<UserSetupJourney user={mockUser} onComplete={vi.fn()} onSkip={onSkip} />);
 
+    expect(screen.getByRole('main')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Upload resume file/i })).toHaveAttribute(
+      'tabIndex',
+      '0',
+    );
     expect(screen.getByText(/Drop your resume here or browse/i)).toBeInTheDocument();
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     expect(fileInput.getAttribute('accept')).toBe('.pdf,.txt,.md');

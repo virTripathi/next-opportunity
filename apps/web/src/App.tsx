@@ -371,7 +371,7 @@ export const MainAppContent: React.FC = () => {
 
   if (isHydratingSession) {
     return (
-      <div
+      <main
         style={{
           minHeight: '100vh',
           display: 'flex',
@@ -382,7 +382,7 @@ export const MainAppContent: React.FC = () => {
         }}
       >
         Restoring session...
-      </div>
+      </main>
     );
   }
 
@@ -438,7 +438,7 @@ export const MainAppContent: React.FC = () => {
 
   if (isCheckingProfile && !userProfile) {
     return (
-      <div
+      <main
         style={{
           minHeight: '100vh',
           display: 'flex',
@@ -462,7 +462,7 @@ export const MainAppContent: React.FC = () => {
         <span style={{ fontSize: '0.88rem', color: 'var(--text-dim)', fontWeight: 500 }}>
           Loading profile...
         </span>
-      </div>
+      </main>
     );
   }
 

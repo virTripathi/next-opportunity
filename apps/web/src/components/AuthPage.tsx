@@ -134,7 +134,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   };
 
   return (
-    <div
+    <main
       style={{
         minHeight: '100vh',
         display: 'flex',
@@ -193,7 +193,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             Next Opportunity
           </div>
 
-          <h2
+          <h1
             style={{
               fontSize: '1.5rem',
               fontWeight: 700,
@@ -203,7 +203,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             }}
           >
             {!hasAdmin ? 'Administrator setup' : mode === 'signup' ? 'Create account' : 'Sign in'}
-          </h2>
+          </h1>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-dim, #64748b)', marginTop: 4 }}>
             {!hasAdmin
               ? 'Create the initial administrator account'
@@ -368,7 +368,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                style={{ paddingRight: 38 }}
+                style={{ paddingRight: 44 }}
               />
               <button
                 type="button"
@@ -376,15 +376,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 onClick={() => setShowPassword(!showPassword)}
                 style={{
                   position: 'absolute',
-                  right: 10,
+                  right: 4,
                   top: '50%',
                   transform: 'translateY(-50%)',
+                  width: 36,
+                  height: 36,
+                  borderRadius: 6,
                   background: 'transparent',
                   border: 'none',
                   color: 'var(--text-dim)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -432,6 +436,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           </a>
         </div>
       </div>
-    </div>
+    </main>
   );
 };

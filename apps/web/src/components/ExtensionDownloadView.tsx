@@ -232,7 +232,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
                   gap: 8,
                   padding: '9px 16px',
                   borderRadius: 8,
-                  backgroundColor: 'var(--accent-primary)',
+                  backgroundColor: 'var(--accent-button-bg, #4f46e5)',
                   color: '#ffffff',
                   fontWeight: 600,
                   fontSize: '0.88rem',

@@ -18,7 +18,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           padding: pill ? '0.6rem 1.1rem' : '0.55rem 0.85rem',
           fontSize: '0.875rem',
           color: 'var(--text-main, #0f172a)',
-          outline: 'none',
           fontFamily: 'inherit',
           transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
           ...style,

@@ -115,9 +115,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       padding: '1px 6px',
                       borderRadius: 9999,
                       backgroundColor: isActive
-                        ? 'var(--accent-primary)'
+                        ? 'var(--accent-button-bg, #4f46e5)'
                         : 'rgba(99, 102, 241, 0.12)',
-                      color: isActive ? '#fff' : 'var(--accent-primary)',
+                      color: isActive ? '#ffffff' : 'var(--accent-primary)',
                       fontWeight: 700,
                     }}
                   >
@@ -148,7 +148,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     width: 22,
                     height: 22,
                     borderRadius: '50%',
-                    backgroundColor: 'var(--accent-primary)',
+                    backgroundColor: 'var(--accent-button-bg, #4f46e5)',
                     color: '#ffffff',
                     display: 'flex',
                     alignItems: 'center',

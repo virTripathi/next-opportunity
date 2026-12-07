@@ -446,7 +446,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                   width: 52,
                   height: 52,
                   borderRadius: 12,
-                  backgroundColor: 'var(--accent-primary)',
+                  backgroundColor: 'var(--accent-button-bg, #4f46e5)',
                   color: '#ffffff',
                   display: 'flex',
                   alignItems: 'center',

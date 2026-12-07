@@ -16,7 +16,8 @@
   --danger-bg: rgba(239, 68, 68, 0.15);
   --info: #38bdf8;
   --info-bg: rgba(56, 189, 248, 0.15);
-  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 * {
@@ -462,12 +463,21 @@ body::-webkit-scrollbar-thumb {
   border-radius: 6px;
   color: var(--text-main);
   font-size: 12px;
-  outline: none;
   transition: border-color 0.2s;
 }
 
 .text-input:focus {
   border-color: var(--primary);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.text-input:focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 2px;
 }
 
 .error-message {
@@ -797,4 +807,14 @@ body::-webkit-scrollbar-thumb {
   gap: 4px;
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

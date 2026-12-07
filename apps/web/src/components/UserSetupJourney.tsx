@@ -142,7 +142,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
   };
 
   return (
-    <div style={{ maxWidth: 680, margin: '0 auto', padding: '32px 20px 80px' }}>
+    <main style={{ maxWidth: 680, margin: '0 auto', padding: '32px 20px 80px' }}>
       {/* Minimal Top Bar */}
       <div
         style={{
@@ -251,7 +251,16 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
           {entryMode === 'upload' ? (
             <div>
               <div
+                role="button"
+                tabIndex={0}
+                aria-label="Upload resume file"
                 onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
                 style={{
                   border: '1.5px dashed var(--border-medium)',
                   borderRadius: 10,
@@ -666,6 +675,6 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };

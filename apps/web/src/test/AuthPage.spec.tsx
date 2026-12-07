@@ -47,7 +47,11 @@ describe('AuthPage edition copy & minimalist layout', () => {
 
     const { container } = render(<AuthPage onSuccess={vi.fn()} />);
 
-    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Sign in/i })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toBeInTheDocument();
+    const toggleBtn = screen.getByRole('button', { name: /Show password/i });
+    expect(parseInt(toggleBtn.style.width || '0', 10)).toBeGreaterThanOrEqual(32);
+    expect(parseInt(toggleBtn.style.height || '0', 10)).toBeGreaterThanOrEqual(32);
     expect(
       screen.queryByText(/Local-first zero-leakage job discovery platform/i),
     ).not.toBeInTheDocument();
