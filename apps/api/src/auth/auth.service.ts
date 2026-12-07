@@ -12,7 +12,14 @@ import * as argon2 from 'argon2';
 import { PrismaService } from '../storage/prisma.service';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AppConfig } from '../config/configuration';
-import { AuthResponse, AuthStatusDto, JwtPayload, LoginDto, RegisterDto } from './dto/auth.dto';
+import {
+  AuthResponse,
+  AuthStatusDto,
+  ExtensionHandoffCodeDto,
+  JwtPayload,
+  LoginDto,
+  RegisterDto,
+} from './dto/auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -280,6 +287,93 @@ export class AuthService {
       where: { tokenHash },
       data: { isRevoked: true },
     });
+  }
+
+  /**
+   * Issues a short-lived (60s), single-use opaque code for Web-to-Extension sign-in handoff.
+   */
+  async createExtensionHandoffCode(userId: string): Promise<ExtensionHandoffCodeDto> {
+    const rawCode = EncryptionUtil.generateSecureToken(32);
+    const codeHash = EncryptionUtil.hashToken(rawCode);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 60 * 1000);
+
+    await this.prisma.extensionHandoffCode.deleteMany({
+      where: {
+        userId,
+        OR: [{ expiresAt: { lte: now } }, { usedAt: { not: null } }],
+      },
+    });
+
+    await this.prisma.extensionHandoffCode.create({
+      data: {
+        userId,
+        codeHash,
+        expiresAt,
+      },
+    });
+
+    return {
+      code: rawCode,
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  /**
+   * Atomically redeems a single-use handoff code and returns a fresh extension token family.
+   */
+  async exchangeExtensionHandoffCode(
+    rawCode: string,
+    meta?: { ip?: string; userAgent?: string },
+  ): Promise<AuthResponse> {
+    const codeHash = EncryptionUtil.hashToken(rawCode.trim());
+    const now = new Date();
+
+    const record = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.extensionHandoffCode.updateMany({
+        where: {
+          codeHash,
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+
+      if (claimed.count !== 1) {
+        throw new UnauthorizedException('Invalid or expired extension handoff code');
+      }
+
+      return tx.extensionHandoffCode.findUnique({
+        where: { codeHash },
+        include: {
+          user: {
+            include: { profile: true },
+          },
+        },
+      });
+    });
+
+    if (!record?.user || record.user.isActive === false) {
+      throw new UnauthorizedException('User account is unavailable or deactivated');
+    }
+
+    const tokens = await this.generateTokenFamily(
+      record.user.id,
+      record.user.email,
+      record.user.role,
+      meta,
+    );
+
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      user: {
+        id: record.user.id,
+        email: record.user.email,
+        role: record.user.role,
+        name: record.user.profile?.name,
+      },
+    };
   }
 
   /**

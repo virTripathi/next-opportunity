@@ -38,8 +38,8 @@ describe('extractFromAshbyhq', () => {
     expect(result?.confidence).toBeGreaterThanOrEqual(0.8);
   });
 
-  it('returns null when URL does not match domain', () => {
+  it('extracts structured JobPosting JSON-LD regardless of domain', () => {
     const result = extractFromAshbyhq(dom.window.document, 'https://different-site.com/jobs/1');
-    // JSON-LD parser checks structured data regardless of URL
+    expect(result).not.toBeNull();
   });
 });

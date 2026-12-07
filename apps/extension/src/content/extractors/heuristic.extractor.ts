@@ -1,4 +1,5 @@
-import { isSafeHttpUrl, type ExtractedJobData } from '@next-opportunity/shared-types';
+import type { ExtractedJobData } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl } from '@next-opportunity/shared-types/url';
 
 const GENERIC_PAGE_TITLES = new Set([
   'home',

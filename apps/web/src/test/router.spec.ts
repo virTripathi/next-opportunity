@@ -25,6 +25,7 @@ describe('Router & Path Resolution', () => {
     expect(getRouteFromPath('/preferences')).toBe('profile');
     expect(getRouteFromPath('/setup')).toBe('setup');
     expect(getRouteFromPath('/onboarding')).toBe('setup');
+    expect(getRouteFromPath('/extension')).toBe('extension');
     expect(getRouteFromPath('/jobs/job-123')).toBe('job-detail');
     expect(getRouteFromPath('/unknown-path')).toBe('radar');
   });
@@ -53,6 +54,7 @@ describe('Router & Path Resolution', () => {
     expect(ROUTE_PATHS.outreach).toBe('/outreach');
     expect(ROUTE_PATHS.profile).toBe('/profile');
     expect(ROUTE_PATHS.setup).toBe('/setup');
+    expect(ROUTE_PATHS.extension).toBe('/extension');
   });
 
   it('updates window.location.pathname on navigateTo', () => {

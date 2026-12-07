@@ -6,6 +6,10 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@next-opportunity/shared-types/url': resolve(
+        __dirname,
+        '../../packages/shared-types/src/url.ts',
+      ),
       '@next-opportunity/shared-types': resolve(
         __dirname,
         '../../packages/shared-types/src/index.ts',
@@ -18,7 +22,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         sidepanel: resolve(__dirname, 'sidepanel.html'),
-        popup: resolve(__dirname, 'popup.html'),
         background: resolve(__dirname, 'src/background/index.ts'),
       },
       output: {

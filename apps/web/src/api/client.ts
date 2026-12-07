@@ -2,6 +2,7 @@ import type {
   ApiResponse,
   AuthStatusResponse,
   AutofillProfileBundle,
+  ExtensionHandoffCodeResponse,
   CandidateAutofillProfileData,
   CandidateCertificationItem,
   CandidateEducationItem,
@@ -530,6 +531,12 @@ class ApiClient {
     return this.request<OutreachTargetRecord>(`/outreach/targets/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  }
+
+  async createExtensionHandoffCode(): Promise<ExtensionHandoffCodeResponse> {
+    return this.request<ExtensionHandoffCodeResponse>('/auth/extension-handoff', {
+      method: 'POST',
     });
   }
 }

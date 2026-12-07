@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Building,
   CheckCircle,
@@ -10,16 +10,19 @@ import {
 } from 'lucide-react';
 import {
   ExtensionProfileDetectionResult,
+  ExtractedProfileData,
   OutreachTargetStatus,
   ResolveProfileResponse,
 } from '@next-opportunity/shared-types';
 
 interface OutreachProfileCardProps {
   tabId: number | null;
+  user: { id: string; email: string } | null;
   profileDetection: ExtensionProfileDetectionResult;
   resolved: ResolveProfileResponse | null;
   outreachError: string | null;
   onSyncTabState: (tabId: number) => void;
+  onRequireSignIn: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -32,30 +35,30 @@ const STATUS_LABELS: Record<OutreachTargetStatus, string> = {
   SKIPPED: 'Skipped',
 };
 
-export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
+interface OutreachDraftBodyProps {
+  tabId: number | null;
+  profile: ExtractedProfileData;
+  resolved: ResolveProfileResponse | null;
+  onSyncTabState: (tabId: number) => void;
+  onShowToast: (msg: string) => void;
+}
+
+const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
   tabId,
-  profileDetection,
+  profile,
   resolved,
-  outreachError,
   onSyncTabState,
   onShowToast,
 }) => {
-  const profile = profileDetection.profile;
-  const [draftText, setDraftText] = useState('');
-  const [selectedAppId, setSelectedAppId] = useState('');
-  const [isBusy, setIsBusy] = useState(false);
-
-  useEffect(() => {
-    setDraftText(resolved?.suggestedDraft || '');
-    const defaultAppId =
+  const [draftText, setDraftText] = useState(() => resolved?.suggestedDraft || '');
+  const [selectedAppId, setSelectedAppId] = useState(
+    () =>
       resolved?.target?.jobApplicationId ||
       (resolved?.matchedApplications?.length === 1
         ? resolved.matchedApplications[0].jobApplicationId
-        : resolved?.recentApplications?.[0]?.jobApplicationId || '');
-    setSelectedAppId(defaultAppId);
-  }, [resolved]);
-
-  if (!profile) return null;
+        : resolved?.recentApplications?.[0]?.jobApplicationId || ''),
+  );
+  const [isBusy, setIsBusy] = useState(false);
 
   const isConnectMode = resolved?.suggestedAction === 'connect_note';
   const charCount = draftText.length;
@@ -180,83 +183,7 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
   };
 
   return (
-    <div className="card">
-      <div
-        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}
-      >
-        <div className="status-badge status-detected">
-          <UserCheck size={12} />
-          <span>
-            {profile.platform === 'linkedin' ? 'LinkedIn' : 'X'} Profile
-            {profile.connectionDegree && profile.connectionDegree !== 'unknown'
-              ? ` · ${profile.connectionDegree}`
-              : ''}
-          </span>
-        </div>
-        {resolved?.target && (
-          <div className="status-badge status-db">
-            <CheckCircle size={11} />
-            <span>{STATUS_LABELS[resolved.target.status]}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="job-title" style={{ marginTop: 8 }}>
-        {profile.fullName}
-      </div>
-      {(profile.headline || profile.company) && (
-        <div className="job-meta-row">
-          {profile.company && (
-            <div className="job-meta-item">
-              <Building size={13} />
-              <span style={{ fontWeight: 600 }}>{profile.company}</span>
-            </div>
-          )}
-          {profile.headline && (
-            <div className="job-meta-item">
-              <span>{profile.headline}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {resolved?.autoPromotedFromFirstDegree && (
-        <div
-          style={{
-            marginTop: 8,
-            padding: '6px 8px',
-            borderRadius: 6,
-            background: 'rgba(16, 185, 129, 0.14)',
-            color: '#34d399',
-            fontSize: 11,
-          }}
-        >
-          1st-degree connection detected — auto-promoted to Connected with referral draft.
-        </div>
-      )}
-
-      {resolved?.savedAsConnection && !resolved?.autoPromotedFromFirstDegree && (
-        <div
-          style={{
-            marginTop: 8,
-            padding: '6px 8px',
-            borderRadius: 6,
-            background: 'rgba(99, 102, 241, 0.12)',
-            color: '#a5b4fc',
-            fontSize: 11,
-          }}
-        >
-          Saved to your 1st-degree network cache{profile.company ? ` (${profile.company})` : ''}.
-        </div>
-      )}
-
-      {outreachError && (
-        <div className="error-message" style={{ marginTop: 8 }}>
-          <AlertTriangle size={13} style={{ display: 'inline', marginRight: 6 }} />
-          {outreachError}
-        </div>
-      )}
-
+    <>
       <div style={{ marginTop: 10 }}>
         <div className="skills-label" style={{ marginBottom: 4 }}>
           {resolved?.target?.jobApplication
@@ -383,6 +310,125 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
             </select>
           </div>
         </div>
+      )}
+    </>
+  );
+};
+
+export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
+  tabId,
+  user,
+  profileDetection,
+  resolved,
+  outreachError,
+  onSyncTabState,
+  onRequireSignIn,
+  onShowToast,
+}) => {
+  const profile = profileDetection.profile;
+  if (!profile) return null;
+
+  const formKey = `${profile.profileUrl}:${resolved?.target?.id ?? ''}:${resolved?.suggestedDraft ?? ''}:${resolved?.matchedApplications?.length ?? 0}`;
+
+  return (
+    <div className="card">
+      <div
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}
+      >
+        <div className="status-badge status-detected">
+          <UserCheck size={12} />
+          <span>
+            {profile.platform === 'linkedin' ? 'LinkedIn' : 'X'} Profile
+            {profile.connectionDegree && profile.connectionDegree !== 'unknown'
+              ? ` · ${profile.connectionDegree}`
+              : ''}
+          </span>
+        </div>
+        {resolved?.target && (
+          <div className="status-badge status-db">
+            <CheckCircle size={11} />
+            <span>{STATUS_LABELS[resolved.target.status]}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="job-title" style={{ marginTop: 8 }}>
+        {profile.fullName}
+      </div>
+      {(profile.headline || profile.company) && (
+        <div className="job-meta-row">
+          {profile.company && (
+            <div className="job-meta-item">
+              <Building size={13} />
+              <span style={{ fontWeight: 600 }}>{profile.company}</span>
+            </div>
+          )}
+          {profile.headline && (
+            <div className="job-meta-item">
+              <span>{profile.headline}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!user ? (
+        <div style={{ marginTop: 10 }}>
+          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: 8 }}>
+            Sign in to link this contact with an applied role and draft a message.
+          </p>
+          <button className="btn-primary" onClick={onRequireSignIn}>
+            Sign In for Outreach
+          </button>
+        </div>
+      ) : (
+        <>
+          {resolved?.autoPromotedFromFirstDegree && (
+            <div
+              style={{
+                marginTop: 8,
+                padding: '6px 8px',
+                borderRadius: 6,
+                background: 'rgba(16, 185, 129, 0.14)',
+                color: '#34d399',
+                fontSize: 11,
+              }}
+            >
+              1st-degree connection detected — auto-promoted to Connected with referral draft.
+            </div>
+          )}
+
+          {resolved?.savedAsConnection && !resolved?.autoPromotedFromFirstDegree && (
+            <div
+              style={{
+                marginTop: 8,
+                padding: '6px 8px',
+                borderRadius: 6,
+                background: 'rgba(99, 102, 241, 0.12)',
+                color: '#a5b4fc',
+                fontSize: 11,
+              }}
+            >
+              Saved to your 1st-degree network cache{profile.company ? ` (${profile.company})` : ''}
+              .
+            </div>
+          )}
+
+          {outreachError && (
+            <div className="error-message" style={{ marginTop: 8 }}>
+              <AlertTriangle size={13} style={{ display: 'inline', marginRight: 6 }} />
+              {outreachError}
+            </div>
+          )}
+
+          <OutreachDraftBody
+            key={formKey}
+            tabId={tabId}
+            profile={profile}
+            resolved={resolved}
+            onSyncTabState={onSyncTabState}
+            onShowToast={onShowToast}
+          />
+        </>
       )}
     </div>
   );

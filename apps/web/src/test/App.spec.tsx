@@ -47,6 +47,10 @@ vi.mock('../api/client', () => ({
     setOnUnauthorized: vi.fn(),
     refreshTokens: vi.fn().mockResolvedValue({ accessToken: 'valid-token-123' }),
     logout: vi.fn().mockResolvedValue(undefined),
+    createExtensionHandoffCode: vi.fn().mockResolvedValue({
+      code: 'c'.repeat(64),
+      expiresAt: '2026-12-07T12:00:00.000Z',
+    }),
   },
 }));
 
@@ -275,5 +279,29 @@ describe('App Component & Centralized Navigation', () => {
       expect.objectContaining({ jobId: 'job-1', status: 'APPLIED' }),
     );
     openSpy.mockRestore();
+  });
+
+  it('renders /extension download page publicly without requiring authentication', async () => {
+    window.history.pushState(null, '', '/extension');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: '1.0.0',
+        extensionId: 'bdkbkphbladciffajpifhehagajcglpi',
+        sizeBytes: 98000,
+        builtAt: '2026-12-07T10:00:00.000Z',
+      }),
+    } as Response);
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Chrome Extension/i })).toBeInTheDocument();
+    const downloadLink = screen.getByRole('link', { name: /Download Extension/i });
+    expect(downloadLink).toHaveAttribute('href', '/downloads/next-opportunity-extension.zip');
+    expect(
+      screen.getByRole('button', { name: /Sign in to connect extension/i }),
+    ).toBeInTheDocument();
+
+    fetchSpy.mockRestore();
   });
 });

@@ -45,3 +45,12 @@ export interface AuthStatusResponse {
   hasAdmin: boolean;
   userCount: number;
 }
+
+export interface ExtensionHandoffCodeResponse {
+  code: string;
+  expiresAt: string;
+}
+
+export interface ExtensionExchangeRequest {
+  code: string;
+}

@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { Compass, Sun, Moon, ChevronDown, UserCircle, LogOut, Briefcase, Send } from 'lucide-react';
+import {
+  Compass,
+  Sun,
+  Moon,
+  ChevronDown,
+  UserCircle,
+  LogOut,
+  Briefcase,
+  Send,
+  Download,
+} from 'lucide-react';
 import { useTheme } from '../theme/ThemeContext';
 import { Button } from './ui/button';
 
@@ -27,11 +37,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { theme, toggleTheme } = useTheme();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
-  const navItems = [
-    { id: 'radar', label: 'Jobs', icon: Compass, count: null },
-    { id: 'tracker', label: 'Tracker', icon: Briefcase, count: savedCount > 0 ? savedCount : null },
-    { id: 'outreach', label: 'Outreach', icon: Send, count: null },
-  ];
+  const navItems = user
+    ? [
+        { id: 'radar', label: 'Jobs', icon: Compass, count: null },
+        {
+          id: 'tracker',
+          label: 'Tracker',
+          icon: Briefcase,
+          count: savedCount > 0 ? savedCount : null,
+        },
+        { id: 'outreach', label: 'Outreach', icon: Send, count: null },
+        { id: 'extension', label: 'Extension', icon: Download, count: null },
+      ]
+    : [{ id: 'extension', label: 'Extension', icon: Download, count: null }];
 
   return (
     <nav className="vira-navbar">

@@ -60,10 +60,8 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
     () => filterSelectableOptions(options, searchQuery),
     [options, searchQuery],
   );
-
-  useEffect(() => {
-    setHighlightIdx(0);
-  }, [searchQuery, isOpen, options.length]);
+  const safeHighlightIdx =
+    filteredOptions.length > 0 ? Math.min(highlightIdx, filteredOptions.length - 1) : 0;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -81,6 +79,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
     if (!isOpen) {
       setIsOpen(true);
       setSearchQuery('');
+      setHighlightIdx(0);
     }
     if (canLoadOptions && options.length === 0 && !loadingOptions && !optionsLoaded) {
       onRequestOptions?.();
@@ -120,7 +119,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const target = filteredOptions[highlightIdx];
+      const target = filteredOptions[safeHighlightIdx];
       if (target) {
         commitOption(target);
       } else if (searchQuery.trim()) {
@@ -159,6 +158,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
           onChange={(e) => {
             if (!isOpen) setIsOpen(true);
             setSearchQuery(e.target.value);
+            setHighlightIdx(0);
           }}
           onKeyDown={handleKeyDown}
         />
@@ -208,7 +208,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
             filteredOptions.map((opt, index) => {
               const isSelected =
                 selectedOption?.value === opt.value && selectedOption?.label === opt.label;
-              const isHighlighted = index === highlightIdx;
+              const isHighlighted = index === safeHighlightIdx;
               const showValueTag =
                 opt.value.trim().toLowerCase() !== opt.label.trim().toLowerCase() &&
                 opt.value.trim().length <= 16;

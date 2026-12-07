@@ -387,6 +387,149 @@
         ]
       }
     },
+    "/auth/extension-handoff": {
+      "post": {
+        "description": "Issues a 60-second single-use opaque code for connecting the signed-in Chrome extension without entering credentials.",
+        "operationId": "AuthController_createExtensionHandoff",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Single-use handoff code created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ExtensionHandoffCodeDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer JWT authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate single-use Web-to-Extension auth handoff code",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/auth/extension-exchange": {
+      "post": {
+        "description": "Atomically consumes a valid handoff code and returns an extension access/refresh token pair.",
+        "operationId": "AuthController_exchangeExtensionHandoff",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionExchangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Handoff code redeemed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AuthResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired extension handoff code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Exchange single-use extension handoff code for JWT tokens",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/preferences": {
       "get": {
         "description": "Retrieves user search preferences including configurable ranking weights. Auto-initializes on first access.",
@@ -5773,6 +5916,38 @@
         },
         "required": [
           "message"
+        ]
+      },
+      "ExtensionHandoffCodeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "9f8e7d6c5b4a3928172635445566778899aabbccddeeff001122334455667788",
+            "description": "Single-use opaque handoff code (60-second TTL)"
+          },
+          "expiresAt": {
+            "type": "string",
+            "example": "2026-12-07T10:40:00.000Z",
+            "description": "ISO 8601 UTC timestamp when the handoff code expires"
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt"
+        ]
+      },
+      "ExtensionExchangeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "9f8e7d6c5b4a3928172635445566778899aabbccddeeff001122334455667788",
+            "description": "Single-use handoff code generated by POST /auth/extension-handoff"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "RankingWeightsDto": {

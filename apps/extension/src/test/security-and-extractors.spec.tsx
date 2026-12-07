@@ -5,12 +5,18 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DEFAULT_EXTENSION_KEY, normalizeApiUrl } from '../utils/config';
+import {
+  DEFAULT_EXTENSION_KEY,
+  getApiBaseUrl,
+  getWebBaseUrl,
+  normalizeApiUrl,
+} from '../utils/config';
 import { extractFromJsonLd } from '../content/extractors/jsonld.extractor';
 import { extractFromHeuristics } from '../content/extractors/heuristic.extractor';
 import { extractDomSnapshotFromDocument } from '../utils/dom-snapshot';
 import { SidePanel } from '../sidepanel/SidePanel';
-import { Popup } from '../popup/Popup';
+import { AutofillPanel } from '../sidepanel/AutofillPanel';
+import { OutreachProfileCard } from '../sidepanel/OutreachProfileCard';
 
 describe('Extension security, manifest hygiene & extractors', () => {
   beforeEach(() => {
@@ -26,13 +32,20 @@ describe('Extension security, manifest hygiene & extractors', () => {
     expect(DEFAULT_EXTENSION_KEY).not.toContain('dev-extension-key-32chars-min-security!');
   });
 
-  it('excludes <all_urls> from manifest.json host_permissions, pins deterministic key, and includes Render host permission', () => {
+  it('resolves build-time API and Web URLs safely without runtime overrides', () => {
+    expect(getApiBaseUrl()).toMatch(/^https?:\/\//);
+    expect(getWebBaseUrl()).toMatch(/^https?:\/\//);
+  });
+
+  it('excludes <all_urls> and wildcard Render permissions from template manifest.json and pins deterministic key', () => {
     const manifest = JSON.parse(
       readFileSync(resolve(__dirname, '../../public/manifest.json'), 'utf8'),
     );
     expect(manifest.key).toBeTruthy();
     expect(manifest.host_permissions).not.toContain('<all_urls>');
-    expect(manifest.host_permissions).toContain('https://*.onrender.com/*');
+    expect(manifest.host_permissions).not.toContain('https://*.onrender.com/*');
+    expect(manifest.action?.default_popup).toBeUndefined();
+    expect(manifest.side_panel?.default_path).toBe('sidepanel.html');
     expect(manifest.content_scripts[0].matches).not.toContain('<all_urls>');
     expect(manifest.content_scripts[0].matches).toEqual(
       expect.arrayContaining(['https://*/*', 'http://*/*']),
@@ -68,35 +81,8 @@ describe('Extension security, manifest hygiene & extractors', () => {
     vi.useRealTimers();
   });
 
-  it('does not inject mock Vercel job detection in Popup when chrome.tabs is unavailable', async () => {
-    vi.useFakeTimers();
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const root = createRoot(container);
-
-    await act(async () => {
-      root.render(React.createElement(Popup));
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
-
-    expect(container.textContent).not.toContain('Vercel');
-    expect(container.textContent?.toLowerCase()).toContain('unavailable');
-
-    await act(async () => {
-      root.unmount();
-    });
-    vi.useRealTimers();
-  });
-
-  it('calls POST /auth/logout before clearing SidePanel extension storage', async () => {
-    const removedKeys: string[] = [];
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ success: true }),
-    });
-    vi.stubGlobal('fetch', fetchMock);
+  it('sends LOGOUT to background service worker from SidePanel header Sign Out button', async () => {
+    const sentMessages: any[] = [];
 
     (globalThis as any).chrome = {
       tabs: {
@@ -108,8 +94,15 @@ describe('Extension security, manifest hygiene & extractors', () => {
         onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
       },
       runtime: {
-        sendMessage: vi.fn((_m: any, cb?: any) => {
-          if (cb) cb({ success: true, data: { enabled: false } });
+        sendMessage: vi.fn((msg: any, cb?: any) => {
+          sentMessages.push(msg);
+          if (cb) {
+            cb(
+              msg.type === 'GET_FEEDBACK_CONFIG'
+                ? { success: true, data: { enabled: false } }
+                : { success: true },
+            );
+          }
         }),
         onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
       },
@@ -121,12 +114,11 @@ describe('Extension security, manifest hygiene & extractors', () => {
               refreshToken: 'ref-1',
               userId: 'u1',
               userEmail: 'u1@example.com',
-              apiUrl: 'http://localhost:3000',
             };
             if (cb) cb(val);
             return Promise.resolve(val);
           }),
-          remove: vi.fn((keys: string[]) => removedKeys.push(...keys)),
+          remove: vi.fn(),
         },
         onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
       },
@@ -140,20 +132,8 @@ describe('Extension security, manifest hygiene & extractors', () => {
       root.render(React.createElement(SidePanel));
     });
 
-    const settingsBtn = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.getAttribute('title') === 'Settings',
-    );
-    expect(settingsBtn).toBeDefined();
-    await act(async () => {
-      settingsBtn!.click();
-    });
-
     const logoutBtn = Array.from(container.querySelectorAll('button')).find(
-      (b) =>
-        b.getAttribute('title')?.toLowerCase().includes('sign out') ||
-        b.getAttribute('title')?.toLowerCase().includes('logout') ||
-        b.textContent?.toLowerCase().includes('sign out') ||
-        b.textContent?.toLowerCase().includes('logout'),
+      (b) => b.getAttribute('title') === 'Sign Out',
     );
     expect(logoutBtn).toBeDefined();
 
@@ -161,14 +141,8 @@ describe('Extension security, manifest hygiene & extractors', () => {
       logoutBtn!.click();
     });
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:3000/auth/logout',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ refreshToken: 'ref-1' }),
-      }),
-    );
-    expect(removedKeys).toContain('refreshToken');
+    expect(sentMessages).toEqual(expect.arrayContaining([{ type: 'LOGOUT' }]));
+    expect(container.querySelector('button[title="Sign In"]')).not.toBeNull();
 
     await act(async () => {
       root.unmount();
@@ -213,5 +187,78 @@ describe('Extension security, manifest hygiene & extractors', () => {
     const snapshot = extractDomSnapshotFromDocument();
     expect(snapshot.pageUrl).toBeTruthy();
     expect(Array.isArray(snapshot.detectedHeadings)).toBe(true);
+  });
+
+  it('renders clean sign-in prompts in AutofillPanel and OutreachProfileCard when unauthenticated', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onRequireSignIn = vi.fn();
+
+    await act(async () => {
+      root.render(
+        React.createElement(AutofillPanel, {
+          tabId: 1,
+          user: null,
+          autofillState: {
+            gate: {
+              isJobApplicationForm: true,
+              isAuthWall: false,
+              score: 90,
+              atsPlatform: 'greenhouse',
+              reasons: ['Verified ATS'],
+            },
+            proposals: [],
+            lastReport: null,
+            canUndo: false,
+            authRequired: true,
+          },
+          scanning: false,
+          error: 'Authentication required',
+          onScanAutofill: vi.fn(),
+          onRequireSignIn,
+          onToast: vi.fn(),
+        }),
+      );
+    });
+
+    expect(container.textContent).toContain('Application Form Ready (greenhouse)');
+    expect(container.textContent).toContain('Sign In to Autofill');
+    expect(container.querySelector('.error-message')).toBeNull();
+
+    await act(async () => {
+      root.render(
+        React.createElement(OutreachProfileCard, {
+          tabId: 1,
+          user: null,
+          profileDetection: {
+            isProfilePage: true,
+            profile: {
+              platform: 'linkedin',
+              profileUrl: 'https://www.linkedin.com/in/janedoe',
+              externalHandle: 'janedoe',
+              fullName: 'Jane Doe',
+              headline: 'Staff Engineer',
+              company: 'Acme',
+              connectionDegree: '2nd',
+              hasConnectButton: true,
+              hasMessageButton: false,
+            },
+          },
+          resolved: null,
+          outreachError: null,
+          onSyncTabState: vi.fn(),
+          onRequireSignIn,
+          onShowToast: vi.fn(),
+        }),
+      );
+    });
+
+    expect(container.textContent).toContain('Jane Doe');
+    expect(container.textContent).toContain('Sign In for Outreach');
+
+    await act(async () => {
+      root.unmount();
+    });
   });
 });

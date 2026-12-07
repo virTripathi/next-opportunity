@@ -22,6 +22,12 @@ describe('AuthService', () => {
       update: jest.Mock;
       updateMany: jest.Mock;
     };
+    extensionHandoffCode: {
+      deleteMany: jest.Mock;
+      create: jest.Mock;
+      updateMany: jest.Mock;
+      findUnique: jest.Mock;
+    };
   };
   let jwtService: {
     sign: jest.Mock;
@@ -44,6 +50,12 @@ describe('AuthService', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
+      },
+      extensionHandoffCode: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUnique: jest.fn(),
       },
     };
 
@@ -325,6 +337,53 @@ describe('AuthService', () => {
       await expect(
         service.login({ email: 'disabled@example.com', password: 'Password123' }),
       ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('Extension Handoff Code', () => {
+    it('stores hashed single-use code with 60s expiry and returns raw code', async () => {
+      const res = await service.createExtensionHandoffCode('user-1');
+
+      expect(res.code).toHaveLength(64);
+      expect(new Date(res.expiresAt).getTime()).toBeGreaterThan(Date.now());
+      expect(prisma.extensionHandoffCode.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prisma.extensionHandoffCode.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          codeHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          expiresAt: expect.any(Date),
+        }),
+      });
+      const storedHash = prisma.extensionHandoffCode.create.mock.calls[0][0].data.codeHash;
+      expect(storedHash).not.toBe(res.code);
+    });
+
+    it('atomically exchanges valid unused code for a token pair', async () => {
+      prisma.extensionHandoffCode.updateMany.mockResolvedValue({ count: 1 });
+      prisma.extensionHandoffCode.findUnique.mockResolvedValue({
+        id: 'code-1',
+        userId: 'user-1',
+        user: {
+          id: 'user-1',
+          email: 'user@example.com',
+          role: 'user',
+          isActive: true,
+          profile: { name: 'Candidate' },
+        },
+      });
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      const result = await service.exchangeExtensionHandoffCode('a'.repeat(64));
+      expect(result.accessToken).toBe('mock-jwt-token');
+      expect(result.refreshToken).toBeDefined();
+      expect(result.user.email).toBe('user@example.com');
+    });
+
+    it('rejects replayed or expired handoff codes', async () => {
+      prisma.extensionHandoffCode.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.exchangeExtensionHandoffCode('a'.repeat(64))).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 });

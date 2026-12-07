@@ -7,6 +7,7 @@ import { ProfileView } from './components/ProfileView';
 import { ApplicationTrackerView } from './components/ApplicationTrackerView';
 import { OutreachHubView } from './components/OutreachHubView';
 import { JobDetailView } from './components/JobDetailView';
+import { ExtensionDownloadView } from './components/ExtensionDownloadView';
 import { AuthPage } from './components/AuthPage';
 import {
   isSafeHttpUrl,
@@ -52,6 +53,7 @@ export const MainAppContent: React.FC = () => {
   const [isHydratingSession, setIsHydratingSession] = useState<boolean>(false);
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showPublicAuth, setShowPublicAuth] = useState<boolean>(false);
   const lastFetchedAuthRef = React.useRef(false);
 
   const fetchAuthStatus = () => {
@@ -74,7 +76,7 @@ export const MainAppContent: React.FC = () => {
       const hasTitles = profile?.targetTitles && profile.targetTitles.length > 0;
       const hasDocs = (profile as any)?.documents && (profile as any).documents.length > 0;
 
-      if (!onboardingFlag && !hasSkills && !hasTitles && !hasDocs) {
+      if (route !== 'extension' && !onboardingFlag && !hasSkills && !hasTitles && !hasDocs) {
         navigate('setup');
       }
     } catch (err: any) {
@@ -293,6 +295,7 @@ export const MainAppContent: React.FC = () => {
 
   const handleLoginSuccess = async (loggedUser: any) => {
     setSessionExpiredMsg(null);
+    setShowPublicAuth(false);
     localStorage.setItem('no_user', JSON.stringify(loggedUser));
     setUser(loggedUser);
     fetchAuthStatus();
@@ -343,6 +346,39 @@ export const MainAppContent: React.FC = () => {
   }
 
   if (!user || !api.getToken()) {
+    if (route === 'extension' && !showPublicAuth) {
+      return (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: '100vh',
+            backgroundColor: 'var(--bg-page)',
+          }}
+        >
+          <Navbar
+            activeTab={route}
+            originTab={jobOrigin}
+            setActiveTab={(tab) => {
+              if (tab === 'extension') {
+                navigate('extension');
+              } else {
+                setShowPublicAuth(true);
+              }
+            }}
+            savedCount={savedJobIds.length}
+            user={null}
+            authStatus={authStatus}
+            onOpenAuth={() => setShowPublicAuth(true)}
+            onLogout={handleLogout}
+          />
+          <main style={{ flex: 1, paddingBottom: 60 }}>
+            <ExtensionDownloadView user={null} onRequestSignIn={() => setShowPublicAuth(true)} />
+          </main>
+        </div>
+      );
+    }
+
     return (
       <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-page)' }}>
         <AuthPage
@@ -352,6 +388,7 @@ export const MainAppContent: React.FC = () => {
           edition={authStatus?.edition}
           deferStatusFetch={true}
           initialError={sessionExpiredMsg || undefined}
+          onBack={showPublicAuth ? () => setShowPublicAuth(false) : undefined}
           onSuccess={handleLoginSuccess}
         />
       </div>
@@ -567,6 +604,8 @@ export const MainAppContent: React.FC = () => {
         )}
 
         {route === 'outreach' && <OutreachHubView />}
+
+        {route === 'extension' && <ExtensionDownloadView user={user} onRequestSignIn={() => {}} />}
 
         {route === 'profile' && (
           <ProfileView

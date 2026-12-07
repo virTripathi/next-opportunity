@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   BookmarkCheck,
   CheckCircle,
+  ExternalLink,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -16,9 +17,12 @@ import type {
   AutofillProposalItem,
   FillFieldInstruction,
   PendingSubmittedAnswerCandidate,
+  PendingSubmitSavePayload,
   ScannedFieldOption,
 } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl } from '@next-opportunity/shared-types/url';
 import type { TabAutofillState } from '../background';
+import { getWebBaseUrl } from '../utils/config';
 import { SearchableOptionInput } from './SearchableOptionInput';
 
 interface AutofillPanelProps {
@@ -39,43 +43,185 @@ export function isProposalReady(item: AutofillProposalItem): boolean {
   );
 }
 
-export const AutofillPanel: React.FC<AutofillPanelProps> = ({
+interface PendingAnswersCardProps {
+  tabId: number | null;
+  pendingMeta: PendingSubmitSavePayload;
+  onToast: (msg: string) => void;
+}
+
+const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingMeta, onToast }) => {
+  const [savingAnswers, setSavingAnswers] = useState(false);
+  const [pendingDrafts, setPendingDrafts] = useState<PendingSubmittedAnswerCandidate[]>(
+    () => pendingMeta.answers || [],
+  );
+
+  if (pendingDrafts.length === 0) return null;
+
+  const handleSavePendingAnswers = () => {
+    if (!tabId || typeof chrome === 'undefined' || !chrome.runtime) return;
+    const valid = pendingDrafts.filter((d) => d.questionText.trim() && d.answerText.trim());
+    if (valid.length === 0) return;
+
+    setSavingAnswers(true);
+    chrome.runtime.sendMessage(
+      {
+        type: 'SAVE_SUBMITTED_ANSWERS',
+        tabId,
+        payload: {
+          answers: valid.map((d) => ({
+            questionText: d.questionText,
+            answerText: d.answerText,
+            canonicalSlot: d.canonicalSlot ?? null,
+            answerFormat:
+              d.controlKind === 'select' ||
+              d.controlKind === 'radio' ||
+              d.controlKind === 'custom_combobox'
+                ? 'option'
+                : d.controlKind === 'checkbox'
+                  ? 'boolean'
+                  : 'text',
+            source: d.source,
+          })),
+          jobUrl: pendingMeta.jobUrl,
+          jobTitle: pendingMeta.jobTitle,
+          company: pendingMeta.company,
+        },
+      },
+      (res) => {
+        const runtimeErr = chrome.runtime.lastError?.message;
+        setSavingAnswers(false);
+        if (!runtimeErr && res?.success) {
+          onToast(
+            `Saved ${res.data?.savedCount ?? valid.length} answer(s) for future applications`,
+          );
+          setPendingDrafts([]);
+        } else {
+          onToast(runtimeErr || res?.error || 'Failed to save answers to Q&A bank');
+        }
+      },
+    );
+  };
+
+  const handleDismissPendingAnswers = () => {
+    if (!tabId || typeof chrome === 'undefined' || !chrome.runtime) {
+      setPendingDrafts([]);
+      return;
+    }
+    chrome.runtime.sendMessage({ type: 'DISMISS_PENDING_ANSWERS', tabId }, () => {
+      setPendingDrafts([]);
+    });
+  };
+
+  return (
+    <div className="card af-pending-save-card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="status-badge status-detected">
+          <BookmarkCheck size={12} />
+          <span>Save Submitted Answers ({pendingDrafts.length})</span>
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          title="Dismiss"
+          onClick={handleDismissPendingAnswers}
+        >
+          <X size={13} />
+        </button>
+      </div>
+      <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: 0 }}>
+        Save these submitted answers to your Q&amp;A bank so similar questions autofill
+        automatically next time.
+      </p>
+      <div className="af-field-list">
+        {pendingDrafts.map((item) => (
+          <div key={item.fieldKey} className="af-pending-row">
+            <div className="af-field-header">
+              <span className="af-field-title">{item.questionText}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                title="Exclude this answer"
+                onClick={() =>
+                  setPendingDrafts((prev) => prev.filter((p) => p.fieldKey !== item.fieldKey))
+                }
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <textarea
+              className="text-input"
+              rows={2}
+              value={item.answerText}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPendingDrafts((prev) =>
+                  prev.map((p) => (p.fieldKey === item.fieldKey ? { ...p, answerText: next } : p)),
+                );
+              }}
+            />
+            <div className="af-field-meta">
+              {item.source === 'ai_draft'
+                ? 'AI Drafted'
+                : item.source === 'saved_answer'
+                  ? 'Saved Q&A Reused'
+                  : 'Entered Answer'}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="btn-group-row">
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={handleSavePendingAnswers}
+          disabled={savingAnswers}
+        >
+          <BookmarkCheck size={13} />
+          {savingAnswers ? 'Saving...' : `Save to Q&A Bank (${pendingDrafts.length})`}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          style={{ width: 'auto' }}
+          onClick={handleDismissPendingAnswers}
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface AutofillFieldsEditorProps {
+  tabId: number | null;
+  autofillState: TabAutofillState;
+  scanning: boolean;
+  onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
+  onToast: (msg: string) => void;
+}
+
+const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   tabId,
-  user,
   autofillState,
   scanning,
-  error,
   onScanAutofill,
-  onRequireSignIn,
   onToast,
 }) => {
-  const [draftProposals, setDraftProposals] = useState<AutofillProposalItem[]>([]);
+  const [draftProposals, setDraftProposals] = useState<AutofillProposalItem[]>(
+    () => autofillState.proposals || [],
+  );
   const [filling, setFilling] = useState(false);
   const [aiDrafting, setAiDrafting] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [savingAnswers, setSavingAnswers] = useState(false);
-  const [pendingDrafts, setPendingDrafts] = useState<PendingSubmittedAnswerCandidate[]>([]);
   const [loadingOptionsKeys, setLoadingOptionsKeys] = useState<Record<string, boolean>>({});
   const [loadedOptionsKeys, setLoadedOptionsKeys] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    setDraftProposals(autofillState?.proposals || []);
-    setAiError(null);
-  }, [autofillState?.scannedAt]);
+  const gate = autofillState.gate!;
+  const lastReport = autofillState.lastReport;
+  const canUndo = Boolean(autofillState.canUndo);
 
-  useEffect(() => {
-    setLoadingOptionsKeys({});
-    setLoadedOptionsKeys({});
-  }, [autofillState?.scannedAt]);
-
-  useEffect(() => {
-    setPendingDrafts(autofillState?.pendingSaveAnswers?.answers || []);
-  }, [autofillState?.pendingSaveAnswers]);
-
-  const gate = autofillState?.gate;
-  const lastReport = autofillState?.lastReport;
-  const canUndo = Boolean(autofillState?.canUndo);
-  const pendingMeta = autofillState?.pendingSaveAnswers;
+  const webResumeUrl = `${getWebBaseUrl()}/profile?tab=resume`;
+  const safeWebResumeUrl = isSafeHttpUrl(webResumeUrl) ? webResumeUrl : null;
 
   const readyCount = draftProposals.filter(isProposalReady).length;
   const unresolvedFields = draftProposals.filter(
@@ -267,226 +413,8 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
     });
   };
 
-  const handleSavePendingAnswers = () => {
-    if (!tabId || typeof chrome === 'undefined' || !chrome.runtime) return;
-    const valid = pendingDrafts.filter((d) => d.questionText.trim() && d.answerText.trim());
-    if (valid.length === 0) return;
-
-    setSavingAnswers(true);
-    chrome.runtime.sendMessage(
-      {
-        type: 'SAVE_SUBMITTED_ANSWERS',
-        tabId,
-        payload: {
-          answers: valid.map((d) => ({
-            questionText: d.questionText,
-            answerText: d.answerText,
-            canonicalSlot: d.canonicalSlot ?? null,
-            answerFormat:
-              d.controlKind === 'select' ||
-              d.controlKind === 'radio' ||
-              d.controlKind === 'custom_combobox'
-                ? 'option'
-                : d.controlKind === 'checkbox'
-                  ? 'boolean'
-                  : 'text',
-            source: d.source,
-          })),
-          jobUrl: pendingMeta?.jobUrl,
-          jobTitle: pendingMeta?.jobTitle,
-          company: pendingMeta?.company,
-        },
-      },
-      (res) => {
-        const runtimeErr = chrome.runtime.lastError?.message;
-        setSavingAnswers(false);
-        if (!runtimeErr && res?.success) {
-          onToast(
-            `Saved ${res.data?.savedCount ?? valid.length} answer(s) for future applications`,
-          );
-          setPendingDrafts([]);
-        } else {
-          onToast(runtimeErr || res?.error || 'Failed to save answers to Q&A bank');
-        }
-      },
-    );
-  };
-
-  const handleDismissPendingAnswers = () => {
-    if (!tabId || typeof chrome === 'undefined' || !chrome.runtime) {
-      setPendingDrafts([]);
-      return;
-    }
-    chrome.runtime.sendMessage({ type: 'DISMISS_PENDING_ANSWERS', tabId }, () => {
-      setPendingDrafts([]);
-    });
-  };
-
-  const pendingSaveCard =
-    pendingDrafts.length > 0 && user ? (
-      <div className="card af-pending-save-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="status-badge status-detected">
-            <BookmarkCheck size={12} />
-            <span>Save Submitted Answers ({pendingDrafts.length})</span>
-          </div>
-          <button
-            type="button"
-            className="icon-btn"
-            title="Dismiss"
-            onClick={handleDismissPendingAnswers}
-          >
-            <X size={13} />
-          </button>
-        </div>
-        <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: 0 }}>
-          Save these submitted answers to your Q&amp;A bank so similar questions autofill
-          automatically next time.
-        </p>
-        <div className="af-field-list">
-          {pendingDrafts.map((item) => (
-            <div key={item.fieldKey} className="af-pending-row">
-              <div className="af-field-header">
-                <span className="af-field-title">{item.questionText}</span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title="Exclude this answer"
-                  onClick={() =>
-                    setPendingDrafts((prev) => prev.filter((p) => p.fieldKey !== item.fieldKey))
-                  }
-                >
-                  <X size={12} />
-                </button>
-              </div>
-              <textarea
-                className="text-input"
-                rows={2}
-                value={item.answerText}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setPendingDrafts((prev) =>
-                    prev.map((p) =>
-                      p.fieldKey === item.fieldKey ? { ...p, answerText: next } : p,
-                    ),
-                  );
-                }}
-              />
-              <div className="af-field-meta">
-                {item.source === 'ai_draft'
-                  ? 'AI Drafted'
-                  : item.source === 'saved_answer'
-                    ? 'Saved Q&A Reused'
-                    : 'Entered Answer'}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="btn-group-row">
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={handleSavePendingAnswers}
-            disabled={savingAnswers}
-          >
-            <BookmarkCheck size={13} />
-            {savingAnswers ? 'Saving...' : `Save to Q&A Bank (${pendingDrafts.length})`}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            style={{ width: 'auto' }}
-            onClick={handleDismissPendingAnswers}
-          >
-            Dismiss
-          </button>
-        </div>
-      </div>
-    ) : null;
-
-  if (error) {
-    return (
-      <>
-        {pendingSaveCard}
-        <div className="card">
-          <div className="error-message">{error}</div>
-          {!user && (
-            <button className="btn-primary" onClick={onRequireSignIn}>
-              Sign In to Load Profile
-            </button>
-          )}
-        </div>
-      </>
-    );
-  }
-
-  if (gate?.isAuthWall) {
-    return (
-      <>
-        {pendingSaveCard}
-        <div className="card">
-          <div className="status-badge status-unsupported">
-            <Lock size={12} />
-            <span>ATS Sign-In Screen ({gate.atsPlatform})</span>
-          </div>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            Sign in to your {gate.atsPlatform} portal account first, then scan the application form.
-          </p>
-          <button className="btn-secondary" onClick={() => onScanAutofill()}>
-            <RefreshCw size={13} /> Rescan After Login
-          </button>
-        </div>
-      </>
-    );
-  }
-
-  if (!gate?.isJobApplicationForm) {
-    return (
-      <>
-        {pendingSaveCard}
-        <div className="card" style={{ textAlign: 'center', padding: '20px 14px' }}>
-          <div className="status-badge status-unsupported" style={{ margin: '0 auto 8px auto' }}>
-            <AlertTriangle size={12} />
-            <span>No Job Application Form Detected</span>
-          </div>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>
-            Autofill stays dormant on non-job pages to protect your data and avoid unnecessary
-            calls.
-          </p>
-          <button
-            className="btn-secondary"
-            onClick={() => onScanAutofill({ manualOverride: true })}
-            disabled={scanning}
-          >
-            <Wand2 size={13} />
-            {scanning ? 'Scanning...' : 'Activate Autofill on This Page'}
-          </button>
-        </div>
-      </>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="card">
-        <div className="status-badge status-detected">
-          <CheckCircle size={12} />
-          <span>Application Form Ready ({gate.atsPlatform})</span>
-        </div>
-        <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-          Sign in with your Next-Opportunity account to populate fields from your profile.
-        </p>
-        <button className="btn-primary" onClick={onRequireSignIn}>
-          Sign In to Autofill
-        </button>
-      </div>
-    );
-  }
-
   return (
     <>
-      {pendingSaveCard}
-
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="status-badge status-detected">
@@ -588,27 +516,48 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
                   item.controlKind === 'radio' ||
                   item.controlKind === 'custom_combobox' ||
                   item.controlKind === 'file' ? (
-                  <SearchableOptionInput
-                    value={item.proposedValue}
-                    options={item.options || []}
-                    preferLabelAsValue={item.controlKind === 'custom_combobox'}
-                    loadingOptions={Boolean(loadingOptionsKeys[item.fieldKey])}
-                    canLoadOptions={item.controlKind === 'custom_combobox'}
-                    optionsLoaded={Boolean(loadedOptionsKeys[item.fieldKey])}
-                    placeholder={
-                      item.controlKind === 'file'
-                        ? item.options && item.options.length > 0
-                          ? `Select CV (${item.options.length})...`
-                          : 'No CV uploaded — upload in web app'
-                        : item.options && item.options.length > 0
-                          ? 'Search and select option...'
-                          : item.controlKind === 'custom_combobox'
-                            ? 'Click to load & search options...'
-                            : 'Enter or select option...'
-                    }
-                    onChange={(nextVal) => updateProposalValue(item.fieldKey, nextVal)}
-                    onRequestOptions={() => requestFieldOptions(item)}
-                  />
+                  <>
+                    <SearchableOptionInput
+                      value={item.proposedValue}
+                      options={item.options || []}
+                      preferLabelAsValue={item.controlKind === 'custom_combobox'}
+                      loadingOptions={Boolean(loadingOptionsKeys[item.fieldKey])}
+                      canLoadOptions={item.controlKind === 'custom_combobox'}
+                      optionsLoaded={Boolean(loadedOptionsKeys[item.fieldKey])}
+                      placeholder={
+                        item.controlKind === 'file'
+                          ? item.options && item.options.length > 0
+                            ? `Select CV (${item.options.length})...`
+                            : 'No CV uploaded yet'
+                          : item.options && item.options.length > 0
+                            ? 'Search and select option...'
+                            : item.controlKind === 'custom_combobox'
+                              ? 'Click to load & search options...'
+                              : 'Enter or select option...'
+                      }
+                      onChange={(nextVal) => updateProposalValue(item.fieldKey, nextVal)}
+                      onRequestOptions={() => requestFieldOptions(item)}
+                    />
+                    {item.controlKind === 'file' &&
+                      (!item.options || item.options.length === 0) &&
+                      safeWebResumeUrl && (
+                        <a
+                          href={safeWebResumeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontSize: '11px',
+                            color: '#a5b4fc',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <ExternalLink size={11} /> Upload CV in Web App
+                        </a>
+                      )}
+                  </>
                 ) : item.controlKind === 'textarea' ? (
                   <div className="af-inline-input-wrap">
                     <textarea
@@ -659,6 +608,126 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
           </div>
         )}
       </div>
+    </>
+  );
+};
+
+export const AutofillPanel: React.FC<AutofillPanelProps> = ({
+  tabId,
+  user,
+  autofillState,
+  scanning,
+  error,
+  onScanAutofill,
+  onRequireSignIn,
+  onToast,
+}) => {
+  const gate = autofillState?.gate;
+  const pendingMeta = autofillState?.pendingSaveAnswers;
+
+  const pendingSaveCard =
+    pendingMeta && pendingMeta.answers.length > 0 && user ? (
+      <PendingAnswersCard
+        key={`${tabId ?? 'none'}:${pendingMeta.capturedAt}`}
+        tabId={tabId}
+        pendingMeta={pendingMeta}
+        onToast={onToast}
+      />
+    ) : null;
+
+  if (gate?.isAuthWall) {
+    return (
+      <>
+        {pendingSaveCard}
+        <div className="card">
+          <div className="status-badge status-unsupported">
+            <Lock size={12} />
+            <span>ATS Sign-In Screen ({gate.atsPlatform})</span>
+          </div>
+          <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            Sign in to your {gate.atsPlatform} portal account first, then scan the application form.
+          </p>
+          <button className="btn-secondary" onClick={() => onScanAutofill()}>
+            <RefreshCw size={13} /> Rescan After Login
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  if (gate?.isJobApplicationForm && (!user || autofillState?.authRequired)) {
+    return (
+      <>
+        {pendingSaveCard}
+        <div className="card">
+          <div className="status-badge status-detected">
+            <CheckCircle size={12} />
+            <span>Application Form Ready ({gate.atsPlatform})</span>
+          </div>
+          <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            Sign in with your Next-Opportunity account to populate fields from your profile.
+          </p>
+          <button className="btn-primary" onClick={onRequireSignIn}>
+            Sign In to Autofill
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  if (error) {
+    return (
+      <>
+        {pendingSaveCard}
+        <div className="card">
+          <div className="error-message">{error}</div>
+          {!user && (
+            <button className="btn-primary" onClick={onRequireSignIn}>
+              Sign In to Load Profile
+            </button>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  if (!gate?.isJobApplicationForm) {
+    return (
+      <>
+        {pendingSaveCard}
+        <div className="card" style={{ textAlign: 'center', padding: '20px 14px' }}>
+          <div className="status-badge status-unsupported" style={{ margin: '0 auto 8px auto' }}>
+            <AlertTriangle size={12} />
+            <span>No Job Application Form Detected</span>
+          </div>
+          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>
+            Autofill stays dormant on non-job pages to protect your data and avoid unnecessary
+            calls.
+          </p>
+          <button
+            className="btn-secondary"
+            onClick={() => onScanAutofill({ manualOverride: true })}
+            disabled={scanning}
+          >
+            <Wand2 size={13} />
+            {scanning ? 'Scanning...' : 'Activate Autofill on This Page'}
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {pendingSaveCard}
+      <AutofillFieldsEditor
+        key={`${tabId ?? 'none'}:${autofillState?.scannedAt ?? 0}`}
+        tabId={tabId}
+        autofillState={autofillState!}
+        scanning={scanning}
+        onScanAutofill={onScanAutofill}
+        onToast={onToast}
+      />
     </>
   );
 };

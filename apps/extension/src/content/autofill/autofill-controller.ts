@@ -29,7 +29,8 @@ export interface FrameAutofillScanOutput {
 let cachedElementMap = new Map<string, HTMLElement>();
 let cachedLabelMap = new Map<string, string>();
 let cachedFieldMetaMap = new Map<string, ScannedFormField>();
-const cachedOriginMap = new Map<string, AutofillSuggestionOrigin>();
+let cachedOriginMap = new Map<string, AutofillSuggestionOrigin>();
+let lastScanBaseUrl = '';
 
 export function scanFrameForAutofill(
   doc: Document,
@@ -38,12 +39,19 @@ export function scanFrameForAutofill(
   bundle: AutofillProfileBundle<Date | string> | null,
   options: FormGateOptions = {},
 ): FrameAutofillScanOutput {
+  const baseUrl = pageUrl.split('#')[0];
+  if (baseUrl !== lastScanBaseUrl) {
+    cachedOriginMap = new Map();
+    lastScanBaseUrl = baseUrl;
+  }
+
   const gate = detectJobApplicationForm(doc, pageUrl, options);
 
   if (!gate.isJobApplicationForm) {
     cachedElementMap = new Map();
     cachedLabelMap = new Map();
     cachedFieldMetaMap = new Map();
+    cachedOriginMap = new Map();
     return { gate, fields: [], proposals: [] };
   }
 

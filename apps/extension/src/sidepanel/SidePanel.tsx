@@ -5,7 +5,7 @@ import {
   ExternalLink,
   CheckCircle,
   AlertTriangle,
-  Settings,
+  Download,
   Sparkles,
   RefreshCw,
   Building,
@@ -22,54 +22,64 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import {
-  isSafeHttpUrl,
   type ExtensionJobDetectionResult,
-  type ExtensionIngestResponse,
   type ExtensionProfileDetectionResult,
 } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl } from '@next-opportunity/shared-types/url';
 import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 import { AutofillPanel } from './AutofillPanel';
 import { OutreachProfileCard } from './OutreachProfileCard';
-import { DEFAULT_API_URL, DEFAULT_EXTENSION_KEY, normalizeApiUrl } from '../utils/config';
+import { getApiBaseUrl, getWebBaseUrl } from '../utils/config';
 
 export const SidePanel: React.FC = () => {
+  const hasChromeTabs = typeof chrome !== 'undefined' && Boolean(chrome.tabs);
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
   const activeTabIdRef = React.useRef<number | null>(null);
   useEffect(() => {
     activeTabIdRef.current = activeTabId;
   }, [activeTabId]);
   const [activeTabUrl, setActiveTabUrl] = useState<string>('');
-  const [tabState, setTabState] = useState<TabSessionState | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [tabState, setTabState] = useState<TabSessionState | null>(() =>
+    hasChromeTabs
+      ? null
+      : {
+          tabId: 0,
+          status: 'error',
+          detection: null,
+          saveResult: null,
+          error: 'Chrome extension tab APIs are unavailable in this context.',
+          updatedAt: Date.now(),
+        },
+  );
+  const [loading, setLoading] = useState(hasChromeTabs);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Authentication State
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
-  const [apiUrl, setApiUrl] = useState(DEFAULT_API_URL);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Settings & Report UI
-  const [showSettings, setShowSettings] = useState(false);
+  // Report & Mode UI
   const [showReport, setShowReport] = useState(false);
   const [activeMode, setActiveMode] = useState<'match' | 'autofill'>('match');
   const [scanningAutofill, setScanningAutofill] = useState(false);
   const [autofillError, setAutofillError] = useState<string | null>(null);
 
-  // Feedback & Missed Job State
+  // Feedback & Missed Job State (DOM capture is opt-in)
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
-  const [includeDomForFeedback, setIncludeDomForFeedback] = useState(true);
+  const [includeDomForFeedback, setIncludeDomForFeedback] = useState(false);
   const [missedJobNote, setMissedJobNote] = useState('');
   const [showMissedJobNote, setShowMissedJobNote] = useState(false);
   const [isReportingMissed, setIsReportingMissed] = useState(false);
-  const [includeDomForMissed, setIncludeDomForMissed] = useState(true);
+  const [includeDomForMissed, setIncludeDomForMissed] = useState(false);
   const [storedQuotaResetAt, setStoredQuotaResetAt] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -303,12 +313,13 @@ export const SidePanel: React.FC = () => {
   useEffect(() => {
     checkFeedbackConfig();
 
-    // 1. Load settings & auth tokens from persistent local storage
+    // 1. Load authenticated session from persistent local storage
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(['apiUrl', 'userEmail', 'userId'], (res) => {
-        if (res.apiUrl) setApiUrl(res.apiUrl);
-        if (res.userEmail && res.userId) {
+      chrome.storage.local.get(['accessToken', 'refreshToken', 'userEmail', 'userId'], (res) => {
+        if ((res.accessToken || res.refreshToken) && res.userEmail && res.userId) {
           setUser({ id: res.userId, email: res.userEmail });
+        } else {
+          setUser(null);
         }
       });
     }
@@ -340,6 +351,7 @@ export const SidePanel: React.FC = () => {
       const tabActivatedListener = (activeInfo: chrome.tabs.TabActiveInfo) => {
         setActiveTabId(activeInfo.tabId);
         chrome.tabs.get(activeInfo.tabId, (tab) => {
+          if (chrome.runtime?.lastError || !tab) return;
           setActiveTabUrl(tab.url || '');
           scanPage(activeInfo.tabId, tab.url);
         });
@@ -369,11 +381,30 @@ export const SidePanel: React.FC = () => {
       };
       chrome.tabs.onUpdated.addListener(tabUpdatedListener);
 
-      // 5. Listen to storage changes to reactively update session state
+      // 5. Listen to storage changes to reactively update session & auth state
       const storageListener = (
         changes: { [key: string]: chrome.storage.StorageChange },
         areaName: string,
       ) => {
+        if (areaName === 'local') {
+          if (
+            'accessToken' in changes ||
+            'refreshToken' in changes ||
+            'userId' in changes ||
+            'userEmail' in changes
+          ) {
+            chrome.storage.local.get(
+              ['accessToken', 'refreshToken', 'userEmail', 'userId'],
+              (res) => {
+                if ((res.accessToken || res.refreshToken) && res.userEmail && res.userId) {
+                  setUser({ id: res.userId, email: res.userEmail });
+                } else {
+                  setUser(null);
+                }
+              },
+            );
+          }
+        }
         if (areaName === 'session' || areaName === 'local') {
           const currentId = activeTabIdRef.current;
           if (currentId) {
@@ -413,10 +444,8 @@ export const SidePanel: React.FC = () => {
         chrome.tabs.onUpdated.removeListener(tabUpdatedListener);
         chrome.storage.onChanged.removeListener(storageListener);
       };
-    } else {
-      scanPage(0);
     }
-  }, [scanPage]);
+  }, [scanPage, checkFeedbackConfig]);
 
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -429,18 +458,9 @@ export const SidePanel: React.FC = () => {
     setLoginError(null);
 
     try {
-      const stored =
-        typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local
-          ? await chrome.storage.local.get(['extensionApiKey'])
-          : {};
-      const extensionKey = (stored?.extensionApiKey || DEFAULT_EXTENSION_KEY || '').trim();
-
-      const res = await fetch(`${apiUrl.replace(/\/$/, '')}/auth/login`, {
+      const res = await fetch(`${getApiBaseUrl()}/auth/login`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(extensionKey ? { 'x-extension-key': extensionKey } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
       });
 
@@ -498,28 +518,15 @@ export const SidePanel: React.FC = () => {
   };
 
   const handleLogout = async () => {
-    try {
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        const stored = await chrome.storage.local.get(['refreshToken', 'apiUrl']);
-        const targetApi = (stored?.apiUrl || apiUrl).replace(/\/$/, '');
-        if (stored?.refreshToken) {
-          await fetch(`${targetApi}/auth/logout`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ refreshToken: stored.refreshToken }),
-          }).catch(() => {});
-        }
-      }
-    } finally {
-      setUser(null);
-      if (typeof chrome !== 'undefined' && chrome.runtime) {
-        chrome.runtime.sendMessage({ type: 'CLEAR_AUTOFILL_CACHE' });
-      }
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
-      }
-      showToast('Signed out.');
+    setUser(null);
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      await new Promise<void>((resolve) => {
+        chrome.runtime.sendMessage({ type: 'LOGOUT' }, () => resolve());
+      });
+    } else if (typeof chrome !== 'undefined' && chrome.storage?.local?.remove) {
+      chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
     }
+    showToast('Signed out.');
   };
 
   const triggerIngest = (forceRerank: boolean) => {
@@ -673,8 +680,15 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   const isFromDb = isMatchingJob ? tabState?.isFromDb : false;
 
   const quotaResetAt = tabState?.quotaResetAt || storedQuotaResetAt;
+
+  useEffect(() => {
+    if (!quotaResetAt) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [quotaResetAt]);
+
   const isQuotaExceeded = Boolean(
-    (quotaResetAt && new Date(quotaResetAt).getTime() > Date.now()) ||
+    (quotaResetAt && new Date(quotaResetAt).getTime() > nowMs) ||
     tabState?.quotaExceeded ||
     (errorMessage &&
       /quota exceeded|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(errorMessage)),
@@ -682,7 +696,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
 
   const getQuotaRemainingText = (resetAtStr?: string | null): string => {
     if (!resetAtStr) return '';
-    const diffMs = new Date(resetAtStr).getTime() - Date.now();
+    const diffMs = new Date(resetAtStr).getTime() - nowMs;
     if (diffMs <= 0) return '';
     const hours = Math.floor(diffMs / (3600 * 1000));
     const minutes = Math.floor((diffMs % (3600 * 1000)) / (60 * 1000));
@@ -690,6 +704,16 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
     if (minutes > 0) return ` (in ~${minutes}m)`;
     return '';
   };
+
+  const apiHostLabel = (() => {
+    try {
+      return new URL(getApiBaseUrl()).host;
+    } catch {
+      return getApiBaseUrl();
+    }
+  })();
+  const webBaseUrl = getWebBaseUrl();
+  const safeWebBaseUrl = isSafeHttpUrl(webBaseUrl) ? webBaseUrl : null;
 
   return (
     <div className="sidepanel-container">
@@ -700,11 +724,26 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
           <span className="brand-title">Next-Opportunity</span>
         </div>
         <div className="header-actions">
-          {user && (
-            <div className="user-badge" title={`Signed in as ${user.email}`}>
-              <User size={11} />
-              <span className="user-email-truncate">{user.email}</span>
-            </div>
+          {user ? (
+            <>
+              <div className="user-badge" title={`Signed in as ${user.email}`}>
+                <User size={11} />
+                <span className="user-email-truncate">{user.email}</span>
+              </div>
+              <button className="icon-btn" title="Sign Out" onClick={handleLogout}>
+                <LogOut size={15} />
+              </button>
+            </>
+          ) : (
+            <button
+              className="btn-secondary"
+              style={{ width: 'auto', padding: '4px 10px', fontSize: '11px' }}
+              title="Sign In"
+              onClick={() => setShowAuthModal(true)}
+            >
+              <LogIn size={12} />
+              <span>Sign In</span>
+            </button>
           )}
           <button
             className="icon-btn"
@@ -713,16 +752,6 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
             disabled={loading || isRanking}
           >
             <RefreshCw size={15} className={loading || isRanking ? 'spinning' : ''} />
-          </button>
-          <button
-            className="icon-btn"
-            title="Settings"
-            onClick={() => {
-              setShowAuthModal(false);
-              setShowSettings(!showSettings);
-            }}
-          >
-            <Settings size={15} />
           </button>
         </div>
       </header>
@@ -745,69 +774,13 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
         </div>
       )}
 
-      {/* Settings Form */}
-      {showSettings ? (
+      {/* Auth Form */}
+      {showAuthModal ? (
         <div className="card">
-          <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Backend Configuration</h3>
-          <div>
-            <label className="input-label" htmlFor="api-url-input">
-              API Base URL
-            </label>
-            <input
-              id="api-url-input"
-              className="text-input"
-              type="text"
-              value={apiUrl}
-              onChange={(e) => setApiUrl(e.target.value)}
-            />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to Next-Opportunity</h3>
+            <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{apiHostLabel}</span>
           </div>
-          <div className="btn-group-row">
-            <button
-              className="btn-primary"
-              onClick={() => {
-                const normalized = normalizeApiUrl(apiUrl);
-                if (!normalized) {
-                  showToast('Enter a valid http:// or https:// API URL.');
-                  return;
-                }
-                setApiUrl(normalized);
-                if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-                  chrome.storage.local.set({ apiUrl: normalized }, () => {
-                    showToast('Settings saved!');
-                    setShowSettings(false);
-                    checkFeedbackConfig();
-                  });
-                } else {
-                  setShowSettings(false);
-                }
-              }}
-            >
-              Save
-            </button>
-            <button className="btn-secondary" onClick={() => setShowSettings(false)}>
-              Cancel
-            </button>
-          </div>
-          {user ? (
-            <button className="btn-secondary" style={{ color: '#fca5a5' }} onClick={handleLogout}>
-              <LogOut size={13} /> Sign Out ({user.email})
-            </button>
-          ) : (
-            <button
-              className="btn-secondary"
-              onClick={() => {
-                setShowSettings(false);
-                setShowAuthModal(true);
-              }}
-            >
-              <LogIn size={13} /> Sign In
-            </button>
-          )}
-        </div>
-      ) : showAuthModal ? (
-        /* Auth Form */
-        <div className="card">
-          <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to Next-Opportunity</h3>
           {loginError && <div className="error-message">{loginError}</div>}
           <form
             onSubmit={handleLogin}
@@ -847,34 +820,48 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 Cancel
               </button>
             </div>
+            {safeWebBaseUrl && (
+              <div style={{ textAlign: 'center', marginTop: 2 }}>
+                <a
+                  href={safeWebBaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ fontSize: '11px', color: '#a5b4fc', textDecoration: 'none' }}
+                >
+                  Open web app to create an account
+                </a>
+              </div>
+            )}
           </form>
         </div>
       ) : (
         /* Main Companion Body */
         <>
-          <div className="mode-tabs-bar">
-            <button
-              className={`mode-tab-btn ${activeMode === 'match' ? 'active' : ''}`}
-              onClick={() => setActiveMode('match')}
-            >
-              Job Match
-            </button>
-            <button
-              className={`mode-tab-btn ${activeMode === 'autofill' ? 'active' : ''}`}
-              onClick={() => {
-                setActiveMode('autofill');
-                if (activeTabId) scanAutofill(activeTabId);
-              }}
-            >
-              Autofill
-              {tabState?.autofill?.gate?.isJobApplicationForm ||
-              (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
-                ? ' •'
-                : ''}
-            </button>
-          </div>
+          {(!isProfile || isJob) && (
+            <div className="mode-tabs-bar">
+              <button
+                className={`mode-tab-btn ${activeMode === 'match' ? 'active' : ''}`}
+                onClick={() => setActiveMode('match')}
+              >
+                Job Match
+              </button>
+              <button
+                className={`mode-tab-btn ${activeMode === 'autofill' ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveMode('autofill');
+                  if (activeTabId) scanAutofill(activeTabId);
+                }}
+              >
+                Autofill
+                {tabState?.autofill?.gate?.isJobApplicationForm ||
+                (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
+                  ? ' •'
+                  : ''}
+              </button>
+            </div>
+          )}
 
-          {activeMode === 'autofill' ? (
+          {activeMode === 'autofill' && (!isProfile || isJob) ? (
             <AutofillPanel
               tabId={activeTabId}
               user={user}
@@ -912,10 +899,10 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       {isFromDb && (
                         <div
                           className="status-badge status-db"
-                          title="Served instantly from database cache"
+                          title="Previously saved and scored in your workspace"
                         >
                           <Database size={11} />
-                          <span>From DB Cache</span>
+                          <span>Already Analyzed</span>
                         </div>
                       )}
                     </div>
@@ -951,16 +938,33 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       <button className="btn-secondary" onClick={handleCopyMarkdown}>
                         <Copy size={13} /> Copy Markdown
                       </button>
-                      {job.applyUrl && isSafeHttpUrl(job.applyUrl) && (
+                      {saveResult?.job?.id &&
+                      safeWebBaseUrl &&
+                      isSafeHttpUrl(
+                        `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
+                      ) ? (
                         <a
-                          href={job.applyUrl}
+                          href={`${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`}
                           target="_blank"
                           rel="noreferrer"
                           className="btn-secondary"
                           style={{ textDecoration: 'none' }}
                         >
-                          <ExternalLink size={13} /> Apply Link
+                          <ExternalLink size={13} /> Open in Web
                         </a>
+                      ) : (
+                        job.applyUrl &&
+                        isSafeHttpUrl(job.applyUrl) && (
+                          <a
+                            href={job.applyUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn-secondary"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            <ExternalLink size={13} /> Apply Link
+                          </a>
+                        )
                       )}
                     </div>
                   </div>
@@ -1021,7 +1025,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       )}
 
                       {ranking.reportMarkdown && (
-                        <div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <button
                             className="report-toggle-btn"
                             onClick={() => setShowReport(!showReport)}
@@ -1033,9 +1037,42 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                           </button>
 
                           {showReport && (
-                            <div className="markdown-report-container">
-                              {ranking.reportMarkdown}
-                            </div>
+                            <>
+                              <div className="btn-group-row">
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(ranking.reportMarkdown || '');
+                                    showToast('Strategy report copied!');
+                                  }}
+                                >
+                                  <Copy size={12} /> Copy Report
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  onClick={() => {
+                                    const blob = new Blob([ranking.reportMarkdown || ''], {
+                                      type: 'text/markdown',
+                                    });
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download =
+                                      ranking.suggestedFilename || 'CareerStrategyReport.md';
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                    showToast('Strategy report downloaded!');
+                                  }}
+                                >
+                                  <Download size={12} /> Download .md
+                                </button>
+                              </div>
+                              <div className="markdown-report-container">
+                                {ranking.reportMarkdown}
+                              </div>
+                            </>
                           )}
                         </div>
                       )}
@@ -1097,10 +1134,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                               onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
                               style={{ marginTop: '2px', cursor: 'pointer' }}
                             />
-                            <span>
-                              Capture page contents for developer reference (uncheck to keep
-                              private).
-                            </span>
+                            <span>Include page HTML snapshot for troubleshooting (optional).</span>
                           </label>
                           <button
                             className="btn-secondary"
@@ -1126,12 +1160,12 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       >
                         <Sparkles size={15} className={isRanking ? 'spinning' : ''} />
                         {isRanking
-                          ? 'AI Agent Evaluating Match...'
+                          ? 'Evaluating Job Match...'
                           : isQuotaExceeded
                             ? 'Daily AI Quota Reached'
                             : errorMessage
                               ? 'Retry Match Evaluation'
-                              : 'Ingest & Rank with Next-Opportunity'}
+                              : 'Analyze Job Match'}
                       </button>
                       {isQuotaExceeded && (
                         <p
@@ -1153,32 +1187,45 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               ) : isProfile && profileDetection ? (
                 <OutreachProfileCard
                   tabId={activeTabId}
+                  user={user}
                   profileDetection={profileDetection}
                   resolved={tabState?.outreachResolve ?? null}
                   outreachError={tabState?.outreachError ?? null}
                   onSyncTabState={syncTabState}
+                  onRequireSignIn={() => setShowAuthModal(true)}
                   onShowToast={showToast}
                 />
               ) : (
-                /* Non-Job View */
+                /* Idle / Non-Job View */
                 <div className="card" style={{ textAlign: 'center', padding: '24px 16px' }}>
-                  <div
-                    className="status-badge status-unsupported"
-                    style={{ margin: '0 auto 10px auto' }}
-                  >
-                    <AlertTriangle size={13} />
-                    <span>No Job Detected</span>
+                  <div className="status-badge status-db" style={{ margin: '0 auto 10px auto' }}>
+                    <Briefcase size={13} />
+                    <span>Ready</span>
                   </div>
                   <p
                     style={{
                       color: 'var(--text-muted)',
                       fontSize: '12px',
-                      marginBottom: feedbackEnabled ? '14px' : '0',
+                      marginBottom: safeWebBaseUrl || feedbackEnabled ? '12px' : '0',
                     }}
                   >
-                    Navigate to a job posting on LinkedIn, Greenhouse, Lever, Ashby, or company
-                    career pages to inspect candidate matching.
+                    Open a job posting, application form, or LinkedIn/X profile to analyze fit,
+                    autofill fields, or draft outreach.
                   </p>
+                  {safeWebBaseUrl && (
+                    <a
+                      href={safeWebBaseUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-secondary"
+                      style={{
+                        textDecoration: 'none',
+                        marginBottom: feedbackEnabled ? '12px' : '0',
+                      }}
+                    >
+                      <ExternalLink size={13} /> Open Web Dashboard
+                    </a>
+                  )}
 
                   {feedbackEnabled && (
                     <div
@@ -1219,9 +1266,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                           onChange={(e) => setIncludeDomForMissed(e.target.checked)}
                           style={{ marginTop: '2px', cursor: 'pointer' }}
                         />
-                        <span>
-                          Capture page contents for developer reference (uncheck to keep private).
-                        </span>
+                        <span>Include page HTML snapshot for troubleshooting (optional).</span>
                       </label>
                       <div className="btn-group-row" style={{ justifyContent: 'center' }}>
                         <button

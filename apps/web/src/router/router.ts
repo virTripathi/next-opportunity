@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type AppRoute = 'radar' | 'tracker' | 'outreach' | 'profile' | 'setup' | 'job-detail';
+export type AppRoute =
+  'radar' | 'tracker' | 'outreach' | 'profile' | 'setup' | 'extension' | 'job-detail';
 export type ProfileTab = 'resume' | 'preferences' | 'autofill' | 'connections';
 export type JobOriginTab = 'radar' | 'tracker' | 'outreach';
 
@@ -10,6 +11,7 @@ export const ROUTE_PATHS: Record<Exclude<AppRoute, 'job-detail'>, string> = {
   outreach: '/outreach',
   profile: '/profile',
   setup: '/setup',
+  extension: '/extension',
 };
 
 export const PATH_TO_ROUTE: Record<string, AppRoute> = {
@@ -24,6 +26,7 @@ export const PATH_TO_ROUTE: Record<string, AppRoute> = {
   '/preferences': 'profile',
   '/setup': 'setup',
   '/onboarding': 'setup',
+  '/extension': 'extension',
 };
 
 const VALID_PROFILE_TABS: readonly ProfileTab[] = [

@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Request } from 'express';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../storage/prisma.service';
@@ -14,6 +15,8 @@ describe('AuthController', () => {
     login: jest.Mock;
     refreshTokens: jest.Mock;
     logout: jest.Mock;
+    createExtensionHandoffCode: jest.Mock;
+    exchangeExtensionHandoffCode: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -23,6 +26,8 @@ describe('AuthController', () => {
       login: jest.fn(),
       refreshTokens: jest.fn(),
       logout: jest.fn(),
+      createExtensionHandoffCode: jest.fn(),
+      exchangeExtensionHandoffCode: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -55,6 +60,28 @@ describe('AuthController', () => {
       const result = await controller.getStatus();
       expect(result).toEqual(mockStatus);
       expect(authService.getRegistrationStatus).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('extension handoff', () => {
+    it('delegates extension handoff creation and code exchange to AuthService', async () => {
+      authService.createExtensionHandoffCode.mockResolvedValue({
+        code: 'c'.repeat(64),
+        expiresAt: '2026-12-07T11:00:00.000Z',
+      });
+      const handoff = await controller.createExtensionHandoff('user-1');
+      expect(handoff.code).toBe('c'.repeat(64));
+
+      authService.exchangeExtensionHandoffCode.mockResolvedValue({
+        accessToken: 'jwt',
+        refreshToken: 'ref',
+        user: { id: 'user-1', email: 'u@example.com', role: 'user' },
+      });
+      const exchanged = await controller.exchangeExtensionHandoff({ code: 'c'.repeat(64) }, {
+        ip: '127.0.0.1',
+        headers: {},
+      } as Request);
+      expect(exchanged.accessToken).toBe('jwt');
     });
   });
 });

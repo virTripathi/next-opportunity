@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Award,
   CheckCircle2,
+  Download,
   Globe,
   GraduationCap,
   Plus,
@@ -17,6 +18,7 @@ import type {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { api } from '../api/client';
+import { navigateTo } from '../router/router';
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -324,6 +326,15 @@ export const AutofillProfileSection: React.FC = () => {
                 <CheckCircle2 size={14} /> {statusMsg}
               </span>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigateTo('extension')}
+            >
+              <Download size={13} style={{ marginRight: 6 }} />
+              Get Extension
+            </Button>
             <Button
               type="button"
               variant="outline"

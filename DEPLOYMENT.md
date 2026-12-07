@@ -75,25 +75,28 @@ In-tab authentication uses Bearer JWTs in memory, while full browser reloads hyd
 
 ---
 
-## 4. Chrome Extension (Repo `.zip` Distribution)
+## 4. Chrome Extension (Direct Web Download & `.zip` Distribution)
 
-The extension is distributed as a pre-built archive at `apps/extension/releases/next-opportunity-extension.zip` rather than via the Chrome Web Store.
+The extension is distributed as a pre-built archive served both from `apps/extension/releases/next-opportunity-extension.zip` and directly on the web app at `/extension` (`apps/web/public/downloads/next-opportunity-extension.zip`) rather than via the Chrome Web Store.
 
-### Rebuilding the Zip With Your Render API URL
+### Rebuilding the Zip With Your Production API & Web URLs
 
-After deploying the Render API, rebuild and commit the zip with your live API URL baked in as the default:
+After deploying Render (API) and Vercel (Web), rebuild and commit the zip with your live HTTPS origins baked in:
 
 ```bash
 source ~/.nvm/nvm.sh && nvm use 24
-VITE_API_URL=https://<your-render-service>.onrender.com pnpm package:extension
+VITE_API_URL=https://<your-render-service>.onrender.com \
+VITE_WEB_URL=https://<your-vercel-app>.vercel.app \
+pnpm package:extension
 ```
 
-- `scripts/package-extension.mjs` builds `@next-opportunity/shared-types` and both Vite extension bundles (`vite.config.ts` and `vite.content.config.ts`), strips `VITE_EXTENSION_API_KEY`, verifies required MV3 files, and writes `apps/extension/releases/next-opportunity-extension.zip`.
-- Because [manifest.json](apps/extension/public/manifest.json) pins a deterministic `"key"`, every user loading the unpacked zip gets extension ID `bdkbkphbladciffajpifhehagajcglpi`, matching `EXTENSION_ALLOWED_IDS` on Render.
+- `scripts/package-extension.mjs` builds `@next-opportunity/shared-types` and both Vite extension bundles (`vite.config.ts` and `vite.content.config.ts`), strips `VITE_EXTENSION_API_KEY`, scopes `host_permissions` to `VITE_API_URL` and `externally_connectable` to `VITE_WEB_URL`, verifies required MV3 files, writes `apps/extension/releases/next-opportunity-extension.zip`, and syncs `apps/web/public/downloads/next-opportunity-extension.zip` + `extension-meta.json`.
+- For local development builds against `http://localhost:3000`, pass `--allow-localhost` (`pnpm package:extension -- --allow-localhost`).
+- Because [manifest.json](apps/extension/public/manifest.json) pins a deterministic `"key"`, every user loading the unpacked zip gets extension ID `bdkbkphbladciffajpifhehagajcglpi`, matching `EXTENSION_ALLOWED_IDS` on Render and the 1-click Web-to-Extension bridge.
 
-### Installing the Extension From the Repo Zip
+### Installing the Extension From the Website
 
-1. Download `apps/extension/releases/next-opportunity-extension.zip` from the repository and extract it to a permanent folder.
+1. Visit `https://<your-vercel-app>.vercel.app/extension` and download `next-opportunity-extension.zip`, then extract it to a permanent folder.
 2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder (the folder containing `manifest.json`).
-4. Open the **Next-Opportunity** side panel, click the **Settings** gear if you need to change **API Base URL**, save, and sign in with your account credentials.
+4. Sign in on the website and click **Connect Extension** on `/extension` (or sign in directly inside the **Next-Opportunity** side panel).

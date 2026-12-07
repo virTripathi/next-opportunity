@@ -57,6 +57,7 @@ model User {
   networkConnections     NetworkConnection[]
   gmailProcessedMessages GmailProcessedMessage[]
   gmailSyncState         GmailSyncState?
+  extensionHandoffCodes  ExtensionHandoffCode[]
 }
 
 model RefreshToken {
@@ -85,6 +86,19 @@ model AuthSession {
   createdAt  DateTime @default(now())
 
   @@index([userId])
+}
+
+model ExtensionHandoffCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ---------------------------------------------------------------------------

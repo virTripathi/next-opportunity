@@ -4,6 +4,10 @@ import { resolve } from 'path';
 export default defineConfig({
   resolve: {
     alias: {
+      '@next-opportunity/shared-types/url': resolve(
+        __dirname,
+        '../../packages/shared-types/src/url.ts',
+      ),
       '@next-opportunity/shared-types': resolve(
         __dirname,
         '../../packages/shared-types/src/index.ts',

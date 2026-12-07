@@ -1,4 +1,5 @@
-import { isSafeHttpUrl, type ExtractedJobData } from '@next-opportunity/shared-types';
+import type { ExtractedJobData } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl } from '@next-opportunity/shared-types/url';
 
 /**
  * Extracts job posting data from Schema.org JSON-LD scripts (<script type="application/ld+json">).
@@ -158,7 +159,7 @@ function stripHtmlTags(html: string): string {
   return html
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<br\s*[\/]?>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<\/li>/gi, '\n')
     .replace(/<[^>]+>/g, '')

@@ -1,0 +1,242 @@
+import { DEFAULT_EXTENSION_KEY, getApiBaseUrl } from '../utils/config';
+import { clearAllSessionState } from './tab-state.store';
+
+export interface StoredAuthTokens {
+  accessToken?: string;
+  refreshToken?: string;
+  userId?: string;
+  userEmail?: string;
+}
+
+export interface RefreshTokenPayload {
+  accessToken: string;
+  refreshToken?: string;
+}
+
+let inFlightRefresh: Promise<RefreshTokenPayload | null> | null = null;
+
+async function readLocalAuthStorage(): Promise<StoredAuthTokens> {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) {
+    return {};
+  }
+  const keys = ['accessToken', 'refreshToken', 'userId', 'userEmail'];
+  return new Promise((resolve) => {
+    try {
+      const maybePromise = (chrome.storage.local.get as any)(keys, (res: StoredAuthTokens) => {
+        resolve((res || {}) as StoredAuthTokens);
+      });
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise
+          .then((res: StoredAuthTokens) => resolve((res || {}) as StoredAuthTokens))
+          .catch(() => resolve({}));
+      }
+    } catch {
+      resolve({});
+    }
+  });
+}
+
+export async function hasStoredAuthToken(): Promise<boolean> {
+  const stored = await readLocalAuthStorage();
+  return Boolean(stored.accessToken?.trim() || stored.refreshToken?.trim());
+}
+
+export async function clearAuthSession(): Promise<void> {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local?.remove) {
+    await new Promise<void>((resolve) => {
+      chrome.storage.local.remove(
+        ['accessToken', 'refreshToken', 'userId', 'userEmail', 'apiUrl', 'extensionApiKey'],
+        () => resolve(),
+      );
+    });
+  }
+  await clearAllSessionState();
+}
+
+export async function getExtensionHeaders(
+  extraHeaders: Record<string, string> = {},
+  options: { strictJwt?: boolean; accessTokenOverride?: string } = {},
+): Promise<Record<string, string>> {
+  const stored = await readLocalAuthStorage();
+  const extensionKey = options.strictJwt ? '' : DEFAULT_EXTENSION_KEY;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(extensionKey ? { 'x-extension-key': extensionKey } : {}),
+    ...extraHeaders,
+  };
+
+  const token = (options.accessTokenOverride ?? stored.accessToken ?? '').trim();
+  if (token && !headers['Authorization']) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+/**
+ * Single-flight refresh token rotation mutex so concurrent 401 responses
+ * never replay a rotated refresh token and revoke the token family.
+ */
+export async function refreshTokens(
+  currRefreshToken: string,
+  apiUrl = getApiBaseUrl(),
+): Promise<RefreshTokenPayload | null> {
+  if (!currRefreshToken?.trim()) {
+    return null;
+  }
+
+  if (inFlightRefresh) {
+    return inFlightRefresh;
+  }
+
+  inFlightRefresh = (async (): Promise<RefreshTokenPayload | null> => {
+    try {
+      const res = await fetch(`${apiUrl}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: currRefreshToken }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          await clearAuthSession();
+        }
+        return null;
+      }
+
+      const data = await res.json();
+      const payload = (data?.data || data) as RefreshTokenPayload | undefined;
+      if (payload?.accessToken) {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
+          await chrome.storage.local.set({
+            accessToken: payload.accessToken,
+            ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
+          });
+        }
+        return payload;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    inFlightRefresh = null;
+  });
+
+  return inFlightRefresh;
+}
+
+export async function logoutSession(): Promise<void> {
+  const apiUrl = getApiBaseUrl();
+  try {
+    const stored = await readLocalAuthStorage();
+    if (stored.refreshToken) {
+      await fetch(`${apiUrl}/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: stored.refreshToken }),
+      }).catch(() => undefined);
+    }
+  } finally {
+    await clearAuthSession();
+  }
+}
+
+export async function exchangeExtensionCode(code: string): Promise<{ id: string; email: string }> {
+  const trimmed = code.trim();
+  if (!trimmed || trimmed.length < 16) {
+    throw new Error('Invalid extension handoff code.');
+  }
+
+  const apiUrl = getApiBaseUrl();
+  const res = await fetch(`${apiUrl}/auth/extension-exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: trimmed }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg = data?.message || data?.error || `Handoff failed (HTTP ${res.status})`;
+    throw new Error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+  }
+
+  const payload = data?.data || data;
+  if (!payload?.accessToken || !payload?.user?.id || !payload?.user?.email) {
+    throw new Error('Unexpected response format during extension sign-in handoff.');
+  }
+
+  await clearAllSessionState();
+  if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
+    await new Promise<void>((resolve) => {
+      const items = {
+        accessToken: payload.accessToken,
+        ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
+        userId: payload.user.id,
+        userEmail: payload.user.email,
+      };
+      const maybePromise = (chrome.storage.local.set as any)(items, () => resolve());
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(() => resolve()).catch(() => resolve());
+      }
+    });
+  }
+
+  return { id: payload.user.id, email: payload.user.email };
+}
+
+export async function authorizedExtensionFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { strictJwt?: boolean; requireAuth?: boolean } = {},
+): Promise<T> {
+  const apiUrl = getApiBaseUrl();
+  const stored = await readLocalAuthStorage();
+  let accessToken = stored.accessToken?.trim();
+  const refreshToken = stored.refreshToken?.trim();
+
+  if (options.requireAuth && !accessToken && !refreshToken) {
+    throw new Error('Authentication required. Please sign in to continue.');
+  }
+
+  if (!accessToken && refreshToken) {
+    const refreshed = await refreshTokens(refreshToken, apiUrl);
+    if (refreshed?.accessToken) {
+      accessToken = refreshed.accessToken;
+    } else if (options.requireAuth) {
+      throw new Error('Your session has expired. Please sign in again.');
+    }
+  }
+
+  const doFetch = async (token?: string) =>
+    fetch(`${apiUrl}${path}`, {
+      ...init,
+      headers: await getExtensionHeaders((init.headers as Record<string, string>) || {}, {
+        strictJwt: options.strictJwt,
+        accessTokenOverride: token,
+      }),
+    });
+
+  let res = await doFetch(accessToken);
+
+  if (res.status === 401 && refreshToken) {
+    const refreshed = await refreshTokens(refreshToken, apiUrl);
+    if (refreshed?.accessToken) {
+      accessToken = refreshed.accessToken;
+      res = await doFetch(accessToken);
+    } else {
+      throw new Error('Your session has expired. Please sign in again.');
+    }
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && options.requireAuth) {
+      await clearAuthSession();
+    }
+    const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
+    throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+  }
+
+  return (data.data ?? data) as T;
+}

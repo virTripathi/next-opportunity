@@ -9,13 +9,16 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import {
   AuthMessageDto,
   AuthResponseDto,
   AuthStatusDto,
+  ExtensionExchangeDto,
+  ExtensionExchangeDtoSchema,
+  ExtensionHandoffCodeDto,
   LoginDto,
   LoginDtoSchema,
   RefreshTokenDto,
@@ -23,7 +26,8 @@ import {
   RegisterDto,
   RegisterDtoSchema,
 } from './dto/auth.dto';
-import { Public } from './decorators/auth.decorators';
+import { Public, RequireStrictJwt } from './decorators/auth.decorators';
+import { CurrentUser } from './decorators/current-user.decorator';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
 import { RegistrationGuard } from './guards/registration.guard';
 import {
@@ -235,5 +239,62 @@ export class AuthController {
     res.clearCookie('refresh_token', COOKIE_OPTIONS);
 
     return { message: 'Logged out successfully' };
+  }
+
+  @RequireStrictJwt()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('extension-handoff')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('bearerAuth')
+  @ApiOperation({
+    summary: 'Generate single-use Web-to-Extension auth handoff code',
+    description:
+      'Issues a 60-second single-use opaque code for connecting the signed-in Chrome extension without entering credentials.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Single-use handoff code created',
+    type: ExtensionHandoffCodeDto,
+  })
+  @ApiStandardErrorResponse(
+    HttpStatus.UNAUTHORIZED,
+    'Bearer JWT authentication required',
+    'UNAUTHORIZED',
+  )
+  async createExtensionHandoff(
+    @CurrentUser('id') userId: string,
+  ): Promise<ExtensionHandoffCodeDto> {
+    return this.authService.createExtensionHandoffCode(userId);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('extension-exchange')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Exchange single-use extension handoff code for JWT tokens',
+    description:
+      'Atomically consumes a valid handoff code and returns an extension access/refresh token pair.',
+  })
+  @ApiBody({ type: ExtensionExchangeDto })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Handoff code redeemed successfully',
+    type: AuthResponseDto,
+  })
+  @ApiStandardErrorResponse(
+    HttpStatus.UNAUTHORIZED,
+    'Invalid or expired extension handoff code',
+    'UNAUTHORIZED',
+  )
+  async exchangeExtensionHandoff(
+    @Body() body: ExtensionExchangeDto,
+    @Req() req: Request,
+  ): Promise<AuthResponseDto> {
+    const validated = ExtensionExchangeDtoSchema.parse(body);
+    const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
+    return this.authService.exchangeExtensionHandoffCode(validated.code, meta);
   }
 }

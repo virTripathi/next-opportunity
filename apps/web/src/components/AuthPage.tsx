@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { api } from '../api/client';
+import { navigateTo } from '../router/router';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
@@ -411,6 +412,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   : 'Log In'}
           </Button>
         </form>
+
+        <div style={{ marginTop: 18, textAlign: 'center' }}>
+          <a
+            href="/extension"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateTo('extension');
+            }}
+            style={{
+              fontSize: '0.82rem',
+              color: 'var(--accent-primary)',
+              textDecoration: 'none',
+              fontWeight: 500,
+            }}
+          >
+            Download Chrome Extension
+          </a>
+        </div>
       </div>
     </div>
   );
