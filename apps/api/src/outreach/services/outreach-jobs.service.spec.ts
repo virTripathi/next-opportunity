@@ -257,4 +257,122 @@ describe('OutreachJobsService', () => {
     expect(savedError).not.toContain('{"error"');
     expect(savedError).not.toContain('{ "error"');
   });
+
+  it('continues processing remaining morning inbox messages when one malformed email fails LLM parsing', async () => {
+    const llmConfig = {
+      get: jest.fn((key: string) => {
+        if (key === 'RANKING_PROVIDER') return 'gemini';
+        if (key === 'OUTREACH_DAILY_BATCH_LIMIT') return 15;
+        if (key === 'OUTREACH_TIMEZONE') return 'UTC';
+        return undefined;
+      }),
+    } as unknown as ConfigService<any, true>;
+
+    const mockHarness: any = {
+      generateStructured: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('Malformed JSON from model'))
+        .mockResolvedValueOnce({
+          category: 'application_confirmation',
+          company: 'Datadog',
+          roleTitle: 'Staff Engineer',
+          externalJobId: 'REQ-55',
+          jobUrl: 'https://datadog.com/jobs/55',
+        }),
+    };
+
+    const appParser = new ApplicationEmailParser(llmConfig, mockHarness);
+    const liParser = new LinkedInEmailParser(llmConfig, mockHarness);
+    const draftGen = new OutreachDraftGenerator(mockPrisma, llmConfig);
+    const networkConnections = new NetworkConnectionsService(mockPrisma);
+    const outreachSvc = new OutreachService(
+      mockPrisma,
+      new PeopleSearchUrlBuilder(),
+      draftGen,
+      mockGmailOAuth,
+      networkConnections,
+    );
+
+    const svc = new OutreachJobsService(
+      mockPrisma,
+      llmConfig,
+      mockGmailOAuth,
+      mockGmailClient,
+      appParser,
+      liParser,
+      draftGen,
+      outreachSvc,
+      networkConnections,
+    );
+
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({
+      connected: true,
+      email: 'alex@gmail.com',
+    });
+    mockGmailOAuth.getValidAccessToken.mockResolvedValue('ya29.token');
+    mockGmailClient.listMessages.mockResolvedValue([
+      { id: 'bad-msg', threadId: 't1' },
+      { id: 'good-msg', threadId: 't2' },
+    ]);
+    mockGmailClient.getMessage
+      .mockResolvedValueOnce({
+        id: 'bad-msg',
+        threadId: 't1',
+        from: 'corrupt@unknown.test',
+        to: 'alex@gmail.com',
+        subject: 'Garbled payload',
+        snippet: '',
+        textBody: 'Corrupt MIME body',
+        links: [],
+        receivedAt: new Date('2026-12-01T10:00:00Z'),
+        labelIds: ['INBOX'],
+      })
+      .mockResolvedValueOnce({
+        id: 'good-msg',
+        threadId: 't2',
+        from: 'talent@datadog.com',
+        to: 'alex@gmail.com',
+        subject: 'Thank you for applying to Staff Engineer at Datadog',
+        snippet: 'Received application',
+        textBody: 'We received your application.',
+        links: ['https://datadog.com/jobs/55'],
+        receivedAt: new Date('2026-12-01T10:05:00Z'),
+        labelIds: ['INBOX'],
+      });
+    mockPrisma.gmailProcessedMessage.findUnique.mockResolvedValue(null);
+    mockPrisma.job.upsert.mockResolvedValue({ id: 'job-dd-1' });
+    mockPrisma.jobApplication.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 'app-dd-1',
+      userId: 'user-1',
+      jobId: 'job-dd-1',
+      status: 'APPLIED',
+      appliedAt: new Date('2026-12-01T10:05:00Z'),
+      job: {
+        id: 'job-dd-1',
+        company: 'Datadog',
+        title: 'Staff Engineer',
+        sourceJobId: 'REQ-55',
+        canonicalUrl: 'https://datadog.com/jobs/55',
+      },
+    });
+    mockPrisma.jobApplication.create.mockResolvedValue({ id: 'app-dd-1', jobId: 'job-dd-1' });
+    mockPrisma.outreachCampaign.findUnique.mockResolvedValue(null);
+    mockPrisma.outreachCampaign.create.mockResolvedValue({ id: 'camp-dd-1' });
+    mockPrisma.jobApplication.findMany.mockResolvedValue([]);
+    mockPrisma.outreachCampaign.findMany.mockResolvedValue([]);
+
+    const result = await svc.runMorningIntake('user-1');
+
+    expect(result.processedEmails).toBe(1);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('Email bad-msg');
+    expect(mockPrisma.gmailProcessedMessage.create).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.gmailSyncState.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          lastMorningStatus: 'partial',
+        }),
+      }),
+    );
+  });
 });

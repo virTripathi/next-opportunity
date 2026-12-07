@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AppConfig } from '../../config/configuration';
 import { PrismaService } from '../../storage/prisma.service';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
+import { invokeOutreachStructuredLlm } from './outreach-llm.util';
 
 export interface CandidateOutreachContext {
   name: string;
@@ -133,20 +134,26 @@ export class OutreachDraftGenerator {
         2,
       );
 
-      const res = await this.llmHarness.generateStructured({
-        systemPrompt,
-        userPrompt,
-        schema: ConnectAndXSchema,
-        temperature: 0.3,
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            connectNote: { type: 'STRING' },
-            xMessage: { type: 'STRING' },
-          },
-          required: ['connectNote', 'xMessage'],
-        },
-      });
+      const res = await invokeOutreachStructuredLlm(
+        this.logger,
+        provider,
+        'Outreach connect/X draft generation',
+        () =>
+          this.llmHarness!.generateStructured({
+            systemPrompt,
+            userPrompt,
+            schema: ConnectAndXSchema,
+            temperature: 0.3,
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                connectNote: { type: 'STRING' },
+                xMessage: { type: 'STRING' },
+              },
+              required: ['connectNote', 'xMessage'],
+            },
+          }),
+      );
 
       return {
         connectNote: this.enforceCharLimit(res.connectNote, LINKEDIN_CONNECT_NOTE_MAX_CHARS),
@@ -188,19 +195,25 @@ export class OutreachDraftGenerator {
         2,
       );
 
-      const res = await this.llmHarness.generateStructured({
-        systemPrompt,
-        userPrompt,
-        schema: ReferralSchema,
-        temperature: 0.3,
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            referralMessage: { type: 'STRING' },
-          },
-          required: ['referralMessage'],
-        },
-      });
+      const res = await invokeOutreachStructuredLlm(
+        this.logger,
+        provider,
+        'Outreach referral draft generation',
+        () =>
+          this.llmHarness!.generateStructured({
+            systemPrompt,
+            userPrompt,
+            schema: ReferralSchema,
+            temperature: 0.3,
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                referralMessage: { type: 'STRING' },
+              },
+              required: ['referralMessage'],
+            },
+          }),
+      );
 
       return res.referralMessage.trim();
     }

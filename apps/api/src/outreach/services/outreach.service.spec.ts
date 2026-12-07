@@ -301,6 +301,12 @@ describe('OutreachService', () => {
 
     const queue = await service.getQueue('user-1');
 
+    expect(mockPrisma.outreachCampaign.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'user-1', jobApplication: { status: 'APPLIED' } },
+        take: 30,
+      }),
+    );
     expect(queue.connections).toHaveLength(1);
     expect(queue.morningCampaigns).toHaveLength(1);
     expect(queue.morningCampaigns[0].knownConnections).toHaveLength(1);

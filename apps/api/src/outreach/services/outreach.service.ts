@@ -83,7 +83,7 @@ export class OutreachService {
       this.gmailOAuth.getConnectionStatus(userId),
       this.prisma.gmailSyncState.findUnique({ where: { userId } }),
       this.prisma.outreachCampaign.findMany({
-        where: { userId },
+        where: { userId, jobApplication: { status: 'APPLIED' } },
         include: {
           jobApplication: { include: { job: true } },
           _count: { select: { targets: true } },
