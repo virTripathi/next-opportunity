@@ -9,6 +9,7 @@ describe('PrismaJobRepository tenant isolation', () => {
     },
     jobScore: {
       findFirst: jest.fn(),
+      findMany: jest.fn(),
     },
     jobApplication: {
       findUnique: jest.fn(),
@@ -114,5 +115,20 @@ describe('PrismaJobRepository tenant isolation', () => {
     expect(detail?.ranking?.score).toBe(0.9);
     expect(detail?.application?.status).toBe('VIEWED');
     expect(detail?.workspace).toBeNull();
+  });
+
+  it('findScoredJobIdsForUser queries JobScore strictly for the given userId and jobIds', async () => {
+    prismaMock.jobScore.findMany.mockResolvedValue([{ jobId: 'job-2' }]);
+
+    const scored = await repo.findScoredJobIdsForUser(['job-1', 'job-2'], 'user-2');
+
+    expect(prismaMock.jobScore.findMany).toHaveBeenCalledWith({
+      where: {
+        jobId: { in: ['job-1', 'job-2'] },
+        userId: 'user-2',
+      },
+      select: { jobId: true },
+    });
+    expect(scored).toEqual(new Set(['job-2']));
   });
 });

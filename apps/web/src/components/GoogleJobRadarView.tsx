@@ -33,6 +33,8 @@ interface GoogleJobRadarViewProps {
   onAutoTriggerConsumed?: () => void;
 }
 
+const PAGE_SIZE = 20;
+
 export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   savedJobIds,
   viewedJobIds = [],
@@ -40,13 +42,15 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   appliedJobIds = [],
   onApplyJob,
   onOpenJobDetail,
-  userProfile,
+  userProfile: _userProfile,
   autoTriggerSearch = false,
   onAutoTriggerConsumed,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [jobs, setJobs] = useState<RankedJobRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchSummary, setSearchSummary] = useState<SearchRunSummary | null>(null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'high_match' | 'remote' | 'saved'>(
@@ -60,9 +64,10 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   const fetchRankedJobs = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await api.getRankedJobs();
+      const data = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
       if (data && Array.isArray(data)) {
         setJobs(data);
+        setHasMore(data.length === PAGE_SIZE);
       }
     } catch (err: any) {
       console.warn('Could not fetch existing ranked jobs', err);
@@ -71,10 +76,32 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     }
   }, []);
 
-  // Trigger Provider Search & Ranking
-  const handleTriggerSearch = useCallback(async (overrideQuery?: string) => {
-    if (overrideQuery !== undefined) {
-      setSearchQuery(overrideQuery);
+  const handleLoadMore = useCallback(async () => {
+    if (isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const nextBatch = await api.getRankedJobs({ limit: PAGE_SIZE, offset: jobs.length });
+      if (nextBatch && Array.isArray(nextBatch)) {
+        setJobs((prev) => {
+          const seenIds = new Set(prev.map((item) => item.id));
+          const uniqueNext = nextBatch.filter((item) => !seenIds.has(item.id));
+          return [...prev, ...uniqueNext];
+        });
+        setHasMore(nextBatch.length === PAGE_SIZE);
+      } else {
+        setHasMore(false);
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to load more opportunities.');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [isLoadingMore, jobs.length]);
+
+  // Trigger Provider Search & User-Scoped Ranking
+  const handleTriggerSearch = useCallback(async (clearFilter = false) => {
+    if (clearFilter) {
+      setSearchQuery('');
     }
     setIsSearching(true);
     setErrorMessage(null);
@@ -86,15 +113,16 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
       setStatusMessage('Scoring listings against your profile...');
       try {
-        await api.processQueue();
+        await api.processUserQueue();
       } catch (queueErr) {
         console.warn('Queue process warning:', queueErr);
       }
 
       setStatusMessage('Loading ranked opportunities...');
-      const freshRanked = await api.getRankedJobs();
+      const freshRanked = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
       if (freshRanked && Array.isArray(freshRanked)) {
         setJobs(freshRanked);
+        setHasMore(freshRanked.length === PAGE_SIZE);
       }
 
       setStatusMessage(null);
@@ -119,22 +147,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     }
   }, [autoTriggerSearch, onAutoTriggerConsumed, handleTriggerSearch]);
 
-  // Auto-Match using Candidate Profile target titles and top skills
+  // Auto-Match runs backend ranking strictly against stored profile & preferences
   const handleAutoMatchProfile = () => {
-    if (userProfile?.targetTitles && userProfile.targetTitles.length > 0) {
-      const query =
-        userProfile.targetTitles.slice(0, 2).join(' ') +
-        (userProfile.skills && userProfile.skills.length > 0
-          ? ` ${userProfile.skills
-              .slice(0, 3)
-              .map((s) => s.name)
-              .join(' ')}`
-          : '');
-      setSearchQuery(query);
-      handleTriggerSearch(query);
-    } else {
-      handleTriggerSearch('');
-    }
+    handleTriggerSearch(true);
   };
 
   const handleOpenDetailPage = (jobId: string) => {
@@ -217,8 +232,12 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               aria-label="Search job titles, skills, or keywords"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleTriggerSearch()}
-              placeholder="Filter by title, company, or skill..."
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchQuery) {
+                  setSearchQuery('');
+                }
+              }}
+              placeholder="Filter ranked jobs by title, company, or skill..."
               style={{
                 flex: 1,
                 border: 'none',
@@ -385,9 +404,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           >
             <CheckCircle2 size={16} color="#10b981" />
             <span>
-              <strong>✓ Job Radar Updated:</strong> Analyzed and ranked{' '}
-              <strong>{searchSummary.totalDiscovered}</strong> matching opportunities for your
-              profile.
+              <strong>Job Radar Updated:</strong> {searchSummary.totalDiscovered} discovered (
+              {searchSummary.totalNew} new, {searchSummary.totalDuplicate} already indexed) ·
+              Showing <strong>{jobs.length}</strong> ranked opportunities.
             </span>
           </div>
         )}
@@ -726,9 +745,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                     <div
                       style={{
                         backgroundColor: 'var(--bg-card-subtle)',
-                        borderLeft: '3px solid var(--accent-primary)',
+                        border: '1px solid var(--border-subtle)',
                         padding: '8px 14px',
-                        borderRadius: '0 8px 8px 0',
+                        borderRadius: 8,
                         fontSize: '0.84rem',
                         color: 'var(--text-main)',
                         marginTop: 10,
@@ -888,6 +907,24 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             >
               <Search size={15} />
               Search Jobs
+            </Button>
+          </div>
+        )}
+
+        {hasMore && filteredJobs.length > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24 }}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleLoadMore}
+              disabled={isLoadingMore}
+              style={{
+                borderRadius: 'var(--vira-radius-full, 9999px)',
+                padding: '8px 22px',
+                fontWeight: 600,
+              }}
+            >
+              {isLoadingMore ? 'Loading more...' : 'Load more'}
             </Button>
           </div>
         )}

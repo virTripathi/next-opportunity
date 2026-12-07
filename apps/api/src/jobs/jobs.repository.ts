@@ -31,6 +31,8 @@ export abstract class JobRepository {
     coarseScore?: number,
   ): Promise<void>;
 
+  abstract findScoredJobIdsForUser?(jobIds: string[], userId?: string): Promise<Set<string>>;
+
   abstract findRanked(options?: FindRankedJobsOptions): Promise<RankedJobRecord[]>;
 
   abstract count(): Promise<number>;

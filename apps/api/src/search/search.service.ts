@@ -6,10 +6,13 @@ import { JobRepository } from '../jobs/jobs.repository';
 import { PreferencesRepository } from '../preferences/preferences.repository';
 import { AppConfig } from '../config/configuration';
 import {
-  SearchRunSummary,
-  SourceRunSummary,
+  JobRecord,
+  NormalizedJob,
   RunStatus,
+  SearchPreferences,
+  SearchRunSummary,
   SourceRunStatus,
+  SourceRunSummary,
 } from '@next-opportunity/shared-types';
 import { ConnectorError } from '../common/errors';
 
@@ -105,56 +108,31 @@ export class SearchService {
         discovered = jobs.length;
         this.logger.debug(`Connector "${connector.sourceId}" returned ${discovered} job(s)`);
 
+        const upserted: Array<{ job: NormalizedJob; record: JobRecord; isNew: boolean }> = [];
         for (const job of jobs) {
           const { record, isNew } = await this.jobRepository.upsertJob(job);
           if (isNew) {
             newJobs++;
-
-            // Stage 1: Hard Filter Veto
-            const filterRes = this.hardFilter.evaluate(job, preferences);
-            if (!filterRes.passed) {
-              await this.jobRepository.saveScore(
-                record.id,
-                {
-                  score: 0.0,
-                  explanation: `Filtered out by hard rules: ${filterRes.reason}`,
-                  matchedSkills: [],
-                  missingSkills: [],
-                  rankingVersion: 'hard-filter-veto',
-                },
-                preferences.userId ?? undefined,
-                0.0,
-              );
-              continue;
-            }
-
-            // Stage 2: Local Coarse Matcher
-            const coarseRes = this.coarseMatcher.score(job, preferences);
-            if (coarseRes.isEligibleForLlm) {
-              await this.rankingQueue.enqueue(
-                record.id,
-                preferences.id,
-                undefined,
-                preferences.userId ?? undefined,
-                coarseRes.coarseScore,
-              );
-            } else {
-              await this.jobRepository.saveScore(
-                record.id,
-                {
-                  score: coarseRes.coarseScore,
-                  explanation: `Below threshold (${this.coarseMatcher.coarseThreshold}): coarse score ${coarseRes.coarseScore.toFixed(2)}`,
-                  matchedSkills: coarseRes.matchedSkills,
-                  missingSkills: coarseRes.missingSkills,
-                  rankingVersion: 'coarse-pruned',
-                },
-                preferences.userId ?? undefined,
-                coarseRes.coarseScore,
-              );
-            }
           } else {
             duplicates++;
           }
+          upserted.push({ job, record, isNew });
+        }
+
+        const existingIds = upserted.filter((u) => !u.isNew).map((u) => u.record.id);
+        const alreadyScoredForUser =
+          existingIds.length > 0 && this.jobRepository.findScoredJobIdsForUser
+            ? await this.jobRepository.findScoredJobIdsForUser(
+                existingIds,
+                preferences.userId ?? undefined,
+              )
+            : new Set<string>();
+
+        for (const { job, record, isNew } of upserted) {
+          if (!isNew && alreadyScoredForUser.has(record.id)) {
+            continue;
+          }
+          await this.evaluateJobForPreferences(job, record, preferences);
         }
       } catch (err: unknown) {
         sourceStatus = 'failed';
@@ -245,6 +223,55 @@ export class SearchService {
       totalDuplicate: r.totalDuplicate,
       totalFailed: r.totalFailed,
     }));
+  }
+
+  private async evaluateJobForPreferences(
+    job: NormalizedJob,
+    record: JobRecord,
+    preferences: SearchPreferences<Date>,
+  ): Promise<void> {
+    // Stage 1: Hard Filter Veto
+    const filterRes = this.hardFilter.evaluate(job, preferences);
+    if (!filterRes.passed) {
+      await this.jobRepository.saveScore(
+        record.id,
+        {
+          score: 0.0,
+          explanation: `Filtered out by hard rules: ${filterRes.reason}`,
+          matchedSkills: [],
+          missingSkills: [],
+          rankingVersion: 'hard-filter-veto',
+        },
+        preferences.userId ?? undefined,
+        0.0,
+      );
+      return;
+    }
+
+    // Stage 2: Local Coarse Matcher
+    const coarseRes = this.coarseMatcher.score(job, preferences);
+    if (coarseRes.isEligibleForLlm) {
+      await this.rankingQueue.enqueue(
+        record.id,
+        preferences.id,
+        undefined,
+        preferences.userId ?? undefined,
+        coarseRes.coarseScore,
+      );
+    } else {
+      await this.jobRepository.saveScore(
+        record.id,
+        {
+          score: coarseRes.coarseScore,
+          explanation: `Below threshold (${this.coarseMatcher.coarseThreshold}): coarse score ${coarseRes.coarseScore.toFixed(2)}`,
+          matchedSkills: coarseRes.matchedSkills,
+          missingSkills: coarseRes.missingSkills,
+          rankingVersion: 'coarse-pruned',
+        },
+        preferences.userId ?? undefined,
+        coarseRes.coarseScore,
+      );
+    }
   }
 
   private determineRunStatus(total: number, failed: number): RunStatus {

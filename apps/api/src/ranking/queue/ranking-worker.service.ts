@@ -4,10 +4,10 @@ import { AppConfig } from '../../config/configuration';
 import { JobRepository } from '../../jobs/jobs.repository';
 import { PreferencesRepository } from '../../preferences/preferences.repository';
 import { RankingService } from '../ranking.service';
-import { RankingQueue } from './ranking-queue.interface';
+import { RankingQueue, RankingTask } from './ranking-queue.interface';
 import { RequestContext } from '../../common/context/request-context';
 
-import { NormalizedJob } from '@next-opportunity/shared-types';
+import { JobRecord, NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
 import {
   extractSalaryFromText,
   inferSeniority,
@@ -112,155 +112,183 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     }
 
     this.isProcessing = true;
-    let processedCount = 0;
-
     try {
-      // 1. Discover unranked jobs from DB and apply Funnel
-      let defaultPrefs = await this.preferencesRepository.findOrCreateDefault();
-      if (
-        (defaultPrefs.skills?.length ?? 0) === 0 &&
-        (defaultPrefs.targetTitles?.length ?? 0) === 0 &&
-        this.preferencesRepository.findLatestConfigured
-      ) {
-        const configuredPrefs = await this.preferencesRepository.findLatestConfigured();
-        if (configuredPrefs) {
-          defaultPrefs = configuredPrefs;
-        }
-      }
+      // 1. Discover unranked jobs from DB and apply Funnel strictly within each job's owner scope
       const unranked = await this.jobRepository.findUnranked(this.batchSize * 3);
+      let cachedDefaultPrefs: SearchPreferences<Date> | undefined;
 
       for (const job of unranked) {
-        if (this.queue.isQueued(job.id)) continue;
-
-        // Stage 1: Hard Filter Veto
-        const filterRes = this.hardFilter.evaluate(job, defaultPrefs);
-        if (!filterRes.passed) {
-          await this.jobRepository.saveScore(
-            job.id,
-            {
-              score: 0.0,
-              explanation: `Filtered out by hard rules: ${filterRes.reason}`,
-              matchedSkills: [],
-              missingSkills: [],
-              rankingVersion: 'hard-filter-veto',
-            },
-            defaultPrefs.userId ?? undefined,
-            0.0,
-          );
-          continue;
-        }
-
-        // Stage 2: Local Coarse Matcher
-        const coarseRes = this.coarseMatcher.score(job, defaultPrefs);
-        if (coarseRes.isEligibleForLlm) {
-          await this.queue.enqueue(
-            job.id,
-            defaultPrefs.id,
-            undefined,
-            defaultPrefs.userId ?? undefined,
-            coarseRes.coarseScore,
-          );
+        let prefs: SearchPreferences<Date> | null = null;
+        if (job.ownerUserId) {
+          prefs = this.preferencesRepository.findByUserId
+            ? await this.preferencesRepository.findByUserId(job.ownerUserId)
+            : null;
         } else {
-          await this.jobRepository.saveScore(
-            job.id,
-            {
-              score: coarseRes.coarseScore,
-              explanation: `Below threshold (${this.coarseMatcher.coarseThreshold}): coarse score ${coarseRes.coarseScore.toFixed(2)}`,
-              matchedSkills: coarseRes.matchedSkills,
-              missingSkills: coarseRes.missingSkills,
-              rankingVersion: 'coarse-pruned',
-            },
-            defaultPrefs.userId ?? undefined,
-            coarseRes.coarseScore,
-          );
+          if (!cachedDefaultPrefs) {
+            cachedDefaultPrefs = await this.preferencesRepository.findOrCreateDefault();
+          }
+          const hasConfiguredCriteria =
+            (cachedDefaultPrefs.skills?.length ?? 0) > 0 ||
+            (cachedDefaultPrefs.targetTitles?.length ?? 0) > 0;
+          if (cachedDefaultPrefs.userId || hasConfiguredCriteria) {
+            prefs = cachedDefaultPrefs;
+          }
         }
+
+        if (!prefs) continue;
+        const targetUserId = job.ownerUserId ?? prefs.userId ?? undefined;
+        if (this.queue.isQueued(job.id, targetUserId)) continue;
+
+        await this.evaluateUnrankedJob(job, prefs, targetUserId);
       }
 
-      // 2. Pull next ready tasks from the queue
+      // 2. Pull next ready tasks from the queue and score Stage 3
       const tasks = await this.queue.dequeue(this.batchSize);
-      if (tasks.length === 0) {
-        return 0;
-      }
-
-      this.logger.log(`Processing batch of ${tasks.length} ranking task(s)...`);
-
-      // 3. Process Stage 3 Deep AI ranking with candidate CV context
-      for (let i = 0; i < tasks.length; i++) {
-        const task = tasks[i];
-        const traceId = task.traceId || RequestContext.generateTraceId('rank');
-        let quotaError: LlmQuotaExceededError | null = null;
-
-        await RequestContext.run({ traceId, source: 'worker' }, async () => {
-          try {
-            const job = await this.jobRepository.findById(task.jobId);
-            if (!job) {
-              this.logger.warn(`Job "${task.jobId}" no longer exists in DB; completing task.`);
-              await this.queue.complete(task);
-              return;
-            }
-
-            const preferences = task.preferencesId
-              ? await this.preferencesRepository.findById(task.preferencesId)
-              : await this.preferencesRepository.findOrCreateDefault();
-
-            if (!preferences) {
-              throw new Error(`Preferences "${task.preferencesId ?? 'default'}" not found`);
-            }
-
-            // Load candidate profile CV & experience context if userId is present
-            const targetUserId = task.userId || preferences.userId;
-            const candidateContext = targetUserId
-              ? await this.loadCandidateContext(targetUserId)
-              : undefined;
-
-            const rankingResult = await this.rankingService.rankJob(
-              job,
-              preferences,
-              candidateContext,
-            );
-            await this.jobRepository.saveScore(
-              task.jobId,
-              rankingResult,
-              targetUserId ?? undefined,
-              task.coarseScore,
-            );
-            await this.queue.complete(task);
-
-            processedCount++;
-            this.logger.log(
-              `Ranked job "${job.title}" (${job.company}) -> score: ${rankingResult.score.toFixed(2)} [${rankingResult.rankingVersion}]`,
-            );
-          } catch (err: unknown) {
-            if (err instanceof LlmQuotaExceededError) {
-              quotaError = err;
-              this.logger.warn(
-                `Quota exceeded during ranking for job "${task.jobId}" (${err.provider}/${err.model}). Reset at: ${err.resetAt.toISOString()}`,
-              );
-              await this.queue.defer(task, err.resetAt, `Quota exceeded: ${err.message}`);
-              return;
-            }
-
-            const error = err instanceof Error ? err : new Error(String(err));
-            this.logger.warn(`Error ranking job "${task.jobId}": ${error.message}`);
-            await this.queue.retry(task, error);
-          }
-        });
-
-        if (quotaError) {
-          const qErr: LlmQuotaExceededError = quotaError;
-          for (let j = i + 1; j < tasks.length; j++) {
-            await this.queue.defer(
-              tasks[j],
-              qErr.resetAt,
-              `Quota exceeded by batch predecessor (${qErr.provider}/${qErr.model})`,
-            );
-          }
-          this.queue.pauseUntil(qErr.resetAt, `Quota exceeded for ${qErr.provider}/${qErr.model}`);
-          break;
-        }
-      }
+      return await this.processTasks(tasks);
     } finally {
       this.isProcessing = false;
+    }
+  }
+
+  /**
+   * Dequeues and processes only tasks belonging to a single authenticated user.
+   * Safe to invoke by non-admin users without touching global unranked backfill or other tenants.
+   */
+  async processUserBatch(userId: string): Promise<number> {
+    if (this.queue.isPaused()) {
+      this.logger.debug('Ranking worker is paused due to quota exhaustion; skipping user batch.');
+      return 0;
+    }
+
+    const tasks = await this.queue.dequeue(this.batchSize, userId);
+    return this.processTasks(tasks);
+  }
+
+  private async evaluateUnrankedJob(
+    job: JobRecord,
+    prefs: SearchPreferences<Date>,
+    targetUserId?: string,
+  ): Promise<void> {
+    // Stage 1: Hard Filter Veto
+    const filterRes = this.hardFilter.evaluate(job, prefs);
+    if (!filterRes.passed) {
+      await this.jobRepository.saveScore(
+        job.id,
+        {
+          score: 0.0,
+          explanation: `Filtered out by hard rules: ${filterRes.reason}`,
+          matchedSkills: [],
+          missingSkills: [],
+          rankingVersion: 'hard-filter-veto',
+        },
+        targetUserId,
+        0.0,
+      );
+      return;
+    }
+
+    // Stage 2: Local Coarse Matcher
+    const coarseRes = this.coarseMatcher.score(job, prefs);
+    if (coarseRes.isEligibleForLlm) {
+      await this.queue.enqueue(job.id, prefs.id, undefined, targetUserId, coarseRes.coarseScore);
+    } else {
+      await this.jobRepository.saveScore(
+        job.id,
+        {
+          score: coarseRes.coarseScore,
+          explanation: `Below threshold (${this.coarseMatcher.coarseThreshold}): coarse score ${coarseRes.coarseScore.toFixed(2)}`,
+          matchedSkills: coarseRes.matchedSkills,
+          missingSkills: coarseRes.missingSkills,
+          rankingVersion: 'coarse-pruned',
+        },
+        targetUserId,
+        coarseRes.coarseScore,
+      );
+    }
+  }
+
+  private async processTasks(tasks: RankingTask[]): Promise<number> {
+    if (tasks.length === 0) {
+      return 0;
+    }
+
+    let processedCount = 0;
+    this.logger.log(`Processing batch of ${tasks.length} ranking task(s)...`);
+
+    // Stage 3 Deep AI ranking with candidate CV context
+    for (let i = 0; i < tasks.length; i++) {
+      const task = tasks[i];
+      const traceId = task.traceId || RequestContext.generateTraceId('rank');
+      let quotaError: LlmQuotaExceededError | null = null;
+
+      await RequestContext.run({ traceId, source: 'worker' }, async () => {
+        try {
+          const job = await this.jobRepository.findById(task.jobId);
+          if (!job) {
+            this.logger.warn(`Job "${task.jobId}" no longer exists in DB; completing task.`);
+            await this.queue.complete(task);
+            return;
+          }
+
+          const preferences = task.preferencesId
+            ? await this.preferencesRepository.findById(task.preferencesId)
+            : await this.preferencesRepository.findOrCreateDefault();
+
+          if (!preferences) {
+            throw new Error(`Preferences "${task.preferencesId ?? 'default'}" not found`);
+          }
+
+          // Load candidate profile CV & experience context if userId is present
+          const targetUserId = task.userId || preferences.userId;
+          const candidateContext = targetUserId
+            ? await this.loadCandidateContext(targetUserId)
+            : undefined;
+
+          const rankingResult = await this.rankingService.rankJob(
+            job,
+            preferences,
+            candidateContext,
+          );
+          await this.jobRepository.saveScore(
+            task.jobId,
+            rankingResult,
+            targetUserId ?? undefined,
+            task.coarseScore,
+          );
+          await this.queue.complete(task);
+
+          processedCount++;
+          this.logger.log(
+            `Ranked job "${job.title}" (${job.company}) -> score: ${rankingResult.score.toFixed(2)} [${rankingResult.rankingVersion}]`,
+          );
+        } catch (err: unknown) {
+          if (err instanceof LlmQuotaExceededError) {
+            quotaError = err;
+            this.logger.warn(
+              `Quota exceeded during ranking for job "${task.jobId}" (${err.provider}/${err.model}). Reset at: ${err.resetAt.toISOString()}`,
+            );
+            await this.queue.defer(task, err.resetAt, `Quota exceeded: ${err.message}`);
+            return;
+          }
+
+          const error = err instanceof Error ? err : new Error(String(err));
+          this.logger.warn(`Error ranking job "${task.jobId}": ${error.message}`);
+          await this.queue.retry(task, error);
+        }
+      });
+
+      if (quotaError) {
+        const qErr: LlmQuotaExceededError = quotaError;
+        for (let j = i + 1; j < tasks.length; j++) {
+          await this.queue.defer(
+            tasks[j],
+            qErr.resetAt,
+            `Quota exceeded by batch predecessor (${qErr.provider}/${qErr.model})`,
+          );
+        }
+        this.queue.pauseUntil(qErr.resetAt, `Quota exceeded for ${qErr.provider}/${qErr.model}`);
+        break;
+      }
     }
 
     return processedCount;

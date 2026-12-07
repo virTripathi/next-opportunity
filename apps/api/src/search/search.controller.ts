@@ -31,6 +31,7 @@ import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
 } from '../common/swagger/api-response.decorator';
+import { Throttle } from '@nestjs/throttler';
 
 /**
  * SearchController — HTTP entry point for triggering and inspecting searches.
@@ -295,6 +296,32 @@ export class SearchController {
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async getRankingStatus() {
     return this.rankingQueue.getStatus();
+  }
+
+  /**
+   * POST /search/ranking/process-user
+   * Processes a batch of queued Stage 2 ranking tasks scoped strictly to the authenticated user.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('ranking/process-user')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Process queued ranking batch for current user',
+    description:
+      'Processes queued background scoring tasks belonging strictly to the authenticated candidate without touching global backfill or other users.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'User batch execution result',
+    type: RankingProcessResultDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async processUserRankingBatch(@CurrentUser('id') userId: string) {
+    const processed = await this.rankingWorkerService.processUserBatch(userId);
+    return {
+      status: 'ok',
+      processed,
+    };
   }
 
   /**

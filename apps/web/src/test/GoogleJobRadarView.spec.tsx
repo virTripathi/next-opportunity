@@ -8,6 +8,7 @@ vi.mock('../api/client', () => ({
     getRankedJobs: vi.fn(),
     triggerSearchRun: vi.fn(),
     processQueue: vi.fn(),
+    processUserQueue: vi.fn(),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
     createJobWorkspace: vi.fn(),
   },
@@ -93,5 +94,89 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
       expect(onAutoTriggerConsumed).toHaveBeenCalledTimes(1);
     });
     expect(await screen.findByText(/Connector timeout/i)).toBeInTheDocument();
+  });
+
+  it('uses processUserQueue instead of admin processQueue, separates local filter Enter from remote search, reports accurate summary, and paginates', async () => {
+    const makeJob = (idx: number) => ({
+      id: `score-${idx}`,
+      jobId: `job-${idx}`,
+      score: 0.85,
+      verdict: 'PRIORITIZE',
+      explanation: 'Strong match',
+      matchedSkills: ['TypeScript'],
+      missingSkills: [],
+      scoredAt: new Date().toISOString(),
+      job: {
+        id: `job-${idx}`,
+        sourceId: 'arbeitnow',
+        sourceJobId: `src-${idx}`,
+        canonicalUrl: `https://example.com/${idx}`,
+        company: idx === 1 ? 'Stripe' : 'Acme',
+        title: `Backend Engineer ${idx}`,
+        description: 'TypeScript API work',
+        location: 'Remote',
+        workMode: 'remote',
+        seniority: 'senior',
+        rawSalary: null,
+      },
+    });
+
+    const firstPage = Array.from({ length: 20 }, (_, i) => makeJob(i + 1));
+    const secondPage = [makeJob(21)];
+
+    vi.mocked(api.getRankedJobs)
+      .mockResolvedValueOnce(firstPage as any)
+      .mockResolvedValueOnce(firstPage as any)
+      .mockResolvedValueOnce(secondPage as any);
+    vi.mocked(api.triggerSearchRun).mockResolvedValue({
+      searchRunId: 'run-1',
+      status: 'completed',
+      totalDiscovered: 42,
+      totalNew: 5,
+      totalDuplicate: 37,
+      totalFailed: 0,
+      sourceResults: [],
+    });
+    vi.mocked(api.processUserQueue).mockResolvedValue({ status: 'ok', processed: 3 });
+
+    render(
+      <GoogleJobRadarView
+        savedJobIds={[]}
+        onToggleSaveJob={vi.fn()}
+        userProfile={{
+          name: 'Dev',
+          targetTitles: ['Backend Engineer', 'Platform Engineer'],
+          skills: [{ name: 'TypeScript' }, { name: 'Node.js' }],
+        }}
+      />,
+    );
+
+    expect(await screen.findByText('Backend Engineer 1')).toBeInTheDocument();
+
+    // 1. Pressing Enter in filter input filters locally without triggering remote search
+    const filterInput = screen.getByRole('textbox', { name: /search/i });
+    fireEvent.change(filterInput, { target: { value: 'Stripe' } });
+    fireEvent.keyDown(filterInput, { key: 'Enter', code: 'Enter' });
+    expect(api.triggerSearchRun).not.toHaveBeenCalled();
+    expect(screen.getByText('Backend Engineer 1')).toBeInTheDocument();
+    expect(screen.queryByText('Backend Engineer 2')).not.toBeInTheDocument();
+
+    // 2. Auto-match clears filter and runs search via processUserQueue (never admin processQueue)
+    fireEvent.click(screen.getByRole('button', { name: /auto-match profile/i }));
+    await waitFor(() => {
+      expect(api.triggerSearchRun).toHaveBeenCalledTimes(1);
+      expect(api.processUserQueue).toHaveBeenCalledTimes(1);
+    });
+    expect(api.processQueue).not.toHaveBeenCalled();
+    expect((filterInput as HTMLInputElement).value).toBe('');
+    expect(await screen.findByText(/42 discovered/i)).toBeInTheDocument();
+
+    // 3. Load more pagination fetches offset=20 and appends page 2
+    const loadMoreBtn = screen.getByRole('button', { name: /load more/i });
+    fireEvent.click(loadMoreBtn);
+    await waitFor(() => {
+      expect(api.getRankedJobs).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
+    });
+    expect(await screen.findByText('Backend Engineer 21')).toBeInTheDocument();
   });
 });

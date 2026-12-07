@@ -1396,6 +1396,75 @@
         ]
       }
     },
+    "/search/ranking/process-user": {
+      "post": {
+        "description": "Processes queued background scoring tasks belonging strictly to the authenticated candidate without touching global backfill or other users.",
+        "operationId": "SearchController_processUserRankingBatch",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "User batch execution result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RankingProcessResultDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Process queued ranking batch for current user",
+        "tags": [
+          "Search & Ranking"
+        ]
+      }
+    },
     "/search/ranking/process": {
       "post": {
         "description": "Manually triggers background LLM scoring worker to rank the next batch of unranked jobs against candidate profile.",

@@ -47,8 +47,8 @@ export abstract class RankingQueue {
     userId?: string,
   ): Promise<void>;
 
-  /** Pull the next batch of tasks ready to run (nextRunAt <= now) */
-  abstract dequeue(batchSize: number): Promise<RankingTask[]>;
+  /** Pull the next batch of tasks ready to run (nextRunAt <= now), optionally scoped to one user */
+  abstract dequeue(batchSize: number, userId?: string): Promise<RankingTask[]>;
 
   /** Mark a task as failed and schedule a retry with exponential backoff if attempts < maxRetries */
   abstract retry(task: RankingTask, error: Error): Promise<void>;
@@ -71,6 +71,6 @@ export abstract class RankingQueue {
   /** Get metrics on pending, in-flight, and dead-letter tasks */
   abstract getStatus(): Promise<QueueStatus>;
 
-  /** Check if a job ID is currently already queued or in-flight */
-  abstract isQueued(jobId: string): boolean;
+  /** Check if a job ID (optionally scoped to a user) is currently already queued or in-flight */
+  abstract isQueued(jobId: string, userId?: string): boolean;
 }

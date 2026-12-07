@@ -153,4 +153,28 @@ describe('InternalRankingQueue', () => {
     expect(tasksAfterResume).toHaveLength(1);
     expect(tasksAfterResume[0].jobId).toBe('job-1');
   });
+
+  it('should key queue membership per (jobId, userId) and support user-scoped dequeue', async () => {
+    await queue.enqueue('shared-job', 'pref-a', 'trace-a', 'user-a', 0.8);
+    await queue.enqueue('shared-job', 'pref-b', 'trace-b', 'user-b', 0.7);
+
+    expect(queue.isQueued('shared-job', 'user-a')).toBe(true);
+    expect(queue.isQueued('shared-job', 'user-b')).toBe(true);
+    expect((await queue.getStatus()).pending).toBe(2);
+
+    // Duplicate for same user is still skipped
+    await queue.enqueue('shared-job', 'pref-b', 'trace-b2', 'user-b', 0.7);
+    expect((await queue.getStatus()).pending).toBe(2);
+
+    const userBTasks = await queue.dequeue(5, 'user-b');
+    expect(userBTasks).toHaveLength(1);
+    expect(userBTasks[0].userId).toBe('user-b');
+    expect(userBTasks[0].preferencesId).toBe('pref-b');
+    expect((await queue.getStatus()).pending).toBe(1);
+    expect((await queue.getStatus()).inFlight).toBe(1);
+
+    await queue.complete(userBTasks[0]);
+    expect(queue.isQueued('shared-job', 'user-b')).toBe(false);
+    expect(queue.isQueued('shared-job', 'user-a')).toBe(true);
+  });
 });

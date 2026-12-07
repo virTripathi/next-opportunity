@@ -21,6 +21,7 @@ describe('SearchController', () => {
 
   const mockRankingWorker: any = {
     processNextBatch: jest.fn(),
+    processUserBatch: jest.fn(),
     rerankJob: jest.fn(),
   };
 
@@ -108,5 +109,15 @@ describe('SearchController', () => {
 
     mockRankingWorker.rerankJob.mockResolvedValueOnce(false);
     await expect(controller.rerankJob('missing', 'user-1')).rejects.toThrow(NotFoundException);
+  });
+
+  it('delegates processUserRankingBatch strictly to processUserBatch(userId)', async () => {
+    mockRankingWorker.processUserBatch.mockResolvedValueOnce(4);
+
+    const result = await controller.processUserRankingBatch('user-2');
+
+    expect(mockRankingWorker.processUserBatch).toHaveBeenCalledWith('user-2');
+    expect(mockRankingWorker.processNextBatch).not.toHaveBeenCalled();
+    expect(result).toEqual({ status: 'ok', processed: 4 });
   });
 });

@@ -203,4 +203,45 @@ describe('SearchService (with Funnel)', () => {
       }),
     );
   });
+
+  it('scores existing connector jobs (isNew=false) for a second user when that user has no JobScore yet', async () => {
+    const userBPrefs = { ...mockPreferences, id: 'pref-user-b', userId: 'user-b' };
+    mockPrefsRepo.findOrCreateForUser = jest.fn().mockResolvedValue(userBPrefs);
+    // Simulate User A already discovered all 3 jobs previously
+    mockJobRepo.upsertJob.mockImplementation((job: NormalizedJob) =>
+      Promise.resolve({
+        record: { ...job, id: `db-${job.sourceJobId}` },
+        isNew: false,
+      }),
+    );
+    // Simulate db-job-101 & db-job-102 NOT scored for user-b, while db-job-103 was already scored for user-b
+    mockJobRepo.findScoredJobIdsForUser = jest.fn().mockResolvedValue(new Set(['db-job-103']));
+
+    const summary = await searchService.runSearch(undefined, 'user-b');
+
+    expect(summary.totalDiscovered).toBe(3);
+    expect(summary.totalNew).toBe(0);
+    expect(summary.totalDuplicate).toBe(3);
+    expect(mockJobRepo.findScoredJobIdsForUser).toHaveBeenCalledWith(
+      ['db-job-101', 'db-job-102', 'db-job-103'],
+      'user-b',
+    );
+    // matchingJob (db-job-101) gets enqueued for user-b despite isNew=false
+    expect(mockQueue.enqueue).toHaveBeenCalledTimes(1);
+    expect(mockQueue.enqueue).toHaveBeenCalledWith(
+      'db-job-101',
+      'pref-user-b',
+      undefined,
+      'user-b',
+      expect.any(Number),
+    );
+    // blockedCompanyJob (db-job-102) gets veto score saved for user-b, db-job-103 skipped
+    expect(mockJobRepo.saveScore).toHaveBeenCalledTimes(1);
+    expect(mockJobRepo.saveScore).toHaveBeenCalledWith(
+      'db-job-102',
+      expect.objectContaining({ rankingVersion: 'hard-filter-veto' }),
+      'user-b',
+      0.0,
+    );
+  });
 });

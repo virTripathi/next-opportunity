@@ -17,7 +17,7 @@ export class InternalRankingQueue implements RankingQueue {
   private readonly pendingTasks: RankingTask[] = [];
   private readonly inFlightTasks = new Map<string, RankingTask>();
   private readonly deadLetterTasks: RankingTask[] = [];
-  private readonly queuedJobIds = new Set<string>();
+  private readonly queuedKeys = new Set<string>();
   private pausedUntil: Date | null = null;
 
   private taskCounter = 0;
@@ -28,8 +28,12 @@ export class InternalRankingQueue implements RankingQueue {
     return this.configService.get('RANKING_MAX_RETRIES', { infer: true });
   }
 
-  isQueued(jobId: string): boolean {
-    return this.queuedJobIds.has(jobId);
+  private getTaskKey(jobId: string, userId?: string): string {
+    return `${jobId}::${userId ?? ''}`;
+  }
+
+  isQueued(jobId: string, userId?: string): boolean {
+    return this.queuedKeys.has(this.getTaskKey(jobId, userId));
   }
 
   async enqueue(
@@ -39,8 +43,11 @@ export class InternalRankingQueue implements RankingQueue {
     userId?: string,
     coarseScore?: number,
   ): Promise<void> {
-    if (this.queuedJobIds.has(jobId)) {
-      this.logger.debug(`Job "${jobId}" is already queued or processing; skipping enqueue.`);
+    const key = this.getTaskKey(jobId, userId);
+    if (this.queuedKeys.has(key)) {
+      this.logger.debug(
+        `Job "${jobId}" (user: ${userId ?? 'default'}) is already queued or processing; skipping enqueue.`,
+      );
       return;
     }
 
@@ -61,7 +68,7 @@ export class InternalRankingQueue implements RankingQueue {
     };
 
     this.pendingTasks.push(task);
-    this.queuedJobIds.add(jobId);
+    this.queuedKeys.add(key);
     this.logger.debug(
       `Enqueued ranking task ${task.id} for job "${jobId}" [traceId: ${effectiveTraceId}]`,
     );
@@ -115,7 +122,7 @@ export class InternalRankingQueue implements RankingQueue {
     );
   }
 
-  async dequeue(batchSize: number): Promise<RankingTask[]> {
+  async dequeue(batchSize: number, userId?: string): Promise<RankingTask[]> {
     if (this.isPaused()) {
       return [];
     }
@@ -123,11 +130,12 @@ export class InternalRankingQueue implements RankingQueue {
     const now = Date.now();
     const readyTasks: RankingTask[] = [];
 
-    // Filter tasks whose nextRunAt has passed
+    // Filter tasks whose nextRunAt has passed (and match userId if scoped)
     let i = 0;
     while (i < this.pendingTasks.length && readyTasks.length < batchSize) {
       const task = this.pendingTasks[i];
-      if (task.nextRunAt.getTime() <= now) {
+      const matchesUser = userId === undefined || task.userId === userId;
+      if (matchesUser && task.nextRunAt.getTime() <= now) {
         this.pendingTasks.splice(i, 1);
         this.inFlightTasks.set(task.id, task);
         readyTasks.push(task);
@@ -160,7 +168,7 @@ export class InternalRankingQueue implements RankingQueue {
       );
     } else {
       this.deadLetterTasks.push(task);
-      this.queuedJobIds.delete(task.jobId);
+      this.queuedKeys.delete(this.getTaskKey(task.jobId, task.userId));
       this.logger.error(
         `Ranking task ${task.id} (job "${task.jobId}") failed permanently after ${task.maxRetries} retries: ${error.message}. Moved to dead-letter queue.`,
       );
@@ -169,7 +177,7 @@ export class InternalRankingQueue implements RankingQueue {
 
   async complete(task: RankingTask): Promise<void> {
     this.inFlightTasks.delete(task.id);
-    this.queuedJobIds.delete(task.jobId);
+    this.queuedKeys.delete(this.getTaskKey(task.jobId, task.userId));
     this.logger.debug(`Ranking task ${task.id} (job "${task.jobId}") completed successfully.`);
   }
 

@@ -395,6 +395,12 @@ class ApiClient {
     });
   }
 
+  async processUserQueue(): Promise<{ status?: string; processed: number }> {
+    return this.request<{ status?: string; processed: number }>('/search/ranking/process-user', {
+      method: 'POST',
+    });
+  }
+
   // Job Application Tracking Endpoints (CORE-002)
   async getApplications(status?: string): Promise<JobApplicationRecord[]> {
     const params = status ? `?status=${encodeURIComponent(status)}` : '';

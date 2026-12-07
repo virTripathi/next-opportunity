@@ -133,6 +133,20 @@ export class PrismaJobRepository implements JobRepository {
     return rows.map(toJobRecord);
   }
 
+  async findScoredJobIdsForUser(jobIds: string[], userId?: string): Promise<Set<string>> {
+    if (jobIds.length === 0) {
+      return new Set();
+    }
+    const rows = await this.prisma.jobScore.findMany({
+      where: {
+        jobId: { in: jobIds },
+        userId: userId ?? null,
+      },
+      select: { jobId: true },
+    });
+    return new Set(rows.map((r) => r.jobId));
+  }
+
   async saveScore(
     jobId: string,
     result: RankingResult,

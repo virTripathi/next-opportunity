@@ -96,6 +96,7 @@ describe('RankingWorkerService', () => {
     mockPreferencesRepository = {
       findOrCreateDefault: jest.fn().mockResolvedValue(mockPrefs),
       findById: jest.fn().mockResolvedValue(mockPrefs),
+      findByUserId: jest.fn().mockResolvedValue(null),
       findDefault: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
@@ -263,35 +264,98 @@ describe('RankingWorkerService', () => {
     expect(mockQueue.dequeue).not.toHaveBeenCalled();
   });
 
-  it('uses configured active user preferences when defaultPrefs has empty skills and targetTitles', async () => {
+  it('never borrows another user preferences when defaultPrefs has empty skills and targetTitles', async () => {
     const emptyDefaultPrefs: SearchPreferences<Date> = {
       ...mockPrefs,
       id: 'pref-empty',
+      userId: null,
       targetTitles: [],
       skills: [],
       workModes: [],
       seniority: [],
     };
-    const userConfiguredPrefs: SearchPreferences<Date> = {
+    const findLatestConfigured = jest.fn().mockResolvedValue({
       ...mockPrefs,
-      id: 'pref-user',
-      userId: 'user-1',
-    };
+      id: 'pref-victim',
+      userId: 'user-victim',
+    });
     mockPreferencesRepository.findOrCreateDefault.mockResolvedValueOnce(emptyDefaultPrefs);
-    (mockPreferencesRepository as any).findLatestConfigured = jest
-      .fn()
-      .mockResolvedValueOnce(userConfiguredPrefs);
+    (mockPreferencesRepository as any).findLatestConfigured = findLatestConfigured;
     mockJobRepository.findUnranked.mockResolvedValueOnce([mockJobRecord]);
 
     await worker.processNextBatch();
 
+    expect(findLatestConfigured).not.toHaveBeenCalled();
+    expect(mockQueue.enqueue).not.toHaveBeenCalled();
+    expect(mockJobRepository.saveScore).not.toHaveBeenCalled();
+  });
+
+  it('resolves ownerUserId preferences via findByUserId for private unranked jobs and skips when unconfigured', async () => {
+    const privateJobUser2: JobRecord = {
+      ...mockJobRecord,
+      id: 'job-private-2',
+      ownerUserId: 'user-2',
+    };
+    const privateJobNoPrefs: JobRecord = {
+      ...mockJobRecord,
+      id: 'job-private-3',
+      ownerUserId: 'user-3',
+    };
+    const prefsUser2: SearchPreferences<Date> = {
+      ...mockPrefs,
+      id: 'pref-user-2',
+      userId: 'user-2',
+    };
+    (mockPreferencesRepository.findByUserId as jest.Mock).mockImplementation(async (uid: string) =>
+      uid === 'user-2' ? prefsUser2 : null,
+    );
+    mockJobRepository.findUnranked.mockResolvedValueOnce([privateJobUser2, privateJobNoPrefs]);
+
+    await worker.processNextBatch();
+
+    expect(mockPreferencesRepository.findByUserId).toHaveBeenCalledWith('user-2');
+    expect(mockPreferencesRepository.findByUserId).toHaveBeenCalledWith('user-3');
+    expect(mockQueue.enqueue).toHaveBeenCalledTimes(1);
     expect(mockQueue.enqueue).toHaveBeenCalledWith(
-      'job-1',
-      'pref-user',
+      'job-private-2',
+      'pref-user-2',
       undefined,
-      'user-1',
+      'user-2',
       expect.any(Number),
     );
+  });
+
+  it('processUserBatch dequeues and scores only tasks for the requested userId', async () => {
+    const prefsUser2: SearchPreferences<Date> = {
+      ...mockPrefs,
+      id: 'pref-user-2',
+      userId: 'user-2',
+    };
+    const user2Task: RankingTask = {
+      id: 'task-u2',
+      jobId: 'job-1',
+      userId: 'user-2',
+      preferencesId: 'pref-user-2',
+      attempt: 0,
+      maxRetries: 3,
+      createdAt: new Date(),
+      nextRunAt: new Date(),
+    };
+    mockPreferencesRepository.findById.mockResolvedValueOnce(prefsUser2);
+    mockQueue.dequeue.mockResolvedValueOnce([user2Task]);
+
+    const processed = await worker.processUserBatch('user-2');
+
+    expect(processed).toBe(1);
+    expect(mockJobRepository.findUnranked).not.toHaveBeenCalled();
+    expect(mockQueue.dequeue).toHaveBeenCalledWith(5, 'user-2');
+    expect(mockJobRepository.saveScore).toHaveBeenCalledWith(
+      'job-1',
+      expect.objectContaining({ score: 0.85 }),
+      'user-2',
+      undefined,
+    );
+    expect(mockQueue.complete).toHaveBeenCalledWith(user2Task);
   });
 
   it('rerankJob repairs dirty HTML/metadata, re-ranks for user, and saves updated score', async () => {
