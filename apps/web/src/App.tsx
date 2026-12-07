@@ -55,6 +55,7 @@ export const MainAppContent: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [showPublicAuth, setShowPublicAuth] = useState<boolean>(false);
   const lastFetchedAuthRef = React.useRef(false);
+  const attemptedCookieRefreshRef = React.useRef(false);
 
   const fetchAuthStatus = () => {
     api
@@ -106,22 +107,60 @@ export const MainAppContent: React.FC = () => {
       lastFetchedAuthRef.current = true;
       fetchAuthStatus();
     }
-    if (!user) {
-      return () => {
-        window.removeEventListener('auth:unauthorized', handleUnauthorized);
-      };
-    }
 
     if (api.getToken()) {
-      checkAndLoadUserProfile(user);
-      loadApplications();
-    } else if (typeof api.refreshTokens === 'function') {
+      if (user) {
+        checkAndLoadUserProfile(user);
+        loadApplications();
+      }
+    } else if (
+      typeof api.refreshTokens === 'function' &&
+      (user || !attemptedCookieRefreshRef.current)
+    ) {
+      attemptedCookieRefreshRef.current = true;
       setIsHydratingSession(true);
       api
         .refreshTokens()
-        .then(() => {
-          checkAndLoadUserProfile(user);
-          loadApplications();
+        .then(async (refreshed) => {
+          let resolvedUser = refreshed?.user ?? user;
+          if (
+            !resolvedUser &&
+            refreshed?.accessToken &&
+            refreshed.accessToken.split('.').length === 3
+          ) {
+            try {
+              const payload = JSON.parse(atob(refreshed.accessToken.split('.')[1]));
+              if (payload?.sub) {
+                resolvedUser = {
+                  id: payload.sub,
+                  email: payload.email || '',
+                  role: payload.role || 'user',
+                };
+              }
+            } catch {
+              // Fall through to profile lookup
+            }
+          }
+          if (!resolvedUser && typeof api.getProfile === 'function') {
+            const p = await api.getProfile();
+            if (p?.id) {
+              resolvedUser = {
+                id: p.userId || p.id,
+                email: p.email || '',
+                name: p.name,
+                role: 'user',
+              };
+            }
+          }
+          if (resolvedUser) {
+            localStorage.setItem('no_user', JSON.stringify(resolvedUser));
+            if (!user) {
+              setUser(resolvedUser);
+              return;
+            }
+            checkAndLoadUserProfile(resolvedUser);
+            loadApplications();
+          }
         })
         .catch(() => {
           setUser(null);
@@ -294,6 +333,7 @@ export const MainAppContent: React.FC = () => {
   };
 
   const handleLoginSuccess = async (loggedUser: any) => {
+    attemptedCookieRefreshRef.current = true;
     setSessionExpiredMsg(null);
     setShowPublicAuth(false);
     localStorage.setItem('no_user', JSON.stringify(loggedUser));
@@ -302,6 +342,7 @@ export const MainAppContent: React.FC = () => {
   };
 
   const handleLogout = async () => {
+    attemptedCookieRefreshRef.current = true;
     setUser(null);
     setUserProfile(null);
     setSessionExpiredMsg(null);

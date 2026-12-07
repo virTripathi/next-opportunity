@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
+import { FileText, Upload, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import type {
   CandidateProfile,
   CandidateSkill,
@@ -9,9 +9,11 @@ import type {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { api } from '../../api/client';
 import { useResumeIngestion } from '../../hooks/useResumeIngestion';
 import { SkillsChipsEditor } from './SkillsChipsEditor';
 import { TargetRolesEditor } from './TargetRolesEditor';
+import { ProfileExperiencesCard } from './ProfileExperiencesCard';
 
 interface ProfileResumeTabProps {
   userProfile?: CandidateProfile | null;
@@ -126,6 +128,30 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
       onRefreshProfile?.();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to save skills and target roles.');
+    }
+  };
+
+  const handleSetPrimaryDocument = async (id: string) => {
+    if (typeof api.setPrimaryDocument !== 'function') return;
+    setErrorMsg(null);
+    try {
+      await api.setPrimaryDocument(id);
+      showToast('Primary document updated.');
+      onRefreshProfile?.();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to set primary document.');
+    }
+  };
+
+  const handleDeleteDocument = async (id: string) => {
+    if (typeof api.deleteDocument !== 'function') return;
+    setErrorMsg(null);
+    try {
+      await api.deleteDocument(id);
+      showToast('Document deleted.');
+      onRefreshProfile?.();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to delete document.');
     }
   };
 
@@ -254,6 +280,79 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
             />
           </label>
         </div>
+
+        {docs.length > 0 && (
+          <div
+            style={{
+              marginTop: 16,
+              paddingTop: 14,
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dim)' }}>
+              Uploaded Documents ({docs.length})
+            </div>
+            {docs.map((item) => {
+              const displayName = item.fileName || item.title || 'Untitled';
+              return (
+                <div
+                  key={item.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-subtle)',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>{displayName}</span>
+                    <Badge variant={item.isPrimary ? 'green' : 'subtle'}>
+                      {item.isPrimary ? 'Primary' : item.type}
+                    </Badge>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                      {item.storageProvider}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {!item.isPrimary && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Set ${displayName} as primary`}
+                        onClick={() => handleSetPrimaryDocument(item.id)}
+                      >
+                        Set Primary
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Delete document ${displayName}`}
+                      onClick={() => handleDeleteDocument(item.id)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#ef4444',
+                        cursor: 'pointer',
+                        padding: 6,
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Card>
 
       <Card>
@@ -272,6 +371,13 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      <ProfileExperiencesCard
+        experiences={userProfile?.experiences ?? []}
+        onRefreshProfile={onRefreshProfile}
+        onError={setErrorMsg}
+        onToast={showToast}
+      />
     </div>
   );
 };

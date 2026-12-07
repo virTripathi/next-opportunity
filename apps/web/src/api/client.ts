@@ -1,14 +1,17 @@
 import type {
   ApiResponse,
+  ApplicationAnswerItem,
   AuthStatusResponse,
   AutofillProfileBundle,
   ExtensionHandoffCodeResponse,
   CandidateAutofillProfileData,
   CandidateCertificationItem,
   CandidateEducationItem,
+  CandidateExperience,
   CandidateLanguageItem,
   CandidateProfile,
   DocumentExtractionResult,
+  UserDocument,
   RankedJobRecord,
   SearchPreferences,
   RankingWeights,
@@ -34,7 +37,11 @@ class ApiClient {
   private token: string | null = null;
   private refreshToken: string | null = null;
   private onUnauthorizedCallback: (() => void) | null = null;
-  private refreshPromise: Promise<{ accessToken: string; refreshToken?: string }> | null = null;
+  private refreshPromise: Promise<{
+    accessToken: string;
+    refreshToken?: string;
+    user?: AuthUser;
+  }> | null = null;
 
   constructor() {
     // Purge legacy persisted tokens from localStorage to prevent XSS token exfiltration
@@ -142,7 +149,7 @@ class ApiClient {
     return data.data as T;
   }
 
-  async refreshTokens(): Promise<{ accessToken: string; refreshToken?: string }> {
+  async refreshTokens(): Promise<{ accessToken: string; refreshToken?: string; user?: AuthUser }> {
     if (this.refreshPromise) {
       return this.refreshPromise;
     }
@@ -272,8 +279,34 @@ class ApiClient {
   }
 
   // Document Intelligence Endpoints
-  async getDocuments(): Promise<any[]> {
-    return this.request<any[]>('/documents');
+  async getDocuments(): Promise<UserDocument[]> {
+    return this.request<UserDocument[]>('/documents');
+  }
+
+  async setPrimaryDocument(id: string): Promise<UserDocument> {
+    return this.request<UserDocument>(`/documents/${encodeURIComponent(id)}/primary`, {
+      method: 'PATCH',
+    });
+  }
+
+  async deleteDocument(id: string, deleteFromStorage = true): Promise<void> {
+    await this.request<void>(
+      `/documents/${encodeURIComponent(id)}?deleteFromStorage=${deleteFromStorage ? 'true' : 'false'}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async createExperience(payload: Partial<CandidateExperience>): Promise<CandidateExperience> {
+    return this.request<CandidateExperience>('/profile/experiences', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteExperience(id: string): Promise<void> {
+    await this.request<void>(`/profile/experiences/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   async uploadDocument(file: File, title: string, storageProvider: string = 'local'): Promise<any> {
@@ -491,6 +524,16 @@ class ApiClient {
 
   async deleteLanguage(id: string): Promise<void> {
     await this.request<void>(`/autofill/languages/${id}`, { method: 'DELETE' });
+  }
+
+  async listApplicationAnswers(): Promise<ApplicationAnswerItem[]> {
+    return this.request<ApplicationAnswerItem[]>('/autofill/answers');
+  }
+
+  async deleteApplicationAnswer(id: string): Promise<void> {
+    await this.request<void>(`/autofill/answers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   async syncAutofillFromCv(

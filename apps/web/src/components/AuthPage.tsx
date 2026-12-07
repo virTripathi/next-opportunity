@@ -418,6 +418,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             href="/extension"
             onClick={(e) => {
               e.preventDefault();
+              onBack?.();
               navigateTo('extension');
             }}
             style={{

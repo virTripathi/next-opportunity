@@ -203,7 +203,7 @@ export class AuthService {
   async refreshTokens(
     rawRefreshToken: string,
     meta?: { ip?: string; userAgent?: string },
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  ): Promise<AuthResponse> {
     if (!rawRefreshToken) {
       throw new BadRequestException('Refresh token is required');
     }
@@ -211,7 +211,11 @@ export class AuthService {
     const tokenHash = EncryptionUtil.hashToken(rawRefreshToken);
     const storedToken = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
-      include: { user: true },
+      include: {
+        user: {
+          include: { profile: true },
+        },
+      },
     });
 
     if (!storedToken) {
@@ -273,6 +277,12 @@ export class AuthService {
     return {
       accessToken,
       refreshToken: newRawRefreshToken,
+      user: {
+        id: storedToken.user.id,
+        email: storedToken.user.email,
+        role: storedToken.user.role,
+        name: storedToken.user.profile?.name,
+      },
     };
   }
 

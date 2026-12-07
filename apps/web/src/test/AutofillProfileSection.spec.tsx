@@ -13,6 +13,8 @@ vi.mock('../api/client', () => ({
     deleteCertification: vi.fn(),
     createLanguage: vi.fn(),
     deleteLanguage: vi.fn(),
+    listApplicationAnswers: vi.fn(),
+    deleteApplicationAnswer: vi.fn(),
   },
 }));
 
@@ -43,6 +45,7 @@ describe('AutofillProfileSection', () => {
     vi.clearAllMocks();
     vi.mocked(api.getAutofillProfileBundle).mockResolvedValue(sampleBundle as any);
     vi.mocked(api.updateAutofillProfile).mockResolvedValue(sampleBundle as any);
+    vi.mocked(api.listApplicationAnswers).mockResolvedValue([]);
   });
 
   it('loads autofill bundle and updates profile with optional EEO choices', async () => {
@@ -89,5 +92,32 @@ describe('AutofillProfileSection', () => {
     expect(screen.getByLabelText(/Language proficiency/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add education/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Remove education/i })).toBeInTheDocument();
+  });
+
+  it('lists saved autofill answers and allows deleting an answer', async () => {
+    vi.mocked(api.listApplicationAnswers).mockResolvedValue([
+      {
+        id: 'ans-1',
+        userId: 'user-1',
+        normalizedQuestion: 'why us',
+        questionText: 'Why do you want to join Stripe?',
+        answerText: 'Strong distributed systems fit.',
+        company: 'Stripe',
+        usageCount: 2,
+      },
+    ]);
+    vi.mocked(api.deleteApplicationAnswer).mockResolvedValue(undefined);
+
+    render(<AutofillProfileSection />);
+
+    expect(await screen.findByText('Why do you want to join Stripe?')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Remove saved answer Why do you want to join Stripe\?/i }),
+    );
+
+    await waitFor(() => {
+      expect(api.deleteApplicationAnswer).toHaveBeenCalledWith('ans-1');
+    });
+    expect(screen.queryByText('Why do you want to join Stripe?')).not.toBeInTheDocument();
   });
 });

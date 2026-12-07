@@ -60,6 +60,7 @@ describe('App Component & Centralized Navigation', () => {
     window.history.pushState(null, '', '/');
     vi.clearAllMocks();
     vi.mocked(api.getToken).mockReturnValue(null);
+    vi.mocked(api.refreshTokens).mockRejectedValue(new Error('No session cookie'));
   });
 
   it('renders clean sign-in screen without promotional copy when unauthenticated', async () => {
@@ -146,6 +147,32 @@ describe('App Component & Centralized Navigation', () => {
     expect(await screen.findByRole('button', { name: /^Tracker/i })).toBeInTheDocument();
     expect(api.refreshTokens).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem('no_access_token')).toBeNull();
+  });
+
+  it('recovers session from HttpOnly refresh cookie even when localStorage no_user is missing', async () => {
+    localStorage.removeItem('no_user');
+    localStorage.setItem('no_onboarding_completed_user-1', 'true');
+    vi.mocked(api.getToken).mockReturnValue(null);
+    vi.mocked(api.refreshTokens).mockImplementation(async () => {
+      vi.mocked(api.getToken).mockReturnValue('hydrated-cookie-token');
+      return {
+        accessToken: 'hydrated-cookie-token',
+        user: { id: 'user-1', email: 'test@example.com', role: 'admin', name: 'Test Candidate' },
+      } as any;
+    });
+    vi.mocked(api.getProfile).mockResolvedValue({
+      id: 'user-1',
+      name: 'Test Candidate',
+      headline: 'Software Engineer',
+      skills: [{ name: 'TypeScript', years: 5 }],
+      targetTitles: ['Backend Engineer'],
+    } as any);
+
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: /^Tracker/i })).toBeInTheDocument();
+    expect(api.refreshTokens).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(localStorage.getItem('no_user') || '{}').email).toBe('test@example.com');
   });
 
   it('updates URL route to /tracker when Tracker navigation button is clicked', async () => {
@@ -306,6 +333,12 @@ describe('App Component & Centralized Navigation', () => {
     expect(
       screen.getByRole('button', { name: /Sign in to connect extension/i }),
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Sign in to connect extension/i }));
+    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: /Download Chrome Extension/i }));
+    expect(await screen.findByRole('heading', { name: /Chrome Extension/i })).toBeInTheDocument();
 
     fetchSpy.mockRestore();
   });

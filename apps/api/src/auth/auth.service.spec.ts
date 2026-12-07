@@ -302,6 +302,35 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
     });
+
+    it('returns authenticated user metadata alongside rotated tokens from refreshTokens', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: 'token-active',
+        userId: 'user-1',
+        familyId: 'family-abc',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() + 100000),
+        user: {
+          id: 'user-1',
+          email: 'ada@example.com',
+          role: 'user',
+          isActive: true,
+          profile: { name: 'Ada Lovelace' },
+        },
+      });
+      prisma.refreshToken.update.mockResolvedValue({});
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      const result = await service.refreshTokens('valid-refresh-token');
+
+      expect(result.accessToken).toBe('mock-jwt-token');
+      expect((result as any).user).toEqual({
+        id: 'user-1',
+        email: 'ada@example.com',
+        role: 'user',
+        name: 'Ada Lovelace',
+      });
+    });
   });
 
   describe('Security checks on register and login', () => {

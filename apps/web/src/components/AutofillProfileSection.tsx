@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type {
+  ApplicationAnswerItem,
   AutofillProfileBundle,
   CandidateAutofillProfileData,
 } from '@next-opportunity/shared-types';
@@ -68,6 +69,7 @@ export const AutofillProfileSection: React.FC = () => {
   });
 
   const [workAuthAuthorized, setWorkAuthAuthorized] = useState(true);
+  const [savedAnswers, setSavedAnswers] = useState<ApplicationAnswerItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncingCv, setSyncingCv] = useState(false);
@@ -131,10 +133,14 @@ export const AutofillProfileSection: React.FC = () => {
   useEffect(() => {
     if (typeof api.getAutofillProfileBundle !== 'function') return;
     setLoading(true);
-    api
-      .getAutofillProfileBundle()
-      .then((res) => {
+    const answersPromise =
+      typeof api.listApplicationAnswers === 'function'
+        ? api.listApplicationAnswers()
+        : Promise.resolve<ApplicationAnswerItem[]>([]);
+    Promise.all([api.getAutofillProfileBundle(), answersPromise])
+      .then(([res, answers]) => {
         hydrateFromBundle(res);
+        setSavedAnswers(answers);
       })
       .catch((err: unknown) => {
         setErrorMsg(err instanceof Error ? err.message : 'Failed to load autofill profile.');
@@ -893,6 +899,80 @@ export const AutofillProfileSection: React.FC = () => {
                   </Button>
                 </div>
               </div>
+            </div>
+
+            <div>
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: '0.84rem',
+                  marginBottom: 8,
+                }}
+              >
+                Saved Application Answers ({savedAnswers.length})
+              </div>
+              {savedAnswers.length === 0 ? (
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', margin: 0 }}>
+                  No saved application answers yet.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {savedAnswers.map((ans) => (
+                    <div
+                      key={ans.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: '1px solid var(--border-subtle)',
+                        fontSize: '0.8rem',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                          {ans.questionText}
+                        </div>
+                        <div style={{ color: 'var(--text-dim)', marginTop: 2 }}>
+                          {ans.answerText}
+                        </div>
+                        <div
+                          style={{ color: 'var(--text-dim)', fontSize: '0.72rem', marginTop: 2 }}
+                        >
+                          {ans.company ? `${ans.company} · ` : ''}Used {ans.usageCount}x
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Remove saved answer ${ans.questionText}`}
+                        onClick={async () => {
+                          if (typeof api.deleteApplicationAnswer !== 'function') return;
+                          setErrorMsg(null);
+                          try {
+                            await api.deleteApplicationAnswer(ans.id);
+                            setSavedAnswers((prev) => prev.filter((item) => item.id !== ans.id));
+                          } catch (err: unknown) {
+                            setErrorMsg(
+                              err instanceof Error ? err.message : 'Failed to remove saved answer.',
+                            );
+                          }
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#ef4444',
+                          cursor: 'pointer',
+                          padding: 6,
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </>
         )}

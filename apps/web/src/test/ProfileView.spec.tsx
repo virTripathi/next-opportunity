@@ -13,6 +13,10 @@ vi.mock('../api/client', () => ({
     uploadDocument: vi.fn(),
     extractDocument: vi.fn(),
     applyExtraction: vi.fn(),
+    setPrimaryDocument: vi.fn(),
+    deleteDocument: vi.fn(),
+    createExperience: vi.fn(),
+    deleteExperience: vi.fn(),
     getPreferences: vi.fn(),
     updateProfile: vi.fn(),
     updatePreferences: vi.fn(),
@@ -257,5 +261,85 @@ describe('ProfileView (Centralized Profile Hub)', () => {
       screen.getByRole('heading', { level: 2, name: 'Virat_Backend_CV.pdf' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/No resume uploaded/i)).not.toBeInTheDocument();
+  });
+
+  it('exposes document Set Primary / Delete and experience Add / Remove controls', async () => {
+    vi.mocked(api.setPrimaryDocument).mockResolvedValue({} as any);
+    vi.mocked(api.deleteDocument).mockResolvedValue(undefined);
+    vi.mocked(api.createExperience).mockResolvedValue({
+      id: 'exp-2',
+      title: 'Lead Engineer',
+    } as any);
+    vi.mocked(api.deleteExperience).mockResolvedValue(undefined);
+    const onRefreshProfile = vi.fn();
+
+    render(
+      <ProfileView
+        userProfile={{
+          ...sampleProfile,
+          documents: [
+            {
+              id: 'doc-cv-1',
+              type: 'cv',
+              fileName: 'Primary_CV.pdf',
+              title: 'Primary_CV.pdf',
+              storageProvider: 'local',
+              isPrimary: true,
+            },
+            {
+              id: 'doc-cv-2',
+              type: 'cv',
+              fileName: 'Secondary_CV.pdf',
+              title: 'Secondary_CV.pdf',
+              storageProvider: 'local',
+              isPrimary: false,
+            },
+          ],
+          experiences: [
+            {
+              id: 'exp-1',
+              title: 'Senior Backend Engineer',
+              company: 'Acme Corp',
+              isCurrent: true,
+            },
+          ],
+        }}
+        onRefreshProfile={onRefreshProfile}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Set Secondary_CV\.pdf as primary/i }));
+    await waitFor(() => {
+      expect(api.setPrimaryDocument).toHaveBeenCalledWith('doc-cv-2');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete document Secondary_CV\.pdf/i }));
+    await waitFor(() => {
+      expect(api.deleteDocument).toHaveBeenCalledWith('doc-cv-2');
+    });
+
+    expect(screen.getByText(/Senior Backend Engineer/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Experience title/i), {
+      target: { value: 'Lead Engineer' },
+    });
+    fireEvent.change(screen.getByLabelText(/Experience company/i), {
+      target: { value: 'Stripe' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Add experience/i }));
+    await waitFor(() => {
+      expect(api.createExperience).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Lead Engineer',
+          company: 'Stripe',
+        }),
+      );
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Remove experience Senior Backend Engineer/i }),
+    );
+    await waitFor(() => {
+      expect(api.deleteExperience).toHaveBeenCalledWith('exp-1');
+    });
   });
 });
