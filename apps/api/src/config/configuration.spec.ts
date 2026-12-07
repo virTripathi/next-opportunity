@@ -216,6 +216,15 @@ describe('Configuration', () => {
         EXTENSION_API_KEY: 'production-super-secret-ext-key-minimum-32-chars-long!',
       });
       expect(prodWithKey.success).toBe(true);
+
+      const blankKeyResult = AppConfigSchema.safeParse({
+        ...validEnv,
+        DOCS_ACCESS_KEY: '   ',
+      });
+      expect(blankKeyResult.success).toBe(true);
+      if (blankKeyResult.success) {
+        expect(blankKeyResult.data.DOCS_ACCESS_KEY).toBeUndefined();
+      }
     });
   });
 

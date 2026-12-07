@@ -32,7 +32,6 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       ENABLE_SWAGGER_DOCS: ${ENABLE_SWAGGER_DOCS:-false}
-      DOCS_ACCESS_KEY: ${DOCS_ACCESS_KEY:-}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-next_opportunity}
       DIRECT_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-next_opportunity}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}

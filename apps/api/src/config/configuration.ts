@@ -170,7 +170,10 @@ export const AppConfigSchema = z
         return val;
       }, z.boolean())
       .optional(),
-    DOCS_ACCESS_KEY: z.string().min(16).optional(),
+    DOCS_ACCESS_KEY: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+      z.string().min(16).optional(),
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.RANKING_PROVIDER === 'gemini' && !data.GEMINI_API_KEY) {
