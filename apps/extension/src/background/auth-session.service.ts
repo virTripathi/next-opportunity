@@ -45,7 +45,15 @@ export async function clearAuthSession(): Promise<void> {
   if (typeof chrome !== 'undefined' && chrome.storage?.local?.remove) {
     await new Promise<void>((resolve) => {
       chrome.storage.local.remove(
-        ['accessToken', 'refreshToken', 'userId', 'userEmail', 'apiUrl', 'extensionApiKey'],
+        [
+          'accessToken',
+          'refreshToken',
+          'userId',
+          'userEmail',
+          'connectedWebUrl',
+          'apiUrl',
+          'extensionApiKey',
+        ],
         () => resolve(),
       );
     });
@@ -93,6 +101,7 @@ export async function refreshTokens(
     try {
       const res = await fetch(`${apiUrl}/auth/refresh`, {
         method: 'POST',
+        credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: currRefreshToken }),
       });
@@ -133,6 +142,7 @@ export async function logoutSession(): Promise<void> {
     if (stored.refreshToken) {
       await fetch(`${apiUrl}/auth/logout`, {
         method: 'POST',
+        credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: stored.refreshToken }),
       }).catch(() => undefined);
@@ -142,7 +152,10 @@ export async function logoutSession(): Promise<void> {
   }
 }
 
-export async function exchangeExtensionCode(code: string): Promise<{ id: string; email: string }> {
+export async function exchangeExtensionCode(
+  code: string,
+  connectedWebUrl?: string,
+): Promise<{ id: string; email: string }> {
   const trimmed = code.trim();
   if (!trimmed || trimmed.length < 16) {
     throw new Error('Invalid extension handoff code.');
@@ -151,6 +164,7 @@ export async function exchangeExtensionCode(code: string): Promise<{ id: string;
   const apiUrl = getApiBaseUrl();
   const res = await fetch(`${apiUrl}/auth/extension-exchange`, {
     method: 'POST',
+    credentials: 'omit',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code: trimmed }),
   });
@@ -166,6 +180,18 @@ export async function exchangeExtensionCode(code: string): Promise<{ id: string;
     throw new Error('Unexpected response format during extension sign-in handoff.');
   }
 
+  let safeConnectedOrigin: string | undefined;
+  if (connectedWebUrl) {
+    try {
+      const parsed = new URL(connectedWebUrl);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        safeConnectedOrigin = parsed.origin;
+      }
+    } catch {
+      safeConnectedOrigin = undefined;
+    }
+  }
+
   await clearAllSessionState();
   if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
     await new Promise<void>((resolve) => {
@@ -174,6 +200,7 @@ export async function exchangeExtensionCode(code: string): Promise<{ id: string;
         ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
         userId: payload.user.id,
         userEmail: payload.user.email,
+        ...(safeConnectedOrigin ? { connectedWebUrl: safeConnectedOrigin } : {}),
       };
       const maybePromise = (chrome.storage.local.set as any)(items, () => resolve());
       if (maybePromise && typeof maybePromise.then === 'function') {
@@ -211,6 +238,7 @@ export async function authorizedExtensionFetch<T>(
   const doFetch = async (token?: string) =>
     fetch(`${apiUrl}${path}`, {
       ...init,
+      credentials: 'omit',
       headers: await getExtensionHeaders((init.headers as Record<string, string>) || {}, {
         strictJwt: options.strictJwt,
         accessTokenOverride: token,

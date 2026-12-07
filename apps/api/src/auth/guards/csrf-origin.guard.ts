@@ -2,6 +2,11 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { AppConfig } from '../../config/configuration';
+import {
+  isLoopbackHttpOrigin,
+  normalizeExtensionOrigin,
+  normalizeOrigin,
+} from '../origin-policy.util';
 
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -45,30 +50,41 @@ export class CsrfOriginGuard implements CanActivate {
     }
 
     const rawOriginHeader = headers['origin'] ? String(headers['origin']) : '';
-    const originHeader = this.extractOrigin(rawOriginHeader);
+    const originHeader = normalizeOrigin(rawOriginHeader);
     const rawOrigin = headers['origin'] || headers['referer'];
-    const requestOrigin = this.extractOrigin(rawOrigin ? String(rawOrigin) : '');
-    const allowedOrigins = this.getAllowedOrigins();
+    const requestOrigin = normalizeOrigin(rawOrigin ? String(rawOrigin) : '');
 
     const secFetchSite = String(headers['sec-fetch-site'] || '').toLowerCase();
-    if (secFetchSite === 'cross-site' && (!originHeader || !allowedOrigins.has(originHeader))) {
+    if (secFetchSite === 'cross-site' && (!originHeader || !this.isTrustedOrigin(originHeader))) {
       throw new ForbiddenException('Cross-site cookie mutation blocked by CSRF policy');
     }
 
-    if (!requestOrigin || !allowedOrigins.has(requestOrigin)) {
+    if (!requestOrigin || !this.isTrustedOrigin(requestOrigin)) {
       throw new ForbiddenException('Untrusted request origin for cookie-authenticated mutation');
     }
 
     return true;
   }
 
-  private extractOrigin(value: string): string | null {
-    if (!value) return null;
-    try {
-      return new URL(value).origin;
-    } catch {
-      return null;
+  private isTrustedOrigin(origin: string): boolean {
+    const allowedOrigins = this.getAllowedOrigins();
+    if (allowedOrigins.has(origin)) {
+      return true;
     }
+
+    const nodeEnv = this.configService.get('NODE_ENV', { infer: true });
+    if (nodeEnv !== 'production') {
+      if (isLoopbackHttpOrigin(origin)) {
+        return true;
+      }
+      const allowedExtensionIds =
+        this.configService.get('EXTENSION_ALLOWED_IDS', { infer: true }) ?? [];
+      if (allowedExtensionIds.length === 0 && origin.startsWith('chrome-extension://')) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private getAllowedOrigins(): Set<string> {
@@ -86,14 +102,23 @@ export class CsrfOriginGuard implements CanActivate {
 
     const frontendUrl = this.configService.get('FRONTEND_URL', { infer: true });
     if (frontendUrl) {
-      const origin = this.extractOrigin(frontendUrl);
+      const origin = normalizeOrigin(frontendUrl);
       if (origin) origins.add(origin);
     }
 
     const corsOrigins = this.configService.get('CORS_ORIGINS', { infer: true }) ?? [];
     for (const entry of corsOrigins) {
-      const origin = this.extractOrigin(entry);
+      const origin = normalizeOrigin(entry);
       if (origin) origins.add(origin);
+    }
+
+    const allowedExtensionIds =
+      this.configService.get('EXTENSION_ALLOWED_IDS', { infer: true }) ?? [];
+    for (const extId of allowedExtensionIds) {
+      const extOrigin = normalizeExtensionOrigin(extId);
+      if (extOrigin) {
+        origins.add(extOrigin);
+      }
     }
 
     return origins;

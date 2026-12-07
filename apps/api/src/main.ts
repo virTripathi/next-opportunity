@@ -6,6 +6,11 @@ import { AppLogger } from './common/logger/app-logger';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { setupSwagger } from './config/swagger.config';
+import {
+  isLoopbackHttpOrigin,
+  normalizeExtensionOrigin,
+  normalizeOrigin,
+} from './auth/origin-policy.util';
 
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -56,27 +61,19 @@ async function bootstrap() {
 
   const frontendUrl = configService.get('FRONTEND_URL', { infer: true });
   if (frontendUrl) {
-    try {
-      allowedOrigins.add(new URL(frontendUrl).origin);
-    } catch {
-      allowedOrigins.add(frontendUrl.replace(/\/+$/, ''));
-    }
+    allowedOrigins.add(normalizeOrigin(frontendUrl) ?? frontendUrl.replace(/\/+$/, ''));
   }
 
   const corsOrigins = configService.get('CORS_ORIGINS', { infer: true }) ?? [];
   for (const origin of corsOrigins) {
-    try {
-      allowedOrigins.add(new URL(origin).origin);
-    } catch {
-      allowedOrigins.add(origin.replace(/\/+$/, ''));
-    }
+    allowedOrigins.add(normalizeOrigin(origin) ?? origin.replace(/\/+$/, ''));
   }
 
   const allowedExtensionIds = configService.get('EXTENSION_ALLOWED_IDS', { infer: true }) ?? [];
   for (const extId of allowedExtensionIds) {
-    const normalizedId = extId.replace(/^chrome-extension:\/\//i, '').replace(/\/+$/, '');
-    if (normalizedId) {
-      allowedOrigins.add(`chrome-extension://${normalizedId}`);
+    const extOrigin = normalizeExtensionOrigin(extId);
+    if (extOrigin) {
+      allowedOrigins.add(extOrigin);
     }
   }
   const nodeEnv = configService.get('NODE_ENV', { infer: true });
@@ -85,7 +82,11 @@ async function bootstrap() {
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. mobile apps, curl, extension service workers)
       if (!origin) return callback(null, true);
-      if (allowedOrigins.has(origin)) {
+      const normalized = normalizeOrigin(origin) ?? origin;
+      if (allowedOrigins.has(normalized)) {
+        return callback(null, true);
+      }
+      if (nodeEnv !== 'production' && isLoopbackHttpOrigin(origin)) {
         return callback(null, true);
       }
       if (

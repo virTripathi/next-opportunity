@@ -31,6 +31,7 @@ interface AutofillPanelProps {
   autofillState: TabAutofillState | undefined;
   scanning: boolean;
   error: string | null;
+  webBaseUrl?: string;
   onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
   onRequireSignIn: () => void;
   onToast: (msg: string) => void;
@@ -196,6 +197,7 @@ interface AutofillFieldsEditorProps {
   tabId: number | null;
   autofillState: TabAutofillState;
   scanning: boolean;
+  webBaseUrl?: string;
   onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
   onToast: (msg: string) => void;
 }
@@ -204,6 +206,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   tabId,
   autofillState,
   scanning,
+  webBaseUrl,
   onScanAutofill,
   onToast,
 }) => {
@@ -220,7 +223,8 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   const lastReport = autofillState.lastReport;
   const canUndo = Boolean(autofillState.canUndo);
 
-  const webResumeUrl = `${getWebBaseUrl()}/profile?tab=resume`;
+  const resolvedWebBaseUrl = webBaseUrl || getWebBaseUrl();
+  const webResumeUrl = `${resolvedWebBaseUrl}/profile?tab=resume`;
   const safeWebResumeUrl = isSafeHttpUrl(webResumeUrl) ? webResumeUrl : null;
 
   const readyCount = draftProposals.filter(isProposalReady).length;
@@ -618,6 +622,7 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
   autofillState,
   scanning,
   error,
+  webBaseUrl,
   onScanAutofill,
   onRequireSignIn,
   onToast,
@@ -725,6 +730,7 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
         tabId={tabId}
         autofillState={autofillState!}
         scanning={scanning}
+        webBaseUrl={webBaseUrl}
         onScanAutofill={onScanAutofill}
         onToast={onToast}
       />

@@ -189,7 +189,9 @@ export async function handleSubmitFeedback(payload: {
 
 export async function handleGetFeedbackConfig(): Promise<{ enabled: boolean }> {
   try {
-    const res = await fetch(`${getApiBaseUrl()}/jobs/feedback-config`);
+    const res = await fetch(`${getApiBaseUrl()}/jobs/feedback-config`, {
+      credentials: 'omit',
+    });
     if (res.ok) {
       const data = await res.json();
       return { enabled: Boolean(data?.data?.enabled ?? data?.enabled) };

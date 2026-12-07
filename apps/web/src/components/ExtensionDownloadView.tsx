@@ -3,24 +3,24 @@ import { CheckCircle2, Download, FolderOpen, Link2, RefreshCw } from 'lucide-rea
 import { api } from '../api/client';
 import {
   connectExtensionWithCode,
+  detectExtensionVariant,
+  type ExtensionBuildVariant,
+  type ExtensionMeta,
   PINNED_EXTENSION_ID,
   pingExtension,
 } from '../utils/extension-bridge';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 
-export interface ExtensionMeta {
-  version: string;
-  extensionId: string | null;
-  apiOrigin?: string;
-  webOrigin?: string | null;
-  sizeBytes: number;
-  builtAt: string;
-}
-
 interface ExtensionDownloadViewProps {
   user: { id: string; email: string } | null;
   onRequestSignIn: () => void;
+}
+
+interface MetaLoadState {
+  variant: ExtensionBuildVariant;
+  meta: ExtensionMeta | null;
+  error: string | null;
 }
 
 function formatBytes(bytes: number): string {
@@ -35,15 +35,23 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
   user,
   onRequestSignIn,
 }) => {
-  const [meta, setMeta] = useState<ExtensionMeta | null>(null);
-  const [metaLoading, setMetaLoading] = useState(true);
-  const [metaError, setMetaError] = useState<string | null>(null);
+  const detectedVariant = detectExtensionVariant();
+  const [variant, setVariant] = useState<ExtensionBuildVariant>(detectedVariant);
+  const [metaState, setMetaState] = useState<MetaLoadState | null>(null);
 
   const [installedVersion, setInstalledVersion] = useState<string | null>(null);
   const [checkingInstall, setCheckingInstall] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
+
+  const metaLoading = !metaState || metaState.variant !== variant;
+  const meta = !metaLoading ? metaState.meta : null;
+  const metaError = !metaLoading ? metaState.error : null;
+
+  const archiveName = `next-opportunity-extension-${variant}.zip`;
+  const downloadHref = `/downloads/${archiveName}`;
+  const metaHref = `/downloads/extension-meta-${variant}.json`;
 
   const checkInstalled = async () => {
     setCheckingInstall(true);
@@ -57,35 +65,42 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    setMetaLoading(true);
-    setMetaError(null);
 
-    fetch('/downloads/extension-meta.json', { cache: 'no-store' })
+    fetch(metaHref, { cache: 'no-store' })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error(`Extension metadata unavailable (HTTP ${res.status})`);
+          throw new Error(`Extension metadata unavailable for ${variant} (HTTP ${res.status})`);
         }
         return (await res.json()) as ExtensionMeta;
       })
       .then((data) => {
         if (!cancelled) {
-          setMeta(data);
+          setMetaState({ variant, meta: data, error: null });
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setMetaError(
-            err instanceof Error ? err.message : 'Unable to load extension release metadata.',
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setMetaLoading(false);
+          setMetaState({
+            variant,
+            meta: null,
+            error:
+              err instanceof Error ? err.message : 'Unable to load extension release metadata.',
+          });
         }
       });
 
-    void checkInstalled();
+    return () => {
+      cancelled = true;
+    };
+  }, [metaHref, variant]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void pingExtension().then((status) => {
+      if (!cancelled) {
+        setInstalledVersion(status.installed ? status.version || 'installed' : null);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -123,6 +138,36 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
         </CardHeader>
 
         <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div
+            role="group"
+            aria-label="Extension build target"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+            }}
+          >
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
+              Auto-selected for this host: <strong>{detectedVariant}</strong>
+            </span>
+            <div style={{ display: 'inline-flex', gap: 6 }}>
+              {(['local', 'cloud'] as const).map((option) => (
+                <Button
+                  key={option}
+                  type="button"
+                  size="sm"
+                  variant={variant === option ? 'default' : 'outline'}
+                  aria-pressed={variant === option}
+                  onClick={() => setVariant(option)}
+                >
+                  {option === 'local' ? 'Local' : 'Cloud'}
+                </Button>
+              ))}
+            </div>
+          </div>
+
           {metaError && (
             <div
               role="alert"
@@ -154,36 +199,43 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-main)' }}>
-                next-opportunity-extension.zip
+                {archiveName}
               </span>
               <span style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
                 {metaLoading
                   ? 'Loading build details...'
                   : meta
-                    ? `Version ${meta.version} · ${formatBytes(meta.sizeBytes)} · ID ${meta.extensionId || PINNED_EXTENSION_ID}`
+                    ? `Version ${meta.version} · ${formatBytes(meta.sizeBytes)} · ID ${meta.extensionId || PINNED_EXTENSION_ID}${meta.apiOrigin ? ` · API ${meta.apiOrigin}` : ''}`
                     : 'Build metadata unavailable'}
               </span>
             </div>
 
-            <a
-              href="/downloads/next-opportunity-extension.zip"
-              download="next-opportunity-extension.zip"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '9px 16px',
-                borderRadius: 8,
-                backgroundColor: 'var(--accent-primary)',
-                color: '#ffffff',
-                fontWeight: 600,
-                fontSize: '0.88rem',
-                textDecoration: 'none',
-              }}
-            >
-              <Download size={15} />
-              <span>Download Extension (.zip)</span>
-            </a>
+            {meta && !metaError ? (
+              <a
+                href={downloadHref}
+                download={archiveName}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 16px',
+                  borderRadius: 8,
+                  backgroundColor: 'var(--accent-primary)',
+                  color: '#ffffff',
+                  fontWeight: 600,
+                  fontSize: '0.88rem',
+                  textDecoration: 'none',
+                }}
+              >
+                <Download size={15} />
+                <span>Download Extension (.zip)</span>
+              </a>
+            ) : (
+              <Button type="button" disabled>
+                <Download size={15} style={{ marginRight: 6 }} />
+                {metaLoading ? 'Checking Build...' : 'Build Unavailable'}
+              </Button>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -205,8 +257,8 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
               }}
             >
               <li>
-                Extract <code>next-opportunity-extension.zip</code> to a permanent folder on your
-                computer (do not move or delete that folder afterward).
+                Extract <code>{archiveName}</code> to a permanent folder on your computer (do not
+                move or delete that folder afterward).
               </li>
               <li>
                 Open <code>chrome://extensions</code> in Google Chrome.

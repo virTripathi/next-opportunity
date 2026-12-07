@@ -57,6 +57,7 @@ export const SidePanel: React.FC = () => {
 
   // Authentication State
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
+  const [connectedWebUrl, setConnectedWebUrl] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -315,13 +316,21 @@ export const SidePanel: React.FC = () => {
 
     // 1. Load authenticated session from persistent local storage
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(['accessToken', 'refreshToken', 'userEmail', 'userId'], (res) => {
-        if ((res.accessToken || res.refreshToken) && res.userEmail && res.userId) {
-          setUser({ id: res.userId, email: res.userEmail });
-        } else {
-          setUser(null);
-        }
-      });
+      chrome.storage.local.get(
+        ['accessToken', 'refreshToken', 'userEmail', 'userId', 'connectedWebUrl'],
+        (res) => {
+          if ((res.accessToken || res.refreshToken) && res.userEmail && res.userId) {
+            setUser({ id: res.userId, email: res.userEmail });
+          } else {
+            setUser(null);
+          }
+          setConnectedWebUrl(
+            typeof res.connectedWebUrl === 'string' && isSafeHttpUrl(res.connectedWebUrl)
+              ? res.connectedWebUrl
+              : null,
+          );
+        },
+      );
     }
 
     // 2. Query the current active tab
@@ -391,16 +400,22 @@ export const SidePanel: React.FC = () => {
             'accessToken' in changes ||
             'refreshToken' in changes ||
             'userId' in changes ||
-            'userEmail' in changes
+            'userEmail' in changes ||
+            'connectedWebUrl' in changes
           ) {
             chrome.storage.local.get(
-              ['accessToken', 'refreshToken', 'userEmail', 'userId'],
+              ['accessToken', 'refreshToken', 'userEmail', 'userId', 'connectedWebUrl'],
               (res) => {
                 if ((res.accessToken || res.refreshToken) && res.userEmail && res.userId) {
                   setUser({ id: res.userId, email: res.userEmail });
                 } else {
                   setUser(null);
                 }
+                setConnectedWebUrl(
+                  typeof res.connectedWebUrl === 'string' && isSafeHttpUrl(res.connectedWebUrl)
+                    ? res.connectedWebUrl
+                    : null,
+                );
               },
             );
           }
@@ -460,6 +475,7 @@ export const SidePanel: React.FC = () => {
     try {
       const res = await fetch(`${getApiBaseUrl()}/auth/login`, {
         method: 'POST',
+        credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
       });
@@ -519,12 +535,19 @@ export const SidePanel: React.FC = () => {
 
   const handleLogout = async () => {
     setUser(null);
+    setConnectedWebUrl(null);
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
       await new Promise<void>((resolve) => {
         chrome.runtime.sendMessage({ type: 'LOGOUT' }, () => resolve());
       });
     } else if (typeof chrome !== 'undefined' && chrome.storage?.local?.remove) {
-      chrome.storage.local.remove(['accessToken', 'refreshToken', 'userId', 'userEmail']);
+      chrome.storage.local.remove([
+        'accessToken',
+        'refreshToken',
+        'userId',
+        'userEmail',
+        'connectedWebUrl',
+      ]);
     }
     showToast('Signed out.');
   };
@@ -712,7 +735,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
       return getApiBaseUrl();
     }
   })();
-  const webBaseUrl = getWebBaseUrl();
+  const webBaseUrl = connectedWebUrl || getWebBaseUrl();
   const safeWebBaseUrl = isSafeHttpUrl(webBaseUrl) ? webBaseUrl : null;
 
   return (
@@ -868,6 +891,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               autofillState={tabState?.autofill}
               scanning={scanningAutofill}
               error={autofillError}
+              webBaseUrl={webBaseUrl}
               onScanAutofill={(opts) => scanAutofill(activeTabId ?? undefined, opts)}
               onRequireSignIn={() => setShowAuthModal(true)}
               onToast={showToast}

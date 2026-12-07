@@ -1,5 +1,27 @@
 export const PINNED_EXTENSION_ID = 'bdkbkphbladciffajpifhehagajcglpi';
 
+export type ExtensionBuildVariant = 'local' | 'cloud';
+
+export interface ExtensionMeta {
+  variant?: ExtensionBuildVariant;
+  version: string;
+  extensionId: string | null;
+  apiOrigin?: string;
+  webOrigin?: string | null;
+  fileName?: string;
+  sizeBytes: number;
+  builtAt: string;
+}
+
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+export function detectExtensionVariant(hostname?: string): ExtensionBuildVariant {
+  const resolved = (
+    hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  ).toLowerCase();
+  return LOOPBACK_HOSTNAMES.has(resolved) ? 'local' : 'cloud';
+}
+
 interface ChromeRuntimeBridge {
   sendMessage?: (extensionId: string, message: unknown, callback: (response: any) => void) => void;
   lastError?: { message?: string };

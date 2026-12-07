@@ -10,10 +10,8 @@ const rootDir = path.resolve(__dirname, '..');
 const extensionDir = path.join(rootDir, 'apps', 'extension');
 const distDir = path.join(extensionDir, 'dist');
 const releasesDir = path.join(extensionDir, 'releases');
-const zipPath = path.join(releasesDir, 'next-opportunity-extension.zip');
 const webDownloadsDir = path.join(rootDir, 'apps', 'web', 'public', 'downloads');
-const webZipPath = path.join(webDownloadsDir, 'next-opportunity-extension.zip');
-const webMetaPath = path.join(webDownloadsDir, 'extension-meta.json');
+const validTargets = new Set(['local', 'cloud', 'all']);
 
 /**
  * Computes Chromium's 32-character Extension ID from the base64 SPKI public key in manifest.json.
@@ -49,47 +47,87 @@ function validateTargetUrl(rawUrl, label, allowLocalhost) {
   if (!allowLocalhost) {
     if (isLoopbackHost(parsed.hostname)) {
       throw new Error(
-        `Refusing to package release extension with localhost ${label} ("${rawUrl}"). Pass --allow-localhost for local builds.`,
+        `Refusing to package release extension with localhost ${label} ("${rawUrl}"). Pass --target=local or --allow-localhost for local builds.`,
       );
     }
     if (parsed.protocol !== 'https:') {
       throw new Error(
-        `Refusing to package release extension with non-HTTPS ${label} ("${rawUrl}"). Pass --allow-localhost only for local testing.`,
+        `Refusing to package release extension with non-HTTPS ${label} ("${rawUrl}"). Pass --target=local or --allow-localhost only for local testing.`,
       );
     }
   }
   return {
     normalized: rawUrl.replace(/\/+$/, ''),
     origin: parsed.origin,
+    hostname: parsed.hostname,
   };
 }
 
-function main() {
-  const argv = process.argv.slice(2);
-  const allowLocalhost = argv.includes('--allow-localhost');
-  const rawApiUrl =
-    parseCliFlag(argv, 'api-url') ||
-    process.env.VITE_API_URL ||
-    (allowLocalhost ? 'http://localhost:3000' : '');
+function removeLegacySingleArtifacts() {
+  const legacyPaths = [
+    path.join(releasesDir, 'next-opportunity-extension.zip'),
+    path.join(webDownloadsDir, 'next-opportunity-extension.zip'),
+    path.join(webDownloadsDir, 'extension-meta.json'),
+  ];
+  for (const filePath of legacyPaths) {
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+}
 
-  if (!rawApiUrl) {
+function resolveVariants(argv) {
+  const rawTarget = parseCliFlag(argv, 'target');
+  const allowLocalhostFlag = argv.includes('--allow-localhost');
+
+  if (rawTarget && !validTargets.has(rawTarget)) {
+    throw new Error(`Invalid --target="${rawTarget}". Expected one of: local, cloud, all.`);
+  }
+
+  const target = rawTarget || (allowLocalhostFlag ? 'local' : 'cloud');
+  if (allowLocalhostFlag && target !== 'local') {
     throw new Error(
-      'VITE_API_URL (or --api-url=https://...) is required to package the extension. Pass --allow-localhost for local http://localhost:3000 builds.',
+      `--allow-localhost cannot be combined with --target=${target}. Use --target=local instead.`,
     );
   }
 
-  const apiTarget = validateTargetUrl(rawApiUrl, 'VITE_API_URL', allowLocalhost);
+  const variants = target === 'all' ? ['local', 'cloud'] : [target];
+  return { target, variants };
+}
 
-  const rawWebUrl =
-    parseCliFlag(argv, 'web-url') ||
-    process.env.VITE_WEB_URL ||
-    process.env.FRONTEND_URL ||
-    (allowLocalhost ? 'http://localhost:5173' : '');
+function resolveVariantUrls(variant, argv, isCombinedAll) {
+  const isLocal = variant === 'local';
 
-  const webTarget = rawWebUrl
-    ? validateTargetUrl(rawWebUrl, 'VITE_WEB_URL', allowLocalhost)
-    : null;
+  const rawApiUrl = isLocal
+    ? isCombinedAll
+      ? parseCliFlag(argv, 'local-api-url') || 'http://localhost:3000'
+      : parseCliFlag(argv, 'api-url') || process.env.VITE_API_URL || 'http://localhost:3000'
+    : parseCliFlag(argv, 'api-url') || process.env.VITE_API_URL || '';
 
+  if (!rawApiUrl) {
+    throw new Error(
+      'VITE_API_URL (or --api-url=https://...) is required to package the cloud extension. Pass --target=local for localhost builds.',
+    );
+  }
+
+  const apiTarget = validateTargetUrl(rawApiUrl, 'VITE_API_URL', isLocal);
+
+  const rawWebUrl = isLocal
+    ? isCombinedAll
+      ? parseCliFlag(argv, 'local-web-url') || 'http://localhost:5173'
+      : parseCliFlag(argv, 'web-url') ||
+        process.env.VITE_WEB_URL ||
+        process.env.FRONTEND_URL ||
+        'http://localhost:5173'
+    : parseCliFlag(argv, 'web-url') || process.env.VITE_WEB_URL || process.env.FRONTEND_URL || '';
+
+  const webTarget = rawWebUrl ? validateTargetUrl(rawWebUrl, 'VITE_WEB_URL', isLocal) : null;
+
+  return { apiTarget, webTarget };
+}
+
+function packageVariant(variant, { apiTarget, webTarget }) {
+  const isLocal = variant === 'local';
   const buildEnv = {
     ...process.env,
     VITE_API_URL: apiTarget.normalized,
@@ -99,13 +137,8 @@ function main() {
   };
 
   console.log(
-    `Building shared types and extension bundle (API=${apiTarget.normalized}${webTarget ? `, WEB=${webTarget.normalized}` : ''})...`,
+    `\nBuilding [${variant}] extension bundle (API=${apiTarget.normalized}${webTarget ? `, WEB=${webTarget.normalized}` : ''})...`,
   );
-  execFileSync('pnpm', ['--filter', '@next-opportunity/shared-types', 'build'], {
-    cwd: rootDir,
-    env: buildEnv,
-    stdio: 'inherit',
-  });
   execFileSync('pnpm', ['--filter', '@next-opportunity/extension', 'build'], {
     cwd: rootDir,
     env: buildEnv,
@@ -127,49 +160,91 @@ function main() {
 
   const distManifestPath = path.join(distDir, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(distManifestPath, 'utf8'));
-  manifest.host_permissions = [`${apiTarget.origin}/*`];
+
+  manifest.host_permissions =
+    isLocal && isLoopbackHost(apiTarget.hostname)
+      ? ['http://localhost/*', 'http://127.0.0.1/*']
+      : [`${apiTarget.origin}/*`];
+
   if (webTarget) {
-    manifest.externally_connectable = {
-      matches: [`${webTarget.origin}/*`],
-    };
-  } else if (!allowLocalhost) {
+    manifest.externally_connectable =
+      isLocal && isLoopbackHost(webTarget.hostname)
+        ? { matches: ['http://localhost/*', 'http://127.0.0.1/*'] }
+        : { matches: [`${webTarget.origin}/*`] };
+  } else {
     delete manifest.externally_connectable;
   }
   fs.writeFileSync(distManifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   const extensionId = manifest.key ? computeExtensionId(manifest.key) : null;
+  const archiveName = `next-opportunity-extension-${variant}.zip`;
+  const releaseZipPath = path.join(releasesDir, archiveName);
+  const webZipPath = path.join(webDownloadsDir, archiveName);
+  const webMetaPath = path.join(webDownloadsDir, `extension-meta-${variant}.json`);
 
   fs.mkdirSync(releasesDir, { recursive: true });
-  if (fs.existsSync(zipPath)) {
-    fs.unlinkSync(zipPath);
+  if (fs.existsSync(releaseZipPath)) {
+    fs.unlinkSync(releaseZipPath);
   }
 
-  execFileSync('zip', ['-r', '-X', zipPath, '.'], {
+  execFileSync('zip', ['-r', '-X', releaseZipPath, '.'], {
     cwd: distDir,
     stdio: 'inherit',
   });
 
-  const stats = fs.statSync(zipPath);
+  const stats = fs.statSync(releaseZipPath);
 
   fs.mkdirSync(webDownloadsDir, { recursive: true });
-  fs.copyFileSync(zipPath, webZipPath);
+  fs.copyFileSync(releaseZipPath, webZipPath);
   const metaPayload = {
+    variant,
     version: manifest.version || '1.0.0',
     extensionId: extensionId || null,
     apiOrigin: apiTarget.origin,
     webOrigin: webTarget?.origin || null,
+    fileName: archiveName,
     sizeBytes: stats.size,
     builtAt: new Date().toISOString(),
   };
   fs.writeFileSync(webMetaPath, JSON.stringify(metaPayload, null, 2) + '\n', 'utf8');
 
   console.log('');
-  console.log(`Packaged extension zip: ${path.relative(rootDir, zipPath)} (${stats.size} bytes)`);
+  console.log(
+    `Packaged [${variant}] zip: ${path.relative(rootDir, releaseZipPath)} (${stats.size} bytes)`,
+  );
   console.log(`Synced web download zip: ${path.relative(rootDir, webZipPath)}`);
   console.log(`Wrote extension metadata: ${path.relative(rootDir, webMetaPath)}`);
   console.log(`Scoped host_permissions: ${manifest.host_permissions.join(', ')}`);
+  if (manifest.externally_connectable?.matches) {
+    console.log(
+      `Scoped externally_connectable: ${manifest.externally_connectable.matches.join(', ')}`,
+    );
+  }
   if (extensionId) {
     console.log(`Pinned Chrome Extension ID: ${extensionId}`);
+  }
+}
+
+function main() {
+  const argv = process.argv.slice(2);
+  const { target, variants } = resolveVariants(argv);
+  const isCombinedAll = target === 'all';
+
+  // Validate all targets upfront before executing builds
+  const plans = variants.map((variant) => ({
+    variant,
+    urls: resolveVariantUrls(variant, argv, isCombinedAll),
+  }));
+
+  console.log('Building @next-opportunity/shared-types...');
+  execFileSync('pnpm', ['--filter', '@next-opportunity/shared-types', 'build'], {
+    cwd: rootDir,
+    stdio: 'inherit',
+  });
+
+  removeLegacySingleArtifacts();
+  for (const plan of plans) {
+    packageVariant(plan.variant, plan.urls);
   }
 }
 

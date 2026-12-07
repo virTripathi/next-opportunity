@@ -286,8 +286,10 @@ describe('App Component & Centralized Navigation', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
+        variant: 'local',
         version: '1.0.0',
         extensionId: 'bdkbkphbladciffajpifhehagajcglpi',
+        apiOrigin: 'http://localhost:3000',
         sizeBytes: 98000,
         builtAt: '2026-12-07T10:00:00.000Z',
       }),
@@ -296,8 +298,11 @@ describe('App Component & Centralized Navigation', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: /Chrome Extension/i })).toBeInTheDocument();
-    const downloadLink = screen.getByRole('link', { name: /Download Extension/i });
-    expect(downloadLink).toHaveAttribute('href', '/downloads/next-opportunity-extension.zip');
+    const downloadLink = await screen.findByRole('link', { name: /Download Extension/i });
+    expect(downloadLink).toHaveAttribute('href', '/downloads/next-opportunity-extension-local.zip');
+    expect(fetchSpy).toHaveBeenCalledWith('/downloads/extension-meta-local.json', {
+      cache: 'no-store',
+    });
     expect(
       screen.getByRole('button', { name: /Sign in to connect extension/i }),
     ).toBeInTheDocument();

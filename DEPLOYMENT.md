@@ -5,7 +5,7 @@ Target architecture:
 - **PostgreSQL**: Supabase
 - **API**: Render (Docker web service via [render.yaml](render.yaml) and [Dockerfile](Dockerfile))
 - **Frontend & Static Files**: Vercel (via [vercel.json](vercel.json), serving `apps/web/dist`)
-- **Chrome Extension**: Local `.zip` distributed from the repository ([next-opportunity-extension.zip](apps/extension/releases/next-opportunity-extension.zip))
+- **Chrome Extension**: Local & Cloud `.zip` variants packaged under `apps/extension/releases/` (`next-opportunity-extension-local.zip` and `next-opportunity-extension-cloud.zip`) and served at `/extension` (`apps/web/public/downloads/`)
 
 ---
 
@@ -22,7 +22,7 @@ Target architecture:
      postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
      ```
    _(Alternatively, if you prefer a single URI, choose **Session pooler** (`:5432`) and use it for both `DATABASE_URL` with `?connection_limit=5&sslmode=require` and `DIRECT_URL` with `?sslmode=require`.)_
-   *(Alternatively, if you prefer a single URI, choose **Session pooler** (`:5432`) and use it for both `DATABASE_URL` with `?connection_limit=5&sslmode=require` and `DIRECT_URL` with `?sslmode=require`.)*
+   _(Alternatively, if you prefer a single URI, choose **Session pooler** (`:5432`) and use it for both `DATABASE_URL` with `?connection_limit=5&sslmode=require` and `DIRECT_URL` with `?sslmode=require`.)_
 3. Schema migrations in `apps/api/prisma/migrations/` run automatically on container startup via `Dockerfile` (`prisma migrate deploy`).
 
 ---
@@ -77,26 +77,38 @@ In-tab authentication uses Bearer JWTs in memory, while full browser reloads hyd
 
 ## 4. Chrome Extension (Direct Web Download & `.zip` Distribution)
 
-The extension is distributed as a pre-built archive served both from `apps/extension/releases/next-opportunity-extension.zip` and directly on the web app at `/extension` (`apps/web/public/downloads/next-opportunity-extension.zip`) rather than via the Chrome Web Store.
+The extension is packaged in two target variants and served directly from `/extension` (`apps/web/public/downloads/`) as well as `apps/extension/releases/` rather than via the Chrome Web Store:
 
-### Rebuilding the Zip With Your Production API & Web URLs
+- **`local` (`next-opportunity-extension-local.zip`)**: Built with loopback API/Web defaults and portless `http://localhost/*` + `http://127.0.0.1/*` permissions/`externally_connectable` so any local port (`:5173`, `:15173`, etc.) connects cleanly without CSRF/CORS or port-mismatch errors.
+- **`cloud` (`next-opportunity-extension-cloud.zip`)**: Built with your deployed HTTPS API (`VITE_API_URL`) and Web (`VITE_WEB_URL`) origins strictly scoped in `manifest.json`.
 
-After deploying Render (API) and Vercel (Web), rebuild and commit the zip with your live HTTPS origins baked in:
+`/extension` automatically selects `local` when visited on `localhost` / `127.0.0.1` / `::1` and `cloud` when visited on a hosted domain, with a manual `Local` / `Cloud` toggle if needed.
+
+### Rebuilding the Zips
 
 ```bash
 source ~/.nvm/nvm.sh && nvm use 24
+
+# Local development variant only:
+pnpm package:extension -- --target=local
+
+# Cloud production variant only:
 VITE_API_URL=https://<your-render-service>.onrender.com \
 VITE_WEB_URL=https://<your-vercel-app>.vercel.app \
-pnpm package:extension
+pnpm package:extension -- --target=cloud
+
+# Both variants in one run:
+VITE_API_URL=https://<your-render-service>.onrender.com \
+VITE_WEB_URL=https://<your-vercel-app>.vercel.app \
+pnpm package:extension -- --target=all
 ```
 
-- `scripts/package-extension.mjs` builds `@next-opportunity/shared-types` and both Vite extension bundles (`vite.config.ts` and `vite.content.config.ts`), strips `VITE_EXTENSION_API_KEY`, scopes `host_permissions` to `VITE_API_URL` and `externally_connectable` to `VITE_WEB_URL`, verifies required MV3 files, writes `apps/extension/releases/next-opportunity-extension.zip`, and syncs `apps/web/public/downloads/next-opportunity-extension.zip` + `extension-meta.json`.
-- For local development builds against `http://localhost:3000`, pass `--allow-localhost` (`pnpm package:extension -- --allow-localhost`).
+- `scripts/package-extension.mjs` builds `@next-opportunity/shared-types` and both Vite extension bundles (`vite.config.ts` and `vite.content.config.ts`), strips `VITE_EXTENSION_API_KEY`, scopes `host_permissions` and `externally_connectable` per variant, verifies required MV3 files, writes `apps/extension/releases/next-opportunity-extension-<variant>.zip`, and syncs `apps/web/public/downloads/next-opportunity-extension-<variant>.zip` + `extension-meta-<variant>.json`.
 - Because [manifest.json](apps/extension/public/manifest.json) pins a deterministic `"key"`, every user loading the unpacked zip gets extension ID `bdkbkphbladciffajpifhehagajcglpi`, matching `EXTENSION_ALLOWED_IDS` on Render and the 1-click Web-to-Extension bridge.
 
 ### Installing the Extension From the Website
 
-1. Visit `https://<your-vercel-app>.vercel.app/extension` and download `next-opportunity-extension.zip`, then extract it to a permanent folder.
+1. Visit `/extension` (the matching `local` or `cloud` zip is pre-selected for your host) and download the archive, then extract it to a permanent folder.
 2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder (the folder containing `manifest.json`).
 4. Sign in on the website and click **Connect Extension** on `/extension` (or sign in directly inside the **Next-Opportunity** side panel).

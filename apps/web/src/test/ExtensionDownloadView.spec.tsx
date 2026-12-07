@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ExtensionDownloadView } from '../components/ExtensionDownloadView';
 import { api } from '../api/client';
 import * as extensionBridge from '../utils/extension-bridge';
+import { detectExtensionVariant } from '../utils/extension-bridge';
 
 vi.mock('../api/client', () => ({
   api: {
@@ -19,40 +20,82 @@ describe('ExtensionDownloadView', () => {
     vi.unstubAllGlobals();
   });
 
-  it('displays release metadata, zip download link, and truthful error if metadata fails', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          version: '1.0.0',
-          extensionId: 'bdkbkphbladciffajpifhehagajcglpi',
-          sizeBytes: 131072,
-          builtAt: '2026-12-07T10:00:00.000Z',
-        }),
-      }),
-    );
+  it('detects local vs cloud build variant from hostname', () => {
+    expect(detectExtensionVariant('localhost')).toBe('local');
+    expect(detectExtensionVariant('127.0.0.1')).toBe('local');
+    expect(detectExtensionVariant('[::1]')).toBe('local');
+    expect(detectExtensionVariant('next-opportunity.vercel.app')).toBe('cloud');
+  });
 
-    const { rerender } = render(<ExtensionDownloadView user={null} onRequestSignIn={vi.fn()} />);
+  it('auto-selects local on loopback, supports switching to cloud, and surfaces missing build errors', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/downloads/extension-meta-local.json') {
+        return {
+          ok: true,
+          json: async () => ({
+            variant: 'local',
+            version: '1.0.0',
+            extensionId: 'bdkbkphbladciffajpifhehagajcglpi',
+            apiOrigin: 'http://localhost:3000',
+            sizeBytes: 131072,
+            builtAt: '2026-12-07T10:00:00.000Z',
+          }),
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ExtensionDownloadView user={null} onRequestSignIn={vi.fn()} />);
 
     expect(
       await screen.findByText(/Version 1\.0\.0 · 128 KB · ID bdkbkphbladciffajpifhehagajcglpi/i),
     ).toBeInTheDocument();
 
     const dl = screen.getByRole('link', { name: /Download Extension/i });
-    expect(dl).toHaveAttribute('href', '/downloads/next-opportunity-extension.zip');
-    expect(dl).toHaveAttribute('download', 'next-opportunity-extension.zip');
+    expect(dl).toHaveAttribute('href', '/downloads/next-opportunity-extension-local.zip');
+    expect(dl).toHaveAttribute('download', 'next-opportunity-extension-local.zip');
+    expect(fetchMock).toHaveBeenCalledWith('/downloads/extension-meta-local.json', {
+      cache: 'no-store',
+    });
 
-    // Error state surfaces real HTTP failure instead of fake version data
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 404,
+    // Switching to cloud fetches the cloud manifest and surfaces HTTP 404 honestly without falling back
+    fireEvent.click(screen.getByRole('button', { name: /^Cloud$/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/cloud.*HTTP 404/i);
+    expect(screen.getByRole('button', { name: /Build Unavailable/i })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledWith('/downloads/extension-meta-cloud.json', {
+      cache: 'no-store',
+    });
+  });
+
+  it('auto-selects cloud variant when served from a non-loopback host', async () => {
+    vi.stubGlobal('location', { ...window.location, hostname: 'app.example.com' });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        variant: 'cloud',
+        version: '1.0.0',
+        extensionId: 'bdkbkphbladciffajpifhehagajcglpi',
+        apiOrigin: 'https://api.example.com',
+        sizeBytes: 131072,
+        builtAt: '2026-12-07T10:00:00.000Z',
       }),
-    );
-    rerender(<ExtensionDownloadView key="err" user={null} onRequestSignIn={vi.fn()} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/HTTP 404/i);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ExtensionDownloadView user={null} onRequestSignIn={vi.fn()} />);
+
+    const dl = await screen.findByRole('link', { name: /Download Extension/i });
+    expect(dl).toHaveAttribute('href', '/downloads/next-opportunity-extension-cloud.zip');
+    expect(dl).toHaveAttribute('download', 'next-opportunity-extension-cloud.zip');
+    expect(fetchMock).toHaveBeenCalledWith('/downloads/extension-meta-cloud.json', {
+      cache: 'no-store',
+    });
   });
 
   it('connects installed extension via one-time handoff code when signed in', async () => {
@@ -61,8 +104,10 @@ describe('ExtensionDownloadView', () => {
       vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({
+          variant: 'local',
           version: '1.0.0',
           extensionId: 'bdkbkphbladciffajpifhehagajcglpi',
+          apiOrigin: 'http://localhost:3000',
           sizeBytes: 131072,
           builtAt: '2026-12-07T10:00:00.000Z',
         }),

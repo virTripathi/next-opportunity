@@ -120,4 +120,53 @@ describe('CsrfOriginGuard', () => {
       ),
     ).toThrow(ForbiddenException);
   });
+
+  it('allows arbitrary loopback ports in non-production and rejects unconfigured localhost ports in production', () => {
+    expect(
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { origin: 'http://localhost:15173' },
+          cookies: { refresh_token: 'cookie' },
+        }),
+      ),
+    ).toBe(true);
+
+    config.get.mockImplementation((key: string) => {
+      if (key === 'NODE_ENV') return 'production';
+      if (key === 'FRONTEND_URL') return 'https://app.example.com';
+      if (key === 'EXTENSION_ALLOWED_IDS') return ['bdkbkphbladciffajpifhehagajcglpi'];
+      return undefined;
+    });
+
+    expect(() =>
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { origin: 'http://localhost:15173' },
+          cookies: { refresh_token: 'cookie' },
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { origin: 'chrome-extension://bdkbkphbladciffajpifhehagajcglpi' },
+          cookies: { refresh_token: 'cookie' },
+        }),
+      ),
+    ).toBe(true);
+
+    expect(() =>
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { origin: 'chrome-extension://evilotherextensionid' },
+          cookies: { refresh_token: 'cookie' },
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+  });
 });

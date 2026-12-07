@@ -527,22 +527,17 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
 function isAllowedExternalOrigin(senderOrigin?: string): boolean {
   if (!senderOrigin) return false;
   try {
-    const expectedOrigin = new URL(getWebBaseUrl()).origin;
-    const actualOrigin = new URL(senderOrigin).origin;
-    if (actualOrigin === expectedOrigin) {
+    const exp = new URL(new URL(getWebBaseUrl()).origin);
+    const act = new URL(new URL(senderOrigin).origin);
+    if (act.origin === exp.origin) {
       return true;
     }
-    // Allow 127.0.0.1 <-> localhost loopback symmetry only when configured web URL is loopback
-    const isExpectedLoopback =
-      expectedOrigin.startsWith('http://localhost:') ||
-      expectedOrigin.startsWith('http://127.0.0.1:');
+    // In local builds (loopback web URL), allow any port across localhost / 127.0.0.1
+    const loopbackHosts = new Set(['localhost', '127.0.0.1']);
+    const isExpectedLoopback = exp.protocol === 'http:' && loopbackHosts.has(exp.hostname);
     if (isExpectedLoopback) {
-      const exp = new URL(expectedOrigin);
-      const act = new URL(actualOrigin);
-      const loopbackHosts = new Set(['localhost', '127.0.0.1']);
       return (
         exp.protocol === act.protocol &&
-        exp.port === act.port &&
         loopbackHosts.has(exp.hostname) &&
         loopbackHosts.has(act.hostname)
       );
@@ -595,7 +590,7 @@ export function handleExternalRuntimeMessage(
       sendResponse({ success: false, error: 'Missing extension handoff code' });
       return false;
     }
-    exchangeExtensionCode(request.code)
+    exchangeExtensionCode(request.code, senderOrigin)
       .then((user) => sendResponse({ success: true, data: user }))
       .catch((err) =>
         sendResponse({

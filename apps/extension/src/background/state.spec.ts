@@ -311,6 +311,7 @@ describe('Background Session State Store', () => {
       refreshToken: 'ref-logout',
       userId: 'u1',
       userEmail: 'u1@example.com',
+      connectedWebUrl: 'http://localhost:15173',
     };
     await setTabState(11, { status: 'completed' });
 
@@ -340,18 +341,20 @@ describe('Background Session State Store', () => {
         'http://localhost:3000/auth/logout',
         expect.objectContaining({
           method: 'POST',
+          credentials: 'omit',
           body: JSON.stringify({ refreshToken: 'ref-logout' }),
         }),
       );
       expect(localData.accessToken).toBeUndefined();
       expect(localData.refreshToken).toBeUndefined();
+      expect(localData.connectedWebUrl).toBeUndefined();
       expect(mockStorageData['tab_state_11']).toBeUndefined();
     } finally {
       globalThis.fetch = origFetch;
     }
   });
 
-  it('validates sender origin and exchanges handoff code in handleExternalRuntimeMessage', async () => {
+  it('validates sender origin (including custom loopback ports) and exchanges handoff code in handleExternalRuntimeMessage', async () => {
     const localData: Record<string, any> = {};
     (globalThis as any).chrome.storage.local = {
       set: vi.fn(async (items: Record<string, any>) => {
@@ -372,7 +375,7 @@ describe('Background Session State Store', () => {
     const pingResp = await new Promise<any>((resolve) => {
       const isAsync = handleExternalRuntimeMessage(
         { type: 'PING_EXTENSION' },
-        { origin: 'http://localhost:5173' } as chrome.runtime.MessageSender,
+        { origin: 'http://127.0.0.1:5173' } as chrome.runtime.MessageSender,
         resolve,
       );
       expect(isAsync).toBe(false);
@@ -381,7 +384,7 @@ describe('Background Session State Store', () => {
     expect(pingResp?.data?.installed).toBe(true);
 
     const origFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockResolvedValue({
+    const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         success: true,
@@ -391,13 +394,14 @@ describe('Background Session State Store', () => {
           user: { id: 'u-handoff', email: 'handoff@example.com' },
         },
       }),
-    }) as typeof fetch;
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
 
     try {
       const connectResp = await new Promise<any>((resolve) => {
         const isAsync = handleExternalRuntimeMessage(
           { type: 'CONNECT_EXTENSION_WITH_CODE', code: 'x'.repeat(32) },
-          { origin: 'http://127.0.0.1:5173' } as chrome.runtime.MessageSender,
+          { origin: 'http://localhost:15173' } as chrome.runtime.MessageSender,
           resolve,
         );
         expect(isAsync).toBe(true);
@@ -406,9 +410,17 @@ describe('Background Session State Store', () => {
         success: true,
         data: { id: 'u-handoff', email: 'handoff@example.com' },
       });
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost:3000/auth/extension-exchange',
+        expect.objectContaining({
+          method: 'POST',
+          credentials: 'omit',
+        }),
+      );
       expect(localData.accessToken).toBe('ext-jwt');
       expect(localData.refreshToken).toBe('ext-ref');
       expect(localData.userEmail).toBe('handoff@example.com');
+      expect(localData.connectedWebUrl).toBe('http://localhost:15173');
     } finally {
       globalThis.fetch = origFetch;
     }

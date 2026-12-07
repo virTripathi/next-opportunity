@@ -99,16 +99,17 @@ The application binds to loopback (`127.0.0.1:3000`) by default for security.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for the full production setup across **Supabase** (PostgreSQL), **Render** (NestJS API), **Vercel** (React frontend & static assets), and the **Chrome Extension**.
 
-### Installing the Chrome Extension (Local Repo Zip)
+### Installing the Chrome Extension (Local or Cloud Zip)
 
-1. Download [apps/extension/releases/next-opportunity-extension.zip](apps/extension/releases/next-opportunity-extension.zip) from this repository and extract it.
+1. Open `/extension` in the web app (which auto-selects `local` on localhost or `cloud` on hosted domains) or unpack `apps/extension/releases/next-opportunity-extension-local.zip`.
 2. Open `chrome://extensions` in Chrome, enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
-3. Open the extension side panel, configure **API Base URL** in Settings if targeting a custom API host, and sign in.
+3. Connect the extension in one click from `/extension` or sign in directly inside the extension side panel.
 
-To rebuild the repo zip with a baked-in API URL:
+To rebuild the local and/or cloud extension packages:
 
 ```bash
-VITE_API_URL=https://<your-render-service>.onrender.com pnpm package:extension
+pnpm package:extension -- --target=local
+VITE_API_URL=https://<your-render-service>.onrender.com VITE_WEB_URL=https://<your-vercel-app>.vercel.app pnpm package:extension -- --target=cloud
 ```
 
 ---
