@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,7 +12,112 @@ const extensionDir = path.join(rootDir, 'apps', 'extension');
 const distDir = path.join(extensionDir, 'dist');
 const releasesDir = path.join(extensionDir, 'releases');
 const webDownloadsDir = path.join(rootDir, 'apps', 'web', 'public', 'downloads');
-const validTargets = new Set(['local', 'cloud', 'all']);
+const validTargets = new Set(['local', 'cloud', 'all', 'auto']);
+
+function collectFilesRecursively(baseDir, currentDir = baseDir) {
+  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  const files = [];
+  for (const entry of entries) {
+    const absPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectFilesRecursively(baseDir, absPath));
+    } else if (entry.isFile()) {
+      const relPosix = path.relative(baseDir, absPath).split(path.sep).join('/');
+      files.push({ absPath, relPosix });
+    }
+  }
+  return files;
+}
+
+function toDosTimeDate(date) {
+  const year = Math.max(1980, date.getUTCFullYear());
+  const dosTime =
+    ((date.getUTCHours() & 0x1f) << 11) |
+    ((date.getUTCMinutes() & 0x3f) << 5) |
+    ((date.getUTCSeconds() >> 1) & 0x1f);
+  const dosDate =
+    (((year - 1980) & 0x7f) << 9) |
+    (((date.getUTCMonth() + 1) & 0x0f) << 5) |
+    (date.getUTCDate() & 0x1f);
+  return { dosTime, dosDate };
+}
+
+/**
+ * Packages a directory into a standard PKZIP archive using Node built-in zlib so
+ * container and CI builds do not depend on an external `zip` binary.
+ */
+function writeZipFromDirectory(sourceDir, outFile) {
+  const files = collectFilesRecursively(sourceDir);
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const { absPath, relPosix } of files) {
+    const raw = fs.readFileSync(absPath);
+    const stat = fs.statSync(absPath);
+    const { dosTime, dosDate } = toDosTimeDate(stat.mtime);
+    const crc = zlib.crc32(raw) >>> 0;
+    const deflated = raw.length > 0 ? zlib.deflateRawSync(raw) : raw;
+    const useDeflate = raw.length > 0 && deflated.length < raw.length;
+    const method = useDeflate ? 8 : 0;
+    const payload = useDeflate ? deflated : raw;
+    const nameBuf = Buffer.from(relPosix, 'utf8');
+    const utf8Flag = 0x0800;
+
+    const localHeader = Buffer.alloc(30 + nameBuf.length);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(utf8Flag, 6);
+    localHeader.writeUInt16LE(method, 8);
+    localHeader.writeUInt16LE(dosTime, 10);
+    localHeader.writeUInt16LE(dosDate, 12);
+    localHeader.writeUInt32LE(crc, 14);
+    localHeader.writeUInt32LE(payload.length, 18);
+    localHeader.writeUInt32LE(raw.length, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+    nameBuf.copy(localHeader, 30);
+
+    localParts.push(localHeader, payload);
+
+    const centralHeader = Buffer.alloc(46 + nameBuf.length);
+    centralHeader.writeUInt32LE(0x02014b50, 0);
+    centralHeader.writeUInt16LE(0x031e, 4);
+    centralHeader.writeUInt16LE(20, 6);
+    centralHeader.writeUInt16LE(utf8Flag, 8);
+    centralHeader.writeUInt16LE(method, 10);
+    centralHeader.writeUInt16LE(dosTime, 12);
+    centralHeader.writeUInt16LE(dosDate, 14);
+    centralHeader.writeUInt32LE(crc, 16);
+    centralHeader.writeUInt32LE(payload.length, 20);
+    centralHeader.writeUInt32LE(raw.length, 24);
+    centralHeader.writeUInt16LE(nameBuf.length, 28);
+    centralHeader.writeUInt16LE(0, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(offset, 42);
+    nameBuf.copy(centralHeader, 46);
+
+    centralParts.push(centralHeader);
+    offset += localHeader.length + payload.length;
+  }
+
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const endRecord = Buffer.alloc(22);
+  endRecord.writeUInt32LE(0x06054b50, 0);
+  endRecord.writeUInt16LE(0, 4);
+  endRecord.writeUInt16LE(0, 6);
+  endRecord.writeUInt16LE(files.length, 8);
+  endRecord.writeUInt16LE(files.length, 10);
+  endRecord.writeUInt32LE(centralSize, 12);
+  endRecord.writeUInt32LE(offset, 16);
+  endRecord.writeUInt16LE(0, 20);
+
+  fs.writeFileSync(outFile, Buffer.concat([...localParts, ...centralParts, endRecord]));
+}
 
 /**
  * Computes Chromium's 32-character Extension ID from the base64 SPKI public key in manifest.json.
@@ -81,14 +187,27 @@ function resolveVariants(argv) {
   const allowLocalhostFlag = argv.includes('--allow-localhost');
 
   if (rawTarget && !validTargets.has(rawTarget)) {
-    throw new Error(`Invalid --target="${rawTarget}". Expected one of: local, cloud, all.`);
+    throw new Error(`Invalid --target="${rawTarget}". Expected one of: local, cloud, all, auto.`);
   }
 
-  const target = rawTarget || (allowLocalhostFlag ? 'local' : 'cloud');
+  let target = rawTarget || (allowLocalhostFlag ? 'local' : 'cloud');
   if (allowLocalhostFlag && target !== 'local') {
     throw new Error(
       `--allow-localhost cannot be combined with --target=${target}. Use --target=local instead.`,
     );
+  }
+
+  if (target === 'auto') {
+    const candidateApiUrl = parseCliFlag(argv, 'api-url') || process.env.VITE_API_URL || '';
+    try {
+      const parsed = candidateApiUrl ? new URL(candidateApiUrl) : null;
+      target =
+        parsed && parsed.protocol === 'https:' && !isLoopbackHost(parsed.hostname)
+          ? 'cloud'
+          : 'local';
+    } catch {
+      target = 'local';
+    }
   }
 
   const variants = target === 'all' ? ['local', 'cloud'] : [target];
@@ -187,10 +306,7 @@ function packageVariant(variant, { apiTarget, webTarget }) {
     fs.unlinkSync(releaseZipPath);
   }
 
-  execFileSync('zip', ['-r', '-X', releaseZipPath, '.'], {
-    cwd: distDir,
-    stdio: 'inherit',
-  });
+  writeZipFromDirectory(distDir, releaseZipPath);
 
   const stats = fs.statSync(releaseZipPath);
 

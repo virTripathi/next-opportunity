@@ -16,8 +16,9 @@ coverage
 apps/api/prisma/data
 apps/api/data/documents/*
 !apps/api/data/documents/.gitkeep
-apps/extension/src
 apps/extension/releases
+apps/web/public/downloads/*.zip
+apps/web/public/downloads/extension-meta-*.json
 docs/internal
 *.tsbuildinfo
 .DS_Store

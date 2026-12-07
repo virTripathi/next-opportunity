@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm --filter @next-opportunity/shared-types build && pnpm --filter @next-opportunity/web build",
+  "buildCommand": "pnpm --filter @next-opportunity/shared-types build && pnpm package:extension -- --target=auto && pnpm --filter @next-opportunity/web build",
   "outputDirectory": "apps/web/dist",
   "rewrites": [
     {

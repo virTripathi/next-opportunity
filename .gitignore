@@ -61,4 +61,9 @@ docs/internal/
 apps/api/data/documents/*
 !apps/api/data/documents/.gitkeep
 
+# Generated extension release packages (built by pnpm package:extension)
+apps/extension/releases/*.zip
+apps/web/public/downloads/*.zip
+apps/web/public/downloads/extension-meta-*.json
+
 /apps/api/scripts/clear-all-data.ts
