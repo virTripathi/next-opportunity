@@ -289,4 +289,131 @@ describe('Extension security, manifest hygiene & extractors', () => {
       root.unmount();
     });
   });
+
+  it('automatically triggers START_INGEST_AND_RANK after login on a detected job without reopening auth modal', async () => {
+    const sentMessages: any[] = [];
+    const detectedJob = {
+      sourceId: 'extension',
+      sourceJobId: 'acme-1',
+      company: 'Acme',
+      title: 'Staff Engineer',
+      canonicalUrl: 'https://acme.com/jobs/1',
+    };
+    const fakeTabState = {
+      tabId: 7,
+      url: 'https://acme.com/jobs/1',
+      status: 'detected',
+      detection: {
+        isJobPage: true,
+        confidence: 0.95,
+        reasons: ['JSON-LD'],
+        job: detectedJob,
+      },
+      saveResult: null,
+      error: null,
+      updatedAt: Date.now(),
+    };
+
+    (globalThis as any).chrome = {
+      tabs: {
+        query: vi.fn((_q: any, cb?: any) => {
+          const tabs = [{ id: 7, url: 'https://acme.com/jobs/1', active: true }];
+          if (cb) cb(tabs);
+          return Promise.resolve(tabs);
+        }),
+        sendMessage: vi.fn((_tabId: number, _msg: any, cb?: any) => {
+          if (cb) cb({ success: true, data: fakeTabState.detection });
+        }),
+        onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      runtime: {
+        sendMessage: vi.fn((msg: any, cb?: any) => {
+          sentMessages.push(msg);
+          if (cb) {
+            if (msg.type === 'GET_TAB_STATE') {
+              cb({ success: true, data: fakeTabState });
+            } else if (msg.type === 'GET_FEEDBACK_CONFIG') {
+              cb({ success: true, data: { enabled: false } });
+            } else {
+              cb({ success: true, data: {} });
+            }
+          }
+        }),
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      storage: {
+        local: {
+          get: vi.fn((_k: any, cb?: any) => {
+            if (cb) cb({});
+            return Promise.resolve({});
+          }),
+          set: vi.fn(),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          accessToken: 'jwt-new',
+          refreshToken: 'ref-new',
+          user: { id: 'u-1', email: 'dev@example.com' },
+        },
+      }),
+    } as Response);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(React.createElement(SidePanel));
+    });
+
+    const signInHeaderBtn = container.querySelector('button[title="Sign In"]') as HTMLButtonElement;
+    expect(signInHeaderBtn).toBeTruthy();
+
+    await act(async () => {
+      signInHeaderBtn.click();
+    });
+
+    const emailInput = container.querySelector('input[type="email"]') as HTMLInputElement;
+    const passwordInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    const form = container.querySelector('form') as HTMLFormElement;
+
+    const nativeValueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+
+    await act(async () => {
+      nativeValueSetter.call(emailInput, 'dev@example.com');
+      emailInput.dispatchEvent(new Event('input', { bubbles: true }));
+      nativeValueSetter.call(passwordInput, 'StrongPassword123!');
+      passwordInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(sentMessages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'START_INGEST_AND_RANK',
+          tabId: 7,
+          forceRerank: false,
+        }),
+      ]),
+    );
+    expect(container.textContent).not.toContain('Sign In to Next-Opportunity');
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });

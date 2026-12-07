@@ -514,7 +514,7 @@ export const SidePanel: React.FC = () => {
       if (activeTabId) {
         scanAutofill(activeTabId, { refreshProfile: true });
         if (tabState?.detection?.job) {
-          triggerIngest(false);
+          triggerIngest(false, true);
         } else if (tabState?.profileDetection?.profile) {
           chrome.runtime.sendMessage(
             {
@@ -552,8 +552,8 @@ export const SidePanel: React.FC = () => {
     showToast('Signed out.');
   };
 
-  const triggerIngest = (forceRerank: boolean) => {
-    if (!user) {
+  const triggerIngest = (forceRerank: boolean, authenticatedOverride = false) => {
+    if (!user && !authenticatedOverride) {
       setShowAuthModal(true);
       return;
     }
