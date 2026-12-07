@@ -1,5 +1,8 @@
 # Browser Extension Analysis & Backlog: State, Idempotency, Deterministic Search & Side Panel Migration
 
+> [!NOTE]
+> **Historical Design & Migration Spec (Completed):** Persistent Service Worker state (`chrome.storage.session`), URL canonicalization, deterministic `GET /jobs/lookup`, idempotent `POST /jobs/user-ingest`, and Chrome Side Panel migration (`SidePanel.tsx`) are all implemented; legacy `Popup.tsx` has been retired.
+
 ## Executive Summary
 
 The **Next-Opportunity Browser Companion** currently provides real-time job detection (via JSON-LD, LinkedIn adapters, and DOM heuristics) and single-click job ingestion with AI match ranking. However, four critical architectural limitations impact user experience, LLM cost efficiency, and reliability:

@@ -5,7 +5,7 @@ Target architecture:
 - **PostgreSQL**: Supabase
 - **API**: Render (Docker web service via [render.yaml](render.yaml) and [Dockerfile](Dockerfile))
 - **Frontend & Static Files**: Vercel (via [vercel.json](vercel.json), serving `apps/web/dist`)
-- **Chrome Extension**: Local & Cloud `.zip` variants packaged under `apps/extension/releases/` (`next-opportunity-extension-local.zip` and `next-opportunity-extension-cloud.zip`) and served at `/extension` (`apps/web/public/downloads/`)
+- **Chrome Extension**: Local & Cloud `.zip` variants packaged at container/Vercel build time (`pnpm package:extension -- --target=auto`) or locally via `pnpm package:extension -- --target=local` under `apps/extension/releases/` (`next-opportunity-extension-local.zip` / `next-opportunity-extension-cloud.zip`) and served at `/extension` (`apps/web/public/downloads/`)
 
 ---
 
@@ -21,7 +21,6 @@ Target architecture:
      ```text
      postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
      ```
-   _(Alternatively, if you prefer a single URI, choose **Session pooler** (`:5432`) and use it for both `DATABASE_URL` with `?connection_limit=5&sslmode=require` and `DIRECT_URL` with `?sslmode=require`.)_
    _(Alternatively, if you prefer a single URI, choose **Session pooler** (`:5432`) and use it for both `DATABASE_URL` with `?connection_limit=5&sslmode=require` and `DIRECT_URL` with `?sslmode=require`.)_
 3. Schema migrations in `apps/api/prisma/migrations/` run automatically on container startup via `Dockerfile` (`prisma migrate deploy`).
 

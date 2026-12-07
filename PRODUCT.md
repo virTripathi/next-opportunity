@@ -16,13 +16,13 @@ Help job seekers aggregate and deduplicate job postings from configurable source
 
 ## Positioning
 
-A privacy-first, self-hostable job-discovery and 3-stage ranking workspace paired with a Chrome MV3 side-panel and popup companion (`apps/extension`) that extracts live job postings directly from browser tabs, scores fit against the candidate's verified profile, and autofills applications without third-party tracking or synthetic results.
+A privacy-first, self-hostable job-discovery and 3-stage ranking workspace paired with a Chrome MV3 side-panel companion (`apps/extension`) that extracts live job postings directly from browser tabs, scores fit against the candidate's verified profile, and autofills applications without third-party tracking or synthetic results.
 
 ## Operating Context
 
 - **Web Workspace (`apps/web`)**: React 19 + Vite SPA supporting light and dark themes across core task surfaces: Jobs radar (`/radar`), Job detail (`/jobs/:id`), Application tracker (`/tracker`), Outreach hub (`/outreach`), Profile & connections (`/profile` covering resume, preferences, autofill profile, and Google Drive/Gmail OAuth), Setup journey (`/setup`), and Auth (`/auth`).
-- **Chrome MV3 Extension (`apps/extension`)**: Side panel (`sidepanel.html`) and popup (`popup.html`) running alongside active job-board and ATS pages (LinkedIn, AshbyHQ, JSON-LD, and heuristic extractors) for one-click job ingestion, match inspection, outreach profile checks, and form autofill.
-- **API & Shared Contracts (`apps/api`, `packages/shared-types`)**: NestJS + Prisma/PostgreSQL backend with isolated job-source connectors (`arbeitnow`, `remotive`, `hn-who-is-hiring`), baseline deterministic and optional Gemini ranking, and Zod-typed shared contracts.
+- **Chrome MV3 Extension (`apps/extension`)**: Side panel (`sidepanel.html`) running alongside active job-board and ATS pages (LinkedIn, JSON-LD, and heuristic extractors) for one-click job ingestion, match inspection, outreach profile checks, and form autofill.
+- **API & Shared Contracts (`apps/api`, `packages/shared-types`)**: NestJS + Prisma/PostgreSQL backend with isolated job-source connectors (`arbeitnow`, `remotive`, `hn-who-is-hiring`), baseline deterministic and optional Gemini/Ollama ranking, and Zod-typed shared contracts.
 
 ## Capabilities and Constraints
 
@@ -36,12 +36,12 @@ A privacy-first, self-hostable job-discovery and 3-stage ranking workspace paire
 
 - **Product Naming**: Use **Next Opportunity** in the web navbar and **Next-Opportunity Job Companion** in the Chrome extension.
 - **Voice & Copy**: Factual, direct, functional, and concise—no hype, filler, or unrequested promotional claims.
-- **Existing Brand Assets**: `apps/web/public/favicon.svg` and `apps/web/public/icons.svg` (keep visual token documentation separate in `DESIGN.md`).
+- **Existing Brand Assets**: `apps/web/public/favicon.svg` (keep visual token documentation separate in `DESIGN.md`).
 
 ## Evidence on Hand
 
 - Product documentation and deployment architecture in `README.md`, `DEPLOYMENT.md`, and `docs/swagger.json`.
-- Real brand SVG assets in `apps/web/public/favicon.svg` and `apps/web/public/icons.svg`.
+- Real brand SVG asset in `apps/web/public/favicon.svg`.
 - Absences future work must never fabricate: do not invent testimonials, customer logos, benchmarks, pricing tables, or compliance/security badges.
 
 ## Product Principles
@@ -53,4 +53,4 @@ A privacy-first, self-hostable job-discovery and 3-stage ranking workspace paire
 
 ## Accessibility & Inclusion
 
-- Meet **WCAG 2.1 AA** across `apps/web` (both light and dark themes) and `apps/extension` (side panel and popup), including sufficient text/control contrast, semantic labels, and keyboard accessibility.
+- Meet **WCAG 2.1 AA** across `apps/web` (both light and dark themes) and `apps/extension` (side panel), including sufficient text/control contrast, semantic labels, and keyboard accessibility.

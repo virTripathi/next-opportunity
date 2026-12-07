@@ -14,7 +14,7 @@ Designed for individual job seekers, it aggregates opportunities across configur
   - `StorageModule`: Prisma client and PostgreSQL lifecycle management (`PrismaService`).
   - `PreferencesModule`: User search criteria and target role preferences.
   - `JobsModule`: Job normalization, deduplication key derivation, and repository persistence.
-  - `JobSourcesModule`: Extensible connector registry with multi-provider dependency injection and built-in `FixtureConnector`.
+  - `JobSourcesModule`: Extensible connector registry with multi-provider dependency injection and built-in HTTP connectors (`arbeitnow`, `remotive`, `hn-who-is-hiring`).
   - `RankingModule`: Deterministic, explainable baseline scoring provider (`BaselineRanker`) with pluggable AI provider interfaces.
   - `SearchModule`: Search orchestration handling partial connector failures and aggregating run metrics.
   - `HealthModule`: Diagnostic liveness/readiness probes via `@nestjs/terminus`.
@@ -101,7 +101,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the full production setup across **Supaba
 
 ### Installing the Chrome Extension (Local or Cloud Zip)
 
-1. Open `/extension` in the web app (which auto-selects `local` on localhost or `cloud` on hosted domains) or unpack `apps/extension/releases/next-opportunity-extension-local.zip`.
+1. Open `/extension` in the web app (which auto-selects `local` on localhost or `cloud` on hosted domains) or build and unpack `apps/extension/releases/next-opportunity-extension-local.zip`.
 2. Open `chrome://extensions` in Chrome, enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
 3. Connect the extension in one click from `/extension` or sign in directly inside the extension side panel.
 
@@ -198,7 +198,7 @@ Next-Opportunity supports multiple ranking strategies decoupled behind the `Rank
 # Choose provider: baseline | gemini | ollama
 RANKING_PROVIDER=gemini
 
-# LLM Harness adapter: custom (zero external dependencies) | vercel
+# LLM Harness adapter: custom (zero external dependencies)
 LLM_HARNESS=custom
 
 # Gracefully fall back to BaselineRanker if the LLM request fails or is rate-limited
@@ -224,7 +224,7 @@ export abstract class LlmHarness {
 ```
 
 - **`CustomLlmHarness`**: Implemented using Node 24's native `fetch` with raw payloads for Gemini (`responseMimeType: "application/json"`) and Ollama (`format: "json"`), requiring **zero extra npm dependencies**.
-- Can be replaced or extended with a Vercel AI SDK adapter (`VercelAiSdkHarness`) at any time without changing domain ranking logic.
+- Can be replaced or extended with a new `LlmHarness` implementation at any time without changing domain ranking logic.
 
 ---
 
@@ -237,7 +237,7 @@ To prevent LLM latency and rate limits from blocking job ingestion, ranking is p
            │ (enqueues new job IDs)
            ▼
      RankingQueue ◄─────────────────────────┐
-(internal / swappable to Redis/BullMQ)      │ (backfills unranked jobs)
+(internal in-process queue)                 │ (backfills unranked jobs)
            │                                │
            ▼ (dequeues ready tasks)         │
      RankingWorker ─────────────────────────┘
@@ -252,7 +252,7 @@ To prevent LLM latency and rate limits from blocking job ingestion, ranking is p
 ### Queue Configuration & Features
 
 ```env
-# Queue driver: internal (in-process with retries) | redis (future)
+# Queue driver: internal (in-process queue with retries)
 QUEUE_DRIVER=internal
 
 # Worker interval & batching
@@ -263,7 +263,7 @@ RANKING_MAX_RETRIES=3
 ```
 
 - **Database Isolation**: The database is strictly the persistent store of records (`Job` and `JobScore`). The `RankingQueue` interface handles scheduling, retry state, and backoff.
-- **Swappable Architecture**: By implementing `RankingQueue`, the in-process queue can be substituted with Redis, BullMQ, or RabbitMQ without touching the domain ranker or database repository.
+- **Queue Abstraction**: Built around the `RankingQueue` contract (currently implemented by the in-process `InternalRankingQueue`) without touching the domain ranker or database repository.
 - **Exponential Backoff**: Transient LLM failures or rate-limits back off dynamically (`1s * 2^attempt`) up to `RANKING_MAX_RETRIES`, before routing to dead-letter tracking.
 - **Queue Endpoints**:
   - `GET /search/ranking/status`: Inspect pending, in-flight, and dead-letter queue metrics.
@@ -342,7 +342,7 @@ Next-Opportunity supports candidate profiles, past work experiences with persona
 - `DELETE /profile/experiences/:id` — Remove an experience entry.
 - `GET /documents` — List uploaded and linked CVs, cover letters, and drafts.
 - `POST /documents/create` — Create a new doc directly (markdown/text/base64), upload to Google Drive, and link in DB.
-- `POST /documents/upload` — Multipart file upload (PDF/Docx/txt) directly to Google Drive and link in DB.
+- `POST /documents/upload` — Multipart file upload (PDF/TXT/Markdown) to the selected storage provider (`google_drive` or `local`) and link in DB.
 - `POST /documents/link-drive` — Link an existing file from Google Drive via Drive file ID.
 - `POST /documents/sync/:id` — Re-sync latest text from Google Drive or local storage.
 - `PATCH /documents/:id/primary` — Designate primary active CV or default cover letter.
@@ -380,7 +380,7 @@ Next-Opportunity supports candidate profiles, past work experiences with persona
    ```
 3. Enable the connector in your `.env`:
    ```env
-   ENABLED_JOB_SOURCES=fixture,greenhouse
+   ENABLED_JOB_SOURCES=arbeitnow,greenhouse
    ```
 
 ---
