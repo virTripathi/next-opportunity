@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RequestContext } from '../context/request-context';
 import { DataRedactor } from '../logger/data-redactor';
+import { assertSafeOutboundUrl } from './ssrf-guard.util';
 
 export interface HttpRequestOptions {
   url: string;
@@ -15,6 +16,8 @@ export interface HttpRequestOptions {
   serviceName?: string;
   responseType?: 'json' | 'text' | 'buffer';
   retryCondition?: (error: unknown, attempt: number, response?: Response) => boolean;
+  /** Allows connecting to localhost/private-network addresses (e.g., local Ollama). Cloud metadata endpoints remain blocked. */
+  allowPrivateNetwork?: boolean;
 }
 
 export interface HttpResponse<T = unknown> {
@@ -107,8 +110,9 @@ export class HttpClientService {
     const maxDelayMs = Number(options.maxDelayMs ?? HttpClientService.DEFAULT_MAX_DELAY_MS);
     const responseType = options.responseType ?? 'json';
 
-    // 1. Resolve URL with query parameters
+    // 1. Resolve URL with query parameters & guard against SSRF
     const targetUrl = this.buildUrl(options.url, options.params);
+    assertSafeOutboundUrl(targetUrl, options.allowPrivateNetwork === true);
     const redactedUrl = DataRedactor.redactUrl(targetUrl);
 
     // 2. Resolve headers & inject traceId

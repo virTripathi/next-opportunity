@@ -7,6 +7,7 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { setupSwagger } from './config/swagger.config';
 import {
+  DEV_LOOPBACK_ORIGINS,
   isLoopbackHttpOrigin,
   normalizeExtensionOrigin,
   normalizeOrigin,
@@ -32,7 +33,7 @@ async function bootstrap() {
           defaultSrc: [`'self'`],
           styleSrc: [`'self'`, `'unsafe-inline'`],
           imgSrc: [`'self'`, 'data:', 'validator.swagger.io'],
-          scriptSrc: [`'self'`, `'unsafe-inline'`],
+          scriptSrc: [`'self'`],
           objectSrc: [`'none'`],
           frameAncestors: [`'none'`],
         },
@@ -48,16 +49,10 @@ async function bootstrap() {
   }
 
   const configService = app.get(ConfigService<AppConfig, true>);
+  const nodeEnv = configService.get('NODE_ENV', { infer: true });
 
   // OWASP A05: Controlled CORS
-  const allowedOrigins = new Set<string>([
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:5174',
-    'http://127.0.0.1:5174',
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-  ]);
+  const allowedOrigins = new Set<string>(nodeEnv !== 'production' ? DEV_LOOPBACK_ORIGINS : []);
 
   const frontendUrl = configService.get('FRONTEND_URL', { infer: true });
   if (frontendUrl) {
@@ -76,7 +71,6 @@ async function bootstrap() {
       allowedOrigins.add(extOrigin);
     }
   }
-  const nodeEnv = configService.get('NODE_ENV', { infer: true });
 
   app.enableCors({
     origin: (origin, callback) => {

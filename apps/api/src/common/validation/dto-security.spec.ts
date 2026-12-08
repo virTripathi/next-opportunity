@@ -5,7 +5,12 @@ import {
   BindOutreachTargetSchema,
   ResolveProfileQuerySchema,
 } from '../../outreach/dto/outreach.dto';
-import { LinkDriveDocumentSchema, ParsePreviewBodySchema } from '../../documents/dto/documents.dto';
+import {
+  LinkDriveDocumentSchema,
+  ParsePreviewBodySchema,
+  CreateDocumentSchema,
+} from '../../documents/dto/documents.dto';
+import { CreateExperienceSchema } from '../../profile/dto/profile.dto';
 import { SyncFromCvSchema } from '../../autofill/dto/autofill-profile.dto';
 
 describe('Shared URL & DTO Security Validation', () => {
@@ -115,5 +120,29 @@ describe('Shared URL & DTO Security Validation', () => {
 
     expect(() => ParsePreviewBodySchema.parse({ text: 'Resume content' })).not.toThrow();
     expect(() => ParsePreviewBodySchema.parse({ text: 'x'.repeat(200_001) })).toThrow();
+  });
+
+  it('rejects javascript:/file: projectUrl in CreateExperienceSchema and CRLF mimeType injection in CreateDocumentSchema', () => {
+    expect(() =>
+      CreateExperienceSchema.parse({
+        title: 'Project',
+        projectUrl: 'javascript:alert(1)',
+      }),
+    ).toThrow();
+
+    expect(() =>
+      CreateExperienceSchema.parse({
+        title: 'Project',
+        projectUrl: 'https://github.com/acme/repo',
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      CreateDocumentSchema.parse({
+        title: 'Resume',
+        content: '# Hello',
+        mimeType: 'text/markdown\r\nX-Injected: bad',
+      }),
+    ).toThrow();
   });
 });

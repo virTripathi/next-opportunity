@@ -185,7 +185,11 @@ describe('AutofillAiService', () => {
     });
 
     expect(generateStructured).toHaveBeenCalledTimes(1);
+    const systemPrompt = generateStructured.mock.calls[0][0].systemPrompt as string;
     const userPrompt = generateStructured.mock.calls[0][0].userPrompt as string;
+    expect(systemPrompt).toContain('<untrusted_form_context>');
+    expect(userPrompt).toContain('<untrusted_form_context>');
+    expect(userPrompt).toContain('<untrusted_job_context>');
     expect(userPrompt).not.toContain('virat@example.com');
     expect(userPrompt).not.toContain('9876543210');
     expect(userPrompt).not.toContain('42 MG Road');

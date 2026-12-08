@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { EncryptionUtil } from '../../common/crypto/encryption';
 import { AppConfig } from '../../config/configuration';
 import {
+  DEV_LOOPBACK_ORIGINS,
   isLoopbackHttpOrigin,
   normalizeExtensionOrigin,
   normalizeOrigin,
@@ -108,12 +109,9 @@ export class CsrfOriginGuard implements CanActivate {
     const nodeEnv = this.configService.get('NODE_ENV', { infer: true });
 
     if (nodeEnv !== 'production') {
-      origins.add('http://localhost:5173');
-      origins.add('http://127.0.0.1:5173');
-      origins.add('http://localhost:5174');
-      origins.add('http://127.0.0.1:5174');
-      origins.add('http://localhost:3000');
-      origins.add('http://127.0.0.1:3000');
+      for (const devOrigin of DEV_LOOPBACK_ORIGINS) {
+        origins.add(devOrigin);
+      }
     }
 
     const frontendUrl = this.configService.get('FRONTEND_URL', { infer: true });

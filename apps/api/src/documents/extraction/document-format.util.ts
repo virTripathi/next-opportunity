@@ -92,3 +92,13 @@ export async function extractPlainTextFromDocumentBuffer(input: {
 
   return input.buffer.toString('utf8');
 }
+
+export const SAFE_MIME_TYPE_REGEX =
+  /^[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,63}\/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]{0,63}$/;
+
+/**
+ * Validates that a MIME type is a safe RFC 6838 type/subtype token without CR/LF or parameter injection.
+ */
+export function isSafeMimeType(value: string): boolean {
+  return SAFE_MIME_TYPE_REGEX.test(value);
+}

@@ -16,6 +16,21 @@ import { DataRedactor } from '../logger/data-redactor';
  * LoggingInterceptor — logs all incoming HTTP requests (with sanitized payloads, query params,
  * and multipart upload metadata) and their completion/error with duration in milliseconds.
  */
+const BODY_PII_KEYS = new Set([
+  'email',
+  'workemail',
+  'content',
+  'extractedtext',
+  'mobilephone',
+  'homephone',
+  'phone',
+  'addressline1',
+  'addressline2',
+  'postalcode',
+  'eeopreferences',
+  'eeoencrypted',
+]);
+
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');
@@ -30,7 +45,7 @@ export class LoggingInterceptor implements NestInterceptor {
     const res = httpContext.getResponse<Response>();
 
     const { method, originalUrl, url } = req;
-    const targetUrl = originalUrl || url;
+    const targetUrl = DataRedactor.redactUrl(originalUrl || url || '/');
     const startMs = Date.now();
 
     const payloadLog = this.formatPayload(req);
@@ -101,7 +116,10 @@ export class LoggingInterceptor implements NestInterceptor {
     const result: Record<string, unknown> = {};
 
     for (const [key, val] of Object.entries(body)) {
-      if (DataRedactor.isSensitiveKey(key)) {
+      if (
+        DataRedactor.isSensitiveKey(key) ||
+        BODY_PII_KEYS.has(key.toLowerCase().replace(/[-_\s]/g, ''))
+      ) {
         result[key] = '[REDACTED]';
         continue;
       }

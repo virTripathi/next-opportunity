@@ -71,7 +71,7 @@ export class CustomLlmHarness implements LlmHarness {
       throw new Error('GEMINI_API_KEY is not configured');
     }
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const payload = {
       system_instruction: {
@@ -120,7 +120,7 @@ export class CustomLlmHarness implements LlmHarness {
         }>;
       }>(endpoint, payload, {
         serviceName: 'Gemini',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         timeoutMs,
         maxRetries,
         initialDelayMs: 1500,
@@ -230,6 +230,7 @@ export class CustomLlmHarness implements LlmHarness {
       }>(endpoint, payload, {
         serviceName: 'Ollama',
         headers: { 'Content-Type': 'application/json' },
+        allowPrivateNetwork: true,
         timeoutMs,
         maxRetries,
         initialDelayMs: 1500,

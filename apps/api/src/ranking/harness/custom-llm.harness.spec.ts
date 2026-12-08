@@ -46,12 +46,14 @@ describe('CustomLlmHarness', () => {
   });
 
   describe('Gemini integration', () => {
-    it('should correctly format request and parse structured JSON from Gemini', async () => {
+    it('should correctly format request with x-goog-api-key header (not URL query) and parse structured JSON from Gemini', async () => {
       let interceptedUrl = '';
+      let interceptedHeaders: HeadersInit | undefined;
       let interceptedBody: { generationConfig: { responseMimeType: string } } | undefined;
 
       global.fetch = jest.fn().mockImplementation(async (url: string, init: RequestInit) => {
         interceptedUrl = url;
+        interceptedHeaders = init.headers;
         interceptedBody = JSON.parse(init.body as string);
 
         return {
@@ -82,7 +84,11 @@ describe('CustomLlmHarness', () => {
       });
 
       expect(interceptedUrl).toContain('gemini-2.0-flash:generateContent');
-      expect(interceptedUrl).toContain('key=test-secret-gemini-key');
+      expect(interceptedUrl).not.toContain('test-secret-gemini-key');
+      expect(interceptedUrl).not.toContain('?key=');
+      expect((interceptedHeaders as Record<string, string>)?.['x-goog-api-key']).toBe(
+        'test-secret-gemini-key',
+      );
       expect(interceptedBody).toBeDefined();
       expect(interceptedBody?.generationConfig.responseMimeType).toBe('application/json');
       expect(result).toEqual({

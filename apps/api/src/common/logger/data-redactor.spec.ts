@@ -154,5 +154,29 @@ describe('DataRedactor', () => {
       expect(webhookLog).not.toContain('SuperSecretTokenValue');
       expect(webhookLog).toContain('[REDACTED_WEBHOOK]');
     });
+
+    it('should redact code, state, handoff params/keys and x-goog-api-key header', () => {
+      const redactedUrl = DataRedactor.redactUrl(
+        'https://api.example.com/documents/google/callback?code=oauth-secret&state=state-secret&handoff=h-secret&keep=ok',
+      );
+      expect(redactedUrl).not.toContain('oauth-secret');
+      expect(redactedUrl).not.toContain('state-secret');
+      expect(redactedUrl).not.toContain('h-secret');
+      expect(redactedUrl).toContain('keep=ok');
+
+      const redactedObj = DataRedactor.redact({
+        code: 'handoff-123',
+        state: 'state-123',
+        handoff: 'h-456',
+      }) as Record<string, unknown>;
+      expect(redactedObj.code).toBe('[REDACTED]');
+      expect(redactedObj.state).toBe('[REDACTED]');
+      expect(redactedObj.handoff).toBe('[REDACTED]');
+
+      const redactedHeaders = DataRedactor.redactHeaders({
+        'x-goog-api-key': 'gemini-secret',
+      });
+      expect(redactedHeaders['x-goog-api-key']).toBe('[REDACTED]');
+    });
   });
 });

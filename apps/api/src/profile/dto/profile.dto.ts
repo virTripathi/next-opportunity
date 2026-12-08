@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { HttpUrlSchema } from '@next-opportunity/shared-types';
 import type {
   CandidateExperience,
   CandidateProfile,
@@ -204,7 +205,7 @@ export const CreateExperienceSchema = z.object({
   summary: z.string().optional(),
   skills: z.array(z.string()).default([]),
   notes: z.string().optional(),
-  projectUrl: z.string().url().optional().or(z.literal('')),
+  projectUrl: HttpUrlSchema.optional().or(z.literal('')),
   displayOrder: z.number().int().default(0),
 });
 

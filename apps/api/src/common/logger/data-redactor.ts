@@ -60,6 +60,14 @@ export class DataRedactor {
     'sessionid',
     'session_id',
     'signature',
+    'code',
+    'state',
+    'handoff',
+    'eeoencrypted',
+    'eeopreferences',
+    'xgoogapikey',
+    'x_goog_api_key',
+    'x-goog-api-key',
   ]);
 
   /**
@@ -88,7 +96,7 @@ export class DataRedactor {
    * Regex matching sensitive URL query parameters (?key=... or &token=...)
    */
   private static readonly QUERY_PARAM_REGEX =
-    /([?&](?:key|apiKey|api_key|token|access_token|refreshToken|refresh_token|secret|client_secret|password)=)[^&#\s]+/gi;
+    /([?&](?:key|apiKey|api_key|token|access_token|refreshToken|refresh_token|secret|client_secret|password|code|state|handoff)=)[^&#\s]+/gi;
 
   /**
    * Sanitize an arbitrary value (object, array, string, Error, primitive).

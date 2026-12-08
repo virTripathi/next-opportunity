@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { HttpUrlSchema, type UserDocument } from '@next-opportunity/shared-types';
+import { SAFE_MIME_TYPE_REGEX } from '../extraction/document-format.util';
 
 export const DocumentTypeEnum = z.enum(['cv', 'cover_letter_draft', 'portfolio', 'other']);
 
@@ -109,7 +110,7 @@ export const CreateDocumentSchema = z
     content: z.string().optional(),
     fileBase64: z.string().optional(),
     fileName: z.string().optional(),
-    mimeType: z.string().default('text/markdown'),
+    mimeType: z.string().regex(SAFE_MIME_TYPE_REGEX, 'Invalid MIME type').default('text/markdown'),
     targetRole: z.string().optional(),
     isPrimary: z.boolean().default(false),
     storageProvider: z.enum(['google_drive', 'local']).optional(),

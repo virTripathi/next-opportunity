@@ -8,7 +8,10 @@ import {
 } from '../contracts/storage-provider.interface';
 import { HttpClientService } from '../../common/http/http-client.service';
 import { PdfParserService } from '../extraction/pdf-parser.service';
-import { extractPlainTextFromDocumentBuffer } from '../extraction/document-format.util';
+import {
+  extractPlainTextFromDocumentBuffer,
+  isSafeMimeType,
+} from '../extraction/document-format.util';
 import { PrismaService } from '../../storage/prisma.service';
 import { EncryptionUtil } from '../../common/crypto/encryption';
 
@@ -317,6 +320,9 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     file: UploadFileInput,
     credentials?: Record<string, unknown>,
   ): Promise<StorageFileDescriptor> {
+    if (!file.mimeType || !isSafeMimeType(file.mimeType)) {
+      throw new BadRequestException('Invalid MIME type');
+    }
     const token = await this.getValidAccessToken(credentials);
     const parentFolder = (credentials as GoogleDriveCredentials | undefined)?.appFolderId;
 

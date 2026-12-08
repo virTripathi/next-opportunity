@@ -56,6 +56,22 @@ export class InMemoryOAuthNonceStore implements OAuthNonceStore {
 }
 
 const defaultNonceStore = new InMemoryOAuthNonceStore();
+const OAUTH_HKDF_SALT = Buffer.from('next-opportunity-oauth-state-v1', 'utf8');
+
+function deriveOAuthSubkey(
+  masterSecret: string,
+  domainInfo: 'aes-256-gcm' | 'hmac-sha256',
+): Buffer {
+  return Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      Buffer.from(masterSecret, 'utf8'),
+      OAUTH_HKDF_SALT,
+      Buffer.from(domainInfo, 'utf8'),
+      32,
+    ),
+  );
+}
 
 /**
  * Generates an AES-256-GCM encrypted, HMAC-SHA256 authenticated OAuth state token.
@@ -64,11 +80,13 @@ export function buildEncryptedOAuthState(
   payload: OAuthStatePayload,
   encryptionKey: string,
 ): string {
+  const hmacKey = deriveOAuthSubkey(encryptionKey, 'hmac-sha256');
+  const aesSecret = deriveOAuthSubkey(encryptionKey, 'aes-256-gcm').toString('hex');
   const nonce = crypto.randomBytes(16).toString('hex');
   const expiresAt = Date.now() + OAUTH_STATE_TTL_MS;
   const purpose = payload.purpose ?? 'google_drive';
   const macInput = `${payload.userId ?? ''}:${purpose}:${nonce}:${expiresAt}:${payload.returnUrl ?? ''}`;
-  const sig = crypto.createHmac('sha256', encryptionKey).update(macInput).digest('hex');
+  const sig = crypto.createHmac('sha256', hmacKey).update(macInput).digest('hex');
 
   const envelope: EncryptedOAuthState = {
     userId: payload.userId,
@@ -79,7 +97,7 @@ export function buildEncryptedOAuthState(
     sig,
   };
 
-  return EncryptionUtil.encrypt(JSON.stringify(envelope), encryptionKey);
+  return EncryptionUtil.encrypt(JSON.stringify(envelope), aesSecret);
 }
 
 /**
@@ -91,7 +109,9 @@ export function parseEncryptedOAuthState(
   nonceStore: OAuthNonceStore = defaultNonceStore,
 ): OAuthStatePayload | null {
   try {
-    const decrypted = EncryptionUtil.decrypt(state, encryptionKey);
+    const hmacKey = deriveOAuthSubkey(encryptionKey, 'hmac-sha256');
+    const aesSecret = deriveOAuthSubkey(encryptionKey, 'aes-256-gcm').toString('hex');
+    const decrypted = EncryptionUtil.decrypt(state, aesSecret);
     const data = JSON.parse(decrypted) as Partial<EncryptedOAuthState>;
 
     if (
@@ -110,7 +130,7 @@ export function parseEncryptedOAuthState(
       ? `${data.userId ?? ''}:${data.purpose}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`
       : `${data.userId ?? ''}:${data.nonce}:${data.expiresAt}:${data.returnUrl ?? ''}`;
 
-    const expected = crypto.createHmac('sha256', encryptionKey).update(macInput).digest('hex');
+    const expected = crypto.createHmac('sha256', hmacKey).update(macInput).digest('hex');
     const sigBuf = Buffer.from(data.sig, 'hex');
     const expectedBuf = Buffer.from(expected, 'hex');
     if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {

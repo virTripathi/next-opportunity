@@ -126,4 +126,43 @@ describe('LoggingInterceptor', () => {
       },
     });
   });
+
+  it('redacts OAuth callback query code/state in URL and masks PII / code fields in request bodies', (done) => {
+    const logSpy = jest.spyOn(
+      (interceptor as unknown as { logger: { log: jest.Mock } }).logger,
+      'log',
+    );
+
+    const mockReq = {
+      method: 'POST',
+      originalUrl: '/documents/google/callback?code=oauth-secret-code&state=state-secret-token',
+      query: { code: 'oauth-secret-code', state: 'state-secret-token', keep: 'visible' },
+      body: {
+        code: 'handoff-secret',
+        email: 'pii@example.com',
+        mobilePhone: '+1-555-0100',
+        addressLine1: '123 Private St',
+        content: 'Confidential resume body',
+      },
+    };
+
+    const mockHandler: CallHandler = {
+      handle: () => of({ success: true }),
+    };
+
+    interceptor.intercept(createMockContext(mockReq), mockHandler).subscribe({
+      next: () => {
+        const logged = logSpy.mock.calls.map((c) => c[0]).join('\n');
+        expect(logged).not.toContain('oauth-secret-code');
+        expect(logged).not.toContain('state-secret-token');
+        expect(logged).not.toContain('handoff-secret');
+        expect(logged).not.toContain('pii@example.com');
+        expect(logged).not.toContain('+1-555-0100');
+        expect(logged).not.toContain('123 Private St');
+        expect(logged).not.toContain('Confidential resume body');
+        expect(logged).toContain('keep');
+        done();
+      },
+    });
+  });
 });

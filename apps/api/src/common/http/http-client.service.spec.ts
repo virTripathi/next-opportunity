@@ -152,4 +152,28 @@ describe('HttpClientService', () => {
     expect(res.status).toBe(200);
     expect(res.data).toBe('ok');
   });
+
+  it('blocks SSRF metadata and private-network URLs by default while allowing opt-in loopback', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      text: jest.fn().mockResolvedValue('{"ok":true}'),
+    });
+
+    await expect(service.get('http://169.254.169.254/latest/meta-data/')).rejects.toThrow(
+      /blocked|unsafe/i,
+    );
+
+    await expect(service.get('http://127.0.0.1:8080/internal')).rejects.toThrow(/blocked|unsafe/i);
+
+    await expect(
+      service.post('http://localhost:11434/api/chat', { ok: true }, { allowPrivateNetwork: true }),
+    ).resolves.toMatchObject({ status: 200 });
+
+    await expect(
+      service.get('http://169.254.169.254/latest/meta-data/', { allowPrivateNetwork: true }),
+    ).rejects.toThrow(/blocked|unsafe/i);
+  });
 });
