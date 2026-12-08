@@ -343,12 +343,23 @@ export const MainAppContent: React.FC = () => {
 
   const handleLogout = async () => {
     attemptedCookieRefreshRef.current = true;
+    let logoutWarning: string | null = null;
+    try {
+      await api.logout();
+    } catch (err: any) {
+      logoutWarning =
+        err?.message || 'Server logout failed; your browser session cookie may still be active.';
+    }
     setUser(null);
     setUserProfile(null);
-    setSessionExpiredMsg(null);
+    setSavedJobIds([]);
+    setViewedJobIds([]);
+    setAppliedJobIds([]);
+    setPendingApplyConfirm(null);
+    setAutoTriggerInitialSearch(false);
+    setSessionExpiredMsg(logoutWarning);
     setActionError(null);
     localStorage.removeItem('no_user');
-    await api.logout();
     fetchAuthStatus();
     navigate('radar');
   };

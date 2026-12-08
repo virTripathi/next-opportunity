@@ -1,5 +1,7 @@
 import type {
+  ApiErrorResponse,
   ApiResponse,
+  ApiValidationIssue,
   ApplicationAnswerItem,
   AuthStatusResponse,
   AutofillProfileBundle,
@@ -32,6 +34,29 @@ import type {
 } from '@next-opportunity/shared-types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+export class ApiClientError extends Error {
+  statusCode?: number;
+  issues?: ApiValidationIssue[];
+
+  constructor(message: string, statusCode?: number, issues?: ApiValidationIssue[]) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.statusCode = statusCode;
+    this.issues = issues;
+  }
+}
+
+function formatApiErrorMessage(data: Partial<ApiErrorResponse> | null, status: number): string {
+  const base = data?.message || `Request failed with HTTP ${status}`;
+  if (!Array.isArray(data?.issues) || data.issues.length === 0) {
+    return base;
+  }
+  const details = data.issues
+    .map((issue) => (issue.path ? `${issue.path}: ${issue.message}` : issue.message))
+    .join('; ');
+  return details ? `${base} (${details})` : base;
+}
 
 class ApiClient {
   private token: string | null = null;
@@ -97,15 +122,29 @@ class ApiClient {
       credentials: 'include',
     });
 
-    const data: ApiResponse<T> = await res.json().catch(() => ({
+    if (res.status === 204 || res.status === 205) {
+      return undefined as T;
+    }
+
+    const rawText = await res.text().catch(() => '');
+    let parsedData: ApiResponse<T> | null = null;
+    if (rawText) {
+      try {
+        parsedData = JSON.parse(rawText) as ApiResponse<T>;
+      } catch {
+        parsedData = null;
+      }
+    }
+
+    const data: ApiResponse<T> = parsedData ?? {
       success: false,
       statusCode: res.status,
       traceId: null,
       timestamp: new Date().toISOString(),
       error: 'NetworkError',
-      message: 'Failed to parse JSON response',
+      message: rawText ? 'Failed to parse JSON response' : `Request failed with HTTP ${res.status}`,
       data: null,
-    }));
+    };
 
     // Handle 401 Unauthorized
     if (res.status === 401) {
@@ -138,12 +177,16 @@ class ApiClient {
 
       const errorMsg =
         data.message || 'Authentication credentials missing or expired. Please sign in again.';
-      throw new Error(errorMsg);
+      throw new ApiClientError(errorMsg, res.status, 'issues' in data ? data.issues : undefined);
     }
 
     if (!res.ok || !data.success) {
-      const errorMsg = data.message || `Request failed with HTTP ${res.status}`;
-      throw new Error(errorMsg);
+      const errorData = data.success === false ? (data as ApiErrorResponse) : null;
+      throw new ApiClientError(
+        formatApiErrorMessage(errorData, res.status),
+        res.status,
+        errorData?.issues,
+      );
     }
 
     return data.data as T;
@@ -165,9 +208,12 @@ class ApiClient {
         credentials: 'include',
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success || !data.data?.accessToken) {
-        throw new Error('Could not refresh access token');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data?.data?.accessToken) {
+        throw new Error(
+          (data && typeof data.message === 'string' && data.message) ||
+            'Could not refresh access token',
+        );
       }
 
       this.setToken(data.data.accessToken);
@@ -186,7 +232,15 @@ class ApiClient {
   }
 
   async checkHealth(): Promise<{ status: string; info?: Record<string, unknown> }> {
-    return this.request('/health');
+    const res = await fetch(`${API_BASE}/health`, {
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.status !== 'ok') {
+      throw new Error(data?.message || `Health check failed with HTTP ${res.status}`);
+    }
+    return data;
   }
 
   // Auth Endpoints
@@ -230,7 +284,7 @@ class ApiClient {
   async logout(): Promise<void> {
     const tokenForLogout = this.refreshToken;
     try {
-      await fetch(`${API_BASE}/auth/logout`, {
+      const res = await fetch(`${API_BASE}/auth/logout`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -239,8 +293,13 @@ class ApiClient {
         body: JSON.stringify(tokenForLogout ? { refreshToken: tokenForLogout } : {}),
         credentials: 'include',
       });
-    } catch {
-      // Proceed to clear local session state even if logout network call fails
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(
+          (errData && typeof errData.message === 'string' && errData.message) ||
+            `Failed to terminate server session (HTTP ${res.status})`,
+        );
+      }
     } finally {
       this.setToken(null);
       this.setRefreshToken(null);
@@ -339,19 +398,25 @@ class ApiClient {
   }
 
   async extractDocument(documentId: string): Promise<DocumentExtractionResult> {
-    return this.request<DocumentExtractionResult>(`/documents/${documentId}/extract`, {
-      method: 'POST',
-    });
+    return this.request<DocumentExtractionResult>(
+      `/documents/${encodeURIComponent(documentId)}/extract`,
+      {
+        method: 'POST',
+      },
+    );
   }
 
   async applyExtraction(
     documentId: string,
     payload: ApplyExtractionRequest,
   ): Promise<ApplyExtractionResponse> {
-    return this.request<ApplyExtractionResponse>(`/documents/${documentId}/apply-extraction`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return this.request<ApplyExtractionResponse>(
+      `/documents/${encodeURIComponent(documentId)}/apply-extraction`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
   }
 
   // Google Drive & Cloud Storage Endpoints
@@ -378,9 +443,12 @@ class ApiClient {
   }
 
   async createJobWorkspace(jobId: string): Promise<JobWorkspaceSummary> {
-    return this.request<JobWorkspaceSummary>(`/documents/jobs/${jobId}/workspace`, {
-      method: 'POST',
-    });
+    return this.request<JobWorkspaceSummary>(
+      `/documents/jobs/${encodeURIComponent(jobId)}/workspace`,
+      {
+        method: 'POST',
+      },
+    );
   }
 
   async getJobDetail(jobId: string): Promise<JobDetailResponse> {
@@ -443,21 +511,21 @@ class ApiClient {
     id: string,
     payload: UpdateApplicationDto,
   ): Promise<JobApplicationRecord> {
-    return this.request<JobApplicationRecord>(`/jobs/applications/${id}`, {
+    return this.request<JobApplicationRecord>(`/jobs/applications/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
   }
 
   async deleteApplication(id: string): Promise<{ success: boolean }> {
-    return this.request<{ success: boolean }>(`/jobs/applications/${id}`, {
+    return this.request<{ success: boolean }>(`/jobs/applications/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
   }
 
   // AI Tailored Pitch Engine (CORE-003)
   async tailorPitch(jobId: string): Promise<TailoredPitchResponse> {
-    return this.request<TailoredPitchResponse>(`/jobs/${jobId}/tailor-pitch`, {
+    return this.request<TailoredPitchResponse>(`/jobs/${encodeURIComponent(jobId)}/tailor-pitch`, {
       method: 'POST',
     });
   }
@@ -486,7 +554,9 @@ class ApiClient {
   }
 
   async deleteEducation(id: string): Promise<void> {
-    await this.request<void>(`/autofill/education/${id}`, { method: 'DELETE' });
+    await this.request<void>(`/autofill/education/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   async createCertification(
@@ -499,7 +569,9 @@ class ApiClient {
   }
 
   async deleteCertification(id: string): Promise<void> {
-    await this.request<void>(`/autofill/certifications/${id}`, { method: 'DELETE' });
+    await this.request<void>(`/autofill/certifications/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   async createLanguage(
@@ -512,7 +584,9 @@ class ApiClient {
   }
 
   async deleteLanguage(id: string): Promise<void> {
-    await this.request<void>(`/autofill/languages/${id}`, { method: 'DELETE' });
+    await this.request<void>(`/autofill/languages/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   async listApplicationAnswers(): Promise<ApplicationAnswerItem[]> {

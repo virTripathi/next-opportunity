@@ -3,6 +3,7 @@ import { Cloud, Mail, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { isSafeHttpUrl } from '@next-opportunity/shared-types';
 import { api } from '../../api/client';
 
 interface ProfileConnectionsTabProps {
@@ -78,10 +79,14 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
     try {
       const returnUrl = `${window.location.origin}/profile?tab=connections`;
       const res = await api.getGoogleAuthUrl(returnUrl);
-      if (res?.url) {
+      if (res?.url && isSafeHttpUrl(res.url)) {
         window.location.href = res.url;
       } else {
-        throw new Error('Did not receive OAuth URL from server.');
+        throw new Error(
+          res?.url
+            ? 'Received unsafe OAuth redirect URL from server.'
+            : 'Did not receive OAuth URL from server.',
+        );
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Could not start Google Drive connection.');

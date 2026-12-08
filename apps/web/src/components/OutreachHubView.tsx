@@ -75,6 +75,9 @@ export const OutreachHubView: React.FC = () => {
     setErrorMsg(null);
     try {
       const { url } = await api.getGmailAuthUrl(`${window.location.origin}/outreach`);
+      if (!url || !isSafeHttpUrl(url)) {
+        throw new Error('Received unsafe OAuth redirect URL from server.');
+      }
       window.location.href = url;
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to start Gmail authorization.');

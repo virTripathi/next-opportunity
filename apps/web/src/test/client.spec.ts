@@ -83,4 +83,119 @@ describe('ApiClient security & single-flight session refresh', () => {
     expect(api.getRefreshToken()).toBeNull();
     expect(localStorage.getItem('no_user')).toBeNull();
   });
+
+  it('resolves HTTP 204 No Content without throwing JSON parse errors on DELETE endpoints', async () => {
+    api.setToken('jwt-1');
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.deleteExperience('exp-1')).resolves.toBeUndefined();
+    await expect(api.deleteDocument('doc-1')).resolves.toBeUndefined();
+    await expect(api.deleteEducation('edu-1')).resolves.toBeUndefined();
+    await expect(api.deleteCertification('cert-1')).resolves.toBeUndefined();
+    await expect(api.deleteLanguage('lang-1')).resolves.toBeUndefined();
+    await expect(api.deleteApplicationAnswer('ans-1')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('supports unwrapped GET /health responses in checkHealth()', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 'ok',
+            info: { database: { status: 'up' } },
+            error: {},
+            details: { database: { status: 'up' } },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.checkHealth()).resolves.toMatchObject({
+      status: 'ok',
+      info: { database: { status: 'up' } },
+    });
+  });
+
+  it('surfaces Zod issues[] details and safely handles non-JSON /auth/refresh failures', async () => {
+    const issueFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: false,
+            statusCode: 400,
+            message: 'Validation failed',
+            issues: [
+              { path: 'rankingWeights', message: 'Weights must total 100%' },
+              { path: 'limit', message: 'Must be >= 1' },
+            ],
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    vi.stubGlobal('fetch', issueFetch);
+
+    await expect(api.updatePreferences({})).rejects.toThrow(
+      /rankingWeights.*Weights must total 100%/i,
+    );
+
+    const htmlErrorFetch = vi.fn(
+      async () =>
+        new Response('<html>502 Bad Gateway</html>', {
+          status: 502,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+    );
+    vi.stubGlobal('fetch', htmlErrorFetch);
+
+    await expect(api.refreshTokens()).rejects.toThrow(/Could not refresh access token/i);
+  });
+
+  it('URL-encodes dynamic path IDs across client endpoints', async () => {
+    api.setToken('jwt-1');
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        urls.push(String(input));
+        return new Response(JSON.stringify({ success: true, data: {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }),
+    );
+
+    const dirtyId = 'id/with spaces?x=1';
+    await api.extractDocument(dirtyId);
+    await api.applyExtraction(dirtyId, {} as any);
+    await api.createJobWorkspace(dirtyId);
+    await api.updateApplication(dirtyId, {} as any);
+    await api.deleteApplication(dirtyId);
+    await api.tailorPitch(dirtyId);
+    await api.deleteEducation(dirtyId);
+    await api.deleteCertification(dirtyId);
+    await api.deleteLanguage(dirtyId);
+
+    for (const calledUrl of urls) {
+      expect(calledUrl).toContain(encodeURIComponent(dirtyId));
+    }
+  });
+
+  it('throws when POST /auth/logout returns non-2xx or fails over network while clearing local tokens', async () => {
+    api.setToken('jwt-1');
+    api.setRefreshToken('ref-1');
+    localStorage.setItem('no_user', JSON.stringify({ id: 'u1' }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('Server error', { status: 500 })),
+    );
+
+    await expect(api.logout()).rejects.toThrow(/logout|session/i);
+    expect(api.getToken()).toBeNull();
+    expect(api.getRefreshToken()).toBeNull();
+    expect(localStorage.getItem('no_user')).toBeNull();
+  });
 });

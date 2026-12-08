@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { JobDetailView } from '../components/JobDetailView';
 import { ApplicationTrackerView } from '../components/ApplicationTrackerView';
+import { ProfileConnectionsTab } from '../components/profile/ProfileConnectionsTab';
 import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: {
     getJobDetail: vi.fn(),
     getStorageAccounts: vi.fn(),
+    getOutreachQueue: vi.fn(),
+    getGoogleAuthUrl: vi.fn(),
     tailorPitch: vi.fn(),
     trackApplication: vi.fn(),
     updateApplication: vi.fn(),
@@ -118,5 +121,49 @@ describe('Web URL sanitization (javascript:/file: prevention)', () => {
       expect(a.getAttribute('href') || '').not.toMatch(/^file:/i);
     }
     expect(screen.queryByTitle(/open original job posting/i)).not.toBeInTheDocument();
+  });
+
+  it('rejects non-HTTP(S) Google Drive OAuth redirect URLs in ProfileConnectionsTab', async () => {
+    vi.mocked(api.getOutreachQueue).mockResolvedValue({
+      gmailConnected: false,
+      gmailEmail: null,
+      syncState: null,
+      morningCampaigns: [],
+      readyForReferral: [],
+      needsReview: [],
+      targets: [],
+      connections: [],
+    } as any);
+    vi.mocked(api.getGoogleAuthUrl).mockResolvedValue({ url: 'javascript:alert(1)' });
+
+    const hrefSetter = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        origin: 'http://localhost:5173',
+        search: '',
+        get href() {
+          return 'http://localhost:5173/profile?tab=connections';
+        },
+        set href(val: string) {
+          hrefSetter(val);
+        },
+      },
+    });
+
+    try {
+      render(<ProfileConnectionsTab />);
+      const connectBtn = await screen.findByRole('button', { name: /Connect Drive/i });
+      fireEvent.click(connectBtn);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/unsafe|invalid.*redirect|OAuth/i);
+      expect(hrefSetter).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
   });
 });

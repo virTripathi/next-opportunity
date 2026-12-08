@@ -193,4 +193,48 @@ describe('OutreachHubView', () => {
     expect(await screen.findByText(/Not Connected/i)).toBeInTheDocument();
     expect(screen.queryByText(/request failed with status 403/i)).not.toBeInTheDocument();
   });
+
+  it('rejects non-HTTP(S) Gmail OAuth redirect URLs without navigating', async () => {
+    const hrefSetter = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        origin: 'http://localhost:5173',
+        get href() {
+          return 'http://localhost:5173/outreach';
+        },
+        set href(val: string) {
+          hrefSetter(val);
+        },
+      },
+    });
+
+    try {
+      (api.getOutreachQueue as any).mockResolvedValue({
+        gmailConnected: false,
+        gmailEmail: null,
+        syncState: null,
+        morningCampaigns: [],
+        readyForReferral: [],
+        needsReview: [],
+        targets: [],
+        connections: [],
+      });
+      (api.getApplications as any).mockResolvedValue([]);
+      (api.getGmailAuthUrl as any).mockResolvedValue({ url: 'javascript:alert(1)' });
+
+      render(<OutreachHubView />);
+      const connectBtn = await screen.findByRole('button', { name: /Connect Gmail/i });
+      fireEvent.click(connectBtn);
+
+      expect(await screen.findByText(/unsafe|invalid.*redirect|OAuth/i)).toBeInTheDocument();
+      expect(hrefSetter).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });
