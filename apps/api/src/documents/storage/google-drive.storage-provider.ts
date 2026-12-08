@@ -167,8 +167,9 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       throw new Error('Google Drive access token is required for storage operations');
     }
 
-    const expiryTime = credentials.tokenExpiry ? new Date(credentials.tokenExpiry).getTime() : 0;
-    const isExpiringSoon = expiryTime > 0 && expiryTime < Date.now() + 5 * 60 * 1000;
+    const expiryTime = credentials.tokenExpiry ? new Date(credentials.tokenExpiry).getTime() : NaN;
+    const isExpiringSoon =
+      !Number.isFinite(expiryTime) || expiryTime <= 0 || expiryTime < Date.now() + 5 * 60 * 1000;
 
     if (isExpiringSoon && credentials.refreshToken) {
       this.logger.log('Access token expiring soon or expired. Refreshing Google OAuth token...');
@@ -277,20 +278,16 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       `mimeType = 'application/vnd.google-apps.folder' and name = '${safeFolderName}' and trashed = false${parentConstraint}`,
     );
 
-    try {
-      const searchRes = await this.httpClient.get<{ files?: Array<{ id: string }> }>(
-        `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name)`,
-        {
-          serviceName: 'Google-Drive',
-          headers: { Authorization: `Bearer ${accessToken}` },
-        },
-      );
+    const searchRes = await this.httpClient.get<{ files?: Array<{ id: string }> }>(
+      `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name)`,
+      {
+        serviceName: 'Google-Drive',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
 
-      if (searchRes.data?.files && searchRes.data.files.length > 0) {
-        return searchRes.data.files[0].id;
-      }
-    } catch {
-      // Fallback to creating folder
+    if (searchRes.data?.files && searchRes.data.files.length > 0) {
+      return searchRes.data.files[0].id;
     }
 
     const body: Record<string, unknown> = {

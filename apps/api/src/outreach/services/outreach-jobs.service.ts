@@ -515,6 +515,42 @@ export class OutreachJobsService {
     return match.id;
   }
 
+  private buildSyntheticProfileUrl(
+    fullName: string,
+    company: string | null,
+    timestamp: Date,
+  ): string {
+    const params = new URLSearchParams({ keywords: fullName });
+    if (company) {
+      params.set('company', normalizeCompany(company));
+    }
+    params.set('ts', String(timestamp.getTime()));
+    return `https://www.linkedin.com/search/results/people/?${params.toString()}`;
+  }
+
+  private isNameAndCompanyCompatible(
+    target: {
+      externalHandle?: string | null;
+      company?: string | null;
+      jobApplication?: { job?: { company?: string | null } | null } | null;
+    },
+    eventExternalHandle: string | null,
+    eventCompany: string | null,
+  ): boolean {
+    if (
+      eventExternalHandle &&
+      target.externalHandle &&
+      target.externalHandle !== eventExternalHandle
+    ) {
+      return false;
+    }
+    const targetCompany = target.company || target.jobApplication?.job?.company || null;
+    if (eventCompany && targetCompany && !companiesMatch(targetCompany, eventCompany)) {
+      return false;
+    }
+    return true;
+  }
+
   private async handleLinkedInAcceptance(
     userId: string,
     event: {
@@ -528,7 +564,7 @@ export class OutreachJobsService {
     const normalizedName = normalizePersonName(event.fullName);
     const canonicalProfileUrl = event.profileUrl
       ? normalizeProfileUrl(event.profileUrl)
-      : `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(event.fullName)}`;
+      : this.buildSyntheticProfileUrl(event.fullName, event.company, event.acceptedAt);
     const externalHandle = event.profileUrl ? extractExternalHandle(event.profileUrl) : null;
 
     if (event.profileUrl) {
@@ -543,20 +579,37 @@ export class OutreachJobsService {
       });
     }
 
-    // Tier 1: Match existing CONNECT_SENT / APPLIED target in DB
-    const existingTarget = await this.prisma.outreachTarget.findFirst({
-      where: {
-        userId,
-        platform: 'linkedin',
-        status: { in: ['APPLIED', 'CONNECT_SENT', 'CONNECTED'] },
-        OR: [
-          ...(externalHandle ? [{ externalHandle }] : []),
-          ...(event.profileUrl ? [{ profileUrl: canonicalProfileUrl }] : []),
-          { normalizedName },
-        ],
-      },
-      include: { jobApplication: { include: { job: true } } },
-    });
+    // Tier 1: Strong handle/URL match first, then company-scoped normalizedName fallback
+    let existingTarget =
+      externalHandle || event.profileUrl
+        ? await this.prisma.outreachTarget.findFirst({
+            where: {
+              userId,
+              platform: 'linkedin',
+              status: { in: ['APPLIED', 'CONNECT_SENT', 'CONNECTED'] },
+              OR: [
+                ...(externalHandle ? [{ externalHandle }] : []),
+                ...(event.profileUrl ? [{ profileUrl: canonicalProfileUrl }] : []),
+              ],
+            },
+            include: { jobApplication: { include: { job: true } } },
+          })
+        : null;
+
+    if (!existingTarget && typeof this.prisma.outreachTarget.findMany === 'function') {
+      const candidates = await this.prisma.outreachTarget.findMany({
+        where: {
+          userId,
+          platform: 'linkedin',
+          status: { in: ['APPLIED', 'CONNECT_SENT', 'CONNECTED'] },
+          normalizedName,
+        },
+        include: { jobApplication: { include: { job: true } } },
+      });
+      existingTarget =
+        candidates.find((c) => this.isNameAndCompanyCompatible(c, externalHandle, event.company)) ??
+        null;
+    }
 
     if (existingTarget) {
       let referralDraft = existingTarget.referralDraft;
@@ -648,13 +701,28 @@ export class OutreachJobsService {
     const normalizedName = normalizePersonName(event.fullName);
     const externalHandle = event.profileUrl ? extractExternalHandle(event.profileUrl) : null;
 
-    const target = await this.prisma.outreachTarget.findFirst({
-      where: {
-        userId,
-        status: { in: ['CONNECTED', 'REFERRAL_SENT'] },
-        OR: [...(externalHandle ? [{ externalHandle }] : []), { normalizedName }],
-      },
-    });
+    let target = externalHandle
+      ? await this.prisma.outreachTarget.findFirst({
+          where: {
+            userId,
+            status: { in: ['CONNECTED', 'REFERRAL_SENT'] },
+            externalHandle,
+          },
+        })
+      : null;
+
+    if (!target && typeof this.prisma.outreachTarget.findMany === 'function') {
+      const candidates = await this.prisma.outreachTarget.findMany({
+        where: {
+          userId,
+          status: { in: ['CONNECTED', 'REFERRAL_SENT'] },
+          normalizedName,
+        },
+      });
+      if (candidates.length === 1 && (!externalHandle || !candidates[0].externalHandle)) {
+        target = candidates[0];
+      }
+    }
 
     if (!target) return null;
 

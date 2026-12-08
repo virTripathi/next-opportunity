@@ -14,6 +14,10 @@ import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } fro
 import { SearchService } from './search.service';
 import { JobsService } from '../jobs/jobs.service';
 import { NotFoundError } from '../common/errors';
+import {
+  parseBoundedFloatParam,
+  parseBoundedIntParam,
+} from '../common/validation/query-params.util';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -100,8 +104,13 @@ export class SearchController {
   })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async getRecentRuns(@CurrentUser('id') userId: string, @Query('limit') limit?: string) {
-    const parsedLimit = limit ? parseInt(limit, 10) : 10;
-    return this.searchService.getRecentRuns(isNaN(parsedLimit) ? 10 : parsedLimit, userId);
+    const parsedLimit = parseBoundedIntParam(limit, {
+      name: 'limit',
+      defaultValue: 10,
+      min: 1,
+      max: 50,
+    });
+    return this.searchService.getRecentRuns(parsedLimit, userId);
   }
 
   /**
@@ -148,15 +157,29 @@ export class SearchController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    const parsedMinScore = minScore ? parseFloat(minScore) : undefined;
-    const parsedLimit = limit ? parseInt(limit, 10) : 20;
-    const parsedOffset = offset ? parseInt(offset, 10) : 0;
+    const parsedMinScore = parseBoundedFloatParam(minScore, {
+      name: 'minScore',
+      min: 0,
+      max: 1,
+    });
+    const parsedLimit = parseBoundedIntParam(limit, {
+      name: 'limit',
+      defaultValue: 20,
+      min: 1,
+      max: 100,
+    });
+    const parsedOffset = parseBoundedIntParam(offset, {
+      name: 'offset',
+      defaultValue: 0,
+      min: 0,
+      max: 100_000,
+    });
 
     return this.jobsService.findRanked({
       userId,
-      minScore: isNaN(parsedMinScore as number) ? undefined : parsedMinScore,
-      limit: isNaN(parsedLimit) ? 20 : parsedLimit,
-      offset: isNaN(parsedOffset) ? 0 : parsedOffset,
+      minScore: parsedMinScore,
+      limit: parsedLimit,
+      offset: parsedOffset,
     });
   }
 
@@ -195,11 +218,21 @@ export class SearchController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    const parsedLimit = limit ? parseInt(limit, 10) : 50;
-    const parsedOffset = offset ? parseInt(offset, 10) : 0;
+    const parsedLimit = parseBoundedIntParam(limit, {
+      name: 'limit',
+      defaultValue: 50,
+      min: 1,
+      max: 200,
+    });
+    const parsedOffset = parseBoundedIntParam(offset, {
+      name: 'offset',
+      defaultValue: 0,
+      min: 0,
+      max: 100_000,
+    });
     return this.jobsService.findAll({
-      limit: isNaN(parsedLimit) ? 50 : parsedLimit,
-      offset: isNaN(parsedOffset) ? 0 : parsedOffset,
+      limit: parsedLimit,
+      offset: parsedOffset,
       userId,
     });
   }

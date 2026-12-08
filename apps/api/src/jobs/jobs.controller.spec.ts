@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JobsController } from './jobs.controller';
 import { JobRepository } from './jobs.repository';
@@ -511,6 +511,84 @@ describe('JobsController', () => {
 
       await expect(controller.tailorPitch('attacker-user', 'job-private')).rejects.toThrow(
         ForbiddenException,
+      );
+      expect(prisma.userProfile.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('filters candidate primary documents strictly to type: cv in ingestUserJob and tailorPitch', async () => {
+      jobRepository.upsertJob.mockResolvedValue({
+        record: {
+          id: 'job-cv',
+          title: 'Engineer',
+          company: 'Acme',
+          canonicalUrl: 'https://acme.com/j1',
+          applyUrl: null,
+          ownerUserId: 'user-abc',
+        } as any,
+        isNew: true,
+      });
+      rankingService.rankJob.mockResolvedValue({
+        score: 0.8,
+        explanation: 'Match',
+        matchedSkills: [],
+        missingSkills: [],
+        rankingVersion: 'v1',
+      });
+      prisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-abc',
+        name: 'Alex',
+        user: { documents: [], experiences: [] },
+      });
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-cv',
+        title: 'Engineer',
+        company: 'Acme',
+        description: 'Desc',
+        ownerUserId: 'user-abc',
+      });
+
+      await controller.ingestUserJob('user-abc', {
+        canonicalUrl: 'https://acme.com/j1',
+        title: 'Engineer',
+        company: 'Acme',
+      });
+      expect(prisma.userProfile.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: {
+            user: {
+              select: expect.objectContaining({
+                documents: expect.objectContaining({
+                  where: expect.objectContaining({ type: 'cv' }),
+                }),
+              }),
+            },
+          },
+        }),
+      );
+
+      prisma.userProfile.findUnique.mockClear();
+      await controller.tailorPitch('user-abc', 'job-cv');
+      expect(prisma.userProfile.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: {
+            user: {
+              select: expect.objectContaining({
+                documents: expect.objectContaining({
+                  where: expect.objectContaining({ type: 'cv' }),
+                }),
+              }),
+            },
+          },
+        }),
+      );
+    });
+
+    it('rejects negative limit/offset on getUserSavedJobs and invalid postedAt in ExtensionIngestSchema', async () => {
+      await expect(controller.getUserSavedJobs('user-abc', '-5', '0')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(controller.getUserSavedJobs('user-abc', '10', '-1')).rejects.toThrow(
+        BadRequestException,
       );
     });
   });

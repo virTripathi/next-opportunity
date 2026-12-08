@@ -114,6 +114,20 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     );
   }
 
+  async findAllUserPreferences(): Promise<SearchPreferences<Date>[]> {
+    const rows = await this.prisma.searchPreferences.findMany({
+      where: { userId: { not: null } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const byUser = new Map<string, SearchPreferences<Date>>();
+    for (const row of rows) {
+      if (row.userId && !byUser.has(row.userId)) {
+        byUser.set(row.userId, this.toSearchPreferences(row));
+      }
+    }
+    return Array.from(byUser.values());
+  }
+
   private toSearchPreferences(row: {
     id: string;
     userId?: string | null;

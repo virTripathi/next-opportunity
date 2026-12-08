@@ -6,14 +6,19 @@ import type { PdfParserService } from '../extraction/pdf-parser.service';
 import { GoogleDriveStorageProvider } from './google-drive.storage-provider';
 
 describe('GoogleDriveStorageProvider security', () => {
+  const getMock = jest.fn();
   const postMock = jest.fn();
   const httpClientMock = {
-    get: jest.fn(),
+    get: getMock,
     post: postMock,
     delete: jest.fn(),
   } as unknown as HttpClientService;
   const configMock = {
-    get: jest.fn(),
+    get: jest.fn((key: string) => {
+      if (key === 'GOOGLE_CLIENT_ID') return 'client-id';
+      if (key === 'GOOGLE_CLIENT_SECRET') return 'client-secret';
+      return 'encryption-secret-32chars-minimum!!';
+    }),
   } as unknown as ConfigService<AppConfig, true>;
   const pdfParserMock = {
     extractText: jest.fn(),
@@ -40,6 +45,28 @@ describe('GoogleDriveStorageProvider security', () => {
         },
       ),
     ).rejects.toThrow(BadRequestException);
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it('refreshes access token when tokenExpiry is missing or invalid', async () => {
+    postMock.mockResolvedValue({ data: { access_token: 'ya29.fresh', expires_in: 3600 } });
+
+    const token = await provider.getValidAccessToken({
+      accessToken: 'ya29.stale',
+      refreshToken: '1//refresh',
+      tokenExpiry: 'not-a-valid-date',
+    });
+
+    expect(token).toBe('ya29.fresh');
+    expect(postMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates folder search API errors instead of blindly creating duplicate folders', async () => {
+    getMock.mockRejectedValueOnce(new Error('Drive API 500 error'));
+
+    await expect(provider.getOrCreateAppFolder('ya29.token', 'NextOpportunity')).rejects.toThrow(
+      /Drive API 500/,
+    );
     expect(postMock).not.toHaveBeenCalled();
   });
 });

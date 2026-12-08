@@ -159,7 +159,7 @@ export interface AutofillProfilePersistenceInput extends Omit<
 > {
   earliestStartDate: Date | null;
   workAuthByCountry: string;
-  eeoEncrypted: string | null;
+  eeoEncrypted?: string | null;
 }
 
 export abstract class AutofillRepository {

@@ -13,4 +13,5 @@ export abstract class PreferencesRepository {
   abstract findOrCreateDefault(): Promise<SearchPreferences<Date>>;
   abstract findByUserId?(userId: string): Promise<SearchPreferences<Date> | null>;
   abstract findOrCreateForUser?(userId: string): Promise<SearchPreferences<Date>>;
+  abstract findAllUserPreferences?(): Promise<SearchPreferences<Date>[]>;
 }

@@ -421,4 +421,54 @@ describe('RankingWorkerService', () => {
     expect(result).toBe(false);
     expect(mockRankingService.rankJob).not.toHaveBeenCalled();
   });
+
+  it('loadCandidateContext filters primary documents strictly by type: cv', async () => {
+    mockJobRepository.findById.mockResolvedValueOnce({ ...mockJobRecord, ownerUserId: 'user-1' });
+    mockPrismaService.userProfile = {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'user-1',
+        name: 'Virat',
+        user: { documents: [], experiences: [] },
+      }),
+    };
+    mockPrismaService.job = { update: jest.fn() };
+
+    await worker.rerankJob('job-1', 'user-1');
+
+    expect(mockPrismaService.userProfile.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          user: {
+            select: expect.objectContaining({
+              documents: expect.objectContaining({
+                where: expect.objectContaining({ type: 'cv' }),
+              }),
+            }),
+          },
+        },
+      }),
+    );
+  });
+
+  it('scans unranked shared jobs per user when findAllUserPreferences is available', async () => {
+    const prefsA = { ...mockPrefs, id: 'pref-a', userId: 'user-a' };
+    const prefsB = { ...mockPrefs, id: 'pref-b', userId: 'user-b' };
+    (mockPreferencesRepository as any).findAllUserPreferences = jest
+      .fn()
+      .mockResolvedValue([prefsA, prefsB]);
+    const sharedJob: JobRecord = { ...mockJobRecord, id: 'job-shared', ownerUserId: null };
+    mockJobRepository.findUnranked.mockResolvedValueOnce([]).mockResolvedValueOnce([sharedJob]);
+
+    await worker.processNextBatch();
+
+    expect(mockJobRepository.findUnranked).toHaveBeenCalledWith(15, 'user-a');
+    expect(mockJobRepository.findUnranked).toHaveBeenCalledWith(15, 'user-b');
+    expect(mockQueue.enqueue).toHaveBeenCalledWith(
+      'job-shared',
+      'pref-b',
+      undefined,
+      'user-b',
+      expect.any(Number),
+    );
+  });
 });

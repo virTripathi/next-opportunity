@@ -18,6 +18,7 @@ export class InternalRankingQueue implements RankingQueue {
   private readonly inFlightTasks = new Map<string, RankingTask>();
   private readonly deadLetterTasks: RankingTask[] = [];
   private readonly queuedKeys = new Set<string>();
+  private readonly deadLetterKeys = new Set<string>();
   private pausedUntil: Date | null = null;
 
   private taskCounter = 0;
@@ -44,9 +45,9 @@ export class InternalRankingQueue implements RankingQueue {
     coarseScore?: number,
   ): Promise<void> {
     const key = this.getTaskKey(jobId, userId);
-    if (this.queuedKeys.has(key)) {
+    if (this.queuedKeys.has(key) || this.deadLetterKeys.has(key)) {
       this.logger.debug(
-        `Job "${jobId}" (user: ${userId ?? 'default'}) is already queued or processing; skipping enqueue.`,
+        `Job "${jobId}" (user: ${userId ?? 'default'}) is already queued or dead-lettered; skipping enqueue.`,
       );
       return;
     }
@@ -167,8 +168,10 @@ export class InternalRankingQueue implements RankingQueue {
         `Ranking task ${task.id} (job "${task.jobId}") failed (attempt ${nextAttempt}/${task.maxRetries}): ${error.message}. Retrying in ${backoffMs}ms.`,
       );
     } else {
+      const key = this.getTaskKey(task.jobId, task.userId);
       this.deadLetterTasks.push(task);
-      this.queuedKeys.delete(this.getTaskKey(task.jobId, task.userId));
+      this.queuedKeys.delete(key);
+      this.deadLetterKeys.add(key);
       this.logger.error(
         `Ranking task ${task.id} (job "${task.jobId}") failed permanently after ${task.maxRetries} retries: ${error.message}. Moved to dead-letter queue.`,
       );

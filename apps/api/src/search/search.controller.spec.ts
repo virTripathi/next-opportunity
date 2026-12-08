@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { NotFoundError } from '../common/errors';
 import { SearchController } from './search.controller';
 
@@ -119,5 +119,20 @@ describe('SearchController', () => {
     expect(mockRankingWorker.processUserBatch).toHaveBeenCalledWith('user-2');
     expect(mockRankingWorker.processNextBatch).not.toHaveBeenCalled();
     expect(result).toEqual({ status: 'ok', processed: 4 });
+  });
+
+  it('rejects negative limit/offset and out-of-range minScore with BadRequestException', async () => {
+    await expect(controller.getRecentRuns('user-1', '-5')).rejects.toThrow(BadRequestException);
+    await expect(controller.getRankedJobs('user-1', undefined, '-1', '0')).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(controller.getRankedJobs('user-1', undefined, '20', '-10')).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(controller.getRankedJobs('user-1', '1.5', '20', '0')).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(controller.getJobs('user-1', '0', '0')).rejects.toThrow(BadRequestException);
+    await expect(controller.getJobs('user-1', '20', '-1')).rejects.toThrow(BadRequestException);
   });
 });

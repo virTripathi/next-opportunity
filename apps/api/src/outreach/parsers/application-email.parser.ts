@@ -15,10 +15,10 @@ const ApplicationEmailSchema = z.object({
 });
 
 const REJECTION_PATTERNS = [
-  /unfortunately/i,
+  /unfortunately[\s,]+(?:we\s+(?:are\s+unable|cannot|can't|will\s+not|won't|have\s+decided)|your\s+application|you\s+(?:were|have)\s+not)/i,
   /not\s+moving\s+forward/i,
   /move\s+forward\s+with\s+other\s+candidates/i,
-  /decided\s+to\s+proceed\s+with\s+other/i,
+  /decided\s+to\s+(?:proceed|go)\s+with\s+other/i,
   /regret\s+to\s+inform/i,
   /will\s+not\s+be\s+advancing/i,
   /position\s+has\s+been\s+filled/i,

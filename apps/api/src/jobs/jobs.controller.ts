@@ -20,6 +20,7 @@ import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
 import { ExtensionIngestDto, ExtensionIngestSchema } from './dto/extension-ingest.dto';
 import { TailoredPitchResponseDto } from './dto/job-application.dto';
+import { parseBoundedIntParam } from '../common/validation/query-params.util';
 import { assertJobAccessible } from './job-access.util';
 import {
   extractSalaryFromText,
@@ -265,6 +266,7 @@ export class JobsController {
     const resolvedTitle = validated.title.trim();
     const resolvedLocation = validated.location?.trim() ?? null;
 
+    const parsedPostedAt = validated.postedAt ? new Date(validated.postedAt) : new Date();
     const normalizedJob: NormalizedJob = {
       sourceId: 'extension',
       sourceJobId: validated.sourceJobId ?? null,
@@ -281,7 +283,7 @@ export class JobsController {
         inferWorkMode(resolvedLocation, resolvedTitle, undefined, cleanDescription),
       employmentType: validated.employmentType ?? null,
       seniority: validated.seniority ?? inferSeniority(resolvedTitle, cleanDescription),
-      postedAt: validated.postedAt ? new Date(validated.postedAt) : new Date(),
+      postedAt: Number.isNaN(parsedPostedAt.getTime()) ? new Date() : parsedPostedAt,
     };
 
     // 1. Upsert job into database with ownerUserId scoping
@@ -364,7 +366,7 @@ export class JobsController {
       include: {
         user: {
           select: {
-            documents: { where: { isPrimary: true }, take: 1 },
+            documents: { where: { type: 'cv', isPrimary: true }, take: 1 },
             experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
           },
         },
@@ -520,13 +522,23 @@ export class JobsController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    const parsedLimit = Math.min(limit ? parseInt(limit, 10) : 20, 100);
-    const parsedOffset = offset ? parseInt(offset, 10) : 0;
+    const parsedLimit = parseBoundedIntParam(limit, {
+      name: 'limit',
+      defaultValue: 20,
+      min: 1,
+      max: 100,
+    });
+    const parsedOffset = parseBoundedIntParam(offset, {
+      name: 'offset',
+      defaultValue: 0,
+      min: 0,
+      max: 100_000,
+    });
 
     const jobs = await this.prisma.job.findMany({
       where: { ownerUserId: userId },
-      take: isNaN(parsedLimit) ? 20 : parsedLimit,
-      skip: isNaN(parsedOffset) ? 0 : parsedOffset,
+      take: parsedLimit,
+      skip: parsedOffset,
       orderBy: { createdAt: 'desc' },
       include: {
         scores: {
@@ -589,7 +601,7 @@ export class JobsController {
       include: {
         user: {
           select: {
-            documents: { where: { isPrimary: true }, take: 1 },
+            documents: { where: { type: 'cv', isPrimary: true }, take: 1 },
             experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
           },
         },

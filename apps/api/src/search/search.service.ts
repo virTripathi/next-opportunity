@@ -209,7 +209,7 @@ export class SearchService {
   async getRecentRuns(limit = 10, userId?: string): Promise<SearchRunRecord[]> {
     const runs = await this.prisma.searchRun.findMany({
       where: userId ? { preferences: { userId } } : undefined,
-      take: Math.min(limit, 50),
+      take: Math.max(1, Math.min(limit, 50)),
       orderBy: { startedAt: 'desc' },
     });
     return runs.map((r) => ({

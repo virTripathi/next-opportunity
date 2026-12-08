@@ -1,4 +1,9 @@
-import { ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { z, ZodError } from 'zod';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import { RequestContext } from '../context/request-context';
@@ -115,6 +120,23 @@ describe('GlobalExceptionFilter', () => {
         error: 'Internal Server Error',
         message: 'An unexpected internal error occurred',
         timestamp: expect.any(String),
+      }),
+    );
+  });
+
+  it('preserves intentional 503 ServiceUnavailableException error details instead of masking as 500', () => {
+    const unavailable = new ServiceUnavailableException('Gemini API quota exhausted');
+
+    filter.catch(unavailable, mockHost);
+
+    expect(mockStatus).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 503,
+        data: null,
+        error: 'Service Unavailable',
+        message: 'Gemini API quota exhausted',
       }),
     );
   });

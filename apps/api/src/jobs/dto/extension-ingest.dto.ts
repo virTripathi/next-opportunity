@@ -14,7 +14,11 @@ export const ExtensionIngestSchema = z.object({
   employmentType: z.string().max(50).optional().nullable(),
   seniority: z.string().max(50).optional().nullable(),
   rawSalary: z.string().max(100).optional().nullable(),
-  postedAt: z.string().optional().nullable(),
+  postedAt: z
+    .string()
+    .refine((val) => !Number.isNaN(Date.parse(val)), 'postedAt must be a valid date string')
+    .optional()
+    .nullable(),
   forceRerank: z.boolean().optional(),
 });
 

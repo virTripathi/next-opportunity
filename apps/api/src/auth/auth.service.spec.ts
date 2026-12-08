@@ -318,7 +318,7 @@ describe('AuthService', () => {
           profile: { name: 'Ada Lovelace' },
         },
       });
-      prisma.refreshToken.update.mockResolvedValue({});
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 });
       prisma.refreshToken.create.mockResolvedValue({});
 
       const result = await service.refreshTokens('valid-refresh-token');
@@ -330,6 +330,33 @@ describe('AuthService', () => {
         role: 'user',
         name: 'Ada Lovelace',
       });
+    });
+
+    it('rotates refresh token atomically with updateMany and avoids family revocation on lost concurrent race', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: 'token-race',
+        userId: 'user-1',
+        familyId: 'family-race',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() + 100000),
+        user: {
+          id: 'user-1',
+          email: 'ada@example.com',
+          role: 'user',
+          isActive: true,
+          profile: { name: 'Ada Lovelace' },
+        },
+      });
+      // Simulate concurrent winner already flipping isRevoked: true before this request's atomic updateMany
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.refreshTokens('racing-token')).rejects.toThrow(UnauthorizedException);
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 'token-race', isRevoked: false },
+        data: { isRevoked: true },
+      });
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled();
     });
   });
 

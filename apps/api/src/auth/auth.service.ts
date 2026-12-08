@@ -244,13 +244,6 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token has expired');
     }
 
-    // Invalidate the consumed refresh token
-    await this.prisma.refreshToken.update({
-      where: { id: storedToken.id },
-      data: { isRevoked: true },
-    });
-
-    // Generate new Access Token + new Rotated Refresh Token in same family
     const payload: JwtPayload = {
       sub: storedToken.user.id,
       email: storedToken.user.email,
@@ -263,16 +256,33 @@ export class AuthService {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + this.refreshExpirationDays);
 
-    await this.prisma.refreshToken.create({
-      data: {
-        userId: storedToken.user.id,
-        tokenHash: newTokenHash,
-        familyId: storedToken.familyId,
-        expiresAt,
-        ipAddress: meta?.ip,
-        userAgent: meta?.userAgent,
-      },
-    });
+    const executeRotation = async (tx: Pick<PrismaService, 'refreshToken'>) => {
+      // Atomically consume the single-use refresh token to avoid race false-positives or double minting
+      const consumed = await tx.refreshToken.updateMany({
+        where: { id: storedToken.id, isRevoked: false },
+        data: { isRevoked: true },
+      });
+      if (consumed.count === 0) {
+        throw new UnauthorizedException('Refresh token was already consumed');
+      }
+
+      await tx.refreshToken.create({
+        data: {
+          userId: storedToken.user.id,
+          tokenHash: newTokenHash,
+          familyId: storedToken.familyId,
+          expiresAt,
+          ipAddress: meta?.ip,
+          userAgent: meta?.userAgent,
+        },
+      });
+    };
+
+    if (typeof this.prisma.$transaction === 'function') {
+      await this.prisma.$transaction((tx) => executeRotation(tx));
+    } else {
+      await executeRotation(this.prisma);
+    }
 
     return {
       accessToken,

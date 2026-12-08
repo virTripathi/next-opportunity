@@ -22,7 +22,7 @@ export abstract class JobRepository {
 
   abstract findAll(options?: FindJobsOptions): Promise<JobRecord[]>;
 
-  abstract findUnranked(limit: number): Promise<JobRecord[]>;
+  abstract findUnranked(limit: number, userId?: string): Promise<JobRecord[]>;
 
   abstract saveScore(
     jobId: string,

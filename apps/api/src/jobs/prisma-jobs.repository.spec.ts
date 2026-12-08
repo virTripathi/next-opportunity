@@ -178,4 +178,112 @@ describe('PrismaJobRepository tenant isolation', () => {
       orderBy: { scoredAt: 'desc' },
     });
   });
+
+  it('findRanked deduplicates multiple JobScore versions per jobId keeping the latest scored row', async () => {
+    const baseJob = {
+      id: 'job-1',
+      sourceId: 'remotive',
+      sourceJobId: 'ext-1',
+      ownerUserId: null,
+      deduplicationKey: 'k1',
+      canonicalUrl: 'https://acme.com/jobs/1',
+      applyUrl: null,
+      rawSalary: null,
+      company: 'Acme',
+      title: 'Staff Engineer',
+      description: 'Desc',
+      location: 'Remote',
+      workMode: 'remote',
+      employmentType: 'full_time',
+      seniority: 'senior',
+      postedAt: null,
+      firstSeenAt: new Date('2026-10-01T00:00:00Z'),
+      lastSeenAt: new Date('2026-10-01T00:00:00Z'),
+      createdAt: new Date('2026-10-01T00:00:00Z'),
+      updatedAt: new Date('2026-10-01T00:00:00Z'),
+    };
+    const job2 = { ...baseJob, id: 'job-2', sourceJobId: 'ext-2', deduplicationKey: 'k2' };
+
+    prismaMock.jobScore.findMany.mockResolvedValueOnce([
+      {
+        id: 'score-old-high',
+        jobId: 'job-1',
+        userId: 'user-1',
+        score: 0.92,
+        coarseScore: 0.8,
+        verdict: 'PRIORITIZE',
+        explanation: 'Old baseline',
+        matchedSkills: '[]',
+        missingSkills: '[]',
+        suggestedFilename: null,
+        reportMarkdown: null,
+        reportStorageProvider: null,
+        reportStorageKey: null,
+        reportWebViewUrl: null,
+        breakdown: null,
+        rankingVersion: 'baseline-v1',
+        scoredAt: new Date('2026-10-01T01:00:00Z'),
+        job: baseJob,
+      },
+      {
+        id: 'score-new-rerank',
+        jobId: 'job-1',
+        userId: 'user-1',
+        score: 0.65,
+        coarseScore: 0.8,
+        verdict: 'APPLY',
+        explanation: 'Updated Gemini rerank',
+        matchedSkills: '["TypeScript"]',
+        missingSkills: '[]',
+        suggestedFilename: null,
+        reportMarkdown: null,
+        reportStorageProvider: null,
+        reportStorageKey: null,
+        reportWebViewUrl: null,
+        breakdown: null,
+        rankingVersion: 'gemini-v2',
+        scoredAt: new Date('2026-10-02T01:00:00Z'),
+        job: baseJob,
+      },
+      {
+        id: 'score-job2',
+        jobId: 'job-2',
+        userId: 'user-1',
+        score: 0.85,
+        coarseScore: 0.85,
+        verdict: 'PRIORITIZE',
+        explanation: 'Job 2 score',
+        matchedSkills: '[]',
+        missingSkills: '[]',
+        suggestedFilename: null,
+        reportMarkdown: null,
+        reportStorageProvider: null,
+        reportStorageKey: null,
+        reportWebViewUrl: null,
+        breakdown: null,
+        rankingVersion: 'gemini-v2',
+        scoredAt: new Date('2026-10-02T00:00:00Z'),
+        job: job2,
+      },
+    ]);
+
+    const ranked = await repo.findRanked({ userId: 'user-1', minScore: 0.7, limit: 20, offset: 0 });
+    expect(ranked).toHaveLength(1);
+    expect(ranked[0].jobId).toBe('job-2');
+  });
+
+  it('findUnranked scopes scores: { none: { userId } } when userId is specified so one user scoring does not hide shared jobs', async () => {
+    prismaMock.job.findMany.mockResolvedValueOnce([]);
+
+    await repo.findUnranked(15, 'user-2');
+
+    expect(prismaMock.job.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [{ ownerUserId: 'user-2' }, { ownerUserId: null }],
+          scores: { none: { userId: 'user-2' } },
+        }),
+      }),
+    );
+  });
 });

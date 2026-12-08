@@ -375,4 +375,74 @@ describe('OutreachJobsService', () => {
       }),
     );
   });
+
+  it('avoids synthetic profileUrl collisions and cross-company normalizedName mismatches on acceptance', async () => {
+    mockGmailOAuth.getConnectionStatus.mockResolvedValue({
+      connected: true,
+      email: 'alex@gmail.com',
+    });
+    mockGmailOAuth.getValidAccessToken.mockResolvedValue('ya29.token');
+    mockGmailClient.listMessages.mockResolvedValue([
+      { id: 'gm-a', threadId: 't-a' },
+      { id: 'gm-b', threadId: 't-b' },
+    ]);
+    mockGmailClient.getMessage
+      .mockResolvedValueOnce({
+        id: 'gm-a',
+        threadId: 't-a',
+        from: 'LinkedIn <invitations@linkedin.com>',
+        to: 'alex@gmail.com',
+        subject: 'Alex Kim accepted your invitation',
+        snippet: 'Alex Kim Engineer at Stripe',
+        textBody: 'Alex Kim\nEngineer at Stripe',
+        links: [],
+        receivedAt: new Date('2026-12-01T10:00:00Z'),
+        labelIds: ['INBOX'],
+      })
+      .mockResolvedValueOnce({
+        id: 'gm-b',
+        threadId: 't-b',
+        from: 'LinkedIn <invitations@linkedin.com>',
+        to: 'alex@gmail.com',
+        subject: 'Alex Kim accepted your invitation',
+        snippet: 'Alex Kim PM at Google',
+        textBody: 'Alex Kim\nPM at Google',
+        links: [],
+        receivedAt: new Date('2026-12-01T11:00:00Z'),
+        labelIds: ['INBOX'],
+      });
+    mockPrisma.gmailProcessedMessage.findUnique.mockResolvedValue(null);
+    // Simulate existing target for Alex Kim at Datadog (DIFFERENT company)
+    mockPrisma.outreachTarget.findMany.mockResolvedValue([
+      {
+        id: 'target-datadog',
+        userId: 'user-1',
+        platform: 'linkedin',
+        status: 'CONNECT_SENT',
+        fullName: 'Alex Kim',
+        normalizedName: 'alex kim',
+        company: 'Datadog',
+        profileUrl: 'https://www.linkedin.com/in/alex-kim-datadog',
+        externalHandle: 'alex-kim-datadog',
+        jobApplication: { job: { company: 'Datadog', title: 'SRE' } },
+      },
+    ]);
+    mockPrisma.outreachTarget.findFirst.mockResolvedValue(null);
+    mockPrisma.jobApplication.findMany.mockResolvedValue([]);
+    let upsertSeq = 0;
+    mockPrisma.outreachTarget.upsert.mockImplementation(async () => ({
+      id: `target-${++upsertSeq}`,
+    }));
+
+    await jobsService.runEveningSync('user-1');
+
+    // Neither Stripe nor Google acceptance may hijack the Datadog Alex Kim target
+    expect(mockPrisma.outreachTarget.update).not.toHaveBeenCalled();
+    // Both synthetic URLs must be distinct (no collision overwriting userId_profileUrl)
+    const urls = mockPrisma.outreachTarget.upsert.mock.calls.map(
+      (c: any) => c[0].where.userId_profileUrl.profileUrl,
+    );
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).not.toBe(urls[1]);
+  });
 });

@@ -129,4 +129,19 @@ describe('Outreach Gmail Parsers', () => {
       expect(result.profileUrl).toBe('https://www.linkedin.com/in/manish-sharma-dev');
     });
   });
+
+  it('does not misclassify application confirmations mentioning "Unfortunately" for scheduling/delay as rejections', async () => {
+    const parser = new ApplicationEmailParser(mockConfig);
+    const result = await parser.parse(
+      makeMsg({
+        from: 'Stripe Recruiting <no-reply@stripe.com>',
+        subject: 'Thank you for applying to Backend Engineer at Stripe',
+        textBody:
+          'We received your application for Backend Engineer at Stripe. Unfortunately, due to holiday volume responses may take slightly longer than usual.',
+      }),
+    );
+
+    expect(result.category).toBe('application_confirmation');
+    expect(result.company).toBe('Stripe');
+  });
 });

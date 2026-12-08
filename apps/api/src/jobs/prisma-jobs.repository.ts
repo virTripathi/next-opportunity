@@ -114,21 +114,25 @@ export class PrismaJobRepository implements JobRepository {
     }
     const rows = await this.prisma.job.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,
-      take: Math.min(limit, 200), // Hard cap to prevent accidental full-table dumps
-      skip: offset,
+      take: Math.max(1, Math.min(limit, 200)), // Hard cap to prevent accidental full-table dumps
+      skip: Math.max(0, offset),
       orderBy: { firstSeenAt: 'desc' },
     });
     return rows.map(toJobRecord);
   }
 
-  async findUnranked(limit: number): Promise<JobRecord[]> {
+  async findUnranked(limit: number, userId?: string): Promise<JobRecord[]> {
+    const capped = Math.max(1, Math.min(limit, 100));
     const rows = await this.prisma.job.findMany({
-      where: {
-        scores: {
-          none: {},
-        },
-      },
-      take: Math.min(limit, 100),
+      where: userId
+        ? {
+            OR: [{ ownerUserId: userId }, { ownerUserId: null }],
+            scores: { none: { userId } },
+          }
+        : {
+            scores: { none: {} },
+          },
+      take: capped,
       orderBy: { firstSeenAt: 'desc' },
     });
     return rows.map(toJobRecord);
@@ -197,11 +201,12 @@ export class PrismaJobRepository implements JobRepository {
 
   async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobRecord[]> {
     const { userId, minScore, limit = 50, offset = 0 } = options;
+    const cappedLimit = Math.max(1, Math.min(limit, 100));
+    const safeOffset = Math.max(0, offset);
 
     const rows = await this.prisma.jobScore.findMany({
       where: {
         ...(userId ? { userId } : {}),
-        ...(minScore !== undefined ? { score: { gte: minScore } } : {}),
         job: {
           OR: [{ ownerUserId: null }, ...(userId ? [{ ownerUserId: userId }] : [])],
         },
@@ -209,12 +214,27 @@ export class PrismaJobRepository implements JobRepository {
       include: {
         job: true,
       },
-      orderBy: { score: 'desc' },
-      take: Math.min(limit, 100),
-      skip: offset,
+      orderBy: [{ scoredAt: 'desc' }, { score: 'desc' }],
+      take: Math.min(Math.max((safeOffset + cappedLimit) * 3, 200), 1000),
     });
 
-    return rows.map((row) => this.mapScoreRowToRankedRecord(row, toJobRecord(row.job)));
+    const latestByJob = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) {
+      const prev = latestByJob.get(row.jobId);
+      if (!prev || new Date(row.scoredAt).getTime() > new Date(prev.scoredAt).getTime()) {
+        latestByJob.set(row.jobId, row);
+      }
+    }
+
+    let deduped = Array.from(latestByJob.values());
+    if (minScore !== undefined) {
+      deduped = deduped.filter((row) => row.score >= minScore);
+    }
+    deduped.sort((a, b) => b.score - a.score || b.scoredAt.getTime() - a.scoredAt.getTime());
+
+    return deduped
+      .slice(safeOffset, safeOffset + cappedLimit)
+      .map((row) => this.mapScoreRowToRankedRecord(row, toJobRecord(row.job)));
   }
 
   async findDetailById(id: string, userId: string): Promise<JobDetailResponse | null> {

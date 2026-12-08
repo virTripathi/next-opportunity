@@ -96,11 +96,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         message = res;
       }
 
-      // OWASP A05: Mask internal details on 5xx HttpExceptions to prevent information leakage
-      if (status >= 500) {
+      // OWASP A05: Mask internal 5xx details while preserving intentional 503 Service Unavailable diagnostics
+      if (status >= 500 && status !== HttpStatus.SERVICE_UNAVAILABLE) {
         this.logger.error(`HttpException 5xx: ${message}`, exception.stack);
         message = 'An unexpected internal error occurred';
         error = 'Internal Server Error';
+      } else if (status === HttpStatus.SERVICE_UNAVAILABLE) {
+        error = 'Service Unavailable';
+        this.logger.warn(`HttpException 503: ${message}`);
       }
 
       const body: ApiErrorResponse = {

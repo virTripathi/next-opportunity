@@ -287,4 +287,60 @@ describe('AutofillService', () => {
     ]);
     expect(res.savedCount).toBe(1);
   });
+
+  it('preserves existing eeoEncrypted when eeoPreferences is omitted and recovers cleanly from corrupted ciphertext', async () => {
+    mockRepository.findUserAggregate.mockResolvedValue({
+      id: 'user-1',
+      email: 'virat@example.com',
+      profile: { name: 'Virat Tripathi', targetLocations: '[]', relocationLocations: '[]' },
+      preferences: [],
+      autofillProfile: {
+        userId: 'user-1',
+        firstName: 'Virat',
+        middleName: null,
+        lastName: 'Tripathi',
+        preferredName: null,
+        mobilePhone: null,
+        homePhone: null,
+        addressLine1: null,
+        addressLine2: null,
+        city: null,
+        stateProvince: null,
+        postalCode: null,
+        countryCode: null,
+        linkedinUrl: null,
+        githubUrl: null,
+        portfolioUrl: null,
+        noticePeriodDays: null,
+        earliestStartDate: null,
+        salaryExpectationMin: null,
+        salaryExpectationMax: null,
+        salaryCurrency: null,
+        salaryPeriod: null,
+        workAuthByCountry: '{}',
+        eeoEncrypted: 'corrupted-not-valid-hex-or-auth-tag',
+        preferredDocFormat: 'pdf',
+        updatedAt: new Date(),
+      },
+      educations: [],
+      certifications: [],
+      languages: [],
+      experiences: [],
+      documents: [],
+      applicationAnswers: [],
+    });
+
+    const bundle = await service.getProfileBundle('user-1');
+    expect(bundle.autofillProfile.eeoPreferences).toBeNull();
+
+    await service.upsertAutofillProfile('user-1', {
+      firstName: 'Virat',
+      lastName: 'Tripathi',
+      workAuthByCountry: {},
+      preferredDocFormat: 'pdf',
+    });
+
+    const payload = mockRepository.upsertAutofillProfile.mock.calls[0][1];
+    expect(payload.eeoEncrypted).toBeUndefined();
+  });
 });

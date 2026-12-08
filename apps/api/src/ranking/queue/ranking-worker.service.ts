@@ -113,33 +113,51 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
 
     this.isProcessing = true;
     try {
-      // 1. Discover unranked jobs from DB and apply Funnel strictly within each job's owner scope
-      const unranked = await this.jobRepository.findUnranked(this.batchSize * 3);
-      let cachedDefaultPrefs: SearchPreferences<Date> | undefined;
+      // 1. Discover unranked jobs per user (or fallback to global scan when user preferences list is absent)
+      const allUserPrefs = this.preferencesRepository.findAllUserPreferences
+        ? await this.preferencesRepository.findAllUserPreferences()
+        : null;
 
-      for (const job of unranked) {
-        let prefs: SearchPreferences<Date> | null = null;
-        if (job.ownerUserId) {
-          prefs = this.preferencesRepository.findByUserId
-            ? await this.preferencesRepository.findByUserId(job.ownerUserId)
-            : null;
-        } else {
-          if (!cachedDefaultPrefs) {
-            cachedDefaultPrefs = await this.preferencesRepository.findOrCreateDefault();
-          }
-          const hasConfiguredCriteria =
-            (cachedDefaultPrefs.skills?.length ?? 0) > 0 ||
-            (cachedDefaultPrefs.targetTitles?.length ?? 0) > 0;
-          if (cachedDefaultPrefs.userId || hasConfiguredCriteria) {
-            prefs = cachedDefaultPrefs;
+      if (allUserPrefs && allUserPrefs.length > 0) {
+        for (const prefs of allUserPrefs) {
+          const targetUserId = prefs.userId ?? undefined;
+          const unrankedForUser = await this.jobRepository.findUnranked(
+            this.batchSize * 3,
+            targetUserId,
+          );
+          for (const job of unrankedForUser) {
+            if (this.queue.isQueued(job.id, targetUserId)) continue;
+            await this.evaluateUnrankedJob(job, prefs, targetUserId);
           }
         }
+      } else {
+        const unranked = await this.jobRepository.findUnranked(this.batchSize * 3);
+        let cachedDefaultPrefs: SearchPreferences<Date> | undefined;
 
-        if (!prefs) continue;
-        const targetUserId = job.ownerUserId ?? prefs.userId ?? undefined;
-        if (this.queue.isQueued(job.id, targetUserId)) continue;
+        for (const job of unranked) {
+          let prefs: SearchPreferences<Date> | null = null;
+          if (job.ownerUserId) {
+            prefs = this.preferencesRepository.findByUserId
+              ? await this.preferencesRepository.findByUserId(job.ownerUserId)
+              : null;
+          } else {
+            if (!cachedDefaultPrefs) {
+              cachedDefaultPrefs = await this.preferencesRepository.findOrCreateDefault();
+            }
+            const hasConfiguredCriteria =
+              (cachedDefaultPrefs.skills?.length ?? 0) > 0 ||
+              (cachedDefaultPrefs.targetTitles?.length ?? 0) > 0;
+            if (cachedDefaultPrefs.userId || hasConfiguredCriteria) {
+              prefs = cachedDefaultPrefs;
+            }
+          }
 
-        await this.evaluateUnrankedJob(job, prefs, targetUserId);
+          if (!prefs) continue;
+          const targetUserId = job.ownerUserId ?? prefs.userId ?? undefined;
+          if (this.queue.isQueued(job.id, targetUserId)) continue;
+
+          await this.evaluateUnrankedJob(job, prefs, targetUserId);
+        }
       }
 
       // 2. Pull next ready tasks from the queue and score Stage 3
@@ -370,7 +388,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       include: {
         user: {
           select: {
-            documents: { where: { isPrimary: true }, take: 1 },
+            documents: { where: { type: 'cv', isPrimary: true }, take: 1 },
             experiences: {
               take: 10,
               orderBy: { displayOrder: 'asc' },

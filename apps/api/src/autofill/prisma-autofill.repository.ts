@@ -106,6 +106,7 @@ export class PrismaAutofillRepository extends AutofillRepository {
       create: {
         userId,
         ...data,
+        eeoEncrypted: data.eeoEncrypted ?? null,
       },
       update: data,
     });

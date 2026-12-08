@@ -177,4 +177,27 @@ describe('InternalRankingQueue', () => {
     expect(queue.isQueued('shared-job', 'user-b')).toBe(false);
     expect(queue.isQueued('shared-job', 'user-a')).toBe(true);
   });
+
+  it('prevents infinite re-enqueueing of permanently dead-lettered (jobId, userId) tasks', async () => {
+    await queue.enqueue('job-perm-fail', 'pref-1', 'trace-1', 'user-1');
+    type QueueInternal = { pendingTasks: RankingTask[] };
+
+    // Exhaust retries (maxRetries = 2 -> 3 failures)
+    for (let i = 0; i < 3; i++) {
+      const [task] = await queue.dequeue(1, 'user-1');
+      await queue.retry(task, new Error(`Permanent boom ${i}`));
+      const pending = (queue as unknown as QueueInternal).pendingTasks[0];
+      if (pending) {
+        pending.nextRunAt = new Date(Date.now() - 1000);
+      }
+    }
+
+    expect(queue.isQueued('job-perm-fail', 'user-1')).toBe(false);
+    expect((await queue.getStatus()).deadLetter).toBe(1);
+
+    // Worker scan trying to enqueue the same unranked job for the same user must be skipped
+    await queue.enqueue('job-perm-fail', 'pref-1', 'trace-2', 'user-1');
+    expect((await queue.getStatus()).pending).toBe(0);
+    expect(queue.isQueued('job-perm-fail', 'user-1')).toBe(false);
+  });
 });

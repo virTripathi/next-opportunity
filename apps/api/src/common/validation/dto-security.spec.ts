@@ -144,5 +144,23 @@ describe('Shared URL & DTO Security Validation', () => {
         mimeType: 'text/markdown\r\nX-Injected: bad',
       }),
     ).toThrow();
+
+    expect(() =>
+      ExtensionIngestSchema.parse({
+        canonicalUrl: 'https://acme.com/jobs/1',
+        title: 'Engineer',
+        company: 'Acme',
+        postedAt: 'not-a-valid-date',
+      }),
+    ).toThrow();
+
+    expect(() =>
+      ExtensionIngestSchema.parse({
+        canonicalUrl: 'https://acme.com/jobs/1',
+        title: 'Engineer',
+        company: 'Acme',
+        postedAt: '2026-10-25T12:00:00Z',
+      }),
+    ).not.toThrow();
   });
 });

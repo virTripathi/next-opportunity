@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type {
   AutofillProfileBundle,
@@ -29,6 +29,8 @@ import {
 
 @Injectable()
 export class AutofillService {
+  private readonly logger = new Logger(AutofillService.name);
+
   constructor(
     private readonly repository: AutofillRepository,
     private readonly configService: ConfigService<AppConfig, true>,
@@ -67,8 +69,15 @@ export class AutofillService {
 
     let eeoPreferences: OptionalEeoPreferences | null = null;
     if (stored?.eeoEncrypted) {
-      const decrypted = EncryptionUtil.decrypt(stored.eeoEncrypted, this.encryptionKey);
-      eeoPreferences = JSON.parse(decrypted) as OptionalEeoPreferences;
+      try {
+        const decrypted = EncryptionUtil.decrypt(stored.eeoEncrypted, this.encryptionKey);
+        eeoPreferences = JSON.parse(decrypted) as OptionalEeoPreferences;
+      } catch (err) {
+        this.logger.warn(
+          `Could not decrypt/parse stored EEO preferences for user ${userId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        eeoPreferences = null;
+      }
     }
 
     const autofillProfile: CandidateAutofillProfileData<Date> = stored
@@ -173,17 +182,18 @@ export class AutofillService {
     userId: string,
     input: UpsertAutofillProfileInput,
   ): Promise<AutofillProfileBundle<Date>> {
-    const hasEeoChoice =
-      input.eeoPreferences &&
-      Boolean(
-        input.eeoPreferences.gender ||
-        input.eeoPreferences.veteranStatus ||
-        input.eeoPreferences.disabilityStatus,
+    let eeoEncrypted: string | null | undefined = undefined;
+    if (input.eeoPreferences !== undefined) {
+      const hasEeoChoice = Boolean(
+        input.eeoPreferences &&
+        (input.eeoPreferences.gender ||
+          input.eeoPreferences.veteranStatus ||
+          input.eeoPreferences.disabilityStatus),
       );
-
-    const eeoEncrypted = hasEeoChoice
-      ? EncryptionUtil.encrypt(JSON.stringify(input.eeoPreferences), this.encryptionKey)
-      : null;
+      eeoEncrypted = hasEeoChoice
+        ? EncryptionUtil.encrypt(JSON.stringify(input.eeoPreferences), this.encryptionKey)
+        : null;
+    }
 
     const earliestStartDate = input.earliestStartDate ? new Date(input.earliestStartDate) : null;
 
@@ -211,7 +221,7 @@ export class AutofillService {
       salaryCurrency: input.salaryCurrency ?? null,
       salaryPeriod: input.salaryPeriod ?? null,
       workAuthByCountry: JSON.stringify(input.workAuthByCountry ?? {}),
-      eeoEncrypted,
+      ...(eeoEncrypted !== undefined ? { eeoEncrypted } : {}),
       preferredDocFormat: input.preferredDocFormat ?? 'pdf',
     });
 
