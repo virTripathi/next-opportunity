@@ -50,6 +50,11 @@ describe('Extension security, manifest hygiene & extractors', () => {
     expect(manifest.content_scripts[0].matches).toEqual(
       expect.arrayContaining(['https://*/*', 'http://*/*']),
     );
+    expect(manifest.content_scripts[0].all_frames).toBeFalsy();
+
+    const pkg = JSON.parse(readFileSync(resolve(__dirname, '../../package.json'), 'utf8'));
+    expect(pkg.version).toBe(manifest.version);
+    expect(pkg.scripts.dev).toContain('vite.content.config.ts');
   });
 
   it('normalizes valid HTTP(S) API URLs and rejects invalid protocols', () => {
@@ -397,18 +402,39 @@ describe('Extension security, manifest hygiene & extractors', () => {
       passwordInput.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
+    const storageSetOrder: string[] = [];
+    const origSet = (globalThis as any).chrome.storage.local.set;
+    (globalThis as any).chrome.storage.local.set = vi.fn(async (items: any) => {
+      await new Promise((r) => setTimeout(r, 20));
+      storageSetOrder.push(`storage:${items.accessToken}`);
+      if (origSet) origSet(items);
+    });
+    const origSendMessage = (globalThis as any).chrome.runtime.sendMessage;
+    (globalThis as any).chrome.runtime.sendMessage = vi.fn((msg: any, cb?: any) => {
+      storageSetOrder.push(`msg:${msg.type}`);
+      return origSendMessage(msg, cb);
+    });
+
     await act(async () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40));
     });
 
     expect(sentMessages).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ type: 'CLEAR_AUTOFILL_CACHE' }),
         expect.objectContaining({
           type: 'START_INGEST_AND_RANK',
           tabId: 7,
           forceRerank: false,
         }),
       ]),
+    );
+    expect(storageSetOrder.indexOf('storage:jwt-new')).toBeGreaterThanOrEqual(0);
+    expect(storageSetOrder.indexOf('storage:jwt-new')).toBeLessThan(
+      storageSetOrder.indexOf('msg:START_INGEST_AND_RANK'),
     );
     expect(container.textContent).not.toContain('Sign In to Next-Opportunity');
 

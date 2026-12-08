@@ -1306,4 +1306,53 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
     expect(report.filled.length).toBe(1);
     expect(selectedRole).toBe('Full Stack Developer');
   });
+
+  it('does not trigger Workday gate (+90) from generic data-automation-id attributes alone', () => {
+    const genericDom = new JSDOM(
+      `
+      <form>
+        <div data-automation-id="newsletter-box">
+          <input type="text" name="subscriber" />
+          <input type="email" name="newsletterEmail" />
+        </div>
+      </form>
+      `,
+      { url: 'https://random-blog.example.com/widget' },
+    );
+
+    const gate = detectJobApplicationForm(
+      genericDom.window.document,
+      genericDom.window.location.href,
+    );
+    expect(gate.atsPlatform).toBe('generic');
+    expect(gate.isJobApplicationForm).toBe(false);
+    expect(gate.score).toBeLessThan(60);
+  });
+
+  it('excludes password inputs even on >5-field forms and blocks PIN, passcode, IBAN, and OTP fields', () => {
+    const dom = new JSDOM(
+      `
+      <form id="application_form">
+        <label>First Name <input type="text" name="firstName" /></label>
+        <label>Last Name <input type="text" name="lastName" /></label>
+        <label>Email <input type="email" name="email" /></label>
+        <label>Account Password <input type="password" name="acctPwd" /></label>
+        <label>Security PIN <input type="text" name="pinCode" /></label>
+        <label>One-Time Passcode (OTP) <input type="text" name="otp" /></label>
+        <label>Bank IBAN <input type="text" name="iban" /></label>
+      </form>
+      `,
+      { url: 'https://boards.greenhouse.io/acme/jobs/1' },
+    );
+
+    const { fields } = scanDocumentFormFields(dom.window.document, 0);
+    expect(fields.some((f) => f.inputType === 'password' || f.name === 'acctPwd')).toBe(false);
+
+    const pinField = fields.find((f) => f.name === 'pinCode');
+    const otpField = fields.find((f) => f.name === 'otp');
+    const ibanField = fields.find((f) => f.name === 'iban');
+    expect(pinField?.safetyCategory).toBe('sensitive_blocked');
+    expect(otpField?.safetyCategory).toBe('sensitive_blocked');
+    expect(ibanField?.safetyCategory).toBe('sensitive_blocked');
+  });
 });

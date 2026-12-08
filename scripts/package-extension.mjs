@@ -231,6 +231,12 @@ function resolveVariantUrls(variant, argv, isCombinedAll) {
 
   const apiTarget = validateTargetUrl(rawApiUrl, 'VITE_API_URL', isLocal);
 
+  const fallbackVercelWebUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : '';
+
   const rawWebUrl = isLocal
     ? isCombinedAll
       ? parseCliFlag(argv, 'local-web-url') || 'http://localhost:5173'
@@ -238,7 +244,10 @@ function resolveVariantUrls(variant, argv, isCombinedAll) {
         process.env.VITE_WEB_URL ||
         process.env.FRONTEND_URL ||
         'http://localhost:5173'
-    : parseCliFlag(argv, 'web-url') || process.env.VITE_WEB_URL || process.env.FRONTEND_URL || '';
+    : parseCliFlag(argv, 'web-url') ||
+      process.env.VITE_WEB_URL ||
+      process.env.FRONTEND_URL ||
+      fallbackVercelWebUrl;
 
   const webTarget = rawWebUrl ? validateTargetUrl(rawWebUrl, 'VITE_WEB_URL', isLocal) : null;
 
@@ -286,10 +295,22 @@ function packageVariant(variant, { apiTarget, webTarget }) {
       : [`${apiTarget.origin}/*`];
 
   if (webTarget) {
-    manifest.externally_connectable =
-      isLocal && isLoopbackHost(webTarget.hostname)
-        ? { matches: ['http://localhost/*', 'http://127.0.0.1/*'] }
-        : { matches: [`${webTarget.origin}/*`] };
+    if (isLocal && isLoopbackHost(webTarget.hostname)) {
+      const localOrigins = Array.from(
+        new Set([
+          webTarget.origin,
+          'http://localhost:5173',
+          'http://127.0.0.1:5173',
+          'http://localhost:5174',
+          'http://127.0.0.1:5174',
+        ]),
+      );
+      manifest.externally_connectable = {
+        matches: localOrigins.map((origin) => `${origin}/*`),
+      };
+    } else {
+      manifest.externally_connectable = { matches: [`${webTarget.origin}/*`] };
+    }
   } else {
     delete manifest.externally_connectable;
   }

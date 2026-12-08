@@ -20,7 +20,7 @@ export interface DomScanResult {
 }
 
 const SENSITIVE_BLOCK_REGEX =
-  /\b(ssn|social security|national id|passport|driver'?s? licen[sc]e|tax id|pan card|aadhaar|bank account|routing number|credit card|cvv|password)\b/i;
+  /\b(ssn|social security|national id|passport|driver'?s? licen[sc]e|tax id|pan card|aadhaar|bank account|routing number|credit card|cvv|password|pin|passcode|iban|otp|one[- ]?time[- ]?(?:pass)?code|verification code)\b/i;
 
 const LEGAL_DECLARATION_REGEX =
   /\b(acknowledge|acknowledgement|certify|i agree|terms (and|&) conditions|privacy policy|declare|true and complete|false statements|electronic signature|consent to background|authorize verification)\b/i;
@@ -640,8 +640,14 @@ export function scanDocumentFormFields(document: Document, frameId = 0): DomScan
       (inputType === 'hidden' ||
         inputType === 'submit' ||
         inputType === 'button' ||
-        inputType === 'reset')
+        inputType === 'reset' ||
+        inputType === 'password')
     ) {
+      continue;
+    }
+
+    const autocompleteAttr = (el.getAttribute('autocomplete') || '').toLowerCase();
+    if (/\b(current-password|new-password|one-time-code)\b/i.test(autocompleteAttr)) {
       continue;
     }
 

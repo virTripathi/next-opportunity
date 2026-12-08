@@ -6,6 +6,8 @@ import {
   handleRuntimeMessage,
   handleExternalRuntimeMessage,
 } from './index';
+import { getSessionStorage, registerFormFrame, discoverTabFrameIds } from './tab-state.store';
+import { handleScanTabAutofill } from './autofill-relay.service';
 import { authorizedExtensionFetch } from './auth-session.service';
 
 describe('Background Session State Store', () => {
@@ -401,7 +403,7 @@ describe('Background Session State Store', () => {
       const connectResp = await new Promise<any>((resolve) => {
         const isAsync = handleExternalRuntimeMessage(
           { type: 'CONNECT_EXTENSION_WITH_CODE', code: 'x'.repeat(32) },
-          { origin: 'http://localhost:15173' } as chrome.runtime.MessageSender,
+          { origin: 'http://localhost:5174' } as chrome.runtime.MessageSender,
           resolve,
         );
         expect(isAsync).toBe(true);
@@ -420,7 +422,143 @@ describe('Background Session State Store', () => {
       expect(localData.accessToken).toBe('ext-jwt');
       expect(localData.refreshToken).toBe('ext-ref');
       expect(localData.userEmail).toBe('handoff@example.com');
-      expect(localData.connectedWebUrl).toBe('http://localhost:15173');
+      expect(localData.connectedWebUrl).toBe('http://localhost:5174');
+
+      // Arbitrary unconfigured loopback ports must be rejected
+      const roguePortResp = await new Promise<any>((resolve) => {
+        const isAsync = handleExternalRuntimeMessage(
+          { type: 'CONNECT_EXTENSION_WITH_CODE', code: 'x'.repeat(32) },
+          { origin: 'http://localhost:9999' } as chrome.runtime.MessageSender,
+          resolve,
+        );
+        expect(isAsync).toBe(false);
+      });
+      expect(roguePortResp).toEqual({ success: false, error: 'Unauthorized web origin' });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('rejects JOB_PAGE_UPDATED and PROFILE_PAGE_UPDATED sent from non-top iframes (frameId !== 0)', async () => {
+    const jobResp = await new Promise<any>((resolve) => {
+      const isAsync = handleRuntimeMessage(
+        { type: 'JOB_PAGE_UPDATED', url: 'https://evil-iframe.com/job', data: { isJobPage: true } },
+        { tab: { id: 8 } as chrome.tabs.Tab, frameId: 12 },
+        resolve,
+      );
+      expect(isAsync).toBe(false);
+    });
+    expect(jobResp.success).toBe(false);
+
+    const profResp = await new Promise<any>((resolve) => {
+      const isAsync = handleRuntimeMessage(
+        {
+          type: 'PROFILE_PAGE_UPDATED',
+          url: 'https://evil-iframe.com/profile',
+          data: { isProfilePage: true },
+        },
+        { tab: { id: 8 } as chrome.tabs.Tab, frameId: 12 },
+        resolve,
+      );
+      expect(isAsync).toBe(false);
+    });
+    expect(profResp.success).toBe(false);
+  });
+
+  it('never falls back to persistent chrome.storage.local when chrome.storage.session is absent', async () => {
+    const localSet = vi.fn();
+    (globalThis as any).chrome.storage = {
+      local: {
+        get: vi.fn((_k: any, cb: any) => cb({})),
+        set: localSet,
+        remove: vi.fn((_k: any, cb?: any) => cb?.()),
+      },
+    };
+
+    const sessionStore = getSessionStorage();
+    await setTabState(55, { status: 'detected', url: 'https://example.com' });
+    expect(sessionStore).not.toBe((globalThis as any).chrome.storage.local);
+    expect(localSet).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch AutofillProfileBundle PII to untrusted cross-origin generic iframes', async () => {
+    const localData: Record<string, any> = { accessToken: 'valid-jwt' };
+    (globalThis as any).chrome.storage.local = {
+      get: vi.fn((_keys: string[], cb: any) => cb({ ...localData })),
+    };
+    (globalThis as any).chrome.tabs.get = vi.fn().mockResolvedValue({
+      id: 77,
+      url: 'https://company.com/careers/apply',
+    });
+    const dispatchedPayloads: Array<{ frameId: number; bundle: any }> = [];
+    (globalThis as any).chrome.tabs.sendMessage = vi.fn(
+      (_tabId: number, msg: any, opts: { frameId: number }, cb: any) => {
+        if (msg.type === 'SCAN_APPLICATION_FORM') {
+          dispatchedPayloads.push({ frameId: opts.frameId, bundle: msg.bundle });
+          if (opts.frameId === 0) {
+            cb({
+              success: true,
+              data: {
+                frameOrigin: 'https://company.com',
+                gate: {
+                  isJobApplicationForm: false,
+                  isAuthWall: false,
+                  score: 0,
+                  atsPlatform: 'generic',
+                  reasons: [],
+                },
+                proposals: [],
+              },
+            });
+          } else {
+            cb({
+              success: true,
+              data: {
+                frameOrigin: 'https://untrusted-widget.evil.com',
+                gate: {
+                  isJobApplicationForm: true,
+                  isAuthWall: false,
+                  score: 80,
+                  atsPlatform: 'generic',
+                  reasons: ['heuristic'],
+                },
+                proposals: [],
+              },
+            });
+          }
+        }
+      },
+    );
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          email: 'secret-candidate@example.com',
+          autofillProfile: { firstName: 'Virat', mobilePhone: '+91-secret' },
+          educations: [],
+          certifications: [],
+          languages: [],
+          experiences: [],
+        },
+      }),
+    }) as typeof fetch;
+
+    try {
+      await registerFormFrame(77, 9);
+      const frames = await discoverTabFrameIds(77);
+      expect(frames).toContain(9);
+
+      const scanResult = await handleScanTabAutofill(77);
+      expect(scanResult.gate?.isJobApplicationForm).toBe(false);
+      expect(scanResult.proposals).toHaveLength(0);
+      const untrustedSecondPass = dispatchedPayloads.filter(
+        (d) => d.frameId === 9 && d.bundle !== null,
+      );
+      expect(untrustedSecondPass).toHaveLength(0);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
     } finally {
       globalThis.fetch = origFetch;
     }

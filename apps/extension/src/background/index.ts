@@ -211,6 +211,10 @@ export function handleRuntimeMessage(
   }
 
   if (request.type === 'JOB_PAGE_UPDATED') {
+    if ((_sender.frameId ?? 0) !== 0) {
+      sendResponse({ success: false, error: 'Subframe cannot mutate top-level job detection' });
+      return false;
+    }
     const tabId = _sender.tab!.id!;
     const detection: ExtensionJobDetectionResult = request.data;
     const job = detection?.job;
@@ -387,6 +391,10 @@ export function handleRuntimeMessage(
   }
 
   if (request.type === 'PROFILE_PAGE_UPDATED') {
+    if ((_sender.frameId ?? 0) !== 0) {
+      sendResponse({ success: false, error: 'Subframe cannot mutate top-level profile detection' });
+      return false;
+    }
     const tabId = _sender.tab!.id!;
     const profileDetection = request.data as ExtensionProfileDetectionResult;
     setTabState(tabId, {
@@ -532,14 +540,14 @@ function isAllowedExternalOrigin(senderOrigin?: string): boolean {
     if (act.origin === exp.origin) {
       return true;
     }
-    // In local builds (loopback web URL), allow any port across localhost / 127.0.0.1
+    // In local builds (loopback web URL), allow only explicit web ports on localhost / 127.0.0.1
     const loopbackHosts = new Set(['localhost', '127.0.0.1']);
-    const isExpectedLoopback = exp.protocol === 'http:' && loopbackHosts.has(exp.hostname);
-    if (isExpectedLoopback) {
+    const allowedLocalPorts = new Set([exp.port || '80', '5173', '5174']);
+    if (exp.protocol === 'http:' && loopbackHosts.has(exp.hostname)) {
       return (
         exp.protocol === act.protocol &&
-        loopbackHosts.has(exp.hostname) &&
-        loopbackHosts.has(act.hostname)
+        loopbackHosts.has(act.hostname) &&
+        allowedLocalPorts.has(act.port || '80')
       );
     }
     return false;

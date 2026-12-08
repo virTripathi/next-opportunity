@@ -47,12 +47,69 @@ const CROSS_TAB_BREADCRUMB_TTL_MS = 5 * 60 * 1000;
 
 const tabStateWriteLocks = new Map<number, Promise<void>>();
 const trackedTabIds = new Set<number>();
+const memorySessionMap = new Map<string, unknown>();
+
+const memorySessionFallback: chrome.storage.StorageArea = {
+  get: ((keys: any, cb?: (res: Record<string, any>) => void) => {
+    const out: Record<string, any> = {};
+    if (Array.isArray(keys)) {
+      for (const k of keys) {
+        if (memorySessionMap.has(k)) out[k] = memorySessionMap.get(k);
+      }
+    } else if (typeof keys === 'string') {
+      if (memorySessionMap.has(keys)) out[keys] = memorySessionMap.get(keys);
+    } else if (keys === null || keys === undefined) {
+      for (const [k, v] of memorySessionMap.entries()) out[k] = v;
+    }
+    cb?.(out);
+    return Promise.resolve(out);
+  }) as any,
+  set: ((items: Record<string, any>, cb?: () => void) => {
+    for (const [k, v] of Object.entries(items)) {
+      memorySessionMap.set(k, v);
+    }
+    cb?.();
+    return Promise.resolve();
+  }) as any,
+  remove: ((keys: string | string[], cb?: () => void) => {
+    const list = Array.isArray(keys) ? keys : [keys];
+    for (const k of list) {
+      memorySessionMap.delete(k);
+    }
+    cb?.();
+    return Promise.resolve();
+  }) as any,
+  clear: ((cb?: () => void) => {
+    memorySessionMap.clear();
+    cb?.();
+    return Promise.resolve();
+  }) as any,
+  getBytesInUse: ((_keys: any, cb?: (bytes: number) => void) => {
+    cb?.(0);
+    return Promise.resolve(0);
+  }) as any,
+  getKeys: ((cb?: (keys: string[]) => void) => {
+    const keys = Array.from(memorySessionMap.keys());
+    cb?.(keys);
+    return Promise.resolve(keys);
+  }) as any,
+  setAccessLevel: (() => Promise.resolve()) as any,
+  onChanged: {
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    hasListener: () => false,
+    hasListeners: () => false,
+    addRules: () => undefined,
+    getRules: () => undefined,
+    removeRules: () => undefined,
+  } as any,
+};
 
 export function getSessionStorage(): chrome.storage.StorageArea | null {
-  if (typeof chrome !== 'undefined' && chrome.storage) {
-    return chrome.storage.session || chrome.storage.local || null;
+  if (typeof chrome !== 'undefined' && chrome.storage?.session) {
+    return chrome.storage.session;
   }
-  return null;
+  return memorySessionFallback;
 }
 
 export async function getTabState(tabId: number): Promise<TabSessionState | null> {

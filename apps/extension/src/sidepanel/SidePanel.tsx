@@ -502,12 +502,35 @@ export const SidePanel: React.FC = () => {
       setLoginPassword('');
       showToast(`Signed in as ${newUser.email}`);
 
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.set({
-          accessToken: payload.accessToken,
-          refreshToken: payload.refreshToken,
-          userId: newUser.id,
-          userEmail: newUser.email,
+      if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+          };
+          const maybePromise = (chrome.storage.local.set as any)(
+            {
+              accessToken: payload.accessToken,
+              refreshToken: payload.refreshToken,
+              userId: newUser.id,
+              userEmail: newUser.email,
+            },
+            done,
+          );
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(done, done);
+          } else if ((chrome.storage.local.set as (...args: unknown[]) => unknown).length < 2) {
+            done();
+          }
+        });
+      }
+
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        await new Promise<void>((resolve) => {
+          chrome.runtime.sendMessage({ type: 'CLEAR_AUTOFILL_CACHE' }, () => resolve());
         });
       }
 

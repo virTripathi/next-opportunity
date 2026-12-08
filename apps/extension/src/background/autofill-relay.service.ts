@@ -23,6 +23,38 @@ import {
   type TabAutofillState,
 } from './tab-state.store';
 
+const TRUSTED_ATS_HOST_REGEX =
+  /(myworkdayjobs\.com|greenhouse\.io|bamboohr\.com|zohorecruit\.(com|in|eu|com\.au|jp|cn)|careers-page\.com|jobs\.lever\.co|jobs\.ashbyhq\.com|\.icims\.com|smartrecruiters\.com|oraclecloud\.com|\.taleo\.net|successfactors\.(com|eu))$/i;
+
+function resolveOriginSafe(rawUrl?: string): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.origin && parsed.origin !== 'null' ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function isTrustedFrameForPiiDispatch(
+  frameId: number,
+  frameOrigin: string | undefined,
+  topOrigin: string | null,
+  gate: JobFormGateResult,
+): boolean {
+  if (frameId === 0) return true;
+  const resolvedFrameOrigin = resolveOriginSafe(frameOrigin);
+  if (!resolvedFrameOrigin) return false;
+  if (topOrigin && resolvedFrameOrigin === topOrigin) return true;
+  if (gate.atsPlatform !== 'generic') return true;
+  try {
+    const hostname = new URL(resolvedFrameOrigin).hostname.toLowerCase();
+    return TRUSTED_ATS_HOST_REGEX.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function clearCachedAutofillBundle(): void {
   const session = getSessionStorage();
   session?.remove(['autofill_profile_bundle']);
@@ -98,7 +130,10 @@ export async function handleScanTabAutofill(
   const gateChecks = await Promise.all(
     frameIds.map(async (frameId) => ({
       frameId,
-      outcome: await sendMessageToFrameWithOutcome<{ gate: JobFormGateResult }>(tabId, frameId, {
+      outcome: await sendMessageToFrameWithOutcome<{
+        gate: JobFormGateResult;
+        frameOrigin?: string;
+      }>(tabId, frameId, {
         type: 'SCAN_APPLICATION_FORM',
         frameId,
         bundle: null,
@@ -108,7 +143,12 @@ export async function handleScanTabAutofill(
     })),
   );
 
-  const positiveGates = gateChecks.filter((g) => g.outcome.data?.gate?.isJobApplicationForm);
+  const topOrigin = resolveOriginSafe(activeTabUrl || existing?.url);
+  const positiveGates = gateChecks.filter((g) => {
+    const gate = g.outcome.data?.gate;
+    if (!gate?.isJobApplicationForm) return false;
+    return isTrustedFrameForPiiDispatch(g.frameId, g.outcome.data?.frameOrigin, topOrigin, gate);
+  });
   const authGate =
     gateChecks.find((g) => g.outcome.data?.gate?.isAuthWall)?.outcome.data?.gate ?? null;
 

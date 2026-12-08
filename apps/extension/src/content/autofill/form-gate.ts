@@ -12,7 +12,12 @@ export interface FormGateOptions {
 }
 
 const ATS_PATTERNS: Array<{ platform: AtsPlatformId; urlRegex: RegExp; domSelector?: string }> = [
-  { platform: 'workday', urlRegex: /myworkdayjobs\.com/i, domSelector: '[data-automation-id]' },
+  {
+    platform: 'workday',
+    urlRegex: /myworkdayjobs\.com/i,
+    domSelector:
+      '[data-automation-id="workdayApplicationFrame"], [data-automation-id="applyManually"], [data-automation-id="jobPostingHeader"], [data-automation-id="signInForm"], [data-automation-id^="legalNameSection"], [data-automation-id="addressSection"]',
+  },
   {
     platform: 'greenhouse',
     urlRegex: /(boards|job-boards)\.greenhouse\.io|[?&]gh_jid=/i,

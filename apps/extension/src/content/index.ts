@@ -58,10 +58,13 @@ function dispatchFormSubmitCapture(formEl?: HTMLFormElement | null): void {
   );
 }
 
-function computeJobSignature(result: ReturnType<typeof detectJobPage>): string {
+export function computeJobSignature(result: ReturnType<typeof detectJobPage>): string {
   if (!result.isJobPage || !result.job) return 'NOT_JOB';
   const j = result.job;
-  return `${j.sourceJobId || ''}|${j.canonicalUrl}|${j.title}|${j.company}`;
+  const desc = (j.description || '').trim();
+  const descHead = desc.slice(0, 80);
+  const descTail = desc.length > 80 ? desc.slice(-40) : '';
+  return `${j.sourceJobId || ''}|${j.canonicalUrl}|${j.applyUrl || ''}|${j.title}|${j.company}|${desc.length}:${descHead}:${descTail}`;
 }
 
 function computeProfileSignature(result: ReturnType<typeof detectProfilePage>): string {
@@ -117,15 +120,18 @@ export function notifyJobIfChanged(): void {
       }
     }
 
-    const profileResult = detectProfilePage(document, currentUrl);
-    const newProfileSig = computeProfileSignature(profileResult);
-    if (newProfileSig !== lastProfileSig) {
-      lastProfileSig = newProfileSig;
-      chrome.runtime.sendMessage({
-        type: 'PROFILE_PAGE_UPDATED',
-        data: profileResult,
-        url: currentUrl,
-      });
+    // Top-frame profile detection
+    if (window === window.top) {
+      const profileResult = detectProfilePage(document, currentUrl);
+      const newProfileSig = computeProfileSignature(profileResult);
+      if (newProfileSig !== lastProfileSig) {
+        lastProfileSig = newProfileSig;
+        chrome.runtime.sendMessage({
+          type: 'PROFILE_PAGE_UPDATED',
+          data: profileResult,
+          url: currentUrl,
+        });
+      }
     }
   } catch {
     // Avoid unhandled errors in content script
@@ -190,7 +196,13 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
             manualOverride: Boolean(message.manualOverride),
           },
         );
-        sendResponse({ success: true, data: output });
+        sendResponse({
+          success: true,
+          data: {
+            ...output,
+            frameOrigin: window.location.origin,
+          },
+        });
       } catch (err: any) {
         sendResponse({
           success: false,

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { detectJobPage } from './detector';
+import { computeJobSignature } from './index';
 
 describe('detectJobPage & Extractors', () => {
   it('correctly detects and extracts job data from LinkedIn SDUI search split-view', () => {
@@ -338,5 +339,38 @@ describe('detectJobPage & Extractors', () => {
 
     expect(result.isJobPage).toBe(false);
     expect(result.job).toBeNull();
+  });
+
+  it('changes computeJobSignature when lazy SPA description hydrates after initial title render', () => {
+    const initialSig = computeJobSignature({
+      isJobPage: true,
+      confidence: 90,
+      reasons: [],
+      job: {
+        sourceJobId: '4480341137',
+        canonicalUrl: 'https://www.linkedin.com/jobs/view/4480341137/',
+        title: 'Staff Engineer',
+        company: 'Acme',
+        description: '',
+        confidence: 90,
+        extractor: 'adapter',
+      },
+    });
+    const hydratedSig = computeJobSignature({
+      isJobPage: true,
+      confidence: 90,
+      reasons: [],
+      job: {
+        sourceJobId: '4480341137',
+        canonicalUrl: 'https://www.linkedin.com/jobs/view/4480341137/',
+        title: 'Staff Engineer',
+        company: 'Acme',
+        description: 'Build reliable distributed PostgreSQL and TypeScript services.',
+        confidence: 90,
+        extractor: 'adapter',
+      },
+    });
+
+    expect(initialSig).not.toBe(hydratedSig);
   });
 });
