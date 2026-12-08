@@ -1,17 +1,16 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Reflector } from '@nestjs/core';
 import { CsrfOriginGuard } from './csrf-origin.guard';
 
 describe('CsrfOriginGuard', () => {
   let guard: CsrfOriginGuard;
   let config: { get: jest.Mock };
-  let reflector: { getAllAndOverride: jest.Mock };
 
   const makeCtx = (opts: {
     method?: string;
     headers?: Record<string, string>;
     cookies?: Record<string, string>;
+    jwtBearerAuthenticated?: boolean;
   }) =>
     ({
       getHandler: () => ({}),
@@ -21,6 +20,7 @@ describe('CsrfOriginGuard', () => {
           method: opts.method ?? 'POST',
           headers: opts.headers ?? {},
           cookies: opts.cookies ?? {},
+          _jwtBearerAuthenticated: opts.jwtBearerAuthenticated ?? false,
         }),
       }),
     }) as unknown as ExecutionContext;
@@ -30,17 +30,14 @@ describe('CsrfOriginGuard', () => {
       get: jest.fn((key: string) => {
         if (key === 'FRONTEND_URL') return 'https://app.example.com';
         if (key === 'CORS_ORIGINS') return ['https://admin.example.com'];
+        if (key === 'SWITCH_API_KEY') return 'valid-switch-secret-key-32-chars!!';
         return undefined;
       }),
     };
-    reflector = { getAllAndOverride: jest.fn().mockReturnValue(false) };
-    guard = new CsrfOriginGuard(
-      config as unknown as ConfigService<any, true>,
-      reflector as unknown as Reflector,
-    );
+    guard = new CsrfOriginGuard(config as unknown as ConfigService<any, true>);
   });
 
-  it('allows safe methods and explicit Authorization Bearer requests', () => {
+  it('allows safe methods and verified non-refresh-cookie Bearer or valid x-switch-key requests', () => {
     expect(
       guard.canActivate(
         makeCtx({
@@ -55,11 +52,59 @@ describe('CsrfOriginGuard', () => {
       guard.canActivate(
         makeCtx({
           method: 'POST',
-          headers: { authorization: 'Bearer jwt', origin: 'https://evil.com' },
+          headers: { authorization: 'Bearer valid-jwt', origin: 'https://evil.com' },
+          cookies: { access_token: 'cookie' },
+          jwtBearerAuthenticated: true,
+        }),
+      ),
+    ).toBe(true);
+
+    expect(
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: {
+            'x-switch-key': 'valid-switch-secret-key-32-chars!!',
+            origin: 'https://evil.com',
+          },
           cookies: { access_token: 'cookie' },
         }),
       ),
     ).toBe(true);
+  });
+
+  it('blocks unverified Authorization headers, bogus x-switch-key, and refresh_token cookie requests from untrusted origins', () => {
+    expect(() =>
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { authorization: 'Bearer garbage', origin: 'https://evil.com' },
+          cookies: { refresh_token: 'rt-cookie' },
+          jwtBearerAuthenticated: false,
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(() =>
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { 'x-switch-key': 'bogus-key', origin: 'https://evil.com' },
+          cookies: { access_token: 'at-cookie' },
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(() =>
+      guard.canActivate(
+        makeCtx({
+          method: 'POST',
+          headers: { authorization: 'Bearer valid-jwt', origin: 'https://evil.com' },
+          cookies: { refresh_token: 'rt-cookie' },
+          jwtBearerAuthenticated: true,
+        }),
+      ),
+    ).toThrow(ForbiddenException);
   });
 
   it('blocks cross-site cookie-authenticated POST without allowed Origin', () => {

@@ -238,6 +238,69 @@ describe('OutreachService', () => {
     );
   });
 
+  it('does not write DB records or invoke LLM when resolveProfile runs with persist=false (GET /outreach/resolve)', async () => {
+    mockPrisma.outreachTarget.findFirst.mockResolvedValue({
+      id: 'target-ro-1',
+      userId: 'user-1',
+      platform: 'linkedin',
+      profileUrl: 'https://www.linkedin.com/in/manish-sharma',
+      externalHandle: 'manish-sharma',
+      fullName: 'Manish Sharma',
+      normalizedName: 'manish sharma',
+      headline: 'Senior Engineer',
+      company: 'Stripe',
+      jobApplicationId: 'app-1',
+      campaignId: 'camp-1',
+      persona: 'engineer',
+      status: 'CONNECT_SENT',
+      connectionDegree: '1st',
+      matchConfidence: 'exact',
+      connectNoteDraft: 'Hi Manish',
+      xOutreachDraft: null,
+      referralDraft: null,
+      connectSentAt: new Date(),
+      connectedAt: null,
+      referralSentAt: null,
+      repliedAt: null,
+      lastActionAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      jobApplication: {
+        id: 'app-1',
+        appliedAt: new Date(),
+        job: {
+          id: 'job-1',
+          company: 'Stripe',
+          title: 'Backend Engineer',
+          canonicalUrl: 'https://stripe.com/jobs/99',
+          sourceJobId: 'REQ-99',
+        },
+        outreachCampaign: null,
+      },
+    });
+    mockPrisma.jobApplication.findMany.mockResolvedValue([]);
+
+    const generateSpy = jest.spyOn(draftGenerator, 'generateReferralDraft');
+
+    const res = await service.resolveProfile(
+      'user-1',
+      {
+        profileUrl: 'https://www.linkedin.com/in/manish-sharma/',
+        platform: 'linkedin',
+        connectionDegree: '1st',
+        hasMessageButton: true,
+        hasConnectButton: false,
+      },
+      { persist: false },
+    );
+
+    expect(res.autoPromotedFromFirstDegree).toBe(false);
+    expect(res.savedAsConnection).toBe(false);
+    expect(mockPrisma.networkConnection.upsert).not.toHaveBeenCalled();
+    expect(mockPrisma.outreachTarget.update).not.toHaveBeenCalled();
+    expect(generateSpy).not.toHaveBeenCalled();
+  });
+
   it('attaches matching knownConnections to morning campaigns in getQueue()', async () => {
     mockPrisma.gmailSyncState.findUnique.mockResolvedValue(null);
     mockPrisma.outreachTarget.findMany.mockResolvedValue([]);

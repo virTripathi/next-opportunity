@@ -16,6 +16,7 @@ import { RequireResourceOwnership } from '../auth/decorators/auth.decorators';
 import {
   BindOutreachTargetDto,
   BindOutreachTargetSchema,
+  ResolveProfileDto,
   ResolveProfileQuerySchema,
   UpdateOutreachTargetDto,
   UpdateOutreachTargetSchema,
@@ -44,12 +45,25 @@ export class OutreachController {
 
   @Get('resolve')
   @ApiOperation({
-    summary: 'Resolve LinkedIn/X profile context against active applications and outreach targets',
+    summary:
+      'Read-only lookup of LinkedIn/X profile context against active applications and outreach targets',
   })
   @ApiQuery({ name: 'profileUrl', required: true, type: String })
   async resolveProfile(@CurrentUser('id') userId: string, @Query() query: Record<string, unknown>) {
     const validated = ResolveProfileQuerySchema.parse(query);
-    return this.outreachService.resolveProfile(userId, validated);
+    return this.outreachService.resolveProfile(userId, validated, { persist: false });
+  }
+
+  @Post('resolve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Resolve LinkedIn/X profile context, sync 1st-degree connections/promotions, and generate referral drafts',
+  })
+  @ApiBody({ type: ResolveProfileDto })
+  async resolveAndSyncProfile(@CurrentUser('id') userId: string, @Body() body: ResolveProfileDto) {
+    const validated = ResolveProfileQuerySchema.parse(body);
+    return this.outreachService.resolveProfile(userId, validated, { persist: true });
   }
 
   @Post('targets/bind')

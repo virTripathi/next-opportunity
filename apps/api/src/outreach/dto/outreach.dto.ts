@@ -53,6 +53,32 @@ export const UpdateOutreachTargetSchema = z.object({
   matchConfidence: OutreachMatchConfidenceSchema.optional(),
 });
 
+export class ResolveProfileDto {
+  @ApiProperty({ example: 'https://www.linkedin.com/in/jane-doe' })
+  profileUrl!: string;
+
+  @ApiPropertyOptional({ enum: ['linkedin', 'x'] })
+  platform?: 'linkedin' | 'x';
+
+  @ApiPropertyOptional({ example: 'Jane Doe' })
+  fullName?: string;
+
+  @ApiPropertyOptional({ example: 'Staff Software Engineer at Acme' })
+  headline?: string;
+
+  @ApiPropertyOptional({ example: 'Acme' })
+  company?: string;
+
+  @ApiPropertyOptional({ enum: ['1st', '2nd', '3rd', 'pending', 'unknown'] })
+  connectionDegree?: '1st' | '2nd' | '3rd' | 'pending' | 'unknown';
+
+  @ApiPropertyOptional()
+  hasConnectButton?: boolean;
+
+  @ApiPropertyOptional()
+  hasMessageButton?: boolean;
+}
+
 export class BindOutreachTargetDto {
   @ApiProperty({ example: 'https://www.linkedin.com/in/jane-doe' })
   profileUrl!: string;

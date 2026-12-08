@@ -21,24 +21,25 @@ export async function handleResolveProfile(
   }
 
   try {
-    const params = new URLSearchParams({
-      profileUrl: profile.profileUrl,
-      platform: profile.platform,
-    });
-    if (profile.fullName) params.set('fullName', profile.fullName);
-    if (profile.headline) params.set('headline', profile.headline);
-    if (profile.company) params.set('company', profile.company);
-    if (profile.connectionDegree) params.set('connectionDegree', profile.connectionDegree);
-    if (profile.hasConnectButton !== undefined) {
-      params.set('hasConnectButton', String(profile.hasConnectButton));
-    }
-    if (profile.hasMessageButton !== undefined) {
-      params.set('hasMessageButton', String(profile.hasMessageButton));
-    }
-
     const resolved = await authorizedExtensionFetch<ResolveProfileResponse>(
-      `/outreach/resolve?${params.toString()}`,
-      {},
+      '/outreach/resolve',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          profileUrl: profile.profileUrl,
+          platform: profile.platform,
+          ...(profile.fullName ? { fullName: profile.fullName } : {}),
+          ...(profile.headline ? { headline: profile.headline } : {}),
+          ...(profile.company ? { company: profile.company } : {}),
+          ...(profile.connectionDegree ? { connectionDegree: profile.connectionDegree } : {}),
+          ...(profile.hasConnectButton !== undefined
+            ? { hasConnectButton: profile.hasConnectButton }
+            : {}),
+          ...(profile.hasMessageButton !== undefined
+            ? { hasMessageButton: profile.hasMessageButton }
+            : {}),
+        }),
+      },
       { requireAuth: true },
     );
     await setTabState(tabId, {

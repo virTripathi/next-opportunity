@@ -156,7 +156,9 @@ export class OutreachService {
       hasConnectButton?: boolean;
       hasMessageButton?: boolean;
     },
+    options: { persist?: boolean } = {},
   ): Promise<ResolveProfileResponse> {
+    const persist = options.persist !== false;
     const canonicalUrl = normalizeProfileUrl(input.profileUrl);
     const handle = extractExternalHandle(canonicalUrl);
     const platform: 'linkedin' | 'x' =
@@ -179,7 +181,7 @@ export class OutreachService {
 
     let savedAsConnection = false;
     const resolvedFullName = (input.fullName || existing?.fullName || '').trim();
-    if (isFirstDegree && resolvedFullName) {
+    if (persist && isFirstDegree && resolvedFullName) {
       await this.networkConnections.upsertFromProfile(userId, {
         platform,
         profileUrl: canonicalUrl,
@@ -195,7 +197,7 @@ export class OutreachService {
     let autoPromotedFromFirstDegree = false;
 
     // Auto-promote CONNECT_SENT -> CONNECTED when user visits a 1st-degree LinkedIn profile
-    if (existing && isFirstDegree && existing.status === 'CONNECT_SENT') {
+    if (persist && existing && isFirstDegree && existing.status === 'CONNECT_SENT') {
       const referralDraft =
         existing.referralDraft ||
         (existing.jobApplication
@@ -247,7 +249,7 @@ export class OutreachService {
         isFirstDegree
       ) {
         suggestedAction = 'referral_message';
-        if (!target.referralDraft && existing.jobApplication) {
+        if (persist && !target.referralDraft && existing.jobApplication) {
           suggestedDraft = await this.draftGenerator.generateReferralDraft(userId, {
             recipientName: target.fullName,
             recipientHeadline: target.headline,
@@ -287,16 +289,18 @@ export class OutreachService {
       if (platform === 'x') {
         const draft = match.genericXDraft
           ? this.personalizeGreeting(match.genericXDraft, input.fullName)
-          : (
-              await this.draftGenerator.generateConnectAndXDrafts(userId, {
-                recipientName: input.fullName,
-                recipientHeadline: input.headline,
-                company: match.company,
-                roleTitle: match.title,
-                externalJobId: match.externalJobId,
-                jobUrl: match.canonicalUrl,
-              })
-            ).xMessage;
+          : persist
+            ? (
+                await this.draftGenerator.generateConnectAndXDrafts(userId, {
+                  recipientName: input.fullName,
+                  recipientHeadline: input.headline,
+                  company: match.company,
+                  roleTitle: match.title,
+                  externalJobId: match.externalJobId,
+                  jobUrl: match.canonicalUrl,
+                })
+              ).xMessage
+            : null;
 
         return {
           target: null,
@@ -311,14 +315,16 @@ export class OutreachService {
       }
 
       if (isFirstDegree) {
-        const referralDraft = await this.draftGenerator.generateReferralDraft(userId, {
-          recipientName: input.fullName,
-          recipientHeadline: input.headline,
-          company: match.company,
-          roleTitle: match.title,
-          externalJobId: match.externalJobId,
-          jobUrl: match.canonicalUrl,
-        });
+        const referralDraft = persist
+          ? await this.draftGenerator.generateReferralDraft(userId, {
+              recipientName: input.fullName,
+              recipientHeadline: input.headline,
+              company: match.company,
+              roleTitle: match.title,
+              externalJobId: match.externalJobId,
+              jobUrl: match.canonicalUrl,
+            })
+          : null;
         return {
           target: null,
           autoPromotedFromFirstDegree: false,
@@ -336,16 +342,18 @@ export class OutreachService {
             this.personalizeGreeting(match.genericConnectDraft, input.fullName),
             LINKEDIN_CONNECT_NOTE_MAX_CHARS,
           )
-        : (
-            await this.draftGenerator.generateConnectAndXDrafts(userId, {
-              recipientName: input.fullName,
-              recipientHeadline: input.headline,
-              company: match.company,
-              roleTitle: match.title,
-              externalJobId: match.externalJobId,
-              jobUrl: match.canonicalUrl,
-            })
-          ).connectNote;
+        : persist
+          ? (
+              await this.draftGenerator.generateConnectAndXDrafts(userId, {
+                recipientName: input.fullName,
+                recipientHeadline: input.headline,
+                company: match.company,
+                roleTitle: match.title,
+                externalJobId: match.externalJobId,
+                jobUrl: match.canonicalUrl,
+              })
+            ).connectNote
+          : null;
 
       return {
         target: null,

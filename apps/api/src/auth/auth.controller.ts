@@ -31,7 +31,7 @@ import {
 } from './dto/auth.dto';
 import { Public, RequireStrictJwt } from './decorators/auth.decorators';
 import { CurrentUser } from './decorators/current-user.decorator';
-import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { RegistrationGuard } from './guards/registration.guard';
 import {
   ApiStandardErrorResponse,
@@ -75,7 +75,7 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(ThrottlerGuard, RegistrationGuard)
+  @UseGuards(RegistrationGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // OWASP A07: 5 attempts per min
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
@@ -127,7 +127,6 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // OWASP A07: Brute-force protection
   @Post('login')
   @HttpCode(HttpStatus.OK)
@@ -178,7 +177,6 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
@@ -254,7 +252,6 @@ export class AuthController {
   }
 
   @RequireStrictJwt()
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('extension-handoff')
   @HttpCode(HttpStatus.OK)
@@ -281,7 +278,6 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('extension-exchange')
   @HttpCode(HttpStatus.OK)

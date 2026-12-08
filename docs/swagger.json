@@ -4734,7 +4734,35 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Resolve LinkedIn/X profile context against active applications and outreach targets",
+        "summary": "Read-only lookup of LinkedIn/X profile context against active applications and outreach targets",
+        "tags": [
+          "Outreach"
+        ]
+      },
+      "post": {
+        "operationId": "OutreachController_resolveAndSyncProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resolve LinkedIn/X profile context, sync 1st-degree connections/promotions, and generate referral drafts",
         "tags": [
           "Outreach"
         ]
@@ -8296,6 +8324,53 @@
             "description": "Display ordering priority"
           }
         }
+      },
+      "ResolveProfileDto": {
+        "type": "object",
+        "properties": {
+          "profileUrl": {
+            "type": "string",
+            "example": "https://www.linkedin.com/in/jane-doe"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "linkedin",
+              "x"
+            ]
+          },
+          "fullName": {
+            "type": "string",
+            "example": "Jane Doe"
+          },
+          "headline": {
+            "type": "string",
+            "example": "Staff Software Engineer at Acme"
+          },
+          "company": {
+            "type": "string",
+            "example": "Acme"
+          },
+          "connectionDegree": {
+            "type": "string",
+            "enum": [
+              "1st",
+              "2nd",
+              "3rd",
+              "pending",
+              "unknown"
+            ]
+          },
+          "hasConnectButton": {
+            "type": "boolean"
+          },
+          "hasMessageButton": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profileUrl"
+        ]
       },
       "BindOutreachTargetDto": {
         "type": "object",

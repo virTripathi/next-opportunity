@@ -50,17 +50,25 @@ describe('JwtAuthGuard', () => {
     jest.restoreAllMocks();
   });
 
-  it('prefers Authorization Bearer over mismatched x-extension-key', async () => {
+  it('prefers Authorization Bearer over mismatched x-extension-key and flags _jwtBearerAuthenticated only on protected Bearer auth', async () => {
     const parentSpy = jest.spyOn(AuthGuard('jwt').prototype, 'canActivate').mockResolvedValue(true);
-    const { context } = makeContext({
+    const { context, req } = makeContext({
       authorization: 'Bearer valid-jwt-token',
       'x-extension-key': 'dev-extension-key-32chars-min-security!',
     });
 
     const result = await guard.canActivate(context);
     expect(result).toBe(true);
+    expect(req._jwtBearerAuthenticated).toBe(true);
     expect(parentSpy).toHaveBeenCalledTimes(1);
     expect(prismaMock.user.findFirst).not.toHaveBeenCalled();
+
+    // Public route with malformed Bearer must NOT flag _jwtBearerAuthenticated
+    reflectorMock.getAllAndOverride.mockImplementation((key: string) => key === 'isPublic');
+    parentSpy.mockRejectedValueOnce(new UnauthorizedException('bad jwt'));
+    const pub = makeContext({ authorization: 'Bearer garbage' });
+    expect(await guard.canActivate(pub.context)).toBe(true);
+    expect(pub.req._jwtBearerAuthenticated).toBeUndefined();
   });
 
   it('blocks keyless x-extension-key impersonation in pro edition', async () => {

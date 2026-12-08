@@ -205,6 +205,60 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       .set('Origin', 'https://attacker.example.com')
       .send({ name: 'Hijacked' })
       .expect(403);
+
+    await request(app.getHttpServer())
+      .put('/profile')
+      .set('Cookie', [`access_token=${tokenA}`])
+      .set('x-switch-key', 'untrusted-spoofed-switch-key')
+      .set('Origin', 'https://attacker.example.com')
+      .send({ name: 'Hijacked' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/auth/refresh')
+      .set('Cookie', ['refresh_token=fake-cookie-token'])
+      .set('Authorization', 'Bearer invalid-spoof-token')
+      .set('Origin', 'https://attacker.example.com')
+      .send({})
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/auth/logout')
+      .set('Cookie', ['refresh_token=fake-cookie-token'])
+      .set('Authorization', 'Bearer invalid-spoof-token')
+      .set('Origin', 'https://attacker.example.com')
+      .send({})
+      .expect(403);
+  });
+
+  it('keeps GET /outreach/resolve read-only and performs mutations on POST /outreach/resolve', async () => {
+    await request(app.getHttpServer())
+      .get('/outreach/resolve')
+      .query({
+        profileUrl: 'https://www.linkedin.com/in/e2e-readonly-check',
+        platform: 'linkedin',
+        fullName: 'Read Only Person',
+        connectionDegree: '1st',
+      })
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+
+    const afterGetCount = await prisma.networkConnection.count({ where: { userId: userA.id } });
+    expect(afterGetCount).toBe(0);
+
+    await request(app.getHttpServer())
+      .post('/outreach/resolve')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        profileUrl: 'https://www.linkedin.com/in/e2e-readonly-check',
+        platform: 'linkedin',
+        fullName: 'Read Only Person',
+        connectionDegree: '1st',
+      })
+      .expect(200);
+
+    const afterPostCount = await prisma.networkConnection.count({ where: { userId: userA.id } });
+    expect(afterPostCount).toBe(1);
   });
 
   it('isolates multi-user search scoring and RankingWorkerService tasks across tenants', async () => {

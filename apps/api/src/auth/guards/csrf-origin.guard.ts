@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Reflector } from '@nestjs/core';
+import { EncryptionUtil } from '../../common/crypto/encryption';
 import { AppConfig } from '../../config/configuration';
 import {
   isLoopbackHttpOrigin,
@@ -12,14 +12,11 @@ const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
  * Enforces CSRF Origin / Sec-Fetch-Site validation on state-changing HTTP requests
- * that authenticate via browser cookies instead of an explicit Authorization Bearer header.
+ * that carry browser auth cookies instead of verified Bearer / Switch API key credentials.
  */
 @Injectable()
 export class CsrfOriginGuard implements CanActivate {
-  constructor(
-    private readonly configService: ConfigService<AppConfig, true>,
-    private readonly reflector: Reflector,
-  ) {}
+  constructor(private readonly configService: ConfigService<AppConfig, true>) {}
 
   canActivate(context: ExecutionContext): boolean {
     if (typeof context.getType === 'function' && context.getType() !== 'http') {
@@ -30,6 +27,7 @@ export class CsrfOriginGuard implements CanActivate {
       method?: string;
       headers?: Record<string, string | string[] | undefined>;
       cookies?: Record<string, string | undefined>;
+      _jwtBearerAuthenticated?: boolean;
     }>();
 
     const method = (req.method || 'GET').toUpperCase();
@@ -37,15 +35,20 @@ export class CsrfOriginGuard implements CanActivate {
       return true;
     }
 
-    const headers = req.headers ?? {};
-    // Explicit Bearer / Switch API key calls are immune to ambient cookie CSRF
-    if (headers['authorization'] || headers['x-switch-key']) {
+    const cookies = req.cookies ?? {};
+    const hasRefreshCookie = Boolean(cookies['refresh_token']);
+    const hasAuthCookies = Boolean(cookies['access_token'] || hasRefreshCookie);
+    if (!hasAuthCookies) {
       return true;
     }
 
-    const cookies = req.cookies ?? {};
-    const hasAuthCookies = Boolean(cookies['access_token'] || cookies['refresh_token']);
-    if (!hasAuthCookies) {
+    const headers = req.headers ?? {};
+    // Only skip CSRF check when JwtAuthGuard verified an explicit Bearer token and no refresh cookie is present
+    if (req._jwtBearerAuthenticated === true && !hasRefreshCookie) {
+      return true;
+    }
+
+    if (this.hasValidSwitchKey(headers['x-switch-key'])) {
       return true;
     }
 
@@ -64,6 +67,19 @@ export class CsrfOriginGuard implements CanActivate {
     }
 
     return true;
+  }
+
+  private hasValidSwitchKey(rawHeader: string | string[] | undefined): boolean {
+    const provided = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+    if (!provided || typeof provided !== 'string') {
+      return false;
+    }
+    const configuredKey =
+      this.configService.get('SWITCH_API_KEY', { infer: true }) || process.env.SWITCH_API_KEY;
+    if (!configuredKey) {
+      return false;
+    }
+    return EncryptionUtil.timingSafeEqual(provided, configuredKey);
   }
 
   private isTrustedOrigin(origin: string): boolean {

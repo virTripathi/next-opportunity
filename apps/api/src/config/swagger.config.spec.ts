@@ -1,4 +1,7 @@
-import { createSwaggerAccessMiddleware } from './swagger.config';
+import { Controller, Get } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { createSwaggerAccessMiddleware, setupSwagger } from './swagger.config';
 
 describe('createSwaggerAccessMiddleware', () => {
   const createRes = () => {
@@ -71,5 +74,46 @@ describe('createSwaggerAccessMiddleware', () => {
     const encoded = Buffer.from('docs:super-secret-docs-key-16').toString('base64');
     mw({ headers: { authorization: `Basic ${encoded}` } } as any, createRes(), nextBasic);
     expect(nextBasic).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards /docs, /api/docs, /docs-json, /api/docs-json, /docs-yaml, and /api/docs-yaml in setupSwagger', async () => {
+    @Controller('ping')
+    class PingController {
+      @Get()
+      ping() {
+        return { ok: true };
+      }
+    }
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [PingController],
+    }).compile();
+
+    const app = moduleRef.createNestApplication();
+    setupSwagger(app, {
+      nodeEnv: 'production',
+      accessKey: 'super-secret-docs-key-16',
+    });
+    await app.init();
+
+    try {
+      for (const route of [
+        '/docs',
+        '/api/docs',
+        '/docs-json',
+        '/api/docs-json',
+        '/docs-yaml',
+        '/api/docs-yaml',
+        '/swagger.json',
+      ]) {
+        await request(app.getHttpServer()).get(route).expect(401);
+        await request(app.getHttpServer())
+          .get(route)
+          .set('x-docs-key', 'super-secret-docs-key-16')
+          .expect(200);
+      }
+    } finally {
+      await app.close();
+    }
   });
 });

@@ -146,7 +146,15 @@ export function setupSwagger(
 
   if (typeof expressApp?.use === 'function') {
     expressApp.use(
-      ['/docs', '/api/docs', '/docs-json', '/api/docs-json', '/swagger.json'],
+      [
+        '/docs',
+        '/api/docs',
+        '/docs-json',
+        '/api/docs-json',
+        '/docs-yaml',
+        '/api/docs-yaml',
+        '/swagger.json',
+      ],
       accessGuard,
     );
   }

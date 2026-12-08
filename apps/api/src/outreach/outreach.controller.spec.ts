@@ -33,13 +33,28 @@ describe('OutreachController', () => {
     await controller.resolveProfile('user-1', {
       profileUrl: 'https://www.linkedin.com/in/jane-doe',
     });
-    expect(mockOutreachService.resolveProfile).toHaveBeenCalledWith('user-1', {
-      profileUrl: 'https://www.linkedin.com/in/jane-doe',
-    });
+    expect(mockOutreachService.resolveProfile).toHaveBeenCalledWith(
+      'user-1',
+      {
+        profileUrl: 'https://www.linkedin.com/in/jane-doe',
+      },
+      { persist: false },
+    );
 
     await expect(
       controller.resolveProfile('user-1', { profileUrl: 'javascript:alert(1)' }),
     ).rejects.toThrow();
+
+    await controller.resolveAndSyncProfile('user-1', {
+      profileUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+    expect(mockOutreachService.resolveProfile).toHaveBeenCalledWith(
+      'user-1',
+      {
+        profileUrl: 'https://www.linkedin.com/in/jane-doe',
+      },
+      { persist: true },
+    );
 
     await controller.bindTarget('user-1', {
       profileUrl: 'https://www.linkedin.com/in/jane-doe',

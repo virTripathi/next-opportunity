@@ -1,8 +1,9 @@
-import * as crypto from 'node:crypto';
 import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
+import { ExtractJwt } from 'passport-jwt';
+import { EncryptionUtil } from '../../common/crypto/encryption';
 import { IS_PUBLIC_KEY, REQUIRE_STRICT_JWT_KEY } from '../decorators/auth.decorators';
 import { AppConfig } from '../../config/configuration';
 import { PrismaService } from '../../storage/prisma.service';
@@ -49,7 +50,12 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
     // Prefer Bearer JWT / cookie auth whenever Authorization header is present
     if (request.headers['authorization']) {
-      return super.canActivate(context) as Promise<boolean>;
+      const hasBearer = Boolean(ExtractJwt.fromAuthHeaderAsBearerToken()(request));
+      const activated = await (super.canActivate(context) as Promise<boolean>);
+      if (activated && hasBearer) {
+        request._jwtBearerAuthenticated = true;
+      }
+      return activated;
     }
     const extensionKey = request.headers['x-extension-key'];
 
@@ -58,7 +64,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       if (
         !configuredKey ||
         typeof extensionKey !== 'string' ||
-        !this.safeEqual(extensionKey, configuredKey)
+        !EncryptionUtil.timingSafeEqual(extensionKey, configuredKey)
       ) {
         throw new UnauthorizedException('Invalid extension API key');
       }
@@ -85,12 +91,6 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     }
 
     return super.canActivate(context) as Promise<boolean>;
-  }
-
-  private safeEqual(a: string, b: string): boolean {
-    const hashA = crypto.createHash('sha256').update(a).digest();
-    const hashB = crypto.createHash('sha256').update(b).digest();
-    return crypto.timingSafeEqual(hashA, hashB);
   }
 
   handleRequest(err: any, user: any, _info: any) {

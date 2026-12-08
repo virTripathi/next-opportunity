@@ -80,6 +80,15 @@ export class EncryptionUtil {
   }
 
   /**
+   * Constant-time string comparison using fixed-length SHA-256 digests.
+   */
+  static timingSafeEqual(a: string, b: string): boolean {
+    const hashA = crypto.createHash('sha256').update(a).digest();
+    const hashB = crypto.createHash('sha256').update(b).digest();
+    return crypto.timingSafeEqual(hashA, hashB);
+  }
+
+  /**
    * Generates a cryptographically secure random token (e.g. for refresh tokens or OAuth state).
    */
   static generateSecureToken(bytes = 32): string {
