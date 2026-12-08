@@ -98,15 +98,6 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     const forUser = await this.findByUserId(userId);
     if (forUser) return forUser;
 
-    const defaultPrefs = await this.findDefault();
-    if (defaultPrefs && !defaultPrefs.userId) {
-      const updated = await this.prisma.searchPreferences.update({
-        where: { id: defaultPrefs.id },
-        data: { userId },
-      });
-      return this.toSearchPreferences(updated);
-    }
-
     return this.create(
       {
         name: 'default',

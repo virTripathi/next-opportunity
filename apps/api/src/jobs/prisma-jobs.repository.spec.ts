@@ -131,4 +131,51 @@ describe('PrismaJobRepository tenant isolation', () => {
     });
     expect(scored).toEqual(new Set(['job-2']));
   });
+
+  it('findRanked and findDetailById never fall back to shared userId: null scores when userId is specified', async () => {
+    prismaMock.jobScore.findMany.mockResolvedValueOnce([]);
+    await repo.findRanked({ userId: 'user-1', limit: 20, offset: 0 });
+
+    expect(prismaMock.jobScore.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'user-1',
+        }),
+      }),
+    );
+
+    prismaMock.job.findFirst.mockResolvedValueOnce({
+      id: 'job-shared',
+      sourceId: 'remotive',
+      sourceJobId: 'ext-shared',
+      ownerUserId: null,
+      deduplicationKey: 'k-shared',
+      canonicalUrl: 'https://acme.com/jobs/shared',
+      applyUrl: null,
+      rawSalary: null,
+      company: 'Acme',
+      title: 'Shared Role',
+      description: 'Desc',
+      location: 'Remote',
+      workMode: 'remote',
+      employmentType: 'full_time',
+      seniority: 'senior',
+      postedAt: null,
+      firstSeenAt: new Date(),
+      lastSeenAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    prismaMock.jobScore.findFirst.mockResolvedValueOnce(null);
+    prismaMock.jobApplication.findUnique.mockResolvedValueOnce(null);
+    prismaMock.userDocument.findMany.mockResolvedValueOnce([]);
+
+    const detail = await repo.findDetailById('job-shared', 'user-1');
+    expect(detail?.ranking).toBeNull();
+    expect(prismaMock.jobScore.findFirst).toHaveBeenCalledTimes(1);
+    expect(prismaMock.jobScore.findFirst).toHaveBeenCalledWith({
+      where: { jobId: 'job-shared', userId: 'user-1' },
+      orderBy: { scoredAt: 'desc' },
+    });
+  });
 });

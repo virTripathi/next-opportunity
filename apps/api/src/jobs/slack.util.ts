@@ -13,7 +13,13 @@ export function escapeSlackMrkdwn(text: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/`/g, "'");
+    .replace(/`/g, "'")
+    .replace(/\|/g, '│')
+    .replace(/\*/g, '∗')
+    .replace(/_/g, '\u200B_')
+    .replace(/~/g, '∼')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
 }
 
 function formatSlackLink(url: string, label: string): string {

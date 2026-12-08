@@ -42,11 +42,6 @@ export class ResourceOwnershipGuard implements CanActivate {
       throw new ForbiddenException('User context missing');
     }
 
-    // Admins bypass ownership checks
-    if (user.role === 'admin') {
-      return true;
-    }
-
     if (!resourceId) {
       return true;
     }

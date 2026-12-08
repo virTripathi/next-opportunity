@@ -200,11 +200,7 @@ export class PrismaJobRepository implements JobRepository {
 
     const rows = await this.prisma.jobScore.findMany({
       where: {
-        ...(userId
-          ? {
-              OR: [{ userId }, { userId: null }],
-            }
-          : {}),
+        ...(userId ? { userId } : {}),
         ...(minScore !== undefined ? { score: { gte: minScore } } : {}),
         job: {
           OR: [{ ownerUserId: null }, ...(userId ? [{ ownerUserId: userId }] : [])],
@@ -234,13 +230,9 @@ export class PrismaJobRepository implements JobRepository {
 
     const jobRecord = toJobRecord(jobRow);
 
-    const [userScoreRow, sharedScoreRow, appRow, dossierDocs] = await Promise.all([
+    const [scoreRow, appRow, dossierDocs] = await Promise.all([
       this.prisma.jobScore.findFirst({
         where: { jobId: id, userId },
-        orderBy: { scoredAt: 'desc' },
-      }),
-      this.prisma.jobScore.findFirst({
-        where: { jobId: id, userId: null },
         orderBy: { scoredAt: 'desc' },
       }),
       this.prisma.jobApplication.findUnique({
@@ -251,8 +243,6 @@ export class PrismaJobRepository implements JobRepository {
         orderBy: { updatedAt: 'desc' },
       }),
     ]);
-
-    const scoreRow = userScoreRow ?? sharedScoreRow;
 
     const matchedWorkspaceDoc = dossierDocs.find((doc) => {
       try {

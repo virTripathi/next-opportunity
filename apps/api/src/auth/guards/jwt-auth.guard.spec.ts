@@ -80,7 +80,7 @@ describe('JwtAuthGuard', () => {
     expect(prismaMock.user.findFirst).not.toHaveBeenCalled();
   });
 
-  it('allows valid x-extension-key fallback to primary user in community edition', async () => {
+  it('allows valid x-extension-key fallback only to active user in community edition', async () => {
     configMock.get.mockImplementation((key: string) => {
       if (key === 'EXTENSION_API_KEY') return 'prod-extension-key-32-chars-minimum!';
       if (key === 'APP_EDITION') return 'community';
@@ -92,6 +92,17 @@ describe('JwtAuthGuard', () => {
 
     const result = await guard.canActivate(context);
     expect(result).toBe(true);
+    expect(prismaMock.user.findFirst).toHaveBeenCalledWith({
+      where: { isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
     expect(req.user).toEqual({ id: 'user-1', email: 'admin@example.com', role: 'admin' });
+
+    prismaMock.user.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      guard.canActivate(
+        makeContext({ 'x-extension-key': 'prod-extension-key-32-chars-minimum!' }).context,
+      ),
+    ).rejects.toThrow(UnauthorizedException);
   });
 });

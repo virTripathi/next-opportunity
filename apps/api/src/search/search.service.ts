@@ -14,7 +14,7 @@ import {
   SourceRunStatus,
   SourceRunSummary,
 } from '@next-opportunity/shared-types';
-import { ConnectorError } from '../common/errors';
+import { ConnectorError, NotFoundError } from '../common/errors';
 
 /**
  * SearchService orchestrates a job-search run across enabled connectors.
@@ -56,9 +56,9 @@ export class SearchService {
         : await this.preferencesRepository.findOrCreateDefault();
 
     if (!preferences) {
-      throw new Error(`Preferences not found: ${preferencesId}`);
+      throw new NotFoundError('SearchPreferences', preferencesId ?? 'default');
     }
-    if (preferencesId && userId && preferences.userId && preferences.userId !== userId) {
+    if (preferencesId && userId && preferences.userId !== userId) {
       throw new ForbiddenException('Access denied: search preferences belong to another user');
     }
 

@@ -165,10 +165,14 @@ export async function handleReportMissedJob(payload: {
   domSnapshot?: string | Record<string, unknown>;
   metadata?: Record<string, unknown>;
 }): Promise<{ success: boolean; message: string }> {
-  return authorizedExtensionFetch('/jobs/missed-job', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  return authorizedExtensionFetch(
+    '/jobs/missed-job',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    { requireAuth: true },
+  );
 }
 
 export async function handleSubmitFeedback(payload: {

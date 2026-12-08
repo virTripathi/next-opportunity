@@ -22,9 +22,13 @@ describe('slack.util security', () => {
     delete process.env.SLACK_WEBHOOK_URL;
   });
 
-  it('escapes Slack mrkdwn special characters', () => {
-    expect(escapeSlackMrkdwn('<!here> & <https://evil.com|Click> `code`')).toBe(
-      "&lt;!here&gt; &amp; &lt;https://evil.com|Click&gt; 'code'",
+  it('escapes Slack mrkdwn special characters including formatting and newlines', () => {
+    expect(
+      escapeSlackMrkdwn(
+        '<!here> & <https://evil.com|Click> *bold* _italic_ ~strike~ `code`\n>quote',
+      ),
+    ).toBe(
+      "&lt;!here&gt; &amp; &lt;https://evil.com│Click&gt; ∗bold∗ \u200B_italic\u200B_ ∼strike∼ 'code' &gt;quote",
     );
   });
 

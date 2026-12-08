@@ -12,6 +12,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import { PrismaService } from '../storage/prisma.service';
 import {
   TrackApplicationDto,
@@ -23,6 +24,7 @@ import { assertJobAccessible } from './job-access.util';
 
 @ApiTags('Jobs')
 @ApiBearerAuth('bearerAuth')
+@RequireStrictJwt()
 @Controller('jobs/applications')
 export class JobApplicationsController {
   constructor(private readonly prisma: PrismaService) {}

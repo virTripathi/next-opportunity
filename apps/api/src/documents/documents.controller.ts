@@ -60,7 +60,11 @@ import {
   DocumentExtractionResultDto,
 } from './dto/extraction.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { Public, RequireResourceOwnership } from '../auth/decorators/auth.decorators';
+import {
+  Public,
+  RequireResourceOwnership,
+  RequireStrictJwt,
+} from '../auth/decorators/auth.decorators';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
@@ -141,6 +145,7 @@ function assertTrustedRedirectUri(redirectUri?: string): void {
 
 @ApiTags('Documents')
 @ApiBearerAuth('bearerAuth')
+@RequireStrictJwt()
 @Controller('documents')
 export class DocumentsController {
   constructor(

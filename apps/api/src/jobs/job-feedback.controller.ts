@@ -18,7 +18,7 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { Public } from '../auth/decorators/auth.decorators';
+import { Public, RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import { AppConfig } from '../config/configuration';
 import { PrismaService } from '../storage/prisma.service';
 import {
@@ -51,7 +51,7 @@ export class JobFeedbackController {
   }
 
   @Post('missed-job')
-  @Public()
+  @RequireStrictJwt()
   @Throttle({ default: { limit: 15, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -63,6 +63,10 @@ export class JobFeedbackController {
     @CurrentUser('id') userId?: string,
     @CurrentUser('email') userEmail?: string,
   ): Promise<{ success: boolean; message: string; reportId: string }> {
+    if (!userId) {
+      throw new UnauthorizedException('Authentication required to report a missed job');
+    }
+
     if (!isSlackConfigured()) {
       throw new BadRequestException(
         'Reporting missed jobs is disabled because Slack integration is not configured',
@@ -192,6 +196,7 @@ export class JobFeedbackController {
   }
 
   @Post('feedback')
+  @RequireStrictJwt()
   @Throttle({ default: { limit: 15, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

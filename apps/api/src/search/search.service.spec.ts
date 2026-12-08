@@ -192,6 +192,20 @@ describe('SearchService (with Funnel)', () => {
     await expect(searchService.runSearch('pref-victim', 'attacker-user')).rejects.toThrow(
       ForbiddenException,
     );
+
+    mockPrefsRepo.findById.mockResolvedValue({
+      ...mockPreferences,
+      id: 'pref-orphaned',
+      userId: undefined,
+    });
+    await expect(searchService.runSearch('pref-orphaned', 'attacker-user')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    mockPrefsRepo.findById.mockResolvedValue(null);
+    await expect(searchService.runSearch('pref-missing', 'attacker-user')).rejects.toThrow(
+      /not found/i,
+    );
   });
 
   it('scopes getRecentRuns to the authenticated userId when provided', async () => {

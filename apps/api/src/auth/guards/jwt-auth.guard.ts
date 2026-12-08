@@ -76,18 +76,20 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
         );
       }
 
-      // Authenticate as the primary local user in Community Edition when no Bearer token is provided
+      // Authenticate as the active primary local user in Community Edition when no Bearer token is provided
       const localUser = await this.prisma.user.findFirst({
+        where: { isActive: true },
         orderBy: { createdAt: 'asc' },
       });
-      if (localUser) {
-        request.user = {
-          id: localUser.id,
-          email: localUser.email,
-          role: localUser.role,
-        };
-        return true;
+      if (!localUser) {
+        throw new UnauthorizedException('No active user account found for extension access');
       }
+      request.user = {
+        id: localUser.id,
+        email: localUser.email,
+        role: localUser.role,
+      };
+      return true;
     }
 
     return super.canActivate(context) as Promise<boolean>;

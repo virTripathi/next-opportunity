@@ -312,6 +312,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     const repairedSalary = job.rawSalary ?? extractSalaryFromText(cleanDescription);
 
     if (
+      job.ownerUserId === userId &&
       (cleanDescription !== (job.description ?? '') ||
         repairedWorkMode !== (job.workMode ?? null) ||
         repairedSeniority !== (job.seniority ?? null) ||

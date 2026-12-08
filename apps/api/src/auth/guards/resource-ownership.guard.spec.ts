@@ -41,10 +41,16 @@ describe('ResourceOwnershipGuard', () => {
     await expect(guard.canActivate(makeCtx({ id: 'u1', role: 'user' }))).resolves.toBe(true);
   });
 
-  it('allows admin bypass when resource ownership is required', async () => {
+  it('enforces strict ownership even for admin users on personal :id resources', async () => {
     reflector.getAllAndOverride.mockReturnValue('document');
-    await expect(guard.canActivate(makeCtx({ id: 'admin-1', role: 'admin' }))).resolves.toBe(true);
-    expect(prisma.userDocument.findUnique).not.toHaveBeenCalled();
+    prisma.userDocument.findUnique.mockResolvedValue({ userId: 'victim-user' });
+    await expect(guard.canActivate(makeCtx({ id: 'admin-1', role: 'admin' }))).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(prisma.userDocument.findUnique).toHaveBeenCalledWith({
+      where: { id: 'res-1' },
+      select: { userId: true },
+    });
   });
 
   it('allows owner access for document, experience, preference, and outreach_target', async () => {

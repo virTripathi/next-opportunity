@@ -29,7 +29,7 @@ import {
   UpsertProfileSchema,
 } from './dto/profile.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { RequireResourceOwnership } from '../auth/decorators/auth.decorators';
+import { RequireResourceOwnership, RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
@@ -37,6 +37,7 @@ import {
 
 @ApiTags('Profile')
 @ApiBearerAuth('bearerAuth')
+@RequireStrictJwt()
 @Controller('profile')
 export class ProfileController {
   constructor(private readonly profileService: ProfileService) {}

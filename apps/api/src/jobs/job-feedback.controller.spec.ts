@@ -78,12 +78,23 @@ describe('JobFeedbackController', () => {
       process.env.SLACK_WEBHOOK_URL = originalSlackUrl;
     });
 
-    it('should throw BadRequestException if Slack webhook is not configured', async () => {
-      delete process.env.SLACK_WEBHOOK_URL;
+    it('should throw UnauthorizedException when userId is missing', async () => {
       await expect(
         controller.reportMissedJob({
           url: 'https://careers.example.com/job/42',
         }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should throw BadRequestException if Slack webhook is not configured', async () => {
+      delete process.env.SLACK_WEBHOOK_URL;
+      await expect(
+        controller.reportMissedJob(
+          {
+            url: 'https://careers.example.com/job/42',
+          },
+          'user-123',
+        ),
       ).rejects.toThrow(
         'Reporting missed jobs is disabled because Slack integration is not configured',
       );
@@ -107,9 +118,12 @@ describe('JobFeedbackController', () => {
 
     it('should reject invalid url with validation error', async () => {
       await expect(
-        controller.reportMissedJob({
-          url: 'not-a-valid-url',
-        }),
+        controller.reportMissedJob(
+          {
+            url: 'not-a-valid-url',
+          },
+          'user-123',
+        ),
       ).rejects.toThrow();
     });
 

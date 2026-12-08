@@ -53,8 +53,24 @@ describe('PrismaPreferencesRepository', () => {
     const created = await repo.findOrCreateForUser('user-1');
     expect(created.userId).toBe('user-1');
     expect(created.skills).toEqual(['TypeScript']);
+    expect(mockPrisma.searchPreferences.update).not.toHaveBeenCalled();
 
     mockPrisma.searchPreferences.findUnique.mockResolvedValue(null);
     await expect(repo.update('missing', {})).rejects.toThrow(NotFoundError);
+  });
+
+  it('never claims an orphaned userId: null default row when creating preferences for a user', async () => {
+    mockPrisma.searchPreferences.findFirst.mockImplementation(async ({ where }: any) =>
+      where.userId === null ? makeRow({ id: 'orphaned-default', userId: null }) : null,
+    );
+    mockPrisma.searchPreferences.create.mockResolvedValue(
+      makeRow({ id: 'fresh-user-2', userId: 'user-2', skills: '[]', targetTitles: '[]' }),
+    );
+
+    const created = await repo.findOrCreateForUser('user-2');
+
+    expect(mockPrisma.searchPreferences.update).not.toHaveBeenCalled();
+    expect(created.id).toBe('fresh-user-2');
+    expect(created.userId).toBe('user-2');
   });
 });

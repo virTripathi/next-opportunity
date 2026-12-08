@@ -362,6 +362,7 @@ describe('RankingWorkerService', () => {
     const dirtyJob: JobRecord = {
       ...mockJobRecord,
       id: 'job-dirty',
+      ownerUserId: 'user-1',
       location: 'London',
       description: '&lt;p&gt;Python developer in London. Hybrid working.&lt;/p&gt;',
       workMode: null,
@@ -386,6 +387,29 @@ describe('RankingWorkerService', () => {
       'job-dirty',
       expect.objectContaining({ score: 0.85 }),
       'user-1',
+    );
+  });
+
+  it('rerankJob does NOT mutate shared catalog Job row when ownerUserId is null', async () => {
+    const sharedDirtyJob: JobRecord = {
+      ...mockJobRecord,
+      id: 'job-shared-dirty',
+      ownerUserId: null,
+      description: '&lt;p&gt;TypeScript engineer&lt;/p&gt;',
+      workMode: null,
+      rawSalary: null,
+    };
+    mockJobRepository.findById.mockResolvedValueOnce(sharedDirtyJob);
+    mockPrismaService.job = { update: jest.fn() };
+
+    const result = await worker.rerankJob('job-shared-dirty', 'user-1');
+
+    expect(result).toBe(true);
+    expect(mockPrismaService.job.update).not.toHaveBeenCalled();
+    expect(mockRankingService.rankJob).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'TypeScript engineer' }),
+      expect.anything(),
+      undefined,
     );
   });
 

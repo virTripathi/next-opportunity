@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { RequireResourceOwnership } from '../auth/decorators/auth.decorators';
+import { RequireResourceOwnership, RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import {
   BindOutreachTargetDto,
   BindOutreachTargetSchema,
@@ -27,6 +27,7 @@ import { GmailOAuthService } from './services/gmail-oauth.service';
 
 @ApiTags('Outreach')
 @ApiBearerAuth('bearerAuth')
+@RequireStrictJwt()
 @Controller('outreach')
 export class OutreachController {
   constructor(

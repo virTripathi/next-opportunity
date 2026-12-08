@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PreferencesService } from './preferences.service';
 import { UpdatePreferencesPayloadDto } from './dto/preferences.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
@@ -10,6 +11,7 @@ import {
 
 @ApiTags('Preferences')
 @ApiBearerAuth('bearerAuth')
+@RequireStrictJwt()
 @Controller('preferences')
 export class PreferencesController {
   constructor(private readonly preferencesService: PreferencesService) {}

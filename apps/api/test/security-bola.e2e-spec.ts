@@ -19,8 +19,10 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
   let jwtService: JwtService;
   let userA: { id: string; email: string; role: string };
   let userB: { id: string; email: string; role: string };
+  let adminUser: { id: string; email: string; role: string };
   let tokenA: string;
   let tokenB: string;
+  let adminToken: string;
   let docAId: string;
   let jobAId: string;
   let prefAId: string;
@@ -74,9 +76,21 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
     userB = await prisma.user.create({
       data: { email: 'bola-b@example.com', role: 'user', profile: { create: { name: 'User B' } } },
     });
+    adminUser = await prisma.user.create({
+      data: {
+        email: 'bola-admin@example.com',
+        role: 'admin',
+        profile: { create: { name: 'Ops Admin' } },
+      },
+    });
 
     tokenA = jwtService.sign({ sub: userA.id, email: userA.email, role: userA.role });
     tokenB = jwtService.sign({ sub: userB.id, email: userB.email, role: userB.role });
+    adminToken = jwtService.sign({
+      sub: adminUser.id,
+      email: adminUser.email,
+      role: adminUser.role,
+    });
 
     const docA = await prisma.userDocument.create({
       data: {
@@ -146,7 +160,9 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
           where: { preferencesId: { in: prefIds } },
         });
         await prisma.user.deleteMany({
-          where: { email: { in: ['bola-a@example.com', 'bola-b@example.com'] } },
+          where: {
+            email: { in: ['bola-a@example.com', 'bola-b@example.com', 'bola-admin@example.com'] },
+          },
         });
         await prisma.job.deleteMany({
           where: {
@@ -161,10 +177,20 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
     }
   });
 
-  it('blocks User B from reading or deleting User A documents (403)', async () => {
+  it('blocks User B and admins from reading or deleting User A personal documents (403)', async () => {
     await request(app.getHttpServer())
       .get(`/documents/${docAId}`)
       .set('Authorization', `Bearer ${tokenB}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get(`/documents/${docAId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/documents/${docAId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(403);
 
     await request(app.getHttpServer())
@@ -176,6 +202,13 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       .get(`/documents/${docAId}`)
       .set('Authorization', `Bearer ${tokenA}`)
       .expect(200);
+  });
+
+  it('requires authentication on POST /jobs/missed-job', async () => {
+    await request(app.getHttpServer())
+      .post('/jobs/missed-job')
+      .send({ url: 'https://careers.example.com/job/123' })
+      .expect(401);
   });
 
   it('prevents User B from accessing User A private ingested job via search or workspace', async () => {
