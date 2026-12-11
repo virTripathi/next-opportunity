@@ -1355,4 +1355,318 @@ describe('DOM Scanner, Classifier & Framework Actuator', () => {
     expect(otpField?.safetyCategory).toBe('sensitive_blocked');
     expect(ibanField?.safetyCategory).toBe('sensitive_blocked');
   });
+
+  it('uses token boundaries when matching select and custom_combobox options instead of unanchored substrings', async () => {
+    const dom = new JSDOM(
+      `
+      <form id="application_form">
+        <label for="gender">Gender</label>
+        <select id="gender" name="gender">
+          <option value="">Select</option>
+          <option value="f">Female</option>
+          <option value="m">Male</option>
+        </select>
+        <label for="country">Country</label>
+        <select id="country" name="country">
+          <option value="">Select</option>
+          <option value="id">Indonesia</option>
+        </select>
+        <div id="gender_combo_wrap">
+          <label for="gender_btn">Gender Choice</label>
+          <button id="gender_btn" type="button" role="combobox" aria-expanded="false" aria-controls="gender_listbox"><span>Select</span></button>
+          <ul id="gender_listbox" role="listbox">
+            <li role="option" data-value="Female">Female</li>
+            <li role="option" data-value="Male">Male</li>
+          </ul>
+        </div>
+      </form>
+      `,
+      { url: 'https://boards.greenhouse.io/acme/jobs/1' },
+    );
+
+    const doc = dom.window.document;
+    const genderSelect = doc.getElementById('gender') as HTMLSelectElement;
+    const countrySelect = doc.getElementById('country') as HTMLSelectElement;
+    const genderBtn = doc.getElementById('gender_btn') as HTMLButtonElement;
+    const liEls = Array.from(doc.querySelectorAll('#gender_combo_wrap li')) as HTMLLIElement[];
+    for (const li of liEls) {
+      li.addEventListener('click', () => {
+        genderBtn.querySelector('span')!.textContent = li.textContent || '';
+      });
+    }
+
+    const elemMap = new Map<string, HTMLElement>([
+      ['g1', genderSelect],
+      ['c1', countrySelect],
+      ['gc1', genderBtn],
+    ]);
+    const labels = new Map([
+      ['g1', 'Gender'],
+      ['c1', 'Country'],
+      ['gc1', 'Gender Choice'],
+    ]);
+
+    const report = await executeAutofillAsync(
+      [
+        {
+          fieldKey: 'g1',
+          frameId: 0,
+          controlKind: 'select',
+          safetyCategory: 'eeo_demographic',
+          value: 'Male',
+        },
+        {
+          fieldKey: 'c1',
+          frameId: 0,
+          controlKind: 'select',
+          safetyCategory: 'standard',
+          value: 'IN',
+        },
+        {
+          fieldKey: 'gc1',
+          frameId: 0,
+          controlKind: 'custom_combobox',
+          safetyCategory: 'eeo_demographic',
+          value: 'Male',
+        },
+      ],
+      elemMap,
+      labels,
+    );
+
+    expect(genderSelect.value).toBe('m');
+    expect(countrySelect.value).toBe('');
+    expect(report.skipped.some((s) => s.fieldKey === 'c1')).toBe(true);
+    expect(genderBtn.querySelector('span')?.textContent).toBe('Male');
+  });
+
+  it('safely handles base64url / data-URI resume payloads and rejects corrupt base64 without throwing', () => {
+    const dom = new JSDOM(
+      `
+      <form id="application_form">
+        <input id="cv_ok" type="file" />
+        <input id="cv_bad" type="file" />
+      </form>
+      `,
+      { url: 'https://boards.greenhouse.io/acme/jobs/1' },
+    );
+    const doc = dom.window.document;
+    const cvOk = doc.getElementById('cv_ok') as HTMLInputElement;
+    const cvBad = doc.getElementById('cv_bad') as HTMLInputElement;
+    let storedFiles: FileList | null = cvOk.files;
+    Object.defineProperty(cvOk, 'files', {
+      configurable: true,
+      get: () => storedFiles,
+      set: (val: FileList) => {
+        storedFiles = val;
+      },
+    });
+    class MockDataTransfer {
+      private list: File[] = [];
+      items = {
+        add: (f: File) => this.list.push(f),
+      };
+      get files(): FileList {
+        return Object.assign([...this.list], {
+          item: (idx: number) => this.list[idx] ?? null,
+        }) as unknown as FileList;
+      }
+    }
+    (dom.window as unknown as { DataTransfer: typeof DataTransfer }).DataTransfer =
+      MockDataTransfer as unknown as typeof DataTransfer;
+
+    const elemMap = new Map<string, HTMLElement>([
+      ['ok', cvOk],
+      ['bad', cvBad],
+    ]);
+    const labels = new Map([
+      ['ok', 'Resume'],
+      ['bad', 'Bad Resume'],
+    ]);
+
+    const pdfBytes = Buffer.from('%PDF-1.4\nhello?>', 'utf8');
+    const base64Url = pdfBytes
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+
+    const report = executeAutofill(
+      [
+        {
+          fieldKey: 'ok',
+          frameId: 0,
+          controlKind: 'file',
+          safetyCategory: 'standard',
+          value: 'res-1',
+          filePayload: {
+            fileName: 'cv.pdf',
+            mimeType: 'application/pdf',
+            base64: `data:application/pdf;base64, ${base64Url}`,
+          },
+        },
+        {
+          fieldKey: 'bad',
+          frameId: 0,
+          controlKind: 'file',
+          safetyCategory: 'standard',
+          value: 'res-2',
+          filePayload: {
+            fileName: 'broken.pdf',
+            mimeType: 'application/pdf',
+            base64: '!!!not-valid-base64!!!',
+          },
+        },
+      ],
+      elemMap,
+      labels,
+    );
+
+    expect(report.filled.map((f) => f.fieldKey)).toEqual(['ok']);
+    expect(report.failed).toEqual([
+      expect.objectContaining({
+        fieldKey: 'bad',
+        status: 'failed',
+        reason: expect.stringMatching(/invalid resume file payload/i),
+      }),
+    ]);
+  });
+
+  it('sets React _valueTracker to previous non-empty value on undo and restores custom_combobox selections', async () => {
+    const dom = new JSDOM(
+      `
+      <form id="application_form">
+        <label for="first_name">First Name</label>
+        <input id="first_name" type="text" value="" />
+        <div id="role_wrapper">
+          <label for="role_btn">Role</label>
+          <button id="role_btn" type="button" role="combobox" aria-expanded="false"><span>Product Manager</span></button>
+        </div>
+      </form>
+      `,
+      { url: 'https://master.gtemas.com/contact' },
+    );
+
+    const doc = dom.window.document;
+    const firstInput = doc.getElementById('first_name') as HTMLInputElement;
+    const trackerCalls: string[] = [];
+    (
+      firstInput as unknown as {
+        _valueTracker?: { getValue: () => string; setValue: (v: string) => void };
+      }
+    )._valueTracker = {
+      getValue: () => trackerCalls[trackerCalls.length - 1] ?? '',
+      setValue: (v: string) => {
+        trackerCalls.push(v);
+      },
+    };
+
+    const roleBtn = doc.getElementById('role_btn') as HTMLButtonElement;
+    roleBtn.addEventListener('click', () => {
+      if (!doc.getElementById('role_menu')) {
+        const ul = doc.createElement('ul');
+        ul.id = 'role_menu';
+        ['Product Manager', 'Software Engineer'].forEach((opt) => {
+          const li = doc.createElement('li');
+          li.textContent = opt;
+          li.addEventListener('click', () => {
+            roleBtn.querySelector('span')!.textContent = opt;
+          });
+          ul.appendChild(li);
+        });
+        doc.getElementById('role_wrapper')!.appendChild(ul);
+      }
+    });
+
+    const elemMap = new Map<string, HTMLElement>([
+      ['fn', firstInput],
+      ['role', roleBtn],
+    ]);
+    const labels = new Map([
+      ['fn', 'First Name'],
+      ['role', 'Role'],
+    ]);
+
+    await executeAutofillAsync(
+      [
+        {
+          fieldKey: 'fn',
+          frameId: 0,
+          controlKind: 'text',
+          safetyCategory: 'standard',
+          value: 'Ada',
+        },
+        {
+          fieldKey: 'role',
+          frameId: 0,
+          controlKind: 'custom_combobox',
+          safetyCategory: 'standard',
+          value: 'Software Engineer',
+        },
+      ],
+      elemMap,
+      labels,
+    );
+
+    expect(firstInput.value).toBe('Ada');
+    expect(roleBtn.querySelector('span')?.textContent).toBe('Software Engineer');
+
+    const restored = undoLastAutofill();
+    expect(restored).toBe(2);
+    expect(firstInput.value).toBe('');
+    // React's _valueTracker must be primed with the old value ('Ada'), not '', so React sees a change to ''
+    expect(trackerCalls[trackerCalls.length - 1]).toBe('Ada');
+    expect(roleBtn.querySelector('span')?.textContent).toBe('Product Manager');
+  });
+
+  it('uses separator-only rules in classifier, extracts numeric salary on number inputs, and propagates maxLength', () => {
+    const dom = new JSDOM(
+      `
+      <form id="application_form">
+        <label for="weird">Pin Verification Code</label>
+        <input id="weird" name="pin0code" type="text" maxlength="8" />
+        <label for="hotel">Hotel Name</label>
+        <input id="hotel" name="hotelName" type="text" />
+        <label for="exp_num">Expected Salary</label>
+        <input id="exp_num" name="expected_salary" type="number" />
+        <label for="cur">Currency</label>
+        <select id="cur" name="currency">
+          <option value="fraud">Fraud Check Currency</option>
+          <option value="INR">Indian Rupee (INR)</option>
+        </select>
+        <label for="about">About</label>
+        <textarea id="about" name="about_me" maxlength="120"></textarea>
+      </form>
+      `,
+      { url: 'https://boards.greenhouse.io/acme/jobs/1' },
+    );
+
+    const { fields } = scanDocumentFormFields(dom.window.document, 0);
+    const classified = classifyScannedFields(fields);
+
+    const weirdField = classified.find((f) => f.name === 'pin0code');
+    const hotelField = classified.find((f) => f.name === 'hotelName');
+    expect(weirdField?.canonicalSlot).toBeNull();
+    expect(hotelField?.canonicalSlot).toBeNull();
+
+    const bundleNoRange: AutofillProfileBundle<string> = {
+      ...SAMPLE_BUNDLE,
+      autofillProfile: {
+        ...SAMPLE_BUNDLE.autofillProfile,
+        salaryExpectationMin: null,
+        salaryExpectationMax: null,
+        salaryCurrency: 'INR',
+      },
+      targetCompensation: '2800000 INR',
+    };
+
+    const proposals = buildDeterministicProposals(classified, bundleNoRange);
+    const expProposal = proposals.find((p) => p.label === 'Expected Salary');
+    const curProposal = proposals.find((p) => p.label === 'Currency');
+    const aboutProposal = proposals.find((p) => p.label === 'About');
+
+    expect(expProposal?.proposedValue).toBe('2800000');
+    expect(curProposal?.proposedValue).toBe('Indian Rupee (INR)');
+    expect(aboutProposal?.maxLength).toBe(120);
+  });
 });

@@ -501,12 +501,14 @@ export async function handleSuggestTabAutofillAi(
     if (!sug || sug.status !== 'answered' || !sug.value.trim()) {
       return p;
     }
+    const clampedValue =
+      p.maxLength && p.maxLength > 0 ? sug.value.slice(0, p.maxLength) : sug.value;
     const frameRec = originsByFrame.get(p.frameId) || {};
     frameRec[p.fieldKey] = 'ai_draft';
     originsByFrame.set(p.frameId, frameRec);
     return {
       ...p,
-      proposedValue: sug.value,
+      proposedValue: clampedValue,
       confidenceTier: sug.confidence,
       sourceLabel: sug.confidence === 'HIGH' ? 'AI Suggestion (CV)' : 'AI Draft — Review',
       suggestionOrigin: 'ai_draft' as const,

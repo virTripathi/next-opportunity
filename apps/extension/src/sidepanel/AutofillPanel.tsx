@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkCheck,
@@ -15,6 +15,7 @@ import {
 import type {
   AiSuggestedFieldResult,
   AutofillProposalItem,
+  FillExecutionReport,
   FillFieldInstruction,
   PendingSubmittedAnswerCandidate,
   PendingSubmitSavePayload,
@@ -33,8 +34,20 @@ interface AutofillPanelProps {
   error: string | null;
   webBaseUrl?: string;
   onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
+  onRefreshTabState?: () => void;
   onRequireSignIn: () => void;
   onToast: (msg: string) => void;
+}
+
+function clampByMaxLength(value: string, maxLength?: number | null): string {
+  return maxLength && maxLength > 0 ? value.slice(0, maxLength) : value;
+}
+
+function parseCheckboxTriState(value: string): boolean | undefined {
+  const norm = value.trim().toLowerCase();
+  if (['yes', 'true', '1', 'y'].includes(norm)) return true;
+  if (['no', 'false', '0', 'n'].includes(norm)) return false;
+  return undefined;
 }
 
 export function isProposalReady(item: AutofillProposalItem): boolean {
@@ -199,6 +212,7 @@ interface AutofillFieldsEditorProps {
   scanning: boolean;
   webBaseUrl?: string;
   onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
+  onRefreshTabState?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -208,20 +222,52 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   scanning,
   webBaseUrl,
   onScanAutofill,
+  onRefreshTabState,
   onToast,
 }) => {
   const [draftProposals, setDraftProposals] = useState<AutofillProposalItem[]>(
     () => autofillState.proposals || [],
   );
+  const lastScannedAtRef = useRef<number | undefined>(autofillState.scannedAt);
+  const [localReport, setLocalReport] = useState<FillExecutionReport | null>(
+    () => autofillState.lastReport ?? null,
+  );
+  const [localCanUndo, setLocalCanUndo] = useState<boolean>(() => Boolean(autofillState.canUndo));
   const [filling, setFilling] = useState(false);
   const [aiDrafting, setAiDrafting] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [loadingOptionsKeys, setLoadingOptionsKeys] = useState<Record<string, boolean>>({});
   const [loadedOptionsKeys, setLoadedOptionsKeys] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    if (autofillState.lastReport !== undefined) {
+      setLocalReport(autofillState.lastReport);
+    }
+    if (autofillState.canUndo !== undefined) {
+      setLocalCanUndo(Boolean(autofillState.canUndo));
+    }
+  }, [autofillState.lastReport, autofillState.canUndo]);
+
+  useEffect(() => {
+    if (autofillState.scannedAt === lastScannedAtRef.current) return;
+    lastScannedAtRef.current = autofillState.scannedAt;
+    const incoming = autofillState.proposals || [];
+    setDraftProposals((prev) => {
+      const preservedByKey = new Map(
+        prev
+          .filter((p) => p.suggestionOrigin === 'user' || p.suggestionOrigin === 'ai_draft')
+          .map((p) => [p.fieldKey, p]),
+      );
+      return incoming.map((item) => {
+        const edited = preservedByKey.get(item.fieldKey);
+        return edited ? { ...item, ...edited, maxLength: item.maxLength } : item;
+      });
+    });
+  }, [autofillState.scannedAt, autofillState.proposals]);
+
   const gate = autofillState.gate!;
-  const lastReport = autofillState.lastReport;
-  const canUndo = Boolean(autofillState.canUndo);
+  const lastReport = localReport ?? autofillState.lastReport;
+  const canUndo = localCanUndo;
 
   const resolvedWebBaseUrl = webBaseUrl || getWebBaseUrl();
   const webResumeUrl = `${resolvedWebBaseUrl}/profile?tab=resume`;
@@ -245,19 +291,48 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
 
   const updateProposalValue = (fieldKey: string, value: string) => {
     setDraftProposals((prev) =>
-      prev.map((item) =>
-        item.fieldKey === fieldKey
-          ? {
-              ...item,
-              proposedValue: value,
-              suggestionOrigin:
-                value.trim().length > 0 && item.suggestionOrigin !== 'ai_draft'
-                  ? 'user'
-                  : item.suggestionOrigin,
-              selectedForFill: value.trim().length > 0 && item.confidenceTier !== 'BLOCKED',
-            }
-          : item,
-      ),
+      prev.map((item) => {
+        if (item.fieldKey !== fieldKey) return item;
+        const clamped = clampByMaxLength(value, item.maxLength);
+        const hasValue = clamped.trim().length > 0;
+        const nextChecked = !hasValue
+          ? undefined
+          : item.controlKind === 'checkbox'
+            ? parseCheckboxTriState(clamped)
+            : item.proposedChecked;
+        return {
+          ...item,
+          proposedValue: clamped,
+          proposedChecked: nextChecked,
+          suggestionOrigin:
+            hasValue && item.suggestionOrigin !== 'ai_draft' ? 'user' : item.suggestionOrigin,
+          selectedForFill: hasValue && item.confidenceTier !== 'BLOCKED',
+        };
+      }),
+    );
+  };
+
+  const updateCheckboxProposal = (fieldKey: string, nextChecked: boolean | undefined) => {
+    setDraftProposals((prev) =>
+      prev.map((item) => {
+        if (item.fieldKey !== fieldKey) return item;
+        if (nextChecked === undefined) {
+          return {
+            ...item,
+            proposedValue: '',
+            proposedChecked: undefined,
+            suggestionOrigin: 'user',
+            selectedForFill: false,
+          };
+        }
+        return {
+          ...item,
+          proposedChecked: nextChecked,
+          proposedValue: nextChecked ? 'Yes' : 'No',
+          suggestionOrigin: 'user',
+          selectedForFill: item.confidenceTier !== 'BLOCKED',
+        };
+      }),
     );
   };
 
@@ -311,6 +386,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
           sectionTitle: f.sectionTitle,
           controlKind: f.controlKind,
           required: f.required,
+          maxLength: f.maxLength ?? undefined,
           options: f.options,
         })),
       },
@@ -338,10 +414,11 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
             if (item.proposedValue.trim().length > 0) {
               return item;
             }
+            const clampedValue = clampByMaxLength(sug.value, item.maxLength);
             answeredCount += 1;
             return {
               ...item,
-              proposedValue: sug.value,
+              proposedValue: clampedValue,
               confidenceTier: sug.confidence,
               sourceLabel: sug.confidence === 'HIGH' ? 'AI Suggestion (CV)' : 'AI Draft — Review',
               suggestionOrigin: 'ai_draft',
@@ -393,10 +470,12 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
         const runtimeErr = chrome.runtime.lastError?.message;
         setFilling(false);
         if (!runtimeErr && res?.success && res.data) {
+          setLocalReport(res.data);
+          setLocalCanUndo(res.data.filled.length > 0);
           onToast(
             `Filled ${res.data.filled.length} fields (${res.data.skipped.length} skipped, ${res.data.failed.length} failed)`,
           );
-          onScanAutofill();
+          onRefreshTabState?.();
         } else {
           onToast(runtimeErr || res?.error || 'Autofill failed');
         }
@@ -409,8 +488,9 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
     chrome.runtime.sendMessage({ type: 'UNDO_TAB_AUTOFILL', tabId }, (res) => {
       const runtimeErr = chrome.runtime.lastError?.message;
       if (!runtimeErr && res?.success) {
+        setLocalCanUndo(false);
         onToast(`Restored ${res.data?.restored ?? 0} fields`);
-        onScanAutofill();
+        onRefreshTabState?.();
       } else {
         onToast(runtimeErr || res?.error || 'Failed to undo autofill');
       }
@@ -562,12 +642,53 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
                         </a>
                       )}
                   </>
+                ) : item.controlKind === 'checkbox' ? (
+                  <div
+                    className="af-inline-input-wrap"
+                    style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                  >
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                        flex: 1,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.proposedChecked)}
+                        onChange={(e) => updateCheckboxProposal(item.fieldKey, e.target.checked)}
+                      />
+                      <span>
+                        {item.proposedChecked === true
+                          ? 'Will check (Yes)'
+                          : item.proposedChecked === false
+                            ? 'Will uncheck (No)'
+                            : 'Not set (skipped)'}
+                      </span>
+                    </label>
+                    {(item.proposedChecked !== undefined ||
+                      item.proposedValue.trim().length > 0) && (
+                      <button
+                        type="button"
+                        className="af-inline-clear-btn"
+                        title="Skip / clear checkbox"
+                        onClick={() => updateCheckboxProposal(item.fieldKey, undefined)}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
                 ) : item.controlKind === 'textarea' ? (
                   <div className="af-inline-input-wrap">
                     <textarea
                       className="text-input af-inline-clearable"
                       rows={2}
                       value={item.proposedValue}
+                      maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
                       placeholder="Enter value..."
                       onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
                     />
@@ -588,6 +709,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
                       className="text-input af-inline-clearable"
                       type="text"
                       value={item.proposedValue}
+                      maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
                       placeholder="Missing in profile — enter value"
                       onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
                     />
@@ -624,6 +746,7 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
   error,
   webBaseUrl,
   onScanAutofill,
+  onRefreshTabState,
   onRequireSignIn,
   onToast,
 }) => {
@@ -726,12 +849,13 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
     <>
       {pendingSaveCard}
       <AutofillFieldsEditor
-        key={`${tabId ?? 'none'}:${autofillState?.scannedAt ?? 0}`}
+        key={tabId ?? 'none'}
         tabId={tabId}
         autofillState={autofillState!}
         scanning={scanning}
         webBaseUrl={webBaseUrl}
         onScanAutofill={onScanAutofill}
+        onRefreshTabState={onRefreshTabState}
         onToast={onToast}
       />
     </>

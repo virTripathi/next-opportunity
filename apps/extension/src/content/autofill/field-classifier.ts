@@ -179,41 +179,43 @@ const AUTOCOMPLETE_SLOT_MAP: Record<string, CanonicalFieldSlot> = {
 const ATTRIBUTE_RULES: Array<{ slot: CanonicalFieldSlot; regex: RegExp; confidence: number }> = [
   {
     slot: 'firstName',
-    regex: /\b(first.?name|given.?name|fname|legalNameSection_firstName)\b/i,
+    regex: /\b(first[ _-]?name|given[ _-]?name|fname|legalNameSection_firstName)\b/i,
     confidence: 0.96,
   },
   {
     slot: 'middleName',
-    regex: /\b(middle.?name|mname|legalNameSection_middleName)\b/i,
+    regex: /\b(middle[ _-]?name|mname|legalNameSection_middleName)\b/i,
     confidence: 0.95,
   },
   {
     slot: 'lastName',
-    regex: /\b(last.?name|family.?name|surname|lname|legalNameSection_lastName)\b/i,
+    regex: /\b(last[ _-]?name|family[ _-]?name|surname|lname|legalNameSection_lastName)\b/i,
     confidence: 0.96,
   },
-  { slot: 'preferredName', regex: /\b(preferred.?name)\b/i, confidence: 0.92 },
-  { slot: 'fullName', regex: /\b(full.?name|your name|candidate name)\b/i, confidence: 0.9 },
-  { slot: 'email', regex: /\b(e-?mail|email.?address)\b/i, confidence: 0.98 },
+  { slot: 'preferredName', regex: /\b(preferred[ _-]?name)\b/i, confidence: 0.92 },
+  { slot: 'fullName', regex: /\b(full[ _-]?name|your name|candidate name)\b/i, confidence: 0.9 },
+  { slot: 'email', regex: /\b(e-?mail|email[ _-]?address)\b/i, confidence: 0.98 },
   {
     slot: 'mobilePhone',
-    regex: /\b(mobile|cell|phone.?number|telephone|tel|phone)\b/i,
+    regex: /\b(mobile|cell|phone[ _-]?number|telephone|tel|phone)\b/i,
     confidence: 0.93,
   },
-  { slot: 'homePhone', regex: /\b(home.?phone|landline)\b/i, confidence: 0.94 },
+  { slot: 'homePhone', regex: /\b(home[ _-]?phone|landline)\b/i, confidence: 0.94 },
   {
     slot: 'addressLine1',
-    regex: /\b(address.?line.?1|street.?address|addressSection_addressLine1)\b|^address$/i,
+    regex:
+      /\b(address[ _-]?line[ _-]?1|street[ _-]?address|addressSection_addressLine1)\b|^address$/i,
     confidence: 0.94,
   },
   {
     slot: 'addressLine2',
-    regex: /\b(address.?line.?2|apt|suite|unit|addressSection_addressLine2)\b/i,
+    regex: /\b(address[ _-]?line[ _-]?2|apt|suite|unit|addressSection_addressLine2)\b/i,
     confidence: 0.94,
   },
   {
     slot: 'locationCombined',
-    regex: /\b(current.?location|city.?and.?country|city,?\s*country|where.?are.?you.?located)\b/i,
+    regex:
+      /\b(current[ _-]?location|city[ _-]?and[ _-]?country|city,?\s*country|where[ _-]?are[ _-]?you[ _-]?located)\b/i,
     confidence: 0.93,
   },
   { slot: 'city', regex: /\b(city|town|addressSection_city)\b/i, confidence: 0.93 },
@@ -224,7 +226,7 @@ const ATTRIBUTE_RULES: Array<{ slot: CanonicalFieldSlot; regex: RegExp; confiden
   },
   {
     slot: 'postalCode',
-    regex: /\b(zip|postal.?code|pin.?code|postcode|addressSection_postalCode)\b/i,
+    regex: /\b(zip|postal[ _-]?code|pin[ _-]?code|postcode|addressSection_postalCode)\b/i,
     confidence: 0.95,
   },
   { slot: 'country', regex: /\b(country|countryDropdown)\b/i, confidence: 0.93 },
@@ -232,32 +234,42 @@ const ATTRIBUTE_RULES: Array<{ slot: CanonicalFieldSlot; regex: RegExp; confiden
   { slot: 'githubUrl', regex: /\b(github)\b/i, confidence: 0.97 },
   {
     slot: 'portfolioUrl',
-    regex: /\b(portfolio|personal.?website|website|homepage)\b/i,
+    regex: /\b(portfolio|personal[ _-]?website|website|homepage)\b/i,
     confidence: 0.88,
   },
-  { slot: 'currentTitle', regex: /\b(current.?(job.?)?title|current.?role)\b/i, confidence: 0.88 },
-  { slot: 'currentCompany', regex: /\b(current.?company|current.?employer)\b/i, confidence: 0.88 },
+  {
+    slot: 'currentTitle',
+    regex: /\b(current[ _-]?(job[ _-]?)?title|current[ _-]?role)\b/i,
+    confidence: 0.88,
+  },
+  {
+    slot: 'currentCompany',
+    regex: /\b(current[ _-]?company|current[ _-]?employer)\b/i,
+    confidence: 0.88,
+  },
   {
     slot: 'yearsOfExperience',
-    regex: /\b(years?.?(of)?.?experience|experience.?in.?years|total.?experience)\b/i,
+    regex:
+      /\b(years?[ _-]?(of)?[ _-]?experience|experience[ _-]?in[ _-]?years|total[ _-]?experience)\b/i,
     confidence: 0.9,
   },
-  { slot: 'noticePeriodDays', regex: /\b(notice.?period)\b/i, confidence: 0.92 },
+  { slot: 'noticePeriodDays', regex: /\b(notice[ _-]?period)\b/i, confidence: 0.92 },
   {
     slot: 'earliestStartDate',
-    regex: /\b(earliest.?start|available.?start|start.?date|date.?available|available.?date)\b/i,
+    regex:
+      /\b(earliest[ _-]?start|available[ _-]?start|start[ _-]?date|date[ _-]?available|available[ _-]?date)\b/i,
     confidence: 0.86,
   },
   { slot: 'salaryCurrency', regex: /\b(currency)\b/i, confidence: 0.9 },
   {
     slot: 'salaryFrequency',
-    regex: /\b(frequency|pay.?period|compensation.?period)\b/i,
+    regex: /\b(frequency|pay[ _-]?period|compensation[ _-]?period)\b/i,
     confidence: 0.9,
   },
   {
     slot: 'salaryExpectation',
     regex:
-      /\b(salary.?expectation|expected.?(salary|compensation|pay)|desired.?(salary|pay|compensation)|compensation.?expectation)\b/i,
+      /\b(salary[ _-]?expectation|expected[ _-]?(salary|compensation|pay)|desired[ _-]?(salary|pay|compensation)|compensation[ _-]?expectation)\b/i,
     confidence: 0.9,
   },
   {
@@ -286,7 +298,7 @@ export function classifyFieldSlot(field: ScannedFormField): {
     const fileDesc = `${field.label} ${field.name || ''} ${field.id || ''} ${field.placeholder || ''}`;
     if (
       /\b(resume|curriculum vitae|\bcv\b|attachment|upload)\b/i.test(fileDesc) &&
-      !/\b(cover.?letter|photo|transcript|id\s+card)\b/i.test(fileDesc)
+      !/\b(cover[ _-]?letter|photo|transcript|id\s+card)\b/i.test(fileDesc)
     ) {
       return { slot: 'resumeFile', confidence: 0.96 };
     }
@@ -325,7 +337,7 @@ export function classifyFieldSlot(field: ScannedFormField): {
     return { slot: 'workAuthorized', confidence: 0.94 };
   }
   if (
-    /\b(require.?(visa.?)?sponsorship|need.?(visa.?)?sponsorship|visa.?sponsorship)\b/i.test(
+    /\b(require[ _-]?(visa[ _-]?)?sponsorship|need[ _-]?(visa[ _-]?)?sponsorship|visa[ _-]?sponsorship)\b/i.test(
       descriptor,
     )
   ) {
@@ -350,7 +362,7 @@ export function classifyFieldSlot(field: ScannedFormField): {
   }
 
   // Disambiguate home vs mobile phone first
-  if (/\b(home.?phone|landline)\b/i.test(descriptor)) {
+  if (/\b(home[ _-]?phone|landline)\b/i.test(descriptor)) {
     return { slot: 'homePhone', confidence: 0.94 };
   }
 
@@ -399,6 +411,18 @@ function computeYearsOfExperience(
   return Number.isInteger(years) ? String(years) : years.toFixed(1);
 }
 
+function containsWordBoundaryToken(haystack: string, token: string): boolean {
+  if (!haystack || !token) return false;
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'iu').test(haystack);
+}
+
+function extractNumericAmount(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const numericMatch = /[\d,]+(?:\.\d+)?/.exec(raw);
+  return numericMatch ? numericMatch[0].replace(/,/g, '') : null;
+}
+
 function alignProposedValueWithOptions(
   slot: CanonicalFieldSlot,
   rawVal: string,
@@ -431,13 +455,23 @@ function alignProposedValueWithOptions(
     const aliases = CURRENCY_ALIASES[rawVal.trim().toUpperCase()] || [norm];
     const match = options.find((o) => {
       const hay = `${o.value} ${o.label}`.toLowerCase();
-      return aliases.some((a) => hay.includes(a));
+      return aliases.some((a) => containsWordBoundaryToken(hay, a));
     });
     if (match) return match.label;
   }
 
   if (slot === 'salaryFrequency') {
-    const match = options.find((o) => o.label.toLowerCase().includes(norm));
+    const freqSynonyms =
+      norm === 'annually' || norm === 'annual'
+        ? ['annually', 'annual', 'yearly', 'per year', 'per annum']
+        : norm === 'monthly'
+          ? ['monthly', 'per month']
+          : norm === 'hourly'
+            ? ['hourly', 'per hour']
+            : [norm];
+    const match = options.find((o) =>
+      freqSynonyms.some((s) => containsWordBoundaryToken(o.label.toLowerCase(), s)),
+    );
     if (match) return match.label;
   }
 
@@ -449,6 +483,7 @@ function resolveSlotValue(
   bundle: AutofillProfileBundle<Date | string>,
   fieldLabel = '',
   sectionTitle = '',
+  controlKind?: ScannedFormField['controlKind'],
 ): { value: string; checked?: boolean; sourceLabel: string } | null {
   const ap = bundle.autofillProfile;
   const currentRole = bundle.experiences.find((e) => e.isCurrent) || bundle.experiences[0];
@@ -536,10 +571,8 @@ function resolveSlotValue(
           }
         : null;
     case 'currentSalary': {
-      if (!bundle.currentCompensation) return null;
-      const numericMatch = /[\d,]+(?:\.\d+)?/.exec(bundle.currentCompensation);
-      if (!numericMatch) return null;
-      return { value: numericMatch[0].replace(/,/g, ''), sourceLabel: 'Candidate Profile' };
+      const numeric = extractNumericAmount(bundle.currentCompensation);
+      return numeric ? { value: numeric, sourceLabel: 'Candidate Profile' } : null;
     }
     case 'salaryCurrency': {
       const cur = ap.salaryCurrency;
@@ -564,9 +597,12 @@ function resolveSlotValue(
         }
         return { value: String(val), sourceLabel: 'Autofill Profile' };
       }
-      return bundle.targetCompensation
-        ? { value: bundle.targetCompensation, sourceLabel: 'Candidate Profile' }
-        : null;
+      if (!bundle.targetCompensation) return null;
+      if (controlKind === 'number') {
+        const numeric = extractNumericAmount(bundle.targetCompensation);
+        return numeric ? { value: numeric, sourceLabel: 'Candidate Profile' } : null;
+      }
+      return { value: bundle.targetCompensation, sourceLabel: 'Candidate Profile' };
     }
     case 'needsVisaSponsorship':
       return {
@@ -640,6 +676,7 @@ export function buildDeterministicProposals(
         editable: false,
         selectedForFill: false,
         options: field.options,
+        maxLength: field.maxLength ?? null,
       };
     }
 
@@ -663,7 +700,13 @@ export function buildDeterministicProposals(
         : field.options;
 
     const resolved = field.canonicalSlot
-      ? resolveSlotValue(field.canonicalSlot, bundle, field.label, field.sectionTitle || '')
+      ? resolveSlotValue(
+          field.canonicalSlot,
+          bundle,
+          field.label,
+          field.sectionTitle || '',
+          field.controlKind,
+        )
       : null;
     if (!resolved) {
       const savedMatch = matchSavedApplicationAnswer(field, bundle.savedAnswers);
@@ -673,6 +716,15 @@ export function buildDeterministicProposals(
           savedMatch.answer.answerText,
           resolvedOptions,
         );
+        const normSaved = alignedSaved.trim().toLowerCase();
+        const savedChecked =
+          field.controlKind === 'checkbox'
+            ? ['yes', 'true', '1', 'y'].includes(normSaved)
+              ? true
+              : ['no', 'false', '0', 'n'].includes(normSaved)
+                ? false
+                : undefined
+            : undefined;
         const savedTier: ConfidenceTier = savedMatch.matchKind === 'exact' ? 'HIGH' : 'MEDIUM';
         return {
           fieldKey: field.fieldKey,
@@ -684,6 +736,7 @@ export function buildDeterministicProposals(
           canonicalSlot: field.canonicalSlot,
           safetyCategory: field.safetyCategory,
           proposedValue: alignedSaved,
+          proposedChecked: savedChecked,
           confidenceTier: savedTier,
           sourceLabel:
             savedMatch.matchKind === 'exact' ? 'Saved Q&A Bank' : 'Saved Q&A (Similar — review)',
@@ -691,6 +744,7 @@ export function buildDeterministicProposals(
           editable: true,
           selectedForFill: alignedSaved.trim().length > 0,
           options: resolvedOptions,
+          maxLength: field.maxLength ?? null,
         };
       }
 
@@ -712,6 +766,7 @@ export function buildDeterministicProposals(
         editable: true,
         selectedForFill: false,
         options: resolvedOptions,
+        maxLength: field.maxLength ?? null,
       };
     }
 
@@ -738,6 +793,7 @@ export function buildDeterministicProposals(
       editable: true,
       selectedForFill: tier === 'HIGH',
       options: resolvedOptions,
+      maxLength: field.maxLength ?? null,
     };
   });
 }

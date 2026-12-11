@@ -253,6 +253,7 @@ export interface AutofillProposalItem {
   editable: boolean;
   selectedForFill: boolean;
   options?: ScannedFieldOption[];
+  maxLength?: number | null;
 }
 
 export interface AiSuggestFieldInput {

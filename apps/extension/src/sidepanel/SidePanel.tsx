@@ -871,6 +871,9 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               error={autofillError}
               webBaseUrl={webBaseUrl}
               onScanAutofill={(opts) => scanAutofill(activeTabId ?? undefined, opts)}
+              onRefreshTabState={() => {
+                if (activeTabId) syncTabState(activeTabId);
+              }}
               onRequireSignIn={() => setShowAuthModal(true)}
               onToast={showToast}
             />

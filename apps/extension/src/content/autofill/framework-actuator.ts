@@ -37,6 +37,7 @@ function setNativeControlValue(
   el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   value: string,
 ): void {
+  const previousVal = el.value;
   const view = getElementView(el);
   const tag = el.tagName.toLowerCase();
   const proto =
@@ -53,11 +54,14 @@ function setNativeControlValue(
     el.value = value;
   }
 
-  // Reset React's internal value tracker when present so controlled inputs register updates
+  // Prime React's internal value tracker with a differing prior value so both
+  // non-empty fills and clearing back to '' trigger synthetic onChange handlers.
   const tracker = (el as unknown as { _valueTracker?: { setValue: (v: string) => void } })
     ._valueTracker;
   if (tracker?.setValue) {
-    tracker.setValue('');
+    const markerValue =
+      previousVal !== value ? previousVal : value === '' ? '__autofill_reset__' : '';
+    tracker.setValue(markerValue);
   }
 }
 
@@ -99,27 +103,50 @@ function buildValueAliases(target: string): Set<string> {
   return aliases;
 }
 
-function matchSelectOption(select: HTMLSelectElement, target: string): HTMLOptionElement | null {
+function matchesTokenBoundary(haystack: string, candidate: string): boolean {
+  if (!haystack || !candidate) return false;
+  if (haystack === candidate) return true;
+  if (candidate.length < 2) return false;
+  const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'iu').test(haystack);
+}
+
+function findBestOptionMatch<T>(
+  items: T[],
+  target: string,
+  extractTokens: (item: T) => { value: string; label: string },
+): T | null {
   const normTarget = normalizeToken(target);
   const aliases = buildValueAliases(target);
 
-  const options = Array.from(select.options).filter((o) => !o.disabled && o.value !== '');
-  for (const opt of options) {
-    const optVal = normalizeToken(opt.value);
-    const optText = normalizeToken(opt.textContent || opt.label);
-    if (aliases.has(optVal) || aliases.has(optText)) {
-      return opt;
+  for (const item of items) {
+    const { value, label } = extractTokens(item);
+    if (aliases.has(label) || (value && aliases.has(value))) {
+      return item;
     }
   }
 
-  for (const opt of options) {
-    const optText = normalizeToken(opt.textContent || opt.label);
-    if (optText && (optText.includes(normTarget) || normTarget.includes(optText))) {
-      return opt;
+  const boundaryAliases = Array.from(aliases).filter((a) => a.length >= 2);
+  for (const item of items) {
+    const { label } = extractTokens(item);
+    if (!label) continue;
+    if (
+      boundaryAliases.some((alias) => matchesTokenBoundary(label, alias)) ||
+      (label.length >= 3 && matchesTokenBoundary(normTarget, label))
+    ) {
+      return item;
     }
   }
 
   return null;
+}
+
+function matchSelectOption(select: HTMLSelectElement, target: string): HTMLOptionElement | null {
+  const options = Array.from(select.options).filter((o) => !o.disabled && o.value !== '');
+  return findBestOptionMatch(options, target, (opt) => ({
+    value: normalizeToken(opt.value),
+    label: normalizeToken(opt.textContent || opt.label),
+  }));
 }
 
 function findMatchingRadio(container: HTMLElement, target: string): HTMLInputElement | null {
@@ -158,27 +185,10 @@ function findMatchingRadio(container: HTMLElement, target: string): HTMLInputEle
 }
 
 function matchMenuOptionElement(optionEls: HTMLElement[], target: string): HTMLElement | null {
-  const normTarget = normalizeToken(target);
-  const aliases = buildValueAliases(target);
-
-  for (const opt of optionEls) {
-    const optText = normalizeToken(opt.textContent || opt.getAttribute('aria-label') || '');
-    const optVal = normalizeToken(
-      opt.getAttribute('data-value') || opt.getAttribute('value') || '',
-    );
-    if (aliases.has(optText) || (optVal && aliases.has(optVal))) {
-      return opt;
-    }
-  }
-
-  for (const opt of optionEls) {
-    const optText = normalizeToken(opt.textContent || opt.getAttribute('aria-label') || '');
-    if (optText && (optText.includes(normTarget) || normTarget.includes(optText))) {
-      return opt;
-    }
-  }
-
-  return null;
+  return findBestOptionMatch(optionEls, target, (opt) => ({
+    value: normalizeToken(opt.getAttribute('data-value') || opt.getAttribute('value') || ''),
+    label: normalizeToken(opt.textContent || opt.getAttribute('aria-label') || ''),
+  }));
 }
 
 function sleep(ms: number): Promise<void> {
@@ -248,6 +258,22 @@ export async function probeComboboxOptions(el: HTMLElement): Promise<ScannedFiel
   } finally {
     closeComboboxMenu(el);
   }
+}
+
+function decodeBase64ToBytes(rawBase64: string): Uint8Array {
+  const trimmed = rawBase64.trim().replace(/^data:[^;,]+;base64,/i, '');
+  const normalized = trimmed.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  if (!normalized || !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) {
+    throw new Error('Malformed base64 content');
+  }
+  const padLen = (4 - (normalized.length % 4)) % 4;
+  const padded = `${normalized}${'='.repeat(padLen)}`;
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
 }
 
 function executeSyncInstruction(
@@ -360,36 +386,47 @@ function executeSyncInstruction(
       };
     }
 
-    const binary = atob(instr.filePayload.base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+    try {
+      const bytes = decodeBase64ToBytes(instr.filePayload.base64);
+      const blobPart = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
+      const fileObj = new FileCtor([blobPart], instr.filePayload.fileName, {
+        type: instr.filePayload.mimeType || 'application/pdf',
+      });
+      const dt = new DtCtor();
+      dt.items.add(fileObj);
+
+      nextUndo.push({
+        element: fileInput,
+        controlKind: 'file',
+        previousValue: '',
+      });
+
+      fileInput.files = dt.files;
+      fileInput.dispatchEvent(new Ev('input', { bubbles: true }));
+      fileInput.dispatchEvent(new Ev('change', { bubbles: true }));
+
+      return fileInput.files && fileInput.files.length > 0
+        ? { fieldKey: instr.fieldKey, label, status: 'filled' }
+        : {
+            fieldKey: instr.fieldKey,
+            label,
+            status: 'failed',
+            reason: 'File attachment did not persist',
+          };
+    } catch (err) {
+      return {
+        fieldKey: instr.fieldKey,
+        label,
+        status: 'failed',
+        reason:
+          err instanceof Error
+            ? `Invalid resume file payload: ${err.message}`
+            : 'Invalid resume file payload',
+      };
     }
-
-    const fileObj = new FileCtor([bytes], instr.filePayload.fileName, {
-      type: instr.filePayload.mimeType || 'application/pdf',
-    });
-    const dt = new DtCtor();
-    dt.items.add(fileObj);
-
-    nextUndo.push({
-      element: fileInput,
-      controlKind: 'file',
-      previousValue: '',
-    });
-
-    fileInput.files = dt.files;
-    fileInput.dispatchEvent(new Ev('input', { bubbles: true }));
-    fileInput.dispatchEvent(new Ev('change', { bubbles: true }));
-
-    return fileInput.files && fileInput.files.length > 0
-      ? { fieldKey: instr.fieldKey, label, status: 'filled' }
-      : {
-          fieldKey: instr.fieldKey,
-          label,
-          status: 'failed',
-          reason: 'File attachment did not persist',
-        };
   }
 
   if (tag === 'input' || tag === 'textarea') {
@@ -426,8 +463,15 @@ async function fillCustomCombobox(
   const view = getElementView(el);
   const MouseEv = view.MouseEvent || view.Event;
   const tag = el.tagName.toLowerCase();
+  const antDisplay =
+    tag === 'input'
+      ? (el
+          .closest('.ant-select-selector')
+          ?.querySelector('.ant-select-selection-item')
+          ?.textContent?.trim() ?? '')
+      : '';
   const prevValue =
-    tag === 'input' ? (el as HTMLInputElement).value : (el.textContent || '').trim();
+    tag === 'input' ? (el as HTMLInputElement).value || antDisplay : (el.textContent || '').trim();
 
   const preExisting = snapshotVisibleMenus(doc);
   triggerComboboxOpen(el);
@@ -607,6 +651,60 @@ export function undoLastAutofill(): number {
       const fileInput = entry.element as HTMLInputElement;
       fileInput.value = '';
       fileInput.dispatchEvent(new Ev('change', { bubbles: true }));
+      restored++;
+    } else if (entry.controlKind === 'custom_combobox') {
+      const fabricSelect = findFabricSelectElement(entry.element);
+      if (fabricSelect) {
+        setNativeControlValue(fabricSelect, entry.previousValue);
+        dispatchStandardEvents(fabricSelect, entry.previousValue);
+        restored++;
+        continue;
+      }
+
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+        const formEl = entry.element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        setNativeControlValue(formEl, entry.previousValue);
+        dispatchStandardEvents(formEl, entry.previousValue);
+      }
+
+      const doc = entry.element.ownerDocument;
+      if (entry.previousValue) {
+        const preExisting = snapshotVisibleMenus(doc);
+        triggerComboboxOpen(entry.element);
+        const optionEls = extractMenuOptionElements(
+          findAssociatedMenuContainers(entry.element, doc, preExisting),
+        );
+        const prevOption = matchMenuOptionElement(optionEls, entry.previousValue);
+        if (prevOption) {
+          const MouseEv = getElementView(prevOption).MouseEvent || Ev;
+          prevOption.dispatchEvent(new MouseEv('mousedown', { bubbles: true, cancelable: true }));
+          prevOption.dispatchEvent(new MouseEv('mouseup', { bubbles: true, cancelable: true }));
+          prevOption.click();
+        } else {
+          closeComboboxMenu(entry.element);
+          const displayTarget =
+            entry.element.querySelector('.ant-select-selection-item, span') ||
+            (entry.element.children.length === 0 ? entry.element : null);
+          if (displayTarget) {
+            displayTarget.textContent = entry.previousValue;
+          }
+          entry.element.dispatchEvent(new Ev('change', { bubbles: true }));
+        }
+      } else {
+        const clearBtn = entry.element
+          .closest('.ant-select, [class*="select"]')
+          ?.querySelector('.ant-select-clear, [aria-label*="clear" i]') as HTMLElement | null;
+        if (clearBtn) {
+          clearBtn.click();
+        } else {
+          const displayTarget = tag !== 'input' ? entry.element.querySelector('span') : null;
+          if (displayTarget) {
+            displayTarget.textContent = '';
+          }
+        }
+        closeComboboxMenu(entry.element);
+        entry.element.dispatchEvent(new Ev('change', { bubbles: true }));
+      }
       restored++;
     } else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
       const formEl = entry.element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;

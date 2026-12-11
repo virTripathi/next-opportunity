@@ -442,4 +442,217 @@ describe('Extension security, manifest hygiene & extractors', () => {
       root.unmount();
     });
   });
+
+  it('supports checkbox toggling & clearing, maxLength enforcement, AI maxLength forwarding, and preserves edits across fill in AutofillPanel', async () => {
+    const sentMessages: Array<Record<string, any>> = [];
+    let currentTabState = {
+      gate: {
+        isJobApplicationForm: true,
+        isAuthWall: false,
+        score: 95,
+        atsPlatform: 'greenhouse' as const,
+        reasons: ['Verified ATS'],
+      },
+      scannedAt: 1000,
+      lastReport: null as any,
+      canUndo: false,
+      proposals: [
+        {
+          fieldKey: 'f0_relocate',
+          frameId: 0,
+          label: 'Open to relocation',
+          controlKind: 'checkbox' as const,
+          required: false,
+          canonicalSlot: 'openToRelocation' as const,
+          safetyCategory: 'standard' as const,
+          proposedValue: 'Yes',
+          proposedChecked: true,
+          confidenceTier: 'HIGH' as const,
+          sourceLabel: 'Relocation Preferences',
+          suggestionOrigin: 'deterministic' as const,
+          editable: true,
+          selectedForFill: true,
+        },
+        {
+          fieldKey: 'f0_nick',
+          frameId: 0,
+          label: 'Preferred Name',
+          controlKind: 'text' as const,
+          required: false,
+          canonicalSlot: 'preferredName' as const,
+          safetyCategory: 'standard' as const,
+          proposedValue: 'Dev',
+          confidenceTier: 'HIGH' as const,
+          sourceLabel: 'Autofill Profile',
+          suggestionOrigin: 'deterministic' as const,
+          editable: true,
+          selectedForFill: true,
+          maxLength: 10,
+        },
+        {
+          fieldKey: 'f0_cover',
+          frameId: 0,
+          label: 'Why Acme?',
+          controlKind: 'textarea' as const,
+          required: true,
+          canonicalSlot: null,
+          safetyCategory: 'standard' as const,
+          proposedValue: '',
+          confidenceTier: 'LOW' as const,
+          sourceLabel: 'No saved profile data',
+          editable: true,
+          selectedForFill: false,
+          maxLength: 20,
+        },
+      ],
+    };
+
+    (globalThis as any).chrome = {
+      runtime: {
+        lastError: null,
+        sendMessage: vi.fn((msg: any, cb?: (res: any) => void) => {
+          sentMessages.push(msg);
+          if (msg.type === 'SUGGEST_TAB_AUTOFILL_AI') {
+            cb?.({
+              success: true,
+              data: {
+                provider: 'gemini',
+                model: 'gemini-2.5-flash',
+                suggestions: [
+                  {
+                    fieldKey: 'f0_cover',
+                    status: 'answered',
+                    value: '12345678901234567890-OVERFLOW',
+                    confidence: 'MEDIUM',
+                    reason: 'Matched CV',
+                  },
+                ],
+              },
+            });
+            return;
+          }
+          if (msg.type === 'EXECUTE_TAB_AUTOFILL') {
+            cb?.({
+              success: true,
+              data: {
+                filled: [{ fieldKey: 'f0_nick', label: 'Preferred Name', status: 'filled' }],
+                skipped: [],
+                failed: [],
+              },
+            });
+            return;
+          }
+          cb?.({ success: true });
+        }),
+      },
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onScanAutofill = vi.fn();
+
+    await act(async () => {
+      root.render(
+        React.createElement(AutofillPanel, {
+          tabId: 42,
+          user: { id: 'u1', email: 'dev@example.com' },
+          autofillState: currentTabState,
+          scanning: false,
+          error: null,
+          onScanAutofill,
+          onRequireSignIn: vi.fn(),
+          onToast: vi.fn(),
+        }),
+      );
+    });
+
+    // Checkbox control rendered with checked=true; clearing it must drop proposedChecked & reduce Ready count
+    const checkboxInput = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(checkboxInput).not.toBeNull();
+    expect(checkboxInput.checked).toBe(true);
+    expect(container.textContent).toContain('2 Ready');
+
+    const clearCheckboxBtn = container.querySelector(
+      'button[title="Skip / clear checkbox"]',
+    ) as HTMLButtonElement;
+    expect(clearCheckboxBtn).not.toBeNull();
+    await act(async () => {
+      clearCheckboxBtn.click();
+    });
+    expect(container.textContent).toContain('1 Ready');
+
+    // Re-toggling checkbox sets proposedChecked=true again ("2 Ready") then false ("Will uncheck")
+    await act(async () => {
+      checkboxInput.click();
+    });
+    expect(container.textContent).toContain('2 Ready');
+
+    // Enforce maxLength on text input and textarea & clamp edits
+    const textInput = container.querySelector('input[type="text"]') as HTMLInputElement;
+    const textArea = container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(textInput.maxLength).toBe(10);
+    expect(textArea.maxLength).toBe(20);
+
+    const nativeInputSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      nativeInputSetter.call(textInput, 'Alex-Toolong');
+      textInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(textInput.value).toBe('Alex-Toolo');
+
+    // Drafting with AI passes maxLength and clamps oversized returned suggestion
+    const aiBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Draft Missing with AI'),
+    )!;
+    await act(async () => {
+      aiBtn.click();
+    });
+    const aiMsg = sentMessages.find((m) => m.type === 'SUGGEST_TAB_AUTOFILL_AI');
+    expect(aiMsg?.fields).toEqual([
+      expect.objectContaining({ fieldKey: 'f0_cover', maxLength: 20 }),
+    ]);
+    expect(textArea.value).toBe('12345678901234567890');
+
+    // Execute fill must NOT call onScanAutofill (wiping user edits) and must show Last Fill + Undo while keeping edits even if scannedAt updates
+    const fillBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Fill Ready Fields'),
+    )!;
+    await act(async () => {
+      fillBtn.click();
+    });
+
+    expect(onScanAutofill).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Last Fill:');
+    expect(container.textContent).toContain('Undo');
+    expect((container.querySelector('input[type="text"]') as HTMLInputElement).value).toBe(
+      'Alex-Toolo',
+    );
+
+    // Even if parent re-renders with incremented scannedAt, user/AI edits remain intact
+    await act(async () => {
+      root.render(
+        React.createElement(AutofillPanel, {
+          tabId: 42,
+          user: { id: 'u1', email: 'dev@example.com' },
+          autofillState: { ...currentTabState, scannedAt: 2000 },
+          scanning: false,
+          error: null,
+          onScanAutofill,
+          onRequireSignIn: vi.fn(),
+          onToast: vi.fn(),
+        }),
+      );
+    });
+    expect((container.querySelector('input[type="text"]') as HTMLInputElement).value).toBe(
+      'Alex-Toolo',
+    );
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });
