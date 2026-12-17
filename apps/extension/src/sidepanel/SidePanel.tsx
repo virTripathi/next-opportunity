@@ -598,6 +598,19 @@ export const SidePanel: React.FC = () => {
           showToast(forceRerank ? 'Job re-ranked successfully!' : 'Job evaluated successfully!');
           syncTabState(activeTabId);
         } else {
+          if (typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
+            chrome.storage.local.get(
+              ['accessToken', 'refreshToken', 'userEmail', 'userId'],
+              (res) => {
+                if ((res.accessToken || res.refreshToken) && res.userEmail && res.userId) {
+                  setUser({ id: res.userId, email: res.userEmail });
+                } else {
+                  setUser(null);
+                  setShowAuthModal(true);
+                }
+              },
+            );
+          }
           syncTabState(activeTabId);
         }
       },

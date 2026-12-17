@@ -13,7 +13,12 @@ export interface RefreshTokenPayload {
   refreshToken?: string;
 }
 
-let inFlightRefresh: Promise<RefreshTokenPayload | null> | null = null;
+interface RefreshAttemptResult {
+  payload: RefreshTokenPayload | null;
+  errorMessage?: string;
+}
+
+let inFlightRefresh: Promise<RefreshAttemptResult> | null = null;
 
 async function readLocalAuthStorage(): Promise<StoredAuthTokens> {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) {
@@ -85,19 +90,22 @@ export async function getExtensionHeaders(
  * Single-flight refresh token rotation mutex so concurrent 401 responses
  * never replay a rotated refresh token and revoke the token family.
  */
-export async function refreshTokens(
+async function refreshTokensWithReason(
   currRefreshToken: string,
   apiUrl = getApiBaseUrl(),
-): Promise<RefreshTokenPayload | null> {
+): Promise<RefreshAttemptResult> {
   if (!currRefreshToken?.trim()) {
-    return null;
+    return {
+      payload: null,
+      errorMessage: 'Your session has expired. Please sign in again.',
+    };
   }
 
   if (inFlightRefresh) {
     return inFlightRefresh;
   }
 
-  inFlightRefresh = (async (): Promise<RefreshTokenPayload | null> => {
+  inFlightRefresh = (async (): Promise<RefreshAttemptResult> => {
     try {
       const res = await fetch(`${apiUrl}/auth/refresh`, {
         method: 'POST',
@@ -109,8 +117,22 @@ export async function refreshTokens(
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
           await clearAuthSession();
+          return {
+            payload: null,
+            errorMessage: 'Your session has expired. Please sign in again.',
+          };
         }
-        return null;
+        if (res.status === 429) {
+          return {
+            payload: null,
+            errorMessage:
+              'Too many authentication refresh attempts. Please wait a moment and try again.',
+          };
+        }
+        return {
+          payload: null,
+          errorMessage: `Session refresh failed (HTTP ${res.status}). Please try again.`,
+        };
       }
 
       const data = await res.json();
@@ -122,17 +144,34 @@ export async function refreshTokens(
             ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
           });
         }
-        return payload;
+        return { payload };
       }
-      return null;
+
+      await clearAuthSession();
+      return {
+        payload: null,
+        errorMessage: 'Your session has expired. Please sign in again.',
+      };
     } catch {
-      return null;
+      return {
+        payload: null,
+        errorMessage:
+          'Unable to reach the server to refresh your session. Please check your connection and try again.',
+      };
     }
   })().finally(() => {
     inFlightRefresh = null;
   });
 
   return inFlightRefresh;
+}
+
+export async function refreshTokens(
+  currRefreshToken: string,
+  apiUrl = getApiBaseUrl(),
+): Promise<RefreshTokenPayload | null> {
+  const result = await refreshTokensWithReason(currRefreshToken, apiUrl);
+  return result.payload;
 }
 
 export async function logoutSession(): Promise<void> {
@@ -227,11 +266,13 @@ export async function authorizedExtensionFetch<T>(
   }
 
   if (!accessToken && refreshToken) {
-    const refreshed = await refreshTokens(refreshToken, apiUrl);
-    if (refreshed?.accessToken) {
-      accessToken = refreshed.accessToken;
+    const refreshed = await refreshTokensWithReason(refreshToken, apiUrl);
+    if (refreshed.payload?.accessToken) {
+      accessToken = refreshed.payload.accessToken;
     } else if (options.requireAuth) {
-      throw new Error('Your session has expired. Please sign in again.');
+      throw new Error(
+        refreshed.errorMessage || 'Your session has expired. Please sign in again.',
+      );
     }
   }
 
@@ -248,12 +289,14 @@ export async function authorizedExtensionFetch<T>(
   let res = await doFetch(accessToken);
 
   if (res.status === 401 && refreshToken) {
-    const refreshed = await refreshTokens(refreshToken, apiUrl);
-    if (refreshed?.accessToken) {
-      accessToken = refreshed.accessToken;
+    const refreshed = await refreshTokensWithReason(refreshToken, apiUrl);
+    if (refreshed.payload?.accessToken) {
+      accessToken = refreshed.payload.accessToken;
       res = await doFetch(accessToken);
     } else {
-      throw new Error('Your session has expired. Please sign in again.');
+      throw new Error(
+        refreshed.errorMessage || 'Your session has expired. Please sign in again.',
+      );
     }
   }
 

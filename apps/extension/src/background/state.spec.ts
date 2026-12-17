@@ -307,6 +307,61 @@ describe('Background Session State Store', () => {
     }
   });
 
+  it('preserves auth session and surfaces transient error when /auth/refresh returns 429 or 500', async () => {
+    const localData: Record<string, any> = {
+      accessToken: 'expired-jwt',
+      refreshToken: 'ref-1',
+      userId: 'u1',
+      userEmail: 'u1@example.com',
+    };
+
+    (globalThis as any).chrome.storage.local = {
+      get: vi.fn(async (keys: string[]) => {
+        const out: Record<string, any> = {};
+        for (const k of keys) out[k] = localData[k];
+        return out;
+      }),
+      set: vi.fn(async (items: Record<string, any>) => {
+        Object.assign(localData, items);
+      }),
+      remove: vi.fn((keys: string[], cb?: () => void) => {
+        for (const k of keys) delete localData[k];
+        if (cb) cb();
+      }),
+    };
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn((url: RequestInfo | URL) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        return Promise.resolve({
+          ok: false,
+          status: 429,
+          json: async () => ({ message: 'Too Many Requests' }),
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Expired' }),
+      } as Response);
+    }) as typeof fetch;
+
+    try {
+      const err = await authorizedExtensionFetch(
+        '/jobs/user-ingest',
+        { method: 'POST' },
+        { requireAuth: true },
+      ).catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).toContain('Too many authentication refresh attempts');
+      expect((err as Error).message).not.toContain('session has expired');
+      expect(localData.refreshToken).toBe('ref-1');
+      expect(localData.userEmail).toBe('u1@example.com');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
   it('calls POST /auth/logout and clears session storage on LOGOUT message', async () => {
     const localData: Record<string, any> = {
       accessToken: 'jwt-1',
