@@ -362,6 +362,88 @@ describe('Background Session State Store', () => {
     }
   });
 
+  it('reuses newly rotated accessToken when a slower concurrent 401 resolves after refresh completed', async () => {
+    const localData: Record<string, any> = {
+      accessToken: 'expired-jwt',
+      refreshToken: 'ref-1',
+      userId: 'u1',
+      userEmail: 'u1@example.com',
+    };
+
+    (globalThis as any).chrome.storage.local = {
+      get: vi.fn(async (keys: string[]) => {
+        const out: Record<string, any> = {};
+        for (const k of keys) out[k] = localData[k];
+        return out;
+      }),
+      set: vi.fn(async (items: Record<string, any>) => {
+        Object.assign(localData, items);
+      }),
+      remove: vi.fn((keys: string[], cb?: () => void) => {
+        for (const k of keys) delete localData[k];
+        if (cb) cb();
+      }),
+    };
+
+    const origFetch = globalThis.fetch;
+    let refreshCount = 0;
+    let resolveSlow401!: (val: Response) => void;
+
+    globalThis.fetch = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      const target = String(url);
+      const authHeader = (init?.headers as Record<string, string> | undefined)?.['Authorization'];
+      if (target.endsWith('/auth/refresh')) {
+        refreshCount += 1;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: { accessToken: 'fresh-jwt', refreshToken: 'ref-2' },
+          }),
+        } as Response);
+      }
+      if (authHeader === 'Bearer fresh-jwt') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true }),
+        } as Response);
+      }
+      if (target.endsWith('/slow-endpoint')) {
+        return new Promise<Response>((resolve) => {
+          resolveSlow401 = resolve;
+        });
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Expired' }),
+      } as Response);
+    }) as typeof fetch;
+
+    try {
+      const fastPromise = authorizedExtensionFetch('/fast-endpoint', {}, { requireAuth: true });
+      const slowPromise = authorizedExtensionFetch('/slow-endpoint', {}, { requireAuth: true });
+
+      const fastResult = await fastPromise;
+      expect(fastResult).toEqual({ ok: true });
+      expect(refreshCount).toBe(1);
+
+      resolveSlow401({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Expired' }),
+      } as Response);
+
+      const slowResult = await slowPromise;
+      expect(slowResult).toEqual({ ok: true });
+      expect(refreshCount).toBe(1);
+      expect(localData.refreshToken).toBe('ref-2');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
   it('calls POST /auth/logout and clears session storage on LOGOUT message', async () => {
     const localData: Record<string, any> = {
       accessToken: 'jwt-1',
