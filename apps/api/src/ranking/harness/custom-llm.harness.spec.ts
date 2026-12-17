@@ -223,7 +223,7 @@ describe('CustomLlmHarness', () => {
   });
 
   describe('Schema validation', () => {
-    it('should reject malformed JSON returned by LLM', async () => {
+    it('should reject malformed JSON returned by LLM without leaking raw output snippet', async () => {
       global.fetch = jest.fn().mockImplementation(async () => ({
         ok: true,
         json: async () => ({
@@ -237,13 +237,45 @@ describe('CustomLlmHarness', () => {
         }),
       }));
 
-      await expect(
-        harness.generateStructured({
+      const err = await harness
+        .generateStructured({
           systemPrompt: 'Sys',
           userPrompt: 'User',
           schema: testSchema,
+        })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).toMatch(/Failed to parse LLM JSON output/);
+      expect((err as Error).message).not.toContain('Output was:');
+    });
+
+    it('should repair malformed unicode escapes and invalid backslash escapes in LLM JSON', async () => {
+      const malformedJson =
+        '{"score": 0.715, "explanation": "Salary \\u20.500 \\u2013 \\u20.4,500 with \\*bold\\* notes."}';
+
+      global.fetch = jest.fn().mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: malformedJson }],
+              },
+            },
+          ],
         }),
-      ).rejects.toThrow(/Failed to parse LLM JSON output/);
+      }));
+
+      const result = await harness.generateStructured({
+        systemPrompt: 'Sys',
+        userPrompt: 'User',
+        schema: testSchema,
+      });
+
+      expect(result.score).toBe(0.715);
+      expect(result.explanation).toContain('\\u20.500');
+      expect(result.explanation).toContain('–');
+      expect(result.explanation).toContain('\\*bold\\*');
     });
 
     it('should reject output that fails Zod schema validation', async () => {

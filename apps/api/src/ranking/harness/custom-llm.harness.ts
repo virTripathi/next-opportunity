@@ -296,9 +296,16 @@ export class CustomLlmHarness implements LlmHarness {
       try {
         parsed = JSON.parse(sanitizedJson);
       } catch (firstErr) {
-        // Attempt clean repair for truncated JSON (e.g. unclosed string, array, or object)
+        // Attempt clean repair for invalid escapes (e.g. malformed \u sequences) and truncated JSON
         try {
-          let repaired = sanitizedJson;
+          let repaired = sanitizedJson.replace(
+            /\\(u[0-9a-fA-F]{4}|["\\/bfnrt]|[\s\S])/g,
+            (match, esc: string) => {
+              if (esc.length === 1 && '"\\/bfnrt'.includes(esc)) return match;
+              if (esc.length === 5 && esc[0] === 'u') return match;
+              return `\\\\${esc}`;
+            },
+          );
           if ((repaired.match(/"/g) || []).length % 2 !== 0) {
             repaired += '"';
           }
@@ -396,9 +403,7 @@ export class CustomLlmHarness implements LlmHarness {
     } catch (parseErr: unknown) {
       this.logger.error(`Failed to parse LLM JSON output. Full text was:\n${rawText}`);
       const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
-      throw new Error(
-        `Failed to parse LLM JSON output: ${msg}. Output was: ${rawText.slice(0, 200)}`,
-      );
+      throw new Error(`Failed to parse LLM JSON output: ${msg}`);
     }
 
     const validation = request.schema.safeParse(parsed);
