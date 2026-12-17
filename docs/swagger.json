@@ -1064,7 +1064,7 @@
     },
     "/search/jobs/{id}/detail": {
       "get": {
-        "description": "Retrieves full job details alongside the authenticated user ranking, application state, and Google Drive workspace link.",
+        "description": "Retrieves full job details alongside the authenticated user ranking and application state.",
         "operationId": "SearchController_getJobDetail",
         "parameters": [
           {
@@ -3415,112 +3415,6 @@
           }
         ],
         "summary": "Synchronize document from external storage",
-        "tags": [
-          "Documents"
-        ]
-      }
-    },
-    "/documents/jobs/{jobId}/workspace": {
-      "post": {
-        "description": "Creates a dedicated application folder containing markdown dossiers (job_overview.md, tailored_pitch.md) in the user Google Drive or local storage.",
-        "operationId": "DocumentsController_createJobWorkspace",
-        "parameters": [
-          {
-            "name": "jobId",
-            "required": true,
-            "in": "path",
-            "description": "Target job UUID",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Application workspace created successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 201
-                        },
-                        "data": {
-                          "type": "object",
-                          "nullable": true
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 401
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "UNAUTHORIZED"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Job not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 404
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "NOT_FOUND"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Create or update per-job application workspace in Drive or local storage",
         "tags": [
           "Documents"
         ]

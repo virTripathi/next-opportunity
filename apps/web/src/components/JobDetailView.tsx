@@ -5,9 +5,7 @@ import {
   AlertCircle,
   MapPin,
   DollarSign,
-  ExternalLink,
   Copy,
-  FileText,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -23,6 +21,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { JobDetailRail } from './job-detail/JobDetailRail';
+import { JobReportSection } from './job-detail/JobReportSection';
 
 interface JobDetailViewProps {
   jobId: string;
@@ -30,43 +29,8 @@ interface JobDetailViewProps {
   onBack: () => void;
   onApplyJob: (job: JobRecord) => Promise<void> | void;
   onApplicationsChanged?: () => void;
-  onNavigateConnections: () => void;
+  onNavigateConnections?: () => void;
   refreshSignal?: number;
-}
-
-function buildBriefMarkdown(detail: JobDetailResponse): string {
-  const { job, ranking } = detail;
-  const lines = [
-    `# ${job.title} — ${job.company}`,
-    '',
-    `- **Location:** ${job.location || 'Not specified'}`,
-    `- **Work Mode:** ${job.workMode || 'Not specified'}`,
-    `- **Seniority:** ${job.seniority || 'Not specified'}`,
-    `- **Compensation:** ${job.rawSalary || 'Not specified'}`,
-    `- **Listing URL:** ${isSafeHttpUrl(job.applyUrl || job.canonicalUrl) ? job.applyUrl || job.canonicalUrl : 'N/A'}`,
-    '',
-    '## Description',
-    job.description || 'No description provided.',
-  ];
-
-  if (ranking) {
-    lines.push(
-      '',
-      `## Match Analysis (${Math.round(ranking.score * 100)}%)`,
-      ranking.explanation || '',
-    );
-    if (ranking.matchedSkills.length > 0) {
-      lines.push('', `- **Matched Skills:** ${ranking.matchedSkills.join(', ')}`);
-    }
-    if (ranking.missingSkills.length > 0) {
-      lines.push(`- **Skill Gaps:** ${ranking.missingSkills.join(', ')}`);
-    }
-    if (ranking.reportMarkdown) {
-      lines.push('', '---', '', ranking.reportMarkdown);
-    }
-  }
-
-  return lines.join('\n');
 }
 
 export const JobDetailView: React.FC<JobDetailViewProps> = ({
@@ -75,40 +39,30 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   onBack,
   onApplyJob,
   onApplicationsChanged,
-  onNavigateConnections,
   refreshSignal = 0,
 }) => {
   const [detail, setDetail] = useState<JobDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [hasGoogleDrive, setHasGoogleDrive] = useState(false);
 
   const [notesDraft, setNotesDraft] = useState('');
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false);
   const [isReranking, setIsReranking] = useState(false);
   const [isDraftingPitch, setIsDraftingPitch] = useState(false);
   const [pitchData, setPitchData] = useState<TailoredPitchResponse | null>(null);
   const [pitchError, setPitchError] = useState<string | null>(null);
   const [copiedPitch, setCopiedPitch] = useState(false);
-  const [copiedReport, setCopiedReport] = useState(false);
 
   const fetchDetail = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [res, accounts] = await Promise.all([
-        api.getJobDetail(jobId),
-        api.getStorageAccounts().catch(() => []),
-      ]);
+      const res = await api.getJobDetail(jobId);
       setDetail(res);
       setNotesDraft(res.application?.notes || '');
-      setHasGoogleDrive(
-        Array.isArray(accounts) && accounts.some((a) => a.provider === 'google_drive'),
-      );
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load job details.');
     } finally {
@@ -207,21 +161,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     }
   };
 
-  const handleCreateDriveWorkspace = async () => {
-    if (!detail) return;
-    setIsCreatingWorkspace(true);
-    setActionError(null);
-    try {
-      const workspace = await api.createJobWorkspace(detail.job.id);
-      setDetail((prev) => (prev ? { ...prev, workspace } : prev));
-      showTempNotice('Google Drive workspace saved.');
-    } catch (err: any) {
-      setActionError(err?.message || 'Failed to create Google Drive dossier.');
-    } finally {
-      setIsCreatingWorkspace(false);
-    }
-  };
-
   const handleRerankJob = async () => {
     if (!detail) return;
     setIsReranking(true);
@@ -235,18 +174,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     } finally {
       setIsReranking(false);
     }
-  };
-
-  const handleDownloadBrief = () => {
-    if (!detail) return;
-    const content = buildBriefMarkdown(detail);
-    const blob = new Blob([content], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${detail.job.company.replace(/\s+/g, '_')}-${detail.job.title.replace(/\s+/g, '_').slice(0, 32)}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   const handleDraftPitch = async () => {
@@ -353,7 +280,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     );
   }
 
-  const { job, ranking, application, workspace } = detail;
+  const { job, ranking, application } = detail;
   const applyHref = job.applyUrl || job.canonicalUrl;
   const hasSafeApplyUrl = isSafeHttpUrl(applyHref);
   const currentStatus = application?.status ?? null;
@@ -363,7 +290,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     currentStatus === 'OFFERED' ||
     currentStatus === 'REJECTED';
   const scorePct = ranking ? Math.round(ranking.score * 100) : null;
-  const driveFolderUrl = workspace?.webViewUrl || workspace?.files?.[0]?.url || null;
 
   return (
     <div style={{ maxWidth: 1180, margin: '0 auto', padding: '28px 24px 80px' }}>
@@ -721,77 +647,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
             </CardContent>
           </Card>
 
-          {/* Career Strategy Report (when available) */}
-          {(ranking?.reportMarkdown ||
-            (ranking?.reportWebViewUrl && isSafeHttpUrl(ranking.reportWebViewUrl))) && (
-            <Card>
-              <CardHeader
-                style={{
-                  display: 'flex',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <FileText size={17} color="var(--accent-primary)" />
-                  <CardTitle as="h2">Evaluation & Strategy Report</CardTitle>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {ranking?.reportMarkdown && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        navigator.clipboard.writeText(ranking.reportMarkdown || '');
-                        setCopiedReport(true);
-                        setTimeout(() => setCopiedReport(false), 2000);
-                      }}
-                    >
-                      <Copy size={13} />
-                      <span>{copiedReport ? 'Copied' : 'Copy'}</span>
-                    </Button>
-                  )}
-                  {ranking?.reportWebViewUrl && isSafeHttpUrl(ranking.reportWebViewUrl) && (
-                    <a
-                      href={ranking.reportWebViewUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ textDecoration: 'none' }}
-                    >
-                      <Button variant="secondary" size="sm">
-                        <ExternalLink size={13} />
-                        <span>Open Report in Drive</span>
-                      </Button>
-                    </a>
-                  )}
-                </div>
-              </CardHeader>
-              {ranking?.reportMarkdown && (
-                <CardContent>
-                  <pre
-                    style={{
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      fontFamily: 'inherit',
-                      fontSize: '0.86rem',
-                      lineHeight: 1.65,
-                      color: 'var(--text-main)',
-                      margin: 0,
-                      padding: 14,
-                      borderRadius: 8,
-                      backgroundColor: 'var(--bg-card-subtle)',
-                      border: '1px solid var(--border-subtle)',
-                    }}
-                  >
-                    {ranking.reportMarkdown}
-                  </pre>
-                </CardContent>
-              )}
-            </Card>
-          )}
+          {/* Structured Fit & Strategy Report (when available) */}
+          {ranking?.reportData && <JobReportSection reportData={ranking.reportData} />}
 
           {/* On-Demand Application Pitch */}
           <Card>
@@ -878,23 +735,16 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
 
         <JobDetailRail
           job={job}
-          workspace={workspace}
           hasSafeApplyUrl={hasSafeApplyUrl}
           currentStatus={currentStatus}
           isAppliedOrFurther={isAppliedOrFurther}
           notesDraft={notesDraft}
           setNotesDraft={setNotesDraft}
           isSavingStatus={isSavingStatus}
-          isCreatingWorkspace={isCreatingWorkspace}
-          hasGoogleDrive={hasGoogleDrive}
-          driveFolderUrl={driveFolderUrl}
           onApplyJob={onApplyJob}
           onToggleBookmark={handleToggleBookmark}
           onStatusChange={handleStatusChange}
           onSaveNotes={handleSaveNotes}
-          onCreateDriveWorkspace={handleCreateDriveWorkspace}
-          onNavigateConnections={onNavigateConnections}
-          onDownloadBrief={handleDownloadBrief}
         />
       </div>
     </div>

@@ -239,13 +239,13 @@ export class SearchController {
 
   /**
    * GET /search/jobs/:id/detail
-   * Returns a hydrated job view (job, latest score, application state, and workspace dossier).
+   * Returns a hydrated job view (job, latest score, and application state).
    */
   @Get('jobs/:id/detail')
   @ApiOperation({
     summary: 'Get hydrated job detail',
     description:
-      'Retrieves full job details alongside the authenticated user ranking, application state, and Google Drive workspace link.',
+      'Retrieves full job details alongside the authenticated user ranking and application state.',
   })
   @ApiParam({ name: 'id', description: 'Job UUID' })
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')

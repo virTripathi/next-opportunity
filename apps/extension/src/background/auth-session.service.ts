@@ -287,34 +287,36 @@ export async function authorizedExtensionFetch<T>(
   let res = await doFetch(accessToken);
 
   if (res.status === 401 && refreshToken) {
-      const latest = await readLocalAuthStorage();
-      const latestAccess = latest.accessToken?.trim();
-      const latestRefresh = latest.refreshToken?.trim();
+    const latest = await readLocalAuthStorage();
+    const latestAccess = latest.accessToken?.trim();
+    const latestRefresh = latest.refreshToken?.trim();
 
-      if (latestAccess && latestAccess !== accessToken) {
-        accessToken = latestAccess;
+    if (latestAccess && latestAccess !== accessToken) {
+      accessToken = latestAccess;
+      res = await doFetch(accessToken);
+    } else if (!latestRefresh) {
+      throw new Error('Your session has expired. Please sign in again.');
+    } else {
+      const refreshed = await refreshTokensWithReason(latestRefresh, apiUrl);
+      if (refreshed.payload?.accessToken) {
+        accessToken = refreshed.payload.accessToken;
         res = await doFetch(accessToken);
-      } else if (!latestRefresh) {
-        throw new Error('Your session has expired. Please sign in again.');
       } else {
-        const refreshed = await refreshTokensWithReason(latestRefresh, apiUrl);
-        if (refreshed.payload?.accessToken) {
-          accessToken = refreshed.payload.accessToken;
-          res = await doFetch(accessToken);
-        } else {
-          throw new Error(refreshed.errorMessage || 'Your session has expired. Please sign in again.');
-        }
+        throw new Error(
+          refreshed.errorMessage || 'Your session has expired. Please sign in again.',
+        );
       }
     }
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (res.status === 401 && options.requireAuth) {
-        await clearAuthSession();
-      }
-      const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
-      throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
-    }
-
-    return (data.data ?? data) as T;
   }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && options.requireAuth) {
+      await clearAuthSession();
+    }
+    const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
+    throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+  }
+
+  return (data.data ?? data) as T;
+}

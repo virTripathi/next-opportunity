@@ -5,7 +5,6 @@ import {
   ExternalLink,
   CheckCircle,
   AlertTriangle,
-  Download,
   Sparkles,
   RefreshCw,
   Building,
@@ -14,9 +13,6 @@ import {
   LogIn,
   LogOut,
   User,
-  FileText,
-  ChevronDown,
-  ChevronUp,
   Database,
   MessageSquare,
 } from 'lucide-react';
@@ -31,7 +27,9 @@ import { AutofillPanel } from './AutofillPanel';
 import { OutreachProfileCard } from './OutreachProfileCard';
 import { SidePanelAuthModal } from './SidePanelAuthModal';
 import { MissedJobFeedbackSection } from './MissedJobFeedbackSection';
+import { JobReportCard } from './JobReportCard';
 import { getApiBaseUrl, getWebBaseUrl } from '../utils/config';
+import { shareJobWithAi, type AiShareTarget } from '../utils/ai-share';
 
 export const SidePanel: React.FC = () => {
   const hasChromeTabs = typeof chrome !== 'undefined' && Boolean(chrome.tabs);
@@ -45,13 +43,13 @@ export const SidePanel: React.FC = () => {
     hasChromeTabs
       ? null
       : {
-        tabId: 0,
-        status: 'error',
-        detection: null,
-        saveResult: null,
-        error: 'Chrome extension tab APIs are unavailable in this context.',
-        updatedAt: Date.now(),
-      },
+          tabId: 0,
+          status: 'error',
+          detection: null,
+          saveResult: null,
+          error: 'Chrome extension tab APIs are unavailable in this context.',
+          updatedAt: Date.now(),
+        },
   );
   const [loading, setLoading] = useState(hasChromeTabs);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -65,8 +63,7 @@ export const SidePanel: React.FC = () => {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Report & Mode UI
-  const [showReport, setShowReport] = useState(false);
+  // Mode UI
   const [activeMode, setActiveMode] = useState<'match' | 'autofill'>('match');
   const [scanningAutofill, setScanningAutofill] = useState(false);
   const [autofillError, setAutofillError] = useState<string | null>(null);
@@ -635,6 +632,15 @@ ${j.description || 'No description extracted.'}
     });
   };
 
+  const handleShareWithAi = async (target: AiShareTarget) => {
+    if (!tabState?.detection?.job) return;
+    const label = target === 'claude' ? 'Claude' : 'ChatGPT';
+    const { copiedFullContext } = await shareJobWithAi(target, tabState.detection.job, ranking);
+    showToast(
+      copiedFullContext ? `Opened in ${label} — full context copied!` : `Opened in ${label}!`,
+    );
+  };
+
   const handleReportMissedJob = async () => {
     if (!activeTabUrl) return;
     setIsReportingMissed(true);
@@ -790,36 +796,36 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 <User size={11} />
                 <span className="user-email-truncate">{user.email}</span>
               </div>
-                <button
-                  className="icon-btn"
-                  type="button"
-                  title="Sign Out"
-                  aria-label="Sign Out"
-                  onClick={handleLogout}
-                >
-                  <LogOut size={15} />
-                </button>
-              </>
-              ) : (
-              <button
-                className="btn-secondary"
-                style={{ width: 'auto', padding: '4px 10px', fontSize: '11px' }}
-                title="Sign In"
-                onClick={() => setShowAuthModal(true)}
-              >
-                <LogIn size={12} />
-                <span>Sign In</span>
-              </button>
-          )}
               <button
                 className="icon-btn"
-                title="Scan Page Again"
-                onClick={() => activeTabId && scanPage(activeTabId, activeTabUrl)}
-                disabled={loading || isRanking}
+                type="button"
+                title="Sign Out"
+                aria-label="Sign Out"
+                onClick={handleLogout}
               >
-                <RefreshCw size={15} className={loading || isRanking ? 'spinning' : ''} />
+                <LogOut size={15} />
               </button>
-            </div>
+            </>
+          ) : (
+            <button
+              className="btn-secondary"
+              style={{ width: 'auto', padding: '4px 10px', fontSize: '11px' }}
+              title="Sign In"
+              onClick={() => setShowAuthModal(true)}
+            >
+              <LogIn size={12} />
+              <span>Sign In</span>
+            </button>
+          )}
+          <button
+            className="icon-btn"
+            title="Scan Page Again"
+            onClick={() => activeTabId && scanPage(activeTabId, activeTabUrl)}
+            disabled={loading || isRanking}
+          >
+            <RefreshCw size={15} className={loading || isRanking ? 'spinning' : ''} />
+          </button>
+        </div>
       </header>
 
       {/* Toast Notification */}
@@ -874,7 +880,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               >
                 Autofill
                 {tabState?.autofill?.gate?.isJobApplicationForm ||
-                  (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
+                (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
                   ? ' •'
                   : ''}
               </button>
@@ -963,10 +969,10 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         <Copy size={13} /> Copy Markdown
                       </button>
                       {saveResult?.job?.id &&
-                        safeWebBaseUrl &&
-                        isSafeHttpUrl(
-                          `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
-                        ) ? (
+                      safeWebBaseUrl &&
+                      isSafeHttpUrl(
+                        `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
+                      ) ? (
                         <a
                           href={`${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`}
                           target="_blank"
@@ -990,6 +996,23 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                           </a>
                         )
                       )}
+                    </div>
+
+                    <div className="btn-group-row">
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => handleShareWithAi('chatgpt')}
+                      >
+                        <ExternalLink size={13} /> Open in ChatGPT
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => handleShareWithAi('claude')}
+                      >
+                        <ExternalLink size={13} /> Open in Claude
+                      </button>
                     </div>
                   </div>
 
@@ -1048,58 +1071,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         </div>
                       )}
 
-                      {ranking.reportMarkdown && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <button
-                            className="report-toggle-btn"
-                            onClick={() => setShowReport(!showReport)}
-                          >
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <FileText size={13} /> Strategy Report
-                            </span>
-                            {showReport ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                          </button>
-
-                          {showReport && (
-                            <>
-                              <div className="btn-group-row">
-                                <button
-                                  type="button"
-                                  className="btn-secondary"
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(ranking.reportMarkdown || '');
-                                    showToast('Strategy report copied!');
-                                  }}
-                                >
-                                  <Copy size={12} /> Copy Report
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-secondary"
-                                  onClick={() => {
-                                    const blob = new Blob([ranking.reportMarkdown || ''], {
-                                      type: 'text/markdown',
-                                    });
-                                    const url = URL.createObjectURL(blob);
-                                    const a = document.createElement('a');
-                                    a.href = url;
-                                    a.download =
-                                      ranking.suggestedFilename || 'CareerStrategyReport.md';
-                                    a.click();
-                                    URL.revokeObjectURL(url);
-                                    showToast('Strategy report downloaded!');
-                                  }}
-                                >
-                                  <Download size={12} /> Download .md
-                                </button>
-                              </div>
-                              <div className="markdown-report-container">
-                                {ranking.reportMarkdown}
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      )}
+                      {ranking.reportData && <JobReportCard reportData={ranking.reportData} />}
 
                       <div className="btn-group-row">
                         <button

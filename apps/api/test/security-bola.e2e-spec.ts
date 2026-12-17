@@ -211,16 +211,11 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       .expect(401);
   });
 
-  it('prevents User B from accessing User A private ingested job via search or workspace', async () => {
+  it('prevents User B from accessing User A private ingested job via search', async () => {
     await request(app.getHttpServer())
       .get(`/search/jobs/${jobAId}`)
       .set('Authorization', `Bearer ${tokenB}`)
       .expect(404);
-
-    await request(app.getHttpServer())
-      .post(`/documents/jobs/${jobAId}/workspace`)
-      .set('Authorization', `Bearer ${tokenB}`)
-      .expect(403);
   });
 
   it('blocks User B from running search with User A preferencesId', async () => {

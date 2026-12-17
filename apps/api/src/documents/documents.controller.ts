@@ -530,24 +530,6 @@ export class DocumentsController {
     return this.documentsService.syncDocument(id);
   }
 
-  @Post('jobs/:jobId/workspace')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({
-    summary: 'Create or update per-job application workspace in Drive or local storage',
-    description:
-      'Creates a dedicated application folder containing markdown dossiers (job_overview.md, tailored_pitch.md) in the user Google Drive or local storage.',
-  })
-  @ApiParam({ name: 'jobId', description: 'Target job UUID' })
-  @ApiStandardResponse({
-    status: HttpStatus.CREATED,
-    description: 'Application workspace created successfully',
-  })
-  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
-  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
-  async createJobWorkspace(@Param('jobId') jobId: string, @CurrentUser('id') userId: string) {
-    return this.documentsService.createJobApplicationWorkspace(userId, jobId);
-  }
-
   @RequireResourceOwnership('document')
   @Post(':id/extract')
   @HttpCode(HttpStatus.OK)

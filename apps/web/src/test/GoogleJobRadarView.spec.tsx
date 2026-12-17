@@ -10,7 +10,6 @@ vi.mock('../api/client', () => ({
     processQueue: vi.fn(),
     processUserQueue: vi.fn(),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
-    createJobWorkspace: vi.fn(),
   },
 }));
 

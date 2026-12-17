@@ -30,13 +30,11 @@ import {
   UploadDocumentDto,
 } from './dto/documents.dto';
 import { DriveAccountService } from './drive-account.service';
-import { DocumentWorkspaceService } from './document-workspace.service';
 
 @Injectable()
 export class DocumentsService {
   private readonly logger = new Logger(DocumentsService.name);
   private readonly driveAccounts: DriveAccountService;
-  private readonly workspaces: DocumentWorkspaceService;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -48,13 +46,10 @@ export class DocumentsService {
     @Optional() private readonly autofillSyncService?: AutofillSyncService,
     @Optional() @Inject(OAUTH_NONCE_STORE) nonceStore?: OAuthNonceStore,
     @Optional() driveAccountService?: DriveAccountService,
-    @Optional() workspaceService?: DocumentWorkspaceService,
   ) {
     this.driveAccounts =
       driveAccountService ??
       new DriveAccountService(prisma, storageRegistry, configService, nonceStore);
-    this.workspaces =
-      workspaceService ?? new DocumentWorkspaceService(prisma, storageRegistry, this.driveAccounts);
   }
 
   // ---------------------------------------------------------------------------
@@ -680,22 +675,5 @@ export class DocumentsService {
       preferencesSynchronized,
       profile: updatedProfile,
     };
-  }
-
-  /**
-   * Creates or updates a dedicated application workspace folder in the user's storage provider
-   * (Google Drive for Community Edition, or Local fallback) containing markdown dossiers for a job.
-   */
-  async createJobApplicationWorkspace(userId: string, jobId: string) {
-    return this.workspaces.createJobApplicationWorkspace(userId, jobId);
-  }
-
-  async saveCareerStrategyReport(
-    userId: string,
-    job: { id: string; title: string; company: string },
-    filename: string,
-    markdownContent: string,
-  ): Promise<{ storageProvider: string; storageKey: string; webViewUrl?: string }> {
-    return this.workspaces.saveCareerStrategyReport(userId, job, filename, markdownContent);
   }
 }

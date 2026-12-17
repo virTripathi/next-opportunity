@@ -7,7 +7,6 @@ import { AutofillSyncModule } from '../autofill/autofill-sync.module';
 import { OutreachModule } from '../outreach/outreach.module';
 import { DocumentsService } from './documents.service';
 import { DriveAccountService } from './drive-account.service';
-import { DocumentWorkspaceService } from './document-workspace.service';
 import { DocumentsController } from './documents.controller';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
 import { GoogleDriveStorageProvider } from './storage/google-drive.storage-provider';
@@ -31,7 +30,6 @@ import { PdfParserService } from './extraction/pdf-parser.service';
   providers: [
     DocumentsService,
     DriveAccountService,
-    DocumentWorkspaceService,
     StorageProviderRegistry,
     GoogleDriveStorageProvider,
     LocalStorageProvider,
@@ -44,7 +42,6 @@ import { PdfParserService } from './extraction/pdf-parser.service';
   exports: [
     DocumentsService,
     DriveAccountService,
-    DocumentWorkspaceService,
     StorageProviderRegistry,
     PdfParserService,
     DocumentIntelligenceService,

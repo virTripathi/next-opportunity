@@ -6,7 +6,7 @@ import {
   JobRecord,
   RankedJobRecord,
   JobDetailResponse,
-  JobWorkspaceSummary,
+  JobReportData,
   ApplicationStatus,
 } from '@next-opportunity/shared-types';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
@@ -172,11 +172,7 @@ export class PrismaJobRepository implements JobRepository {
       explanation: result.explanation,
       matchedSkills: JSON.stringify(result.matchedSkills),
       missingSkills: JSON.stringify(result.missingSkills),
-      suggestedFilename: result.suggestedFilename ?? null,
-      reportMarkdown: result.reportMarkdown ?? null,
-      reportStorageProvider: result.reportStorageProvider ?? null,
-      reportStorageKey: result.reportStorageKey ?? null,
-      reportWebViewUrl: result.reportWebViewUrl ?? null,
+      reportData: result.reportData ? JSON.stringify(result.reportData) : null,
       coarseScore: coarseScore ?? null,
       breakdown: result.breakdown ? JSON.stringify(result.breakdown) : null,
       scoredAt: new Date(),
@@ -250,7 +246,7 @@ export class PrismaJobRepository implements JobRepository {
 
     const jobRecord = toJobRecord(jobRow);
 
-    const [scoreRow, appRow, dossierDocs] = await Promise.all([
+    const [scoreRow, appRow] = await Promise.all([
       this.prisma.jobScore.findFirst({
         where: { jobId: id, userId },
         orderBy: { scoredAt: 'desc' },
@@ -258,40 +254,7 @@ export class PrismaJobRepository implements JobRepository {
       this.prisma.jobApplication.findUnique({
         where: { userId_jobId: { userId, jobId: id } },
       }),
-      this.prisma.userDocument.findMany({
-        where: { userId, type: 'workspace_dossier' },
-        orderBy: { updatedAt: 'desc' },
-      }),
     ]);
-
-    const matchedWorkspaceDoc = dossierDocs.find((doc) => {
-      try {
-        const meta = JSON.parse(doc.storageMetadata || '{}') as { jobId?: string };
-        return meta.jobId === id;
-      } catch {
-        return false;
-      }
-    });
-
-    let workspace: JobWorkspaceSummary | null = null;
-    if (matchedWorkspaceDoc) {
-      let files: JobWorkspaceSummary['files'] = undefined;
-      try {
-        const meta = JSON.parse(matchedWorkspaceDoc.storageMetadata || '{}') as {
-          files?: JobWorkspaceSummary['files'];
-        };
-        files = meta.files;
-      } catch {
-        files = undefined;
-      }
-      workspace = {
-        status: 'created',
-        storageProvider: matchedWorkspaceDoc.storageProvider,
-        folderName: matchedWorkspaceDoc.title,
-        webViewUrl: matchedWorkspaceDoc.webViewUrl ?? null,
-        files,
-      };
-    }
 
     return {
       job: jobRecord,
@@ -309,8 +272,16 @@ export class PrismaJobRepository implements JobRepository {
             job: jobRecord,
           }
         : null,
-      workspace,
     };
+  }
+
+  private parseJsonSafe<T>(raw: string | null): T | null {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
   }
 
   private mapScoreRowToRankedRecord(
@@ -324,11 +295,7 @@ export class PrismaJobRepository implements JobRepository {
       explanation: string;
       matchedSkills: string;
       missingSkills: string;
-      suggestedFilename: string | null;
-      reportMarkdown: string | null;
-      reportStorageProvider: string | null;
-      reportStorageKey: string | null;
-      reportWebViewUrl: string | null;
+      reportData: string | null;
       breakdown: string | null;
       rankingVersion: string;
       scoredAt: Date;
@@ -345,12 +312,8 @@ export class PrismaJobRepository implements JobRepository {
       explanation: row.explanation,
       matchedSkills: JSON.parse(row.matchedSkills || '[]'),
       missingSkills: JSON.parse(row.missingSkills || '[]'),
-      suggestedFilename: row.suggestedFilename ?? null,
-      reportMarkdown: row.reportMarkdown ?? null,
-      reportStorageProvider: row.reportStorageProvider ?? null,
-      reportStorageKey: row.reportStorageKey ?? null,
-      reportWebViewUrl: row.reportWebViewUrl ?? null,
-      breakdown: row.breakdown ? JSON.parse(row.breakdown) : null,
+      reportData: this.parseJsonSafe<JobReportData>(row.reportData),
+      breakdown: this.parseJsonSafe(row.breakdown),
       rankingVersion: row.rankingVersion,
       scoredAt: row.scoredAt,
       job: jobRecord,

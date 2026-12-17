@@ -11,7 +11,6 @@ vi.mock('../api/client', () => ({
     trackApplication: vi.fn(),
     updateApplication: vi.fn(),
     deleteApplication: vi.fn(),
-    createJobWorkspace: vi.fn(),
     rerankJob: vi.fn(),
   },
 }));
@@ -50,12 +49,28 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
       matchedSkills: ['TypeScript', 'PostgreSQL'],
       missingSkills: ['Kubernetes'],
       rankingVersion: 'v1',
-      reportMarkdown: '# Fit Strategy\nFocus on backend throughput.',
+      reportData: {
+        headline: 'Focus on backend throughput and distributed reliability.',
+        blockers: [],
+        roleOverview: {
+          summary: 'Core platform infrastructure role.',
+          location: 'Remote',
+          workArrangement: 'Remote',
+          compensation: '$170,000 - $200,000',
+        },
+        dimensions: [
+          { name: 'Skills Fit', score: 9.0, summary: 'Strong TypeScript and PostgreSQL overlap.' },
+        ],
+        strongestMatches: ['Owned distributed backend services'],
+        gapsAndRisks: ['Limited Kubernetes experience'],
+        compensationTakeaway: null,
+        talkingPoints: ['Highlight platform reliability metrics'],
+        nextSteps: ['Submit tailored pitch'],
+      },
       scoredAt: new Date().toISOString(),
       job: {} as any,
     },
     application: null,
-    workspace: null,
   } as any;
 
   beforeEach(() => {
@@ -87,7 +102,9 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('88% Match')).toBeInTheDocument();
     expect(screen.getByText('Strong Distributed Systems and TypeScript fit.')).toBeInTheDocument();
-    expect(screen.getByText(/Focus on backend throughput\./i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Focus on backend throughput and distributed reliability\./i),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Draft tailored pitch/i }));
     expect(
@@ -98,54 +115,22 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     expect(onApplyJob).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-1' }));
   });
 
-  it('shows Connect Google Drive & Download Brief when Drive is not connected, and Save to Drive when connected', async () => {
-    const onNavigateConnections = vi.fn();
-    const { rerender } = render(
+  it('omits Drive dossier and .md download controls from the right rail', async () => {
+    render(
       <JobDetailView
         jobId="job-1"
         onBack={vi.fn()}
         onApplyJob={vi.fn()}
-        onNavigateConnections={onNavigateConnections}
+        onNavigateConnections={vi.fn()}
       />,
     );
 
     expect(
-      await screen.findByRole('button', { name: /Download Brief \(\.md\)/i }),
+      await screen.findByRole('heading', { level: 1, name: 'Staff Platform Engineer' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Connect Google Drive/i })).toBeInTheDocument();
-    expect(screen.queryByText(/Local Dossier/i)).not.toBeInTheDocument();
-
-    vi.mocked(api.getStorageAccounts).mockResolvedValue([
-      { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },
-    ]);
-    vi.mocked(api.createJobWorkspace).mockResolvedValue({
-      status: 'created',
-      storageProvider: 'google_drive',
-      folderName: 'Acme_Corp - Staff_Platform_Engineer',
-      webViewUrl: 'https://drive.google.com/drive/folders/folder-123',
-      files: [{ name: 'job_overview.md', url: 'https://drive.google.com/file/d/1/view' }],
-    });
-
-    rerender(
-      <JobDetailView
-        jobId="job-1"
-        onBack={vi.fn()}
-        onApplyJob={vi.fn()}
-        onNavigateConnections={onNavigateConnections}
-        refreshSignal={1}
-      />,
-    );
-
-    const driveBtn = await screen.findByRole('button', { name: /Save Dossier to Google Drive/i });
-    fireEvent.click(driveBtn);
-
-    await waitFor(() => {
-      expect(api.createJobWorkspace).toHaveBeenCalledWith('job-1');
-    });
-    expect(await screen.findByRole('link', { name: /Open Drive Folder/i })).toHaveAttribute(
-      'href',
-      'https://drive.google.com/drive/folders/folder-123',
-    );
+    expect(screen.queryByRole('button', { name: /Download Brief/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save Dossier/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Connect Google Drive/i })).not.toBeInTheDocument();
   });
 
   it('calls api.rerankJob when clicking Re-evaluate Fit and updates rendered match detail', async () => {

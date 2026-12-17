@@ -3,6 +3,7 @@
  */
 
 import { MissedJobDomSnapshot } from './switch';
+import { JobReportData } from './jobs';
 
 export type ExtractorSource = 'json-ld' | 'adapter' | 'heuristic' | 'manual';
 
@@ -64,11 +65,7 @@ export interface ExtensionIngestResponse {
     explanation: string;
     matchedSkills: string[];
     missingSkills: string[];
-    suggestedFilename?: string | null;
-    reportMarkdown?: string | null;
-    reportStorageKey?: string | null;
-    reportStorageProvider?: string | null;
-    reportWebViewUrl?: string | null;
+    reportData?: JobReportData | null;
     rankingVersion: string;
   } | null;
   message?: string;

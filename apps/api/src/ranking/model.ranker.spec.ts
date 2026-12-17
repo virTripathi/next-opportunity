@@ -219,5 +219,49 @@ describe('ModelRanker', () => {
     expect(result.missingSkills).not.toContain('LangChain');
     expect(result.missingSkills).not.toContain('cakephp');
     expect(result.missingSkills).not.toContain('typescript');
+    expect(result.reportData).toBeNull();
+  });
+
+  it('includes structured reportData when finalScore >= 0.60 and omits it below 0.60', async () => {
+    const sampleReport = {
+      headline: 'Strong backend overlap with remote flexibility.',
+      blockers: [],
+      roleOverview: {
+        summary: 'Backend platform team.',
+        location: 'Remote',
+        workArrangement: 'Remote',
+        compensation: null,
+      },
+      dimensions: [{ name: 'Skills Fit', score: 8.5, summary: 'Matches TypeScript and Node.js.' }],
+      strongestMatches: ['Built TypeScript services'],
+      gapsAndRisks: [],
+      compensationTakeaway: null,
+      talkingPoints: ['Highlight distributed backend work'],
+      nextSteps: ['Submit CV directly'],
+    };
+
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      score: 0.9,
+      verdict: 'PRIORITIZE',
+      explanation: 'Strong fit.',
+      matchedSkills: ['TypeScript'],
+      missingSkills: [],
+      reportData: sampleReport,
+    });
+
+    const highResult = await modelRanker.rank(mockJob, mockPreferences);
+    expect(highResult.reportData).toEqual(sampleReport);
+
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      score: 0.45,
+      verdict: 'SKIP',
+      explanation: 'Low fit.',
+      matchedSkills: [],
+      missingSkills: [],
+      reportData: sampleReport,
+    });
+
+    const lowResult = await modelRanker.rank(mockJob, mockPreferences);
+    expect(lowResult.reportData).toBeNull();
   });
 });

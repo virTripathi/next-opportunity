@@ -82,13 +82,11 @@ describe('SearchController', () => {
       job: { id: 'job-1' },
       ranking: null,
       application: null,
-      workspace: null,
     });
     expect(await controller.getJobDetail('job-1', 'user-1')).toEqual({
       job: { id: 'job-1' },
       ranking: null,
       application: null,
-      workspace: null,
     });
     expect(mockJobsService.findDetailById).toHaveBeenCalledWith('job-1', 'user-1');
   });
@@ -99,7 +97,6 @@ describe('SearchController', () => {
       job: { id: 'job-1' },
       ranking: { score: 0.42 },
       application: null,
-      workspace: null,
     });
 
     const refreshed = await controller.rerankJob('job-1', 'user-1');

@@ -28,3 +28,8 @@ All code across packages (NestJS API, React Web, Chrome Extension, Shared Types)
 
 ## 6. Environment & Tooling
 - **Node Version**: Always use Node 24 (`source ~/.nvm/nvm.sh && nvm use 24`). All commands, builds, tests, and package management (`pnpm`, `npm`, `node`) must execute under Node 24.
+
+## 7. Pre-Planning UX & Practicality Audit
+- **UX Audit Before Planning**: Whenever the user requests a new feature or UX change, audit it from an end-user perspective **before** proposing an implementation plan or writing code.
+- **Evaluate Real-World Friction**: Explicitly assess whether the idea will feel overly technical (especially for non-tech users), clunky, unreliable/glitchy, or genuinely smooth—and present this honest assessment first in the response.
+- **User Decision Gate**: Do not blindly validate or suggest extra scope; state the UX trade-offs and risks clearly upfront so the user can decide whether to proceed, adjust, or drop it.

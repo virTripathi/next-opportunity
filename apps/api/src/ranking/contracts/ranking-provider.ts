@@ -1,4 +1,5 @@
 import {
+  JobReportData,
   NormalizedJob,
   RankingScoreBreakdown,
   SearchPreferences,
@@ -18,14 +19,8 @@ export interface RankingResult {
   matchedSkills: string[];
   /** Skills from the job that were not in the user's profile. */
   missingSkills: string[];
-  /** Suggested markdown file name (e.g. "Global_Payments_Software_Engineer_PHP.md") */
-  suggestedFilename?: string | null;
-  /** Full Markdown Career Strategy Report when score >= 0.60 */
-  reportMarkdown?: string | null;
-  /** Cloud / local storage tracking coordinates */
-  reportStorageProvider?: string | null;
-  reportStorageKey?: string | null;
-  reportWebViewUrl?: string | null;
+  /** Structured job fit report when score >= 0.60 */
+  reportData?: JobReportData | null;
   /** Mathematical breakdown across dimensions and user weights */
   breakdown?: RankingScoreBreakdown | null;
   /** Identifier for the ranking strategy and version used. */

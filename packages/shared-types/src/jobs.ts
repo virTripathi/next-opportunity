@@ -54,6 +54,37 @@ export interface RankingScoreBreakdown {
   appliedWeights: RankingWeights;
 }
 
+export interface JobReportBlocker {
+  label: string;
+  detail: string;
+  severity: 'high' | 'medium';
+}
+
+export interface JobReportDimension {
+  name: string;
+  score: number;
+  summary: string;
+}
+
+export interface JobReportRoleOverview {
+  summary: string;
+  location?: string | null;
+  workArrangement?: string | null;
+  compensation?: string | null;
+}
+
+export interface JobReportData {
+  headline: string;
+  blockers?: JobReportBlocker[];
+  roleOverview: JobReportRoleOverview;
+  dimensions: JobReportDimension[];
+  strongestMatches: string[];
+  gapsAndRisks: string[];
+  compensationTakeaway?: string | null;
+  talkingPoints: string[];
+  nextSteps: string[];
+}
+
 export interface RankedJobRecord<TDate = Date | string> {
   id: string;
   jobId: string;
@@ -65,11 +96,7 @@ export interface RankedJobRecord<TDate = Date | string> {
   missingSkills: string[];
   rankingVersion: string;
   verdict?: string | null;
-  suggestedFilename?: string | null;
-  reportMarkdown?: string | null;
-  reportStorageKey?: string | null;
-  reportStorageProvider?: string | null;
-  reportWebViewUrl?: string | null;
+  reportData?: JobReportData | null;
   breakdown?: RankingScoreBreakdown | null;
   scoredAt: TDate;
   job: JobRecord<TDate>;
@@ -113,25 +140,10 @@ export interface SearchPreferences<TDate = Date | string> {
 export type ApplicationStatus =
   'VIEWED' | 'SAVED' | 'APPLIED' | 'INTERVIEWING' | 'OFFERED' | 'REJECTED';
 
-export interface JobWorkspaceFile {
-  name: string;
-  url?: string | null;
-}
-
-export interface JobWorkspaceSummary {
-  status?: string;
-  storageProvider: 'google_drive' | 'local' | string;
-  folderName?: string;
-  webViewUrl?: string | null;
-  files?: JobWorkspaceFile[];
-  message?: string;
-}
-
 export interface JobDetailResponse<TDate = Date | string> {
   job: JobRecord<TDate>;
   ranking: RankedJobRecord<TDate> | null;
   application: JobApplicationRecord<TDate> | null;
-  workspace: JobWorkspaceSummary | null;
 }
 
 export interface JobApplicationRecord<TDate = Date | string> {

@@ -15,7 +15,6 @@ vi.mock('../api/client', () => ({
     trackApplication: vi.fn(),
     updateApplication: vi.fn(),
     deleteApplication: vi.fn(),
-    createJobWorkspace: vi.fn(),
     getApplications: vi.fn(),
   },
 }));
@@ -59,13 +58,11 @@ describe('Web URL sanitization (javascript:/file: prevention)', () => {
         matchedSkills: ['TypeScript'],
         missingSkills: [],
         rankingVersion: 'v1',
-        reportMarkdown: '# Strategy',
-        reportWebViewUrl: 'javascript:alert(document.cookie)',
+        reportData: null,
         scoredAt: new Date().toISOString(),
         job: {} as any,
       },
       application: null,
-      workspace: null,
     });
 
     render(
@@ -86,7 +83,6 @@ describe('Web URL sanitization (javascript:/file: prevention)', () => {
       expect(a.getAttribute('href') || '').not.toMatch(/^javascript:/i);
       expect(a.getAttribute('href') || '').not.toMatch(/^file:/i);
     }
-    expect(screen.queryByRole('link', { name: /Open Report in Drive/i })).not.toBeInTheDocument();
   });
 
   it('does not render javascript: or file: external links in ApplicationTrackerView', async () => {

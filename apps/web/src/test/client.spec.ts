@@ -170,7 +170,6 @@ describe('ApiClient security & single-flight session refresh', () => {
     const dirtyId = 'id/with spaces?x=1';
     await api.extractDocument(dirtyId);
     await api.applyExtraction(dirtyId, {} as any);
-    await api.createJobWorkspace(dirtyId);
     await api.updateApplication(dirtyId, {} as any);
     await api.deleteApplication(dirtyId);
     await api.tailorPitch(dirtyId);

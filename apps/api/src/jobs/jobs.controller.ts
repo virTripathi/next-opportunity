@@ -28,13 +28,16 @@ import {
   inferWorkMode,
   stripHtml,
 } from '../common/text-utils';
-import { ExtensionIngestResponse, NormalizedJob } from '@next-opportunity/shared-types';
+import {
+  ExtensionIngestResponse,
+  JobReportData,
+  NormalizedJob,
+} from '@next-opportunity/shared-types';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
 } from '../common/swagger/api-response.decorator';
 import { CandidateRankingContext, RankingResult } from '../ranking/contracts/ranking-provider';
-import { DocumentsService } from '../documents/documents.service';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
@@ -63,10 +66,18 @@ export class JobsController {
     private readonly rankingService: RankingService,
     private readonly preferencesRepository: PreferencesRepository,
     private readonly prisma: PrismaService,
-    private readonly documentsService: DocumentsService,
     private readonly llmHarness: LlmHarness,
     @Optional() private readonly rankingQueue?: RankingQueue,
   ) {}
+
+  private parseReportData(raw?: string | null): JobReportData | null {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as JobReportData;
+    } catch {
+      return null;
+    }
+  }
 
   @Get('lookup')
   @ApiOperation({
@@ -222,11 +233,7 @@ export class JobsController {
             explanation: latest.explanation,
             matchedSkills: JSON.parse(latest.matchedSkills || '[]'),
             missingSkills: JSON.parse(latest.missingSkills || '[]'),
-            suggestedFilename: latest.suggestedFilename ?? null,
-            reportMarkdown: latest.reportMarkdown ?? null,
-            reportStorageKey: latest.reportStorageKey ?? null,
-            reportStorageProvider: latest.reportStorageProvider ?? null,
-            reportWebViewUrl: latest.reportWebViewUrl ?? null,
+            reportData: this.parseReportData(latest.reportData),
             rankingVersion: latest.rankingVersion,
             scoredAt: latest.scoredAt,
           }
@@ -321,11 +328,7 @@ export class JobsController {
             explanation: existingScore.explanation,
             matchedSkills: JSON.parse(existingScore.matchedSkills || '[]'),
             missingSkills: JSON.parse(existingScore.missingSkills || '[]'),
-            suggestedFilename: existingScore.suggestedFilename ?? null,
-            reportMarkdown: existingScore.reportMarkdown ?? null,
-            reportStorageKey: existingScore.reportStorageKey ?? null,
-            reportStorageProvider: existingScore.reportStorageProvider ?? null,
-            reportWebViewUrl: existingScore.reportWebViewUrl ?? null,
+            reportData: this.parseReportData(existingScore.reportData),
             rankingVersion: existingScore.rankingVersion,
           },
           rankingError: null,
@@ -420,27 +423,6 @@ export class JobsController {
     } else {
       const rankingPromise = (async () => {
         const result = await this.rankingService.rankJob(normalizedJob, prefs, candidateContext);
-
-        // Save strategy report to user's connected storage (Google Drive or Local)
-        if (result && result.reportMarkdown) {
-          try {
-            const filename =
-              result.suggestedFilename ||
-              `${record.company}_${record.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.md`;
-            const storageRes = await this.documentsService.saveCareerStrategyReport(
-              userId,
-              { id: record.id, title: record.title, company: record.company },
-              filename,
-              result.reportMarkdown,
-            );
-            result.reportStorageProvider = storageRes.storageProvider;
-            result.reportStorageKey = storageRes.storageKey;
-            result.reportWebViewUrl = storageRes.webViewUrl;
-          } catch (saveDocErr: any) {
-            this.logger.warn(`Could not save report file to storage: ${saveDocErr.message}`);
-          }
-        }
-
         await this.jobRepository.saveScore(record.id, result, userId);
         return result;
       })();
@@ -484,11 +466,7 @@ export class JobsController {
             explanation: rankingResult.explanation,
             matchedSkills: rankingResult.matchedSkills,
             missingSkills: rankingResult.missingSkills,
-            suggestedFilename: rankingResult.suggestedFilename ?? null,
-            reportMarkdown: rankingResult.reportMarkdown ?? null,
-            reportStorageKey: rankingResult.reportStorageKey ?? null,
-            reportStorageProvider: rankingResult.reportStorageProvider ?? null,
-            reportWebViewUrl: rankingResult.reportWebViewUrl ?? null,
+            reportData: rankingResult.reportData ?? null,
             rankingVersion: rankingResult.rankingVersion,
           }
         : null,
@@ -558,11 +536,7 @@ export class JobsController {
             explanation: j.scores[0].explanation,
             matchedSkills: JSON.parse(j.scores[0].matchedSkills || '[]'),
             missingSkills: JSON.parse(j.scores[0].missingSkills || '[]'),
-            suggestedFilename: j.scores[0].suggestedFilename ?? null,
-            reportMarkdown: j.scores[0].reportMarkdown ?? null,
-            reportStorageKey: j.scores[0].reportStorageKey ?? null,
-            reportStorageProvider: j.scores[0].reportStorageProvider ?? null,
-            reportWebViewUrl: j.scores[0].reportWebViewUrl ?? null,
+            reportData: this.parseReportData(j.scores[0].reportData),
             rankingVersion: j.scores[0].rankingVersion,
             scoredAt: j.scores[0].scoredAt,
           }

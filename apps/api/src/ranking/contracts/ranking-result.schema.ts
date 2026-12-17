@@ -1,5 +1,36 @@
 import { z } from 'zod';
 
+export const JobReportBlockerSchema = z.object({
+  label: z.string().min(1),
+  detail: z.string().min(1),
+  severity: z.enum(['high', 'medium']).default('high'),
+});
+
+export const JobReportDimensionSchema = z.object({
+  name: z.string().min(1),
+  score: z.number().min(0).max(10),
+  summary: z.string().min(1),
+});
+
+export const JobReportRoleOverviewSchema = z.object({
+  summary: z.string().min(1),
+  location: z.string().nullable().optional(),
+  workArrangement: z.string().nullable().optional(),
+  compensation: z.string().nullable().optional(),
+});
+
+export const JobReportDataSchema = z.object({
+  headline: z.string().min(1),
+  blockers: z.array(JobReportBlockerSchema).default([]),
+  roleOverview: JobReportRoleOverviewSchema,
+  dimensions: z.array(JobReportDimensionSchema).default([]),
+  strongestMatches: z.array(z.string()).default([]),
+  gapsAndRisks: z.array(z.string()).default([]),
+  compensationTakeaway: z.string().nullable().optional(),
+  talkingPoints: z.array(z.string()).default([]),
+  nextSteps: z.array(z.string()).default([]),
+});
+
 /**
  * Zod schema defining the expected structured JSON output from LLM rankers.
  */
@@ -26,18 +57,9 @@ export const ModelRankingPayloadSchema = z.object({
     .array(z.string())
     .default([])
     .describe('Skills desired by the job that the candidate does not have.'),
-  suggestedFilename: z
-    .string()
-    .nullable()
+  reportData: JobReportDataSchema.nullable()
     .optional()
-    .describe('Suggested markdown filename e.g. Company_Role.md when score >= 0.60, or null.'),
-  reportMarkdown: z
-    .string()
-    .nullable()
-    .optional()
-    .describe(
-      'Full, beautifully structured Markdown Career Strategy Report when score >= 0.60, or null when score < 0.60.',
-    ),
+    .describe('Structured job match report when score >= 0.60, or null when score < 0.60.'),
 });
 
 export type ModelRankingPayload = z.infer<typeof ModelRankingPayloadSchema>;

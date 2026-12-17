@@ -23,7 +23,6 @@ import type {
   ApplyExtractionResponse,
   JobApplicationRecord,
   JobDetailResponse,
-  JobWorkspaceSummary,
   TrackApplicationDto,
   UpdateApplicationDto,
   TailoredPitchResponse,
@@ -440,15 +439,6 @@ class ApiClient {
     );
     if (Array.isArray(res)) return res;
     return (res as any)?.storageAccounts || [];
-  }
-
-  async createJobWorkspace(jobId: string): Promise<JobWorkspaceSummary> {
-    return this.request<JobWorkspaceSummary>(
-      `/documents/jobs/${encodeURIComponent(jobId)}/workspace`,
-      {
-        method: 'POST',
-      },
-    );
   }
 
   async getJobDetail(jobId: string): Promise<JobDetailResponse> {

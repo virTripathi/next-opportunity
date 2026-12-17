@@ -87,11 +87,16 @@ describe('PrismaJobRepository tenant isolation', () => {
       explanation: 'Strong TypeScript match',
       matchedSkills: '["TypeScript"]',
       missingSkills: '[]',
-      suggestedFilename: null,
-      reportMarkdown: '# Strategy',
-      reportStorageProvider: null,
-      reportStorageKey: null,
-      reportWebViewUrl: null,
+      reportData: JSON.stringify({
+        headline: 'Strong TypeScript fit',
+        blockers: [],
+        roleOverview: { summary: 'Backend platform team' },
+        dimensions: [],
+        strongestMatches: ['TypeScript'],
+        gapsAndRisks: [],
+        talkingPoints: [],
+        nextSteps: [],
+      }),
       breakdown: null,
       rankingVersion: 'v1',
       scoredAt: new Date(),
@@ -106,15 +111,14 @@ describe('PrismaJobRepository tenant isolation', () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    prismaMock.userDocument.findMany.mockResolvedValue([]);
 
     const detail = await repo.findDetailById('job-1', 'user-1');
 
     expect(detail).not.toBeNull();
     expect(detail?.job.id).toBe('job-1');
     expect(detail?.ranking?.score).toBe(0.9);
+    expect(detail?.ranking?.reportData?.headline).toBe('Strong TypeScript fit');
     expect(detail?.application?.status).toBe('VIEWED');
-    expect(detail?.workspace).toBeNull();
   });
 
   it('findScoredJobIdsForUser queries JobScore strictly for the given userId and jobIds', async () => {
@@ -215,11 +219,7 @@ describe('PrismaJobRepository tenant isolation', () => {
         explanation: 'Old baseline',
         matchedSkills: '[]',
         missingSkills: '[]',
-        suggestedFilename: null,
-        reportMarkdown: null,
-        reportStorageProvider: null,
-        reportStorageKey: null,
-        reportWebViewUrl: null,
+        reportData: null,
         breakdown: null,
         rankingVersion: 'baseline-v1',
         scoredAt: new Date('2026-10-01T01:00:00Z'),
@@ -235,11 +235,7 @@ describe('PrismaJobRepository tenant isolation', () => {
         explanation: 'Updated Gemini rerank',
         matchedSkills: '["TypeScript"]',
         missingSkills: '[]',
-        suggestedFilename: null,
-        reportMarkdown: null,
-        reportStorageProvider: null,
-        reportStorageKey: null,
-        reportWebViewUrl: null,
+        reportData: null,
         breakdown: null,
         rankingVersion: 'gemini-v2',
         scoredAt: new Date('2026-10-02T01:00:00Z'),
@@ -255,11 +251,7 @@ describe('PrismaJobRepository tenant isolation', () => {
         explanation: 'Job 2 score',
         matchedSkills: '[]',
         missingSkills: '[]',
-        suggestedFilename: null,
-        reportMarkdown: null,
-        reportStorageProvider: null,
-        reportStorageKey: null,
-        reportWebViewUrl: null,
+        reportData: null,
         breakdown: null,
         rankingVersion: 'gemini-v2',
         scoredAt: new Date('2026-10-02T00:00:00Z'),

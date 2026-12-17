@@ -175,8 +175,48 @@ export class CustomLlmHarness implements LlmHarness {
         explanation: { type: 'string' },
         matchedSkills: { type: 'array', items: { type: 'string' } },
         missingSkills: { type: 'array', items: { type: 'string' } },
-        suggestedFilename: { type: 'string' },
-        reportMarkdown: { type: 'string' },
+        reportData: {
+          type: 'object',
+          properties: {
+            headline: { type: 'string' },
+            blockers: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  label: { type: 'string' },
+                  detail: { type: 'string' },
+                  severity: { type: 'string', enum: ['high', 'medium'] },
+                },
+              },
+            },
+            roleOverview: {
+              type: 'object',
+              properties: {
+                summary: { type: 'string' },
+                location: { type: 'string' },
+                workArrangement: { type: 'string' },
+                compensation: { type: 'string' },
+              },
+            },
+            dimensions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  score: { type: 'number' },
+                  summary: { type: 'string' },
+                },
+              },
+            },
+            strongestMatches: { type: 'array', items: { type: 'string' } },
+            gapsAndRisks: { type: 'array', items: { type: 'string' } },
+            compensationTakeaway: { type: 'string' },
+            talkingPoints: { type: 'array', items: { type: 'string' } },
+            nextSteps: { type: 'array', items: { type: 'string' } },
+          },
+        },
       },
       required: ['score', 'verdict', 'explanation', 'matchedSkills', 'missingSkills'],
     };

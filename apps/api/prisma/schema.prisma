@@ -464,13 +464,9 @@ model JobScore {
   explanation           String
   matchedSkills         String       @default("[]") // JSON: string[]
   missingSkills         String       @default("[]") // JSON: string[]
-  verdict               String? // "APPLY" | "PRIORITIZE" | "SKIP"
-  suggestedFilename     String?
-  reportMarkdown        String? // Full Markdown evaluation report (if score >= 0.60)
-  reportStorageProvider String? // "google_drive" | "local"
-  reportStorageKey      String? // Storage key / path / file ID
-  reportWebViewUrl      String? // Web view URL for Google Drive or local file
-  rankingVersion        String // e.g. "baseline-1.0"
+  verdict        String? // "APPLY" | "PRIORITIZE" | "SKIP"
+  reportData     String? // JSON: JobReportData (structured match report when score >= 0.60)
+  rankingVersion String // e.g. "baseline-1.0"
   scoredAt              DateTime     @default(now())
 
   @@unique([jobId, userId, rankingVersion])
