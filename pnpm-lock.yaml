@@ -20,6 +20,7 @@ overrides:
   ajv@^8: ^8.18.0
   qs: ^6.16.1
   file-type: ^21.3.1
+  vite: ^6.4.6
 
 importers:
 
@@ -209,7 +210,7 @@ importers:
         version: 19.3.0(@types/react@19.3.0)
       '@vitejs/plugin-react':
         specifier: ^4.3.4
-        version: 4.7.0(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
+        version: 4.7.0(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
       jsdom:
         specifier: ^30.1.3
         version: 30.1.3(@noble/hashes@1.8.0)
@@ -217,11 +218,11 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
       vite:
-        specifier: ^6.2.0
-        version: 6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
+        specifier: ^6.4.6
+        version: 6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
       vitest:
         specifier: ^5.0.5
-        version: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
+        version: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
 
   apps/web:
     dependencies:
@@ -246,7 +247,7 @@ importers:
     devDependencies:
       '@testing-library/jest-dom':
         specifier: ^7.0.1
-        version: 7.0.1(@testing-library/dom@10.4.2)(vitest@5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)))
+        version: 7.0.1(@testing-library/dom@10.4.2)(vitest@5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)))
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -261,7 +262,7 @@ importers:
         version: 19.3.0(@types/react@19.3.0)
       '@vitejs/plugin-react':
         specifier: ^4.3.4
-        version: 4.7.0(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
+        version: 4.7.0(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
       jsdom:
         specifier: ^30.1.3
         version: 30.1.3(@noble/hashes@1.8.0)
@@ -269,11 +270,11 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
       vite:
-        specifier: ^6.2.0
-        version: 6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
+        specifier: ^6.4.6
+        version: 6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
       vitest:
         specifier: ^5.0.5
-        version: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
+        version: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
 
   packages/shared-types:
     dependencies:
@@ -1703,13 +1704,13 @@ packages:
     resolution: {integrity: sha512-gUu9hwfWvvEDBBmgtAowQCojwZmJ5mcLn3aufeCsitijs3+f2NsrPtlAWIR6OPiqljl96GVCUbLe0HyqIpVaoA==}
     engines: {node: ^14.18.0 || >=16.0.0}
     peerDependencies:
-      vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0
+      vite: ^6.4.6
 
   '@vitest/mocker@5.0.5':
     resolution: {integrity: sha512-xLL3lkDegJZw+MGoGaCCsFayDZthGgpAtr3Vziyfc4p7xH89K7KRPcRBBh/kEYm0Aqkt5DtTmkYpBtRV/FrHZg==}
     peerDependencies:
       msw: ^2.4.9 || ^3.0.0
-      vite: ^6.0.0 || ^7.0.0 || ^8.0.0
+      vite: ^6.4.6
     peerDependenciesMeta:
       msw:
         optional: true
@@ -4196,8 +4197,8 @@ packages:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
 
-  vite@6.4.5:
-    resolution: {integrity: sha512-4enwjFfi4IwtEh0w+jPzpLVOFQiPHmmzPxcHXQOyEur47o6u0jE573DmGpjA+7irXoMLYRZD5ZaFUEneS3abPg==}
+  vite@6.4.6:
+    resolution: {integrity: sha512-RtsraAwEG68idOA6iUOoIpOlcSKROnf815aIq9qHTSrDNpLoBrBa12suyfcEd8qn0xwOVQI1Yhm1GbmTjF600A==}
     engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
     hasBin: true
     peerDependencies:
@@ -4252,7 +4253,7 @@ packages:
       '@vitest/ui': 5.0.5
       happy-dom: '*'
       jsdom: '*'
-      vite: ^6.4.0 || ^7.0.0 || ^8.0.0
+      vite: ^6.4.6
     peerDependenciesMeta:
       '@edge-runtime/vm':
         optional: true
@@ -5464,7 +5465,7 @@ snapshots:
       picocolors: 1.1.1
       pretty-format: 27.5.1
 
-  '@testing-library/jest-dom@7.0.1(@testing-library/dom@10.4.2)(vitest@5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)))':
+  '@testing-library/jest-dom@7.0.1(@testing-library/dom@10.4.2)(vitest@5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)))':
     dependencies:
       '@adobe/css-tools': 4.5.0
       '@testing-library/dom': 10.4.2
@@ -5474,7 +5475,7 @@ snapshots:
       picocolors: 1.1.1
       redent: 3.0.0
     optionalDependencies:
-      vitest: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
+      vitest: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
 
   '@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -5806,7 +5807,7 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@vitejs/plugin-react@4.7.0(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))':
+  '@vitejs/plugin-react@4.7.0(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))':
     dependencies:
       '@babel/core': 7.29.7
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.7)
@@ -5814,18 +5815,18 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-beta.27
       '@types/babel__core': 7.20.5
       react-refresh: 0.17.0
-      vite: 6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
+      vite: 6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
     transitivePeerDependencies:
       - supports-color
 
-  '@vitest/mocker@5.0.5(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))':
+  '@vitest/mocker@5.0.5(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.5
       estree-walker: 3.0.3
       magic-string: 1.4.3
     optionalDependencies:
-      vite: 6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
+      vite: 6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
 
   '@vitest/spy@5.0.5': {}
 
@@ -8548,7 +8549,7 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4):
+  vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
@@ -8562,10 +8563,10 @@ snapshots:
       jiti: 2.7.0
       terser: 5.51.4
 
-  vitest@5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)):
+  vitest@5.0.5(@types/node@24.19.2)(jsdom@30.1.3(@noble/hashes@1.8.0))(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.0.5(vite@6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
+      '@vitest/mocker': 5.0.5(vite@6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -8576,7 +8577,7 @@ snapshots:
       tinybench: 6.2.2
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
-      vite: 6.4.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
+      vite: 6.4.6(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 24.19.2

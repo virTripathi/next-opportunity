@@ -228,6 +228,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           >
             <Search size={18} color="var(--text-dim)" style={{ flexShrink: 0, marginRight: 10 }} />
             <input
+              id="radar-job-search"
+              name="jobSearch"
               type="text"
               aria-label="Search job titles, skills, or keywords"
               value={searchQuery}
@@ -393,7 +395,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               borderRadius: 12,
               backgroundColor: 'rgba(16, 185, 129, 0.08)',
               border: '1px solid rgba(16, 185, 129, 0.25)',
-              color: '#065f46',
+              color: 'var(--status-green-text)',
               fontSize: '0.82rem',
               display: 'flex',
               alignItems: 'center',
@@ -440,7 +442,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                     : '1px solid var(--border-subtle)',
                 backgroundColor:
                   activeFilter === 'all' ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
-                color: activeFilter === 'all' ? 'var(--vira-accent)' : 'var(--text-dim)',
+                color: activeFilter === 'all' ? 'var(--accent-text)' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -460,7 +462,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                     : '1px solid var(--border-subtle)',
                 backgroundColor:
                   activeFilter === 'high_match' ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
-                color: activeFilter === 'high_match' ? '#10b981' : 'var(--text-dim)',
+                color:
+                  activeFilter === 'high_match' ? 'var(--status-green-text)' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -480,7 +483,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                     : '1px solid var(--border-subtle)',
                 backgroundColor:
                   activeFilter === 'remote' ? 'rgba(124, 58, 237, 0.12)' : 'transparent',
-                color: activeFilter === 'remote' ? 'var(--vira-accent)' : 'var(--text-dim)',
+                color: activeFilter === 'remote' ? 'var(--accent-text)' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -498,7 +501,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                   activeFilter === 'saved' ? '1px solid #f59e0b' : '1px solid var(--border-subtle)',
                 backgroundColor:
                   activeFilter === 'saved' ? 'rgba(245, 158, 11, 0.12)' : 'transparent',
-                color: activeFilter === 'saved' ? '#d97706' : 'var(--text-dim)',
+                color: activeFilter === 'saved' ? 'var(--status-amber-text)' : 'var(--text-dim)',
                 fontSize: '0.82rem',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -537,13 +540,13 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               const scorePct = Math.round(item.score * 100);
 
               // Color badge based on score
-              let scoreColor = '#10b981'; // Green
+              let scoreColor = 'var(--status-green-text)'; // Green
               let scoreBg = 'rgba(16, 185, 129, 0.1)';
               if (scorePct < 65) {
-                scoreColor = '#f59e0b';
+                scoreColor = 'var(--status-amber-text)';
                 scoreBg = 'rgba(245, 158, 11, 0.1)';
               } else if (scorePct < 80) {
-                scoreColor = '#06b6d4';
+                scoreColor = 'var(--status-cyan-text)';
                 scoreBg = 'rgba(6, 182, 212, 0.1)';
               }
 
@@ -630,10 +633,10 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                                     : 'rgba(148, 163, 184, 0.15)',
                               color:
                                 item.verdict === 'PRIORITIZE'
-                                  ? '#10b981'
+                                  ? 'var(--status-green-text)'
                                   : item.verdict === 'APPLY'
-                                    ? '#7c3aed'
-                                    : '#94a3b8',
+                                    ? 'var(--status-purple-text)'
+                                    : 'var(--text-dim)',
                               border: `1px solid ${item.verdict === 'PRIORITIZE' ? 'rgba(16, 185, 129, 0.3)' : item.verdict === 'APPLY' ? 'rgba(124, 58, 237, 0.3)' : 'rgba(148, 163, 184, 0.3)'}`,
                               letterSpacing: '0.5px',
                             }}
@@ -653,18 +656,30 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                         )}
                       </div>
 
-                      <h3
-                        onClick={() => handleOpenDetailPage(item.jobId)}
+                      <h2
                         style={{
                           fontSize: '1.2rem',
                           fontWeight: 700,
-                          cursor: 'pointer',
                           color: 'var(--text-main)',
                           marginBottom: 8,
                         }}
                       >
-                        {cleanTypography(job?.title || 'Senior Software Engineer')}
-                      </h3>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDetailPage(item.jobId)}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            padding: 0,
+                            font: 'inherit',
+                            color: 'inherit',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
+                          {cleanTypography(job?.title || 'Senior Software Engineer')}
+                        </button>
+                      </h2>
 
                       {job?.location && (
                         <div
@@ -794,7 +809,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                               padding: '3px 8px',
                               borderRadius: 6,
                               backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                              color: '#065f46',
+                              color: 'var(--status-green-text)',
                               border: '1px solid rgba(16, 185, 129, 0.25)',
                             }}
                           >
@@ -881,9 +896,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             >
               <Compass size={24} />
             </div>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: 6 }}>
+            <h2 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: 6 }}>
               {searchQuery ? 'No matching jobs found' : 'No ranked jobs yet'}
-            </h3>
+            </h2>
             <p
               style={{
                 color: 'var(--text-dim)',

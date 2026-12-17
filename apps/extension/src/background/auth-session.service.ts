@@ -270,9 +270,7 @@ export async function authorizedExtensionFetch<T>(
     if (refreshed.payload?.accessToken) {
       accessToken = refreshed.payload.accessToken;
     } else if (options.requireAuth) {
-      throw new Error(
-        refreshed.errorMessage || 'Your session has expired. Please sign in again.',
-      );
+      throw new Error(refreshed.errorMessage || 'Your session has expired. Please sign in again.');
     }
   }
 
@@ -294,9 +292,7 @@ export async function authorizedExtensionFetch<T>(
       accessToken = refreshed.payload.accessToken;
       res = await doFetch(accessToken);
     } else {
-      throw new Error(
-        refreshed.errorMessage || 'Your session has expired. Please sign in again.',
-      );
+      throw new Error(refreshed.errorMessage || 'Your session has expired. Please sign in again.');
     }
   }
 

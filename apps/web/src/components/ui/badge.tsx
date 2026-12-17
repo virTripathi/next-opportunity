@@ -23,27 +23,27 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
     const variantStyles: Record<string, React.CSSProperties> = {
       default: {
         backgroundColor: 'rgba(124, 58, 237, 0.1)',
-        color: 'var(--vira-accent, #7c3aed)',
+        color: 'var(--status-purple-text, #6d28d9)',
         borderColor: 'var(--border-subtle, rgba(124, 58, 237, 0.2))',
       },
       purple: {
         backgroundColor: 'rgba(124, 58, 237, 0.1)',
-        color: 'var(--vira-accent, #7c3aed)',
+        color: 'var(--status-purple-text, #6d28d9)',
         borderColor: 'var(--border-subtle, rgba(124, 58, 237, 0.2))',
       },
       green: {
         backgroundColor: 'rgba(16, 185, 129, 0.1)',
-        color: '#10b981',
+        color: 'var(--status-green-text, #065f46)',
         borderColor: 'rgba(16, 185, 129, 0.25)',
       },
       blue: {
         backgroundColor: 'rgba(59, 130, 246, 0.1)',
-        color: '#3b82f6',
+        color: 'var(--status-blue-text, #1d4ed8)',
         borderColor: 'rgba(59, 130, 246, 0.25)',
       },
       red: {
         backgroundColor: 'rgba(239, 68, 68, 0.1)',
-        color: '#ef4444',
+        color: 'var(--status-red-text, #b91c1c)',
         borderColor: 'rgba(239, 68, 68, 0.25)',
       },
       outline: {

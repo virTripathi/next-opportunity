@@ -66,13 +66,17 @@ export const Navbar: React.FC<NavbarProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div
+          <button
+            type="button"
             onClick={() => setActiveTab('radar')}
             style={{
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: 6,
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
             }}
           >
             <span
@@ -86,7 +90,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               Next Opportunity
             </span>
-          </div>
+          </button>
         </div>
 
         <div

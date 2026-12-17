@@ -45,13 +45,13 @@ export const SidePanel: React.FC = () => {
     hasChromeTabs
       ? null
       : {
-          tabId: 0,
-          status: 'error',
-          detection: null,
-          saveResult: null,
-          error: 'Chrome extension tab APIs are unavailable in this context.',
-          updatedAt: Date.now(),
-        },
+        tabId: 0,
+        status: 'error',
+        detection: null,
+        saveResult: null,
+        error: 'Chrome extension tab APIs are unavailable in this context.',
+        updatedAt: Date.now(),
+      },
   );
   const [loading, setLoading] = useState(hasChromeTabs);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -781,7 +781,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
       <header className="sidepanel-header">
         <div className="brand-wrapper">
           <div className="brand-icon">N</div>
-          <span className="brand-title">Next-Opportunity</span>
+          <span className="brand-title">Next-Opportunity Job Companion</span>
         </div>
         <div className="header-actions">
           {user ? (
@@ -790,30 +790,36 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 <User size={11} />
                 <span className="user-email-truncate">{user.email}</span>
               </div>
-              <button className="icon-btn" title="Sign Out" onClick={handleLogout}>
-                <LogOut size={15} />
+                <button
+                  className="icon-btn"
+                  type="button"
+                  title="Sign Out"
+                  aria-label="Sign Out"
+                  onClick={handleLogout}
+                >
+                  <LogOut size={15} />
+                </button>
+              </>
+              ) : (
+              <button
+                className="btn-secondary"
+                style={{ width: 'auto', padding: '4px 10px', fontSize: '11px' }}
+                title="Sign In"
+                onClick={() => setShowAuthModal(true)}
+              >
+                <LogIn size={12} />
+                <span>Sign In</span>
               </button>
-            </>
-          ) : (
-            <button
-              className="btn-secondary"
-              style={{ width: 'auto', padding: '4px 10px', fontSize: '11px' }}
-              title="Sign In"
-              onClick={() => setShowAuthModal(true)}
-            >
-              <LogIn size={12} />
-              <span>Sign In</span>
-            </button>
           )}
-          <button
-            className="icon-btn"
-            title="Scan Page Again"
-            onClick={() => activeTabId && scanPage(activeTabId, activeTabUrl)}
-            disabled={loading || isRanking}
-          >
-            <RefreshCw size={15} className={loading || isRanking ? 'spinning' : ''} />
-          </button>
-        </div>
+              <button
+                className="icon-btn"
+                title="Scan Page Again"
+                onClick={() => activeTabId && scanPage(activeTabId, activeTabUrl)}
+                disabled={loading || isRanking}
+              >
+                <RefreshCw size={15} className={loading || isRanking ? 'spinning' : ''} />
+              </button>
+            </div>
       </header>
 
       {/* Toast Notification */}
@@ -868,7 +874,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               >
                 Autofill
                 {tabState?.autofill?.gate?.isJobApplicationForm ||
-                (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
+                  (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
                   ? ' •'
                   : ''}
               </button>
@@ -957,10 +963,10 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         <Copy size={13} /> Copy Markdown
                       </button>
                       {saveResult?.job?.id &&
-                      safeWebBaseUrl &&
-                      isSafeHttpUrl(
-                        `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
-                      ) ? (
+                        safeWebBaseUrl &&
+                        isSafeHttpUrl(
+                          `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
+                        ) ? (
                         <a
                           href={`${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`}
                           target="_blank"
