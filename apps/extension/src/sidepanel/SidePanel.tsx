@@ -43,13 +43,13 @@ export const SidePanel: React.FC = () => {
     hasChromeTabs
       ? null
       : {
-        tabId: 0,
-        status: 'error',
-        detection: null,
-        saveResult: null,
-        error: 'Chrome extension tab APIs are unavailable in this context.',
-        updatedAt: Date.now(),
-      },
+          tabId: 0,
+          status: 'error',
+          detection: null,
+          saveResult: null,
+          error: 'Chrome extension tab APIs are unavailable in this context.',
+          updatedAt: Date.now(),
+        },
   );
   const [loading, setLoading] = useState(hasChromeTabs);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -917,7 +917,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               >
                 Autofill
                 {tabState?.autofill?.gate?.isJobApplicationForm ||
-                  (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
+                (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
                   ? ' •'
                   : ''}
               </button>
@@ -1006,10 +1006,10 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         <Copy size={13} /> Copy Markdown
                       </button>
                       {saveResult?.job?.id &&
-                        safeWebBaseUrl &&
-                        isSafeHttpUrl(
-                          `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
-                        ) ? (
+                      safeWebBaseUrl &&
+                      isSafeHttpUrl(
+                        `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
+                      ) ? (
                         <a
                           href={`${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`}
                           target="_blank"

@@ -145,7 +145,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
         <CardHeader>
           <CardTitle as="h2">Chrome Extension</CardTitle>
           <CardDescription>
-            Download the nextop  archive and load it in Google Chrome.
+            Download the nextop Job Companion archive and load it in Google Chrome.
           </CardDescription>
         </CardHeader>
 

@@ -10,18 +10,8 @@
     "128": "icons/icon-128.png"
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvU9n/rily0RTSEW1kPAfeDYEO+bs96YrUftIQDuv5ltu8q4Ttwzxl2AgGQqiQLi3KjlxboswJn17izCh7+mH/WrpNAP9EunlN2allmIDCUhlcxUH029PfmwYJykVu0Xhys77oeBoYJqJBLA1QLjfx+LrQ5Z/gJHEuhAFya9WduxAqA88mzxuSVbxeim5KkSYqnNNwz9/P0bpEs8qzdYS1ASg0V5Vt4CFCDTmFXUaklkeDxr+xyuw4b9mJ7a1v3HHQj7m67BviqBHYg5JARIMtrz5GKjP2Gh6Z46PCheRvN36/Ih+CHIITajb60UXFn+qW42X8r6pzU2PjbM4o2P78QIDAQAB",
-  "permissions": [
-    "activeTab",
-    "scripting",
-    "storage",
-    "clipboardWrite",
-    "sidePanel",
-    "tabs"
-  ],
-  "host_permissions": [
-    "http://localhost/*",
-    "http://127.0.0.1/*"
-  ],
+  "permissions": ["activeTab", "scripting", "storage", "clipboardWrite", "sidePanel", "tabs"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "action": {
     "default_title": "Open nextop Companion",
     "default_icon": {
@@ -40,13 +30,8 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://*/*",
-        "http://*/*"
-      ],
-      "js": [
-        "content.js"
-      ],
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["content.js"],
       "run_at": "document_idle",
       "all_frames": false
     }
