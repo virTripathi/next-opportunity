@@ -56,6 +56,20 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
       explanation: 'Strong Distributed Systems and TypeScript fit.',
       matchedSkills: ['TypeScript', 'PostgreSQL'],
       missingSkills: ['Kubernetes'],
+      breakdown: {
+        experienceScore: 0.9,
+        skillsScore: 0.85,
+        titleScore: 0.8,
+        workModeScore: 1.0,
+        compensationScore: 0.75,
+        appliedWeights: {
+          experience: 0.4,
+          skills: 0.3,
+          title: 0.15,
+          workMode: 0.1,
+          compensation: 0.05,
+        },
+      },
       rankingVersion: 'v1',
       reportData: {
         headline: 'Focus on backend throughput and distributed reliability.',
@@ -108,8 +122,33 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Staff Platform Engineer' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('88% Match')).toBeInTheDocument();
+    expect(screen.getByText('8.8 / 10 Fit')).toBeInTheDocument();
+    expect(screen.getByText('8.8 / 10')).toBeInTheDocument();
     expect(screen.getByText('Strong Distributed Systems and TypeScript fit.')).toBeInTheDocument();
+    // Internal engine breakdown weights must remain hidden from end users
+    expect(screen.queryByText(/Experience \(40%\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Work Mode \(10%\)/i)).not.toBeInTheDocument();
+
+    // Only "Why this fits your profile" is open by default; other cards start collapsed
+    const fitToggle = screen.getByRole('button', { name: /Why this fits your profile/i });
+    const strategyToggle = screen.getByRole('button', { name: /Fit & Strategy Breakdown/i });
+    const descToggle = screen.getByRole('button', { name: /Role Description/i });
+    const materialsToggle = screen.getByRole('button', { name: /Application Materials/i });
+
+    expect(fitToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(strategyToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(descToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(materialsToggle).toHaveAttribute('aria-expanded', 'false');
+
+    // Expanding multiple sections keeps all expanded simultaneously
+    fireEvent.click(strategyToggle);
+    fireEvent.click(descToggle);
+    fireEvent.click(materialsToggle);
+
+    expect(fitToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(strategyToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(descToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(materialsToggle).toHaveAttribute('aria-expanded', 'true');
     expect(
       screen.getByText(/Focus on backend throughput and distributed reliability\./i),
     ).toBeInTheDocument();
@@ -174,7 +213,8 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     await waitFor(() => {
       expect(api.rerankJob).toHaveBeenCalledWith('job-1');
     });
-    expect(await screen.findByText('42% Match')).toBeInTheDocument();
+    expect(await screen.findByText('4.2 / 10 Fit')).toBeInTheDocument();
+    expect(screen.getByText('4.2 / 10')).toBeInTheDocument();
     expect(
       screen.getByText('Refreshed fit analysis with grounded Python requirements.'),
     ).toBeInTheDocument();
@@ -296,7 +336,8 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     expect(screen.getByLabelText('Status')).toBeInTheDocument();
     expect(screen.queryByText('Pipeline Stage')).not.toBeInTheDocument();
 
-    // Translate toggle
+    // Expand Role Description then test Translate toggle
+    fireEvent.click(screen.getByRole('button', { name: /Role Description/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
     expect(await screen.findByText('Driver development with NI LabVIEW.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show original' }));
@@ -331,7 +372,8 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
       expect(screen.queryByText('Updated follow up note')).not.toBeInTheDocument();
     });
 
-    // Cover Letter tab + PDF download
+    // Expand Application Materials then test Cover Letter tab + PDF download
+    fireEvent.click(screen.getByRole('button', { name: /Application Materials/i }));
     fireEvent.click(screen.getByRole('tab', { name: 'Cover Letter' }));
     fireEvent.click(screen.getByRole('button', { name: /Generate cover letter/i }));
     expect(await screen.findByText(/Dear Acme Corp Hiring Team/i)).toBeInTheDocument();

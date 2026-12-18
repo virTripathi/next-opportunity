@@ -12,10 +12,12 @@ import {
   type TailoredResumeResponse,
 } from '@nextop/shared-types';
 import { api } from '../api/client';
+import { formatScoreOutOfTen, getScoreBadgeVariant } from '../utils/score';
 import { cleanTypography } from '../utils/typography';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Card, CardContent } from './ui/card';
+import { CollapsibleSectionCard } from './job-detail/CollapsibleSectionCard';
 import { APPLICATION_STATUS_OPTIONS, JobDetailRail } from './job-detail/JobDetailRail';
 import { JobReportSection } from './job-detail/JobReportSection';
 import { TailoredMaterialsCard } from './job-detail/TailoredMaterialsCard';
@@ -80,6 +82,17 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   const [isDownloadingResumePdf, setIsDownloadingResumePdf] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
 
+  const [openSections, setOpenSections] = useState({
+    fitSummary: true,
+    strategyReport: false,
+    description: false,
+    materials: false,
+  });
+
+  const toggleSection = (key: keyof typeof openSections) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const fetchDetail = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
@@ -111,6 +124,12 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     setNotesDraft('');
     setStatusNotice(null);
     setActionError(null);
+    setOpenSections({
+      fitSummary: true,
+      strategyReport: false,
+      description: false,
+      materials: false,
+    });
     fetchDetail();
   }, [fetchDetail, refreshSignal]);
 
@@ -440,7 +459,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   const displayedDescription =
     showingTranslation && translationData ? translationData.translatedDescription : job.description;
 
-  const scorePct = ranking ? Math.round(ranking.score * 100) : null;
+  const scoreOutOfTen = ranking ? formatScoreOutOfTen(ranking.score) : null;
+  const scoreBadgeVariant = ranking ? getScoreBadgeVariant(ranking.score) : 'subtle';
 
   return (
     <div style={{ maxWidth: 1180, margin: '0 auto', padding: '28px 24px 80px' }}>
@@ -485,10 +505,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
               Status: {currentStatusLabel}
             </Badge>
           )}
-          {scorePct !== null && (
-            <Badge variant={scorePct >= 80 ? 'green' : scorePct >= 60 ? 'blue' : 'subtle'}>
-              {scorePct}% Match
-            </Badge>
+          {scoreOutOfTen !== null && (
+            <Badge variant={scoreBadgeVariant}>{scoreOutOfTen} / 10 Fit</Badge>
           )}
           {ranking?.verdict && <Badge variant="purple">{ranking.verdict}</Badge>}
         </div>
@@ -659,33 +677,35 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
         {/* Left Main Content */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Fit Rationale & Skills Breakdown */}
-          <Card>
-            <CardHeader
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                flexWrap: 'wrap',
-              }}
-            >
-              <CardTitle as="h2">Why this fits your profile</CardTitle>
+          <CollapsibleSectionCard
+            title="Why this fits your profile"
+            isOpen={openSections.fitSummary}
+            onToggle={() => toggleSection('fitSummary')}
+            headerBadge={
+              scoreOutOfTen !== null ? (
+                <Badge variant={scoreBadgeVariant}>{scoreOutOfTen} / 10</Badge>
+              ) : undefined
+            }
+            headerActions={
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 disabled={isReranking}
-                onClick={handleRerankJob}
+                onClick={() => {
+                  setOpenSections((prev) => ({ ...prev, fitSummary: true }));
+                  void handleRerankJob();
+                }}
               >
                 <RefreshCw size={13} className={isReranking ? 'animate-spin' : undefined} />
                 <span>
                   {isReranking ? 'Evaluating...' : ranking ? 'Re-evaluate Fit' : 'Evaluate Fit'}
                 </span>
               </Button>
-            </CardHeader>
+            }
+          >
             {ranking ? (
-              <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <p
                   style={{
                     margin: 0,
@@ -698,54 +718,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                     ranking.explanation || 'No explanation recorded for this ranking.',
                   )}
                 </p>
-
-                {ranking.breakdown && (
-                  <div
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 8,
-                      backgroundColor: 'var(--bg-card-subtle)',
-                      border: '1px solid var(--border-subtle)',
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                      gap: 10,
-                      fontSize: '0.8rem',
-                    }}
-                  >
-                    <div>
-                      <span style={{ color: 'var(--text-dim)' }}>
-                        Experience ({Math.round(ranking.breakdown.appliedWeights.experience * 100)}
-                        %):
-                      </span>{' '}
-                      <strong>{Math.round(ranking.breakdown.experienceScore * 100)}%</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-dim)' }}>
-                        Skills ({Math.round(ranking.breakdown.appliedWeights.skills * 100)}%):
-                      </span>{' '}
-                      <strong>{Math.round(ranking.breakdown.skillsScore * 100)}%</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-dim)' }}>
-                        Title ({Math.round(ranking.breakdown.appliedWeights.title * 100)}%):
-                      </span>{' '}
-                      <strong>{Math.round(ranking.breakdown.titleScore * 100)}%</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-dim)' }}>
-                        Work Mode ({Math.round(ranking.breakdown.appliedWeights.workMode * 100)}%):
-                      </span>{' '}
-                      <strong>{Math.round(ranking.breakdown.workModeScore * 100)}%</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-dim)' }}>
-                        Compensation (
-                        {Math.round(ranking.breakdown.appliedWeights.compensation * 100)}%):
-                      </span>{' '}
-                      <strong>{Math.round(ranking.breakdown.compensationScore * 100)}%</strong>
-                    </div>
-                  </div>
-                )}
 
                 {(ranking.matchedSkills.length > 0 || ranking.missingSkills.length > 0) && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -761,31 +733,36 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                     ))}
                   </div>
                 )}
-              </CardContent>
+              </div>
             ) : (
-              <CardContent>
-                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-dim)' }}>
-                  No fit evaluation recorded yet. Run an evaluation against your current profile and
-                  preferences.
-                </p>
-              </CardContent>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-dim)' }}>
+                No fit evaluation recorded yet. Run an evaluation against your current profile and
+                preferences.
+              </p>
             )}
-          </Card>
+          </CollapsibleSectionCard>
+
+          {/* Structured Fit & Strategy Report (when available) */}
+          {ranking?.reportData && (
+            <JobReportSection
+              reportData={ranking.reportData}
+              isOpen={openSections.strategyReport}
+              onToggle={() => toggleSection('strategyReport')}
+            />
+          )}
 
           {/* Full Role Overview / Description */}
-          <Card>
-            <CardHeader
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                flexWrap: 'wrap',
-              }}
-            >
-              <CardTitle as="h2">Role Description</CardTitle>
-              {job.description && (
+          <CollapsibleSectionCard
+            title="Role Description"
+            isOpen={openSections.description}
+            onToggle={() => toggleSection('description')}
+            headerBadge={
+              showingTranslation && translationData ? (
+                <Badge variant="subtle">Translated</Badge>
+              ) : undefined
+            }
+            headerActions={
+              openSections.description && job.description ? (
                 <button
                   type="button"
                   disabled={isTranslating}
@@ -807,42 +784,37 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                       ? 'Show original'
                       : 'Translate'}
                 </button>
-              )}
-            </CardHeader>
-            <CardContent>
-              {translateError && (
-                <div
-                  role="alert"
-                  style={{ fontSize: '0.84rem', color: '#ef4444', marginBottom: 10 }}
-                >
-                  {translateError}
-                </div>
-              )}
-              {displayedDescription ? (
-                <div
-                  style={{
-                    fontSize: '0.92rem',
-                    lineHeight: 1.7,
-                    color: 'var(--text-main)',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {cleanTypography(displayedDescription)}
-                </div>
-              ) : (
-                <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '0.88rem' }}>
-                  No description was supplied by the source feed.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Structured Fit & Strategy Report (when available) */}
-          {ranking?.reportData && <JobReportSection reportData={ranking.reportData} />}
+              ) : undefined
+            }
+          >
+            {translateError && (
+              <div role="alert" style={{ fontSize: '0.84rem', color: '#ef4444', marginBottom: 10 }}>
+                {translateError}
+              </div>
+            )}
+            {displayedDescription ? (
+              <div
+                style={{
+                  fontSize: '0.92rem',
+                  lineHeight: 1.7,
+                  color: 'var(--text-main)',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              >
+                {cleanTypography(displayedDescription)}
+              </div>
+            ) : (
+              <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '0.88rem' }}>
+                No description was supplied by the source feed.
+              </p>
+            )}
+          </CollapsibleSectionCard>
 
           {/* On-Demand Pitch, Cover Letter & Role-Specific Resume */}
           <TailoredMaterialsCard
+            isOpen={openSections.materials}
+            onToggle={() => toggleSection('materials')}
             pitchData={pitchData}
             isDraftingPitch={isDraftingPitch}
             pitchError={pitchError}

@@ -7,11 +7,14 @@ import type {
 } from '@nextop/shared-types';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { CollapsibleSectionCard } from './CollapsibleSectionCard';
 
 type MaterialTab = 'pitch' | 'cover_letter' | 'tailored_resume';
 
 interface TailoredMaterialsCardProps {
+  isOpen: boolean;
+  onToggle: () => void;
+
   pitchData: TailoredPitchResponse | null;
   isDraftingPitch: boolean;
   pitchError: string | null;
@@ -43,6 +46,8 @@ const TAB_LABELS: { id: MaterialTab; label: string }[] = [
  * and role-specific Tailored Resume with direct PDF downloads.
  */
 export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
+  isOpen,
+  onToggle,
   pitchData,
   isDraftingPitch,
   pitchError,
@@ -121,29 +126,33 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
     );
   };
 
+  const readyCount = [pitchData, coverLetterData, resumeData].filter(Boolean).length;
+  const headerBadge =
+    readyCount > 0 ? (
+      <Badge variant="subtle">
+        {readyCount} {readyCount === 1 ? 'draft' : 'drafts'} ready
+      </Badge>
+    ) : undefined;
+
   return (
-    <Card>
-      <CardHeader
+    <CollapsibleSectionCard
+      title="Application Materials"
+      isOpen={isOpen}
+      onToggle={onToggle}
+      headerBadge={headerBadge}
+    >
+      <div
         style={{
           display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 10,
+          borderBottom: '1px solid var(--border-subtle)',
+          paddingBottom: 12,
+          marginBottom: 14,
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-            width: '100%',
-          }}
-        >
-          <CardTitle as="h2">Application Materials</CardTitle>
-          {renderHeaderAction()}
-        </div>
-
         <div
           role="tablist"
           aria-label="Application material generators"
@@ -151,9 +160,6 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
             display: 'flex',
             gap: 6,
             flexWrap: 'wrap',
-            borderBottom: '1px solid var(--border-subtle)',
-            paddingBottom: 10,
-            width: '100%',
           }}
         >
           {TAB_LABELS.map((tab) => {
@@ -183,9 +189,10 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
             );
           })}
         </div>
-      </CardHeader>
+        {renderHeaderAction()}
+      </div>
 
-      <CardContent>
+      <div>
         {activeTab === 'pitch' && (
           <div>
             {pitchError && (
@@ -563,7 +570,7 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
             )}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </CollapsibleSectionCard>
   );
 };

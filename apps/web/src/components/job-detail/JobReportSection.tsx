@@ -1,17 +1,23 @@
 import React from 'react';
-import { AlertTriangle, FileText } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { JobReportData } from '@nextop/shared-types';
 import { Badge } from '../ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { CollapsibleSectionCard } from './CollapsibleSectionCard';
 
 interface JobReportSectionProps {
   reportData: JobReportData;
+  isOpen: boolean;
+  onToggle: () => void;
 }
 
 /**
- * Renders structured job fit analysis in plain-language cards instead of raw markdown.
+ * Renders structured job fit analysis in plain-language cards inside a collapsible section.
  */
-export const JobReportSection: React.FC<JobReportSectionProps> = ({ reportData }) => {
+export const JobReportSection: React.FC<JobReportSectionProps> = ({
+  reportData,
+  isOpen,
+  onToggle,
+}) => {
   const blockers = reportData.blockers ?? [];
   const dimensions = reportData.dimensions ?? [];
   const strongestMatches = reportData.strongestMatches ?? [];
@@ -19,15 +25,21 @@ export const JobReportSection: React.FC<JobReportSectionProps> = ({ reportData }
   const talkingPoints = reportData.talkingPoints ?? [];
   const nextSteps = reportData.nextSteps ?? [];
 
+  const headerBadge =
+    blockers.length > 0 ? (
+      <Badge variant="subtle">
+        {blockers.length} {blockers.length === 1 ? 'blocker' : 'blockers'}
+      </Badge>
+    ) : undefined;
+
   return (
-    <Card>
-      <CardHeader>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <FileText size={17} color="var(--accent-primary)" />
-          <CardTitle as="h2">Fit &amp; Strategy Breakdown</CardTitle>
-        </div>
-      </CardHeader>
-      <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <CollapsibleSectionCard
+      title="Fit & Strategy Breakdown"
+      isOpen={isOpen}
+      onToggle={onToggle}
+      headerBadge={headerBadge}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {blockers.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {blockers.map((blocker, idx) => {
@@ -273,7 +285,7 @@ export const JobReportSection: React.FC<JobReportSectionProps> = ({ reportData }
             </ul>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </CollapsibleSectionCard>
   );
 };
