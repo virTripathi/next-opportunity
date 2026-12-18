@@ -700,4 +700,92 @@ describe('Background Session State Store', () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it('auto-syncs tab autofill state when REGISTER_FORM_FRAME fires after delayed SPA render', async () => {
+    const zohoUrl =
+      'https://xptsoftware.zohorecruit.in/jobs/Careers/26542000025120073/Senior-Full-Stack-Engineer-AI';
+    await setTabState(88, {
+      status: 'detected',
+      url: zohoUrl,
+      autofill: {
+        gate: {
+          isJobApplicationForm: false,
+          isAuthWall: false,
+          score: 0,
+          atsPlatform: 'zohorecruit',
+          reasons: ['No interactive form controls present on page'],
+        },
+        proposals: [],
+        lastReport: null,
+        canUndo: false,
+      },
+    });
+
+    (globalThis as any).chrome.storage.local = {
+      get: vi.fn((_keys: string[], cb: any) => cb({})),
+    };
+    (globalThis as any).chrome.tabs.get = vi.fn().mockResolvedValue({ id: 88, url: zohoUrl });
+    (globalThis as any).chrome.tabs.sendMessage = vi.fn(
+      (_tabId: number, msg: any, _opts: { frameId: number }, cb: any) => {
+        if (msg.type === 'SCAN_APPLICATION_FORM') {
+          cb({
+            success: true,
+            data: {
+              frameOrigin: 'https://xptsoftware.zohorecruit.in',
+              gate: {
+                isJobApplicationForm: true,
+                isAuthWall: false,
+                score: 90,
+                atsPlatform: 'zohorecruit',
+                reasons: ['Verified ATS platform fingerprint (zohorecruit)'],
+              },
+              proposals: [],
+            },
+          });
+        }
+      },
+    );
+
+    const regResp = await new Promise<any>((resolve) => {
+      const isAsync = handleRuntimeMessage(
+        {
+          type: 'REGISTER_FORM_FRAME',
+          url: zohoUrl,
+          gate: {
+            isJobApplicationForm: true,
+            isAuthWall: false,
+            score: 90,
+            atsPlatform: 'zohorecruit',
+            reasons: ['Verified ATS platform fingerprint (zohorecruit)'],
+          },
+        },
+        { tab: { id: 88, url: zohoUrl } as chrome.tabs.Tab, frameId: 0 },
+        resolve,
+      );
+      expect(isAsync).toBe(true);
+    });
+    expect(regResp).toEqual({ success: true });
+
+    await vi.waitFor(async () => {
+      const updated = await getTabState(88);
+      expect(updated?.autofill?.gate?.isJobApplicationForm).toBe(true);
+      expect(updated?.autofill?.gate?.atsPlatform).toBe('zohorecruit');
+    });
+  });
+
+  it('bounds stalled chrome.scripting.executeScript during discoverTabFrameIds', async () => {
+    vi.useFakeTimers();
+    try {
+      (globalThis as any).chrome.scripting = {
+        executeScript: vi.fn(() => new Promise(() => undefined)),
+      };
+
+      const framesPromise = discoverTabFrameIds(91);
+      await vi.advanceTimersByTimeAsync(2600);
+      const frames = await framesPromise;
+      expect(frames).toEqual([0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

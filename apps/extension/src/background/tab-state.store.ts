@@ -44,6 +44,9 @@ export interface TabSessionState {
 
 const BREADCRUMB_TTL_MS = 60 * 60 * 1000;
 const CROSS_TAB_BREADCRUMB_TTL_MS = 5 * 60 * 1000;
+const FRAME_DISCOVERY_TIMEOUT_MS = 2500;
+const FRAME_MESSAGE_TIMEOUT_MS = 5000;
+const FRAME_INJECT_TIMEOUT_MS = 3000;
 
 const tabStateWriteLocks = new Map<number, Promise<void>>();
 const trackedTabIds = new Set<number>();
@@ -112,15 +115,123 @@ export function getSessionStorage(): chrome.storage.StorageArea | null {
   return memorySessionFallback;
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () => T): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(onTimeout());
+      }
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(value);
+        }
+      },
+      (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      },
+    );
+  });
+}
+
+function storageGet(
+  storage: chrome.storage.StorageArea,
+  keys: string | string[] | null,
+): Promise<Record<string, any>> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (res?: Record<string, any>) => {
+      if (!settled) {
+        settled = true;
+        void (typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined);
+        resolve(res && typeof res === 'object' ? res : {});
+      }
+    };
+    try {
+      const maybePromise = (storage.get as any)(keys, done);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(done, () => done({}));
+      }
+    } catch {
+      done({});
+    }
+  });
+}
+
+function storageSet(
+  storage: chrome.storage.StorageArea,
+  items: Record<string, unknown>,
+): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        void (typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined);
+        resolve();
+      }
+    };
+    try {
+      const maybePromise = (storage.set as any)(items, done);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(
+          () => done(),
+          () => done(),
+        );
+      } else if ((storage.set as (...args: unknown[]) => unknown).length < 2) {
+        done();
+      }
+    } catch {
+      done();
+    }
+  });
+}
+
+function storageRemove(
+  storage: chrome.storage.StorageArea,
+  keys: string | string[],
+): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        void (typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined);
+        resolve();
+      }
+    };
+    try {
+      const maybePromise = (storage.remove as any)(keys, done);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(
+          () => done(),
+          () => done(),
+        );
+      } else if ((storage.remove as (...args: unknown[]) => unknown).length < 2) {
+        done();
+      }
+    } catch {
+      done();
+    }
+  });
+}
+
 export async function getTabState(tabId: number): Promise<TabSessionState | null> {
   const storage = getSessionStorage();
   if (!storage) return null;
   const key = `tab_state_${tabId}`;
-  return new Promise((resolve) => {
-    storage.get([key], (res) => {
-      resolve(res?.[key] || null);
-    });
-  });
+  const res = await storageGet(storage, [key]);
+  return res?.[key] || null;
 }
 
 export async function setTabState(tabId: number, state: Partial<TabSessionState>): Promise<void> {
@@ -149,9 +260,7 @@ export async function setTabState(tabId: number, state: Partial<TabSessionState>
         updatedAt: Date.now(),
       };
 
-      await new Promise<void>((resolve) => {
-        storage.set({ [key]: updated }, () => resolve());
-      });
+      await storageSet(storage, { [key]: updated });
     });
 
   tabStateWriteLocks.set(tabId, nextWrite);
@@ -162,10 +271,7 @@ export async function clearTabState(tabId: number): Promise<void> {
   const storage = getSessionStorage();
   if (!storage) return;
   trackedTabIds.delete(tabId);
-  const key = `tab_state_${tabId}`;
-  return new Promise((resolve) => {
-    storage.remove([key], () => resolve());
-  });
+  await storageRemove(storage, [`tab_state_${tabId}`]);
 }
 
 export async function clearAllSessionState(): Promise<void> {
@@ -233,45 +339,32 @@ export async function saveJobBreadcrumb(tabId: number, job: ExtractedJobData): P
     description: job.description ?? null,
     capturedAt: Date.now(),
   };
-  await new Promise<void>((resolve) => {
-    storage.set(
-      {
-        [`job_breadcrumb_${tabId}`]: breadcrumb,
-        latest_job_breadcrumb: breadcrumb,
-      },
-      () => resolve(),
-    );
+  await storageSet(storage, {
+    [`job_breadcrumb_${tabId}`]: breadcrumb,
+    latest_job_breadcrumb: breadcrumb,
   });
 }
 
 export async function getJobBreadcrumb(tabId: number): Promise<JobContextBreadcrumb | null> {
   const storage = getSessionStorage();
   if (!storage) return null;
-  return new Promise((resolve) => {
-    storage.get([`job_breadcrumb_${tabId}`, 'latest_job_breadcrumb'], (res) => {
-      resolve(res?.[`job_breadcrumb_${tabId}`] || res?.latest_job_breadcrumb || null);
-    });
-  });
+  const res = await storageGet(storage, [`job_breadcrumb_${tabId}`, 'latest_job_breadcrumb']);
+  return res?.[`job_breadcrumb_${tabId}`] || res?.latest_job_breadcrumb || null;
 }
 
 export async function hasActiveJobBreadcrumb(tabId: number): Promise<boolean> {
   const storage = getSessionStorage();
   if (!storage) return false;
-  return new Promise((resolve) => {
-    storage.get([`job_breadcrumb_${tabId}`, 'latest_job_breadcrumb'], (res) => {
-      const tabCandidate: JobContextBreadcrumb | undefined = res?.[`job_breadcrumb_${tabId}`];
-      if (tabCandidate) {
-        resolve(Date.now() - tabCandidate.capturedAt <= BREADCRUMB_TTL_MS);
-        return;
-      }
-      const globalCandidate: JobContextBreadcrumb | undefined = res?.latest_job_breadcrumb;
-      if (globalCandidate) {
-        resolve(Date.now() - globalCandidate.capturedAt <= CROSS_TAB_BREADCRUMB_TTL_MS);
-        return;
-      }
-      resolve(false);
-    });
-  });
+  const res = await storageGet(storage, [`job_breadcrumb_${tabId}`, 'latest_job_breadcrumb']);
+  const tabCandidate: JobContextBreadcrumb | undefined = res?.[`job_breadcrumb_${tabId}`];
+  if (tabCandidate) {
+    return Date.now() - tabCandidate.capturedAt <= BREADCRUMB_TTL_MS;
+  }
+  const globalCandidate: JobContextBreadcrumb | undefined = res?.latest_job_breadcrumb;
+  if (globalCandidate) {
+    return Date.now() - globalCandidate.capturedAt <= CROSS_TAB_BREADCRUMB_TTL_MS;
+  }
+  return false;
 }
 
 export async function registerFormFrame(tabId: number, frameId: number): Promise<void> {
@@ -279,49 +372,47 @@ export async function registerFormFrame(tabId: number, frameId: number): Promise
   if (!storage) return;
   trackedTabIds.add(tabId);
   const key = `form_frames_${tabId}`;
-  const existing = await new Promise<number[]>((resolve) => {
-    storage.get([key], (res) => resolve(Array.isArray(res?.[key]) ? res[key] : [0]));
-  });
+  const res = await storageGet(storage, [key]);
+  const existing = Array.isArray(res?.[key]) ? res[key] : [0];
   if (!existing.includes(frameId)) {
-    const next = [...existing, frameId];
-    await new Promise<void>((resolve) => storage.set({ [key]: next }, () => resolve()));
+    await storageSet(storage, { [key]: [...existing, frameId] });
   }
 }
 
 export async function clearFormFrames(tabId: number): Promise<void> {
   const storage = getSessionStorage();
   if (!storage) return;
-  await new Promise<void>((resolve) => {
-    storage.remove([`form_frames_${tabId}`], () => resolve());
-  });
+  await storageRemove(storage, [`form_frames_${tabId}`]);
 }
 
 export async function clearTabNavigationArtifacts(tabId: number): Promise<void> {
   const storage = getSessionStorage();
   if (!storage) return;
-  await new Promise<void>((resolve) => {
-    storage.remove([`form_frames_${tabId}`, `job_breadcrumb_${tabId}`], () => resolve());
-  });
+  await storageRemove(storage, [`form_frames_${tabId}`, `job_breadcrumb_${tabId}`]);
 }
 
 export async function discoverTabFrameIds(tabId: number): Promise<number[]> {
   const frameIds = new Set<number>([0]);
   const storage = getSessionStorage();
   if (storage) {
-    const storedFrames = await new Promise<number[]>((resolve) => {
-      storage.get([`form_frames_${tabId}`], (res) =>
-        resolve(Array.isArray(res?.[`form_frames_${tabId}`]) ? res[`form_frames_${tabId}`] : []),
-      );
-    });
+    const res = await storageGet(storage, [`form_frames_${tabId}`]);
+    const storedFrames = Array.isArray(res?.[`form_frames_${tabId}`])
+      ? res[`form_frames_${tabId}`]
+      : [];
     for (const id of storedFrames) frameIds.add(id);
   }
 
   if (typeof chrome !== 'undefined' && chrome.scripting?.executeScript) {
     try {
-      const results = await chrome.scripting.executeScript({
-        target: { tabId, allFrames: true },
-        func: () => true,
-      });
+      const results = await withTimeout(
+        chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          injectImmediately: true,
+          func: () => true,
+        }),
+        FRAME_DISCOVERY_TIMEOUT_MS,
+        () => [],
+      );
       for (const r of results) {
         if (typeof r.frameId === 'number') {
           frameIds.add(r.frameId);
@@ -346,21 +437,37 @@ async function sendFrameMessageOnce<T = any>(
   message: Record<string, unknown>,
 ): Promise<FrameMessageOutcome<T>> {
   return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ data: null, error: 'Timed out waiting for page frame response' });
+      }
+    }, FRAME_MESSAGE_TIMEOUT_MS);
+
+    const finish = (outcome: FrameMessageOutcome<T>) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(outcome);
+      }
+    };
+
     try {
       chrome.tabs.sendMessage(tabId, message, { frameId }, (res) => {
         const lastErr = chrome.runtime.lastError?.message;
         if (lastErr) {
-          resolve({ data: null, error: lastErr });
+          finish({ data: null, error: lastErr });
           return;
         }
         if (!res?.success) {
-          resolve({ data: null, error: res?.error || 'Frame script failed to respond' });
+          finish({ data: null, error: res?.error || 'Frame script failed to respond' });
           return;
         }
-        resolve({ data: res.data as T });
+        finish({ data: res.data as T });
       });
     } catch (err) {
-      resolve({
+      finish({
         data: null,
         error: err instanceof Error ? err.message : String(err || 'Failed to message frame'),
       });
@@ -371,11 +478,17 @@ async function sendFrameMessageOnce<T = any>(
 async function ensureFrameContentScript(tabId: number, frameId: number): Promise<boolean> {
   if (typeof chrome === 'undefined' || !chrome.scripting?.executeScript) return false;
   try {
-    await chrome.scripting.executeScript({
-      target: { tabId, frameIds: [frameId] },
-      files: ['content.js'],
-    });
-    return true;
+    return await withTimeout(
+      chrome.scripting
+        .executeScript({
+          target: { tabId, frameIds: [frameId] },
+          injectImmediately: true,
+          files: ['content.js'],
+        })
+        .then(() => true),
+      FRAME_INJECT_TIMEOUT_MS,
+      () => false,
+    );
   } catch {
     return false;
   }

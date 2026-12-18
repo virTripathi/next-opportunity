@@ -67,6 +67,7 @@ export const SidePanel: React.FC = () => {
   const [activeMode, setActiveMode] = useState<'match' | 'autofill'>('match');
   const [scanningAutofill, setScanningAutofill] = useState(false);
   const [autofillError, setAutofillError] = useState<string | null>(null);
+  const scanAutofillSeqRef = React.useRef(0);
 
   // Feedback & Missed Job State (DOM capture is opt-in)
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
@@ -124,33 +125,58 @@ export const SidePanel: React.FC = () => {
       const resolvedTabId = targetTabId ?? activeTabIdRef.current;
       if (!resolvedTabId || typeof chrome === 'undefined' || !chrome.runtime) return;
 
+      const seq = ++scanAutofillSeqRef.current;
       setScanningAutofill(true);
       setAutofillError(null);
 
-      chrome.runtime.sendMessage(
-        {
-          type: 'SCAN_TAB_AUTOFILL',
-          tabId: resolvedTabId,
-          manualOverride: options.manualOverride,
-          refreshProfile: options.refreshProfile,
-        },
-        (res) => {
-          const runtimeError = chrome.runtime.lastError?.message;
-          setScanningAutofill(false);
-          if (!runtimeError && res?.success && res.data) {
+      const dispatchScan = (attempt: number) => {
+        chrome.runtime.sendMessage(
+          {
+            type: 'SCAN_TAB_AUTOFILL',
+            tabId: resolvedTabId,
+            manualOverride: options.manualOverride,
+            refreshProfile: options.refreshProfile,
+          },
+          (res) => {
+            if (seq !== scanAutofillSeqRef.current) return;
+            const runtimeError = chrome.runtime.lastError?.message;
             if (
-              (res.data.gate?.isJobApplicationForm ||
-                (res.data.pendingSaveAnswers?.answers?.length ?? 0) > 0) &&
-              !options.refreshProfile
+              runtimeError &&
+              attempt === 0 &&
+              /message channel closed|receiving end does not exist|could not establish connection/i.test(
+                runtimeError,
+              )
             ) {
-              setActiveMode('autofill');
+              setTimeout(() => {
+                if (seq === scanAutofillSeqRef.current) {
+                  dispatchScan(1);
+                }
+              }, 150);
+              return;
             }
-            syncTabState(resolvedTabId);
-          } else {
-            setAutofillError(runtimeError || res?.error || 'Failed to scan application form');
-          }
-        },
-      );
+
+            setScanningAutofill(false);
+            if (!runtimeError && res?.success && res.data) {
+              if (
+                (res.data.gate?.isJobApplicationForm ||
+                  (res.data.pendingSaveAnswers?.answers?.length ?? 0) > 0) &&
+                !options.refreshProfile
+              ) {
+                setActiveMode('autofill');
+              }
+              syncTabState(resolvedTabId);
+            } else {
+              const displayError =
+                runtimeError && /message channel closed/i.test(runtimeError)
+                  ? 'Extension background worker restarted during scan. Please try scanning again.'
+                  : runtimeError || res?.error || 'Failed to scan application form';
+              setAutofillError(displayError);
+            }
+          },
+        );
+      };
+
+      dispatchScan(0);
     },
     [syncTabState],
   );

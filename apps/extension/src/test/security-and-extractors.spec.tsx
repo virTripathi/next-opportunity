@@ -655,4 +655,116 @@ describe('Extension security, manifest hygiene & extractors', () => {
       root.unmount();
     });
   });
+
+  it('retries SCAN_TAB_AUTOFILL once on transient MV3 message channel closure and succeeds', async () => {
+    let scanAttempts = 0;
+    const zohoState = {
+      tabId: 12,
+      url: 'https://xptsoftware.zohorecruit.in/jobs/Careers/26542000025120073/Senior-Full-Stack-Engineer-AI',
+      status: 'detected',
+      detection: {
+        isJobPage: true,
+        confidence: 60,
+        reasons: ['URL'],
+        job: {
+          canonicalUrl:
+            'https://xptsoftware.zohorecruit.in/jobs/Careers/26542000025120073/Senior-Full-Stack-Engineer-AI',
+          title: 'Senior Full Stack Engineer (AI)',
+          company: 'XPT Software Australia Pty Ltd',
+          confidence: 60,
+          extractor: 'heuristic',
+        },
+      },
+      saveResult: null,
+      error: null,
+      updatedAt: Date.now(),
+      autofill: {
+        gate: {
+          isJobApplicationForm: true,
+          isAuthWall: false,
+          score: 90,
+          atsPlatform: 'zohorecruit',
+          reasons: ['Verified ATS'],
+        },
+        proposals: [],
+        lastReport: null,
+        canUndo: false,
+      },
+    };
+
+    const runtimeObj: any = {
+      lastError: null,
+      sendMessage: vi.fn((msg: any, cb?: any) => {
+        if (msg.type === 'SCAN_TAB_AUTOFILL') {
+          scanAttempts += 1;
+          if (scanAttempts === 1) {
+            runtimeObj.lastError = {
+              message:
+                'A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received',
+            };
+            cb?.(undefined);
+            runtimeObj.lastError = null;
+            return;
+          }
+          runtimeObj.lastError = null;
+          cb?.({ success: true, data: zohoState.autofill });
+          return;
+        }
+        runtimeObj.lastError = null;
+        if (msg.type === 'GET_TAB_STATE') {
+          cb?.({ success: true, data: zohoState });
+        } else if (msg.type === 'GET_FEEDBACK_CONFIG') {
+          cb?.({ success: true, data: { enabled: false } });
+        } else {
+          cb?.({ success: true, data: {} });
+        }
+      }),
+      onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+    };
+
+    (globalThis as any).chrome = {
+      tabs: {
+        query: vi.fn((_q: any, cb?: any) => {
+          const tabs = [{ id: 12, url: zohoState.url, active: true }];
+          cb?.(tabs);
+          return Promise.resolve(tabs);
+        }),
+        sendMessage: vi.fn((_tabId: number, _msg: any, cb?: any) => {
+          cb?.({ success: true, data: zohoState.detection });
+        }),
+        onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      runtime: runtimeObj,
+      storage: {
+        local: {
+          get: vi.fn((_k: any, cb?: any) => {
+            cb?.({});
+            return Promise.resolve({});
+          }),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(React.createElement(SidePanel));
+    });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+    });
+
+    expect(scanAttempts).toBe(2);
+    expect(container.textContent).not.toContain('message channel closed');
+    expect(container.textContent).toContain('Application Form Ready (zohorecruit)');
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });

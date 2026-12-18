@@ -20,6 +20,31 @@ interface RefreshAttemptResult {
 
 let inFlightRefresh: Promise<RefreshAttemptResult> | null = null;
 
+const AUTH_REFRESH_TIMEOUT_MS = 10000;
+const API_FETCH_TIMEOUT_MS = 15000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out while contacting the server. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function readLocalAuthStorage(): Promise<StoredAuthTokens> {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) {
     return {};
@@ -107,12 +132,16 @@ async function refreshTokensWithReason(
 
   inFlightRefresh = (async (): Promise<RefreshAttemptResult> => {
     try {
-      const res = await fetch(`${apiUrl}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'omit',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: currRefreshToken }),
-      });
+      const res = await fetchWithTimeout(
+        `${apiUrl}/auth/refresh`,
+        {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: currRefreshToken }),
+        },
+        AUTH_REFRESH_TIMEOUT_MS,
+      );
 
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
@@ -275,14 +304,18 @@ export async function authorizedExtensionFetch<T>(
   }
 
   const doFetch = async (token?: string) =>
-    fetch(`${apiUrl}${path}`, {
-      ...init,
-      credentials: 'omit',
-      headers: await getExtensionHeaders((init.headers as Record<string, string>) || {}, {
-        strictJwt: options.strictJwt,
-        accessTokenOverride: token,
-      }),
-    });
+    fetchWithTimeout(
+      `${apiUrl}${path}`,
+      {
+        ...init,
+        credentials: 'omit',
+        headers: await getExtensionHeaders((init.headers as Record<string, string>) || {}, {
+          strictJwt: options.strictJwt,
+          accessTokenOverride: token,
+        }),
+      },
+      API_FETCH_TIMEOUT_MS,
+    );
 
   let res = await doFetch(accessToken);
 

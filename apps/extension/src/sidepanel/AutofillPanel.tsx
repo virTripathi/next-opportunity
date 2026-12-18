@@ -809,11 +809,17 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
         {pendingSaveCard}
         <div className="card">
           <div className="error-message">{error}</div>
-          {!user && (
-            <button className="btn-primary" onClick={onRequireSignIn}>
-              Sign In to Load Profile
+          <div className="btn-group-row" style={{ marginTop: '8px' }}>
+            <button className="btn-secondary" onClick={() => onScanAutofill()} disabled={scanning}>
+              <RefreshCw size={13} className={scanning ? 'spinning' : ''} />
+              <span>{scanning ? 'Scanning...' : 'Retry Scan'}</span>
             </button>
-          )}
+            {!user && (
+              <button className="btn-primary" onClick={onRequireSignIn}>
+                Sign In to Load Profile
+              </button>
+            )}
+          </div>
         </div>
       </>
     );
@@ -824,9 +830,16 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
       <>
         {pendingSaveCard}
         <div className="card" style={{ textAlign: 'center', padding: '20px 14px' }}>
-          <div className="status-badge status-unsupported" style={{ margin: '0 auto 8px auto' }}>
-            <AlertTriangle size={12} />
-            <span>No Job Application Form Detected</span>
+          <div
+            className={`status-badge ${scanning ? 'status-detected' : 'status-unsupported'}`}
+            style={{ margin: '0 auto 8px auto' }}
+          >
+            {scanning ? <RefreshCw size={12} className="spinning" /> : <AlertTriangle size={12} />}
+            <span>
+              {scanning
+                ? 'Scanning Page for Application Form...'
+                : 'No Job Application Form Detected'}
+            </span>
           </div>
           <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>
             Autofill stays dormant on non-job pages to protect your data and avoid unnecessary

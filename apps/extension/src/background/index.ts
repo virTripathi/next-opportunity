@@ -105,6 +105,37 @@ function formatErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : String(err || fallback);
 }
 
+const inFlightFormFrameSyncs = new Map<number, Promise<void>>();
+
+async function syncRegisteredFormFrame(
+  tabId: number,
+  frameUrl: string | undefined,
+  gate: { isJobApplicationForm?: boolean; isAuthWall?: boolean } | undefined,
+): Promise<void> {
+  if (!gate?.isJobApplicationForm && !gate?.isAuthWall) return;
+  if (inFlightFormFrameSyncs.has(tabId)) return;
+
+  const existing = await getTabState(tabId);
+  const existingBaseUrl = existing?.url?.split('#')[0] || '';
+  const nextBaseUrl = frameUrl?.split('#')[0] || '';
+  const sameUrl = Boolean(existingBaseUrl && nextBaseUrl && existingBaseUrl === nextBaseUrl);
+  const alreadyDetected = Boolean(
+    existing?.autofill?.gate?.isJobApplicationForm || existing?.autofill?.gate?.isAuthWall,
+  );
+  if (alreadyDetected && (sameUrl || !nextBaseUrl)) {
+    return;
+  }
+
+  const syncPromise = handleScanTabAutofill(tabId)
+    .then(() => undefined)
+    .catch(() => undefined)
+    .finally(() => {
+      inFlightFormFrameSyncs.delete(tabId);
+    });
+  inFlightFormFrameSyncs.set(tabId, syncPromise);
+  await syncPromise;
+}
+
 // Relay messages from Side Panel or Content Scripts with strict MV3 sender boundaries
 export function handleRuntimeMessage(
   request: any,
@@ -271,7 +302,10 @@ export function handleRuntimeMessage(
     const tabId = _sender.tab!.id!;
     const frameId = _sender.frameId ?? 0;
     registerFormFrame(tabId, frameId)
-      .then(() => sendResponse({ success: true }))
+      .then(() => {
+        sendResponse({ success: true });
+        void syncRegisteredFormFrame(tabId, request.url, request.gate);
+      })
       .catch((err) =>
         sendResponse({
           success: false,

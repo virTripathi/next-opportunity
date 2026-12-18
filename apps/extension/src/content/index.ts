@@ -103,7 +103,7 @@ export function notifyJobIfChanged(): void {
 
     // Zero-token local job-application form gate across top + iframes
     const gate = detectJobApplicationForm(document, currentUrl);
-    const gateSig = `${gate.isJobApplicationForm}|${gate.isAuthWall}|${gate.atsPlatform}|${gate.score}`;
+    const gateSig = `${currentUrl}|${gate.isJobApplicationForm}|${gate.isAuthWall}|${gate.atsPlatform}|${gate.score}`;
     if (gateSig !== lastGateSig) {
       lastGateSig = gateSig;
       if (gate.isJobApplicationForm || gate.isAuthWall) {
