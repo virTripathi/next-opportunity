@@ -11,7 +11,7 @@
     "outDir": "./dist",
     "baseUrl": "./",
     "paths": {
-      "@next-opportunity/shared-types": ["../../packages/shared-types/src"]
+      "@nextop/shared-types": ["../../packages/shared-types/src"]
     },
     "incremental": true,
     "skipLibCheck": true,

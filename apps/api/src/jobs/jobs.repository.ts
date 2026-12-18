@@ -1,9 +1,4 @@
-import {
-  NormalizedJob,
-  JobRecord,
-  RankedJobRecord,
-  JobDetailResponse,
-} from '@next-opportunity/shared-types';
+import { NormalizedJob, JobRecord, RankedJobRecord, JobDetailResponse } from '@nextop/shared-types';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**

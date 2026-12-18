@@ -76,7 +76,7 @@ export class AuthService {
           'Blocked registration attempt in AuthService: Community Edition is locked for a single user.',
         );
         throw new ForbiddenException(
-          'Registration is disabled. Next-Opportunity Community Edition is configured for a single user.',
+          'Registration is disabled. nextop Community Edition is configured for a single user.',
         );
       }
 

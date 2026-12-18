@@ -13,7 +13,7 @@ import {
   SearchRunSummary,
   SourceRunStatus,
   SourceRunSummary,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { ConnectorError, NotFoundError } from '../common/errors';
 
 /**

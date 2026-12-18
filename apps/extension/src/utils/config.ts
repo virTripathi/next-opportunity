@@ -1,4 +1,4 @@
-import { isSafeHttpUrl } from '@next-opportunity/shared-types/url';
+import { isSafeHttpUrl } from '@nextop/shared-types/url';
 
 function resolveBuildUrl(rawUrl: string | undefined, fallback: string, label: string): string {
   const candidate = (rawUrl || '').trim();

@@ -105,7 +105,7 @@ export class DriveAccountService {
 
     return {
       status: 'success',
-      message: `Google Drive account "${authResult.email}" successfully connected! App folder "NextOpportunity" initialized.`,
+      message: `Google Drive account "${authResult.email}" successfully connected! App folder "nextop" initialized.`,
       account,
     };
   }

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/configuration';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import {
   CandidateRankingContext,
   RankingProvider,

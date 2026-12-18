@@ -1,4 +1,4 @@
-import { Seniority, WorkMode } from '@next-opportunity/shared-types';
+import { Seniority, WorkMode } from '@nextop/shared-types';
 
 function decodeHtmlEntitiesOnce(input: string): string {
   return input

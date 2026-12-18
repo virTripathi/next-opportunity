@@ -14,7 +14,8 @@ import type {
   DocumentExtractionResult,
   WorkMode,
   Seniority,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
+import { BrandMark } from './BrandMark';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { useResumeIngestion } from '../hooks/useResumeIngestion';
@@ -152,16 +153,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
           marginBottom: 32,
         }}
       >
-        <span
-          style={{
-            fontFamily: "'Outfit', sans-serif",
-            fontWeight: 700,
-            fontSize: '0.95rem',
-            color: 'var(--text-main)',
-          }}
-        >
-          Next Opportunity
-        </span>
+        <BrandMark size={22} wordmarkSize="1rem" />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           {onSkip && (

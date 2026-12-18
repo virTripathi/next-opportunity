@@ -13,7 +13,7 @@ import {
   ResolveProfileResponse,
   SearchUrlsByPlatform,
   UpdateOutreachTargetRequest,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { PrismaService } from '../../storage/prisma.service';
 import { formatGoogleUpstreamError } from '../../common/http/google-error.util';
 import { toJobRecord } from '../../jobs/job-deduplication';

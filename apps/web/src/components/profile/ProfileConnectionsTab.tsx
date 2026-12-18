@@ -3,7 +3,7 @@ import { Cloud, Mail, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { isSafeHttpUrl } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl } from '@nextop/shared-types';
 import { api } from '../../api/client';
 
 interface ProfileConnectionsTabProps {

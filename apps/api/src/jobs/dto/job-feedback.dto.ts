@@ -5,7 +5,7 @@ import {
   JobFeedbackPayload,
   MissedJobPayload,
   MissedJobDomSnapshot,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 const MAX_DOM_SNAPSHOT_BYTES = 200_000;
 const MAX_METADATA_BYTES = 16_384;

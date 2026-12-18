@@ -34,9 +34,9 @@ A privacy-first, self-hostable job-discovery and 3-stage ranking workspace paire
 
 ## Brand Commitments
 
-- **Product Naming**: Use **Next Opportunity** in the web navbar and **Next-Opportunity Job Companion** in the Chrome extension.
+- **Product Naming**: Use **nextop** in the web app and **nextop ** in the Chrome extension.
 - **Voice & Copy**: Factual, direct, functional, and concise—no hype, filler, or unrequested promotional claims.
-- **Existing Brand Assets**: `apps/web/public/favicon.svg` (keep visual token documentation separate in `DESIGN.md`).
+- **Existing Brand Assets**: `apps/web/public/favicon.svg`, `apps/web/src/components/BrandMark.tsx`, and `apps/extension/public/icons/icon-{16,32,48,128}.png` (Option D stepped "N" + beacon in Indigo + Teal).
 
 ## Evidence on Hand
 

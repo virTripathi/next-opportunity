@@ -1,11 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FileText, Upload, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
-import type {
-  CandidateProfile,
-  CandidateSkill,
-  Seniority,
-  WorkMode,
-} from '@next-opportunity/shared-types';
+import type { CandidateProfile, CandidateSkill, Seniority, WorkMode } from '@nextop/shared-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';

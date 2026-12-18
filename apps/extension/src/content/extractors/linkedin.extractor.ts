@@ -1,4 +1,4 @@
-import { ExtractedJobData } from '@next-opportunity/shared-types';
+import { ExtractedJobData } from '@nextop/shared-types';
 
 const GENERIC_TITLES = new Set([
   'jobs that match your profile',

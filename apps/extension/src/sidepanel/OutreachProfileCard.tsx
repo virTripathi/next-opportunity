@@ -13,7 +13,7 @@ import {
   ExtractedProfileData,
   OutreachTargetStatus,
   ResolveProfileResponse,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 interface OutreachProfileCardProps {
   tabId: number | null;

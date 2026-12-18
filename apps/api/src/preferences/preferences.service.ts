@@ -1,5 +1,5 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import type { SearchPreferences } from '@next-opportunity/shared-types';
+import type { SearchPreferences } from '@nextop/shared-types';
 import { PreferencesRepository } from './preferences.repository';
 import { SearchPreferencesSchema, UpdatePreferencesSchema } from './dto/preferences.dto';
 import { NotFoundError } from '../common/errors';

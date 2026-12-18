@@ -5,7 +5,7 @@ import type {
   DocumentExtractionResult,
   Seniority,
   WorkMode,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 export interface ParseResumeInput {
   file?: File | null;

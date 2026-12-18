@@ -1,4 +1,4 @@
-import type { SearchPreferences } from '@next-opportunity/shared-types';
+import type { SearchPreferences } from '@nextop/shared-types';
 import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dto';
 
 /**

@@ -3,7 +3,7 @@ import {
   NormalizedJob,
   RankingScoreBreakdown,
   SearchPreferences,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 /**
  * The result produced by a ranking provider for a single job.

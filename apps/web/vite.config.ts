@@ -14,10 +14,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@next-opportunity/shared-types': path.resolve(
-        __dirname,
-        '../../packages/shared-types/src/index.ts',
-      ),
+      '@nextop/shared-types': path.resolve(__dirname, '../../packages/shared-types/src/index.ts'),
     },
   },
   server: {

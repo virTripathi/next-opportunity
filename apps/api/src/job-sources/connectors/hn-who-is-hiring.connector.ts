@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import {
   extractSalaryFromText,

@@ -436,7 +436,7 @@ describe('Extension security, manifest hygiene & extractors', () => {
     expect(storageSetOrder.indexOf('storage:jwt-new')).toBeLessThan(
       storageSetOrder.indexOf('msg:START_INGEST_AND_RANK'),
     );
-    expect(container.textContent).not.toContain('Sign In to Next-Opportunity');
+    expect(container.textContent).not.toContain('Sign In to nextop');
 
     await act(async () => {
       root.unmount();

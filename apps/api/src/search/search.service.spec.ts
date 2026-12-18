@@ -2,7 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { SearchService } from './search.service';
 import { HardFilterService } from '../ranking/funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../ranking/funnel/local-coarse-matcher.service';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 
 describe('SearchService (with Funnel)', () => {
   let searchService: SearchService;

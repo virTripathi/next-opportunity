@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ApplicationStatus } from '@next-opportunity/shared-types';
+import { ApplicationStatus } from '@nextop/shared-types';
 
 const APPLICATION_STATUS_VALUES = [
   'VIEWED',

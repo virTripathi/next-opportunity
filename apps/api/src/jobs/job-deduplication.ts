@@ -1,4 +1,4 @@
-import { NormalizedJob, JobRecord } from '@next-opportunity/shared-types';
+import { NormalizedJob, JobRecord } from '@nextop/shared-types';
 import crypto from 'crypto';
 
 const TRACKING_PARAMS = new Set([

@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
-import { NormalizedJob } from '@next-opportunity/shared-types';
+import { NormalizedJob } from '@nextop/shared-types';
 import { AppModule } from '../src/app.module';
 import { JobSourceConnector } from '../src/job-sources/contracts/job-source-connector';
 import { JobSourceRegistry } from '../src/job-sources/registry/job-source.registry';

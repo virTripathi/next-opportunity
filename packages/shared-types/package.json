@@ -1,7 +1,7 @@
 {
-  "name": "@next-opportunity/shared-types",
+  "name": "@nextop/shared-types",
   "version": "0.1.0",
-  "description": "Shared TypeScript types, DTO contracts, and Zod schemas for Next-Opportunity",
+  "description": "Shared TypeScript types, DTO contracts, and Zod schemas for nextop",
   "license": "MIT",
   "private": true,
   "main": "./dist/index.js",

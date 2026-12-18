@@ -16,7 +16,7 @@ import {
   type RankedJobRecord,
   type SearchRunSummary,
   type CandidateProfile,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { cleanTypography } from '../utils/typography';

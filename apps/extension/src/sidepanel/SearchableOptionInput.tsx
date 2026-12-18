@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
-import type { ScannedFieldOption } from '@next-opportunity/shared-types';
+import type { ScannedFieldOption } from '@nextop/shared-types';
 
 export interface SearchableOptionInputProps {
   value: string;

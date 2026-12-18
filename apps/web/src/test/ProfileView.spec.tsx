@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProfileView } from '../components/ProfileView';
 import { api } from '../api/client';
-import { DEFAULT_RANKING_WEIGHTS } from '@next-opportunity/shared-types';
+import { DEFAULT_RANKING_WEIGHTS } from '@nextop/shared-types';
 
 vi.mock('../api/client', () => ({
   api: {

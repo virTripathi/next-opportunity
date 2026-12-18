@@ -1,10 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  ExtractedExperienceSchema,
-  SeniorityEnum,
-  WorkModeEnum,
-} from '@next-opportunity/shared-types';
+import { ExtractedExperienceSchema, SeniorityEnum, WorkModeEnum } from '@nextop/shared-types';
 
 // ---------------------------------------------------------------------------
 // Skill & Experience DTOs

@@ -17,9 +17,9 @@ RUN pnpm install --frozen-lockfile
 COPY packages/shared-types ./packages/shared-types
 COPY apps/api ./apps/api
 
-RUN pnpm --filter @next-opportunity/shared-types build
-RUN pnpm --filter @next-opportunity/api exec prisma generate
-RUN pnpm --filter @next-opportunity/api build
+RUN pnpm --filter @nextop/shared-types build
+RUN pnpm --filter @nextop/api exec prisma generate
+RUN pnpm --filter @nextop/api build
 
 FROM node:24-slim AS runner
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*

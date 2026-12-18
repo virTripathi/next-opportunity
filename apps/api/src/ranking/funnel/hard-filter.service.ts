@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 
 export interface HardFilterResult {
   passed: boolean;

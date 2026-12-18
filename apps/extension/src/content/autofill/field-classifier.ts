@@ -6,7 +6,7 @@ import type {
   ConfidenceTier,
   ScannedFieldOption,
   ScannedFormField,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 const QUESTION_STOP_WORDS = new Set([
   'a',

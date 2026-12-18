@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { RawExtractedData } from '@next-opportunity/shared-types';
+import type { RawExtractedData } from '@nextop/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';

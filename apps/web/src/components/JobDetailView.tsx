@@ -14,7 +14,7 @@ import {
   type JobDetailResponse,
   type JobRecord,
   type TailoredPitchResponse,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { api } from '../api/client';
 import { cleanTypography } from '../utils/typography';
 import { Button } from './ui/button';

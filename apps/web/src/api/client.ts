@@ -30,7 +30,7 @@ import type {
   OutreachJobRunResult,
   OutreachTargetRecord,
   UpdateOutreachTargetRequest,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 

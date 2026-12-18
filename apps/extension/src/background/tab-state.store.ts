@@ -9,7 +9,7 @@ import type {
   JobFormGateResult,
   PendingSubmitSavePayload,
   ResolveProfileResponse,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 export type TabPipelineStatus =
   'idle' | 'detecting' | 'detected' | 'not_job' | 'ranking' | 'completed' | 'error';

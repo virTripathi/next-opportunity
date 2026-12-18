@@ -1,9 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  DEFAULT_RANKING_WEIGHTS,
-  RankingWeights,
-  SearchPreferences,
-} from '@next-opportunity/shared-types';
+import { DEFAULT_RANKING_WEIGHTS, RankingWeights, SearchPreferences } from '@nextop/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dto';
 import { PreferencesRepository } from './preferences.repository';

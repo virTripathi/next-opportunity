@@ -1,5 +1,5 @@
 import { ReconciliationService } from './reconciliation.service';
-import { RawExtractedData } from '@next-opportunity/shared-types';
+import { RawExtractedData } from '@nextop/shared-types';
 
 describe('ReconciliationService', () => {
   let service: ReconciliationService;

@@ -79,15 +79,10 @@ body::-webkit-scrollbar-thumb {
 .brand-icon {
   width: 24px;
   height: 24px;
-  background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
-  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
-  font-size: 13px;
-  color: #fff;
-  box-shadow: 0 2px 4px rgba(99, 102, 241, 0.3);
+  flex-shrink: 0;
 }
 
 .brand-title {

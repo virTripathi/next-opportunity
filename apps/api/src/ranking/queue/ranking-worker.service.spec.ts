@@ -5,7 +5,7 @@ import { RankingQueue, RankingTask } from './ranking-queue.interface';
 import { JobRepository } from '../../jobs/jobs.repository';
 import { PreferencesRepository } from '../../preferences/preferences.repository';
 import { RankingService } from '../ranking.service';
-import { JobRecord, SearchPreferences } from '@next-opportunity/shared-types';
+import { JobRecord, SearchPreferences } from '@nextop/shared-types';
 
 import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';

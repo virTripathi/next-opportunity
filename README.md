@@ -1,6 +1,6 @@
-# Next-Opportunity
+# nextop
 
-**Next-Opportunity** is an open-source, privacy-first job-discovery and job-ranking application built with **NestJS**, **React**, **Chrome Extension**, **TypeScript**, **Prisma**, and **PostgreSQL**.
+**nextop** is an open-source, privacy-first job-discovery and job-ranking application built with **NestJS**, **React**, **Chrome Extension**, **TypeScript**, **Prisma**, and **PostgreSQL**.
 
 Designed for individual job seekers, it aggregates opportunities across configurable sources, normalizes and deduplicates listings, and scores them locally against user preferences without leaking personal data to third parties.
 
@@ -84,7 +84,7 @@ pnpm db:migrate
 pnpm dev
 
 # Or run specific app
-pnpm --filter @next-opportunity/api start:dev
+pnpm --filter @nextop/api start:dev
 
 # Production build and run
 pnpm build
@@ -101,7 +101,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the full production setup across **Supaba
 
 ### Installing the Chrome Extension (Local or Cloud Zip)
 
-1. Open `/extension` in the web app (which auto-selects `local` on localhost or `cloud` on hosted domains) or build and unpack `apps/extension/releases/next-opportunity-extension-local.zip`.
+1. Open `/extension` in the web app (which auto-selects `local` on localhost or `cloud` on hosted domains) or build and unpack `apps/extension/releases/nextop-extension-local.zip`.
 2. Open `chrome://extensions` in Chrome, enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
 3. Connect the extension in one click from `/extension` or sign in directly inside the extension side panel.
 
@@ -186,7 +186,7 @@ This generates:
 
 ## Model Ranking & LLM Harness
 
-Next-Opportunity supports multiple ranking strategies decoupled behind the `RankingProvider` and `LlmHarness` interfaces:
+nextop supports multiple ranking strategies decoupled behind the `RankingProvider` and `LlmHarness` interfaces:
 
 1. **`baseline` (Default)**: Deterministic, explainable rule-based scoring (no external calls or API keys required).
 2. **`gemini` (Cloud)**: Google Gemini API integration with structured JSON enforcement (`gemini-2.0-flash` by default).
@@ -273,7 +273,7 @@ RANKING_MAX_RETRIES=3
 
 ## Observability & Request Tracing
 
-Next-Opportunity features built-in, zero-dependency distributed tracing across all asynchronous boundaries using Node.js's native `AsyncLocalStorage`:
+nextop features built-in, zero-dependency distributed tracing across all asynchronous boundaries using Node.js's native `AsyncLocalStorage`:
 
 - **Application-wide `traceId`**: Automatically generated (e.g. `req-a1b2c3d4` or `rank-e5f6g7h8`) or inherited from incoming `x-trace-id` / `x-request-id` headers.
 - **Trace Continuity**:
@@ -314,7 +314,7 @@ Similar to Laravel and cloud-native observability standards, logs are emitted to
 
 ## Candidate Personality & Documents
 
-Next-Opportunity supports candidate profiles, past work experiences with personal notes, and multi-document storage (CVs, cover letters) backed by Google Drive and local storage, with an extensible architecture designed for future managed cloud storage:
+nextop supports candidate profiles, past work experiences with personal notes, and multi-document storage (CVs, cover letters) backed by Google Drive and local storage, with an extensible architecture designed for future managed cloud storage:
 
 ### Candidate Profile & Work Experience
 
@@ -326,7 +326,7 @@ Next-Opportunity supports candidate profiles, past work experiences with persona
 - **No Complex Cloud Setup**: Designed so non-tech users never have to configure S3 buckets, AWS IAM, or cloud credentials. In the future, a hosted version will manage document storage automatically.
 - **Least-Privilege Scope**: Operates strictly on `https://www.googleapis.com/auth/drive.file`. The app can only see and access files created by itself or explicitly selected by the user. Personal files on Google Drive remain completely private and inaccessible.
 - **Two Access Modes**:
-  - _Direct Upload_: Files are uploaded to an app-dedicated `NextOpportunity` folder on the user's Drive.
+  - _Direct Upload_: Files are uploaded to an app-dedicated `nextop` folder on the user's Drive.
   - _Google Picker_: Users select an existing CV or Google Doc; access is granted only to that specific document.
 - **Extensible Provider Pattern**: Uses `StorageProviderRegistry` currently supporting `google_drive` and `local` (offline/development).
 - **OAuth & Credential Encryption**: OAuth tokens are refreshed automatically and encrypted at rest with AES-256-GCM.
@@ -359,7 +359,7 @@ Next-Opportunity supports candidate profiles, past work experiences with persona
    ```typescript
    import { Injectable } from '@nestjs/common';
    import { JobSourceConnector } from '../contracts/job-source-connector';
-   import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+   import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 
    @Injectable()
    export class GreenhouseConnector implements JobSourceConnector {

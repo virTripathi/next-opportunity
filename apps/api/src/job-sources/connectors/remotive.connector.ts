@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import { extractSalaryFromText, inferSeniority, stripHtml } from '../../common/text-utils';
 import { HttpClientService } from '../../common/http/http-client.service';
@@ -47,7 +47,7 @@ export class RemotiveConnector implements JobSourceConnector {
         serviceName: 'Remotive',
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'NextOpportunity-OpenSource/1.0',
+          'User-Agent': 'nextop-OpenSource/1.0',
         },
         timeoutMs: 12000,
         maxRetries: 2,

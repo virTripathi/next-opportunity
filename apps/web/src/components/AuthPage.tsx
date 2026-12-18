@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { api } from '../api/client';
 import { navigateTo } from '../router/router';
+import { BrandMark } from './BrandMark';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
@@ -181,16 +182,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
         {/* Wordmark & Heading */}
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div
-            style={{
-              fontFamily: "'Outfit', sans-serif",
-              fontSize: '0.9rem',
-              fontWeight: 700,
-              letterSpacing: '-0.01em',
-              color: 'var(--text-dim, #64748b)',
-            }}
-          >
-            Next Opportunity
+          <div style={{ marginBottom: 2 }}>
+            <BrandMark size={24} wordmarkSize="1.05rem" centered />
           </div>
 
           <h1

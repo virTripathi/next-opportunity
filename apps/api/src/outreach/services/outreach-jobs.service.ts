@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { isSafeHttpUrl, OutreachJobRunResult } from '@next-opportunity/shared-types';
+import { isSafeHttpUrl, OutreachJobRunResult } from '@nextop/shared-types';
 import { AppConfig } from '../../config/configuration';
 import { HttpClientError } from '../../common/http/http-client.service';
 import { formatGoogleUpstreamError } from '../../common/http/google-error.util';

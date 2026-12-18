@@ -30,7 +30,7 @@ export const SidePanelAuthModal: React.FC<SidePanelAuthModalProps> = ({
 }) => (
   <div className="card">
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to Next-Opportunity</h3>
+      <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to nextop</h3>
       <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{apiHostLabel}</span>
     </div>
     {loginError && <div className="error-message">{loginError}</div>}

@@ -6,14 +6,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@next-opportunity/shared-types/url': resolve(
-        __dirname,
-        '../../packages/shared-types/src/url.ts',
-      ),
-      '@next-opportunity/shared-types': resolve(
-        __dirname,
-        '../../packages/shared-types/src/index.ts',
-      ),
+      '@nextop/shared-types/url': resolve(__dirname, '../../packages/shared-types/src/url.ts'),
+      '@nextop/shared-types': resolve(__dirname, '../../packages/shared-types/src/index.ts'),
     },
   },
   build: {

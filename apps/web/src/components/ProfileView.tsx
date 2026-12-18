@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { CandidateProfile } from '@next-opportunity/shared-types';
+import type { CandidateProfile } from '@nextop/shared-types';
 import type { ProfileTab } from '../router/router';
 import { ProfileResumeTab } from './profile/ProfileResumeTab';
 import { ProfilePreferencesTab } from './profile/ProfilePreferencesTab';

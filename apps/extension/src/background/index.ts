@@ -1,8 +1,8 @@
-// Service worker for Next-Opportunity Browser Companion (Manifest V3)
+// Service worker for nextop Browser Companion (Manifest V3)
 import type {
   ExtensionJobDetectionResult,
   ExtensionProfileDetectionResult,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { getWebBaseUrl } from '../utils/config';
 import { exchangeExtensionCode, logoutSession } from './auth-session.service';
 import {
@@ -281,7 +281,7 @@ export function handleRuntimeMessage(
               await handleCheckStatus(tabId, job);
             } catch (lookupErr) {
               console.warn(
-                '[next-opportunity] Background job lookup skipped (API unreachable):',
+                '[nextop] Background job lookup skipped (API unreachable):',
                 formatErrorMessage(lookupErr, 'Network error'),
               );
             }

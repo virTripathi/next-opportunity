@@ -20,8 +20,8 @@ import type {
   PendingSubmittedAnswerCandidate,
   PendingSubmitSavePayload,
   ScannedFieldOption,
-} from '@next-opportunity/shared-types';
-import { isSafeHttpUrl } from '@next-opportunity/shared-types/url';
+} from '@nextop/shared-types';
+import { isSafeHttpUrl } from '@nextop/shared-types/url';
 import type { TabAutofillState } from '../background';
 import { getWebBaseUrl } from '../utils/config';
 import { SearchableOptionInput } from './SearchableOptionInput';
@@ -793,7 +793,7 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
             <span>Application Form Ready ({gate.atsPlatform})</span>
           </div>
           <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            Sign in with your Next-Opportunity account to populate fields from your profile.
+            Sign in with your nextop account to populate fields from your profile.
           </p>
           <button className="btn-primary" onClick={onRequireSignIn}>
             Sign In to Autofill

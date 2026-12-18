@@ -326,7 +326,7 @@ describe('App Component & Centralized Navigation', () => {
 
     expect(await screen.findByRole('heading', { name: /Chrome Extension/i })).toBeInTheDocument();
     const downloadLink = await screen.findByRole('link', { name: /Download Extension/i });
-    expect(downloadLink).toHaveAttribute('href', '/downloads/next-opportunity-extension-local.zip');
+    expect(downloadLink).toHaveAttribute('href', '/downloads/nextop-extension-local.zip');
     expect(fetchSpy).toHaveBeenCalledWith('/downloads/extension-meta-local.json', {
       cache: 'no-store',
     });

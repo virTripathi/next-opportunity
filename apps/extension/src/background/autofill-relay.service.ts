@@ -9,7 +9,7 @@ import type {
   FillFieldInstruction,
   JobFormGateResult,
   PendingSubmitSavePayload,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { authorizedExtensionFetch, hasStoredAuthToken } from './auth-session.service';
 import {
   discoverTabFrameIds,

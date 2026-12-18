@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
-import type { JobReportData } from '@next-opportunity/shared-types';
+import type { JobReportData } from '@nextop/shared-types';
 
 interface JobReportCardProps {
   reportData: JobReportData;

@@ -1,5 +1,5 @@
 import { DeterministicScorerService } from './deterministic-scorer.service';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 
 describe('DeterministicScorerService', () => {
   let scorer: DeterministicScorerService;

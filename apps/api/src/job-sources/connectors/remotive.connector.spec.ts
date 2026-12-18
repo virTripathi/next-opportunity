@@ -1,5 +1,5 @@
 import { RemotiveConnector } from './remotive.connector';
-import { SearchPreferences } from '@next-opportunity/shared-types';
+import { SearchPreferences } from '@nextop/shared-types';
 
 const mockPreferences: SearchPreferences<Date> = {
   id: 'pref-1',

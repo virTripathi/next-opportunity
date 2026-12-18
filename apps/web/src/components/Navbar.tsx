@@ -11,6 +11,7 @@ import {
   Download,
 } from 'lucide-react';
 import { useTheme } from '../theme/ThemeContext';
+import { BrandMark } from './BrandMark';
 import { Button } from './ui/button';
 
 interface NavbarProps {
@@ -79,17 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               padding: 0,
             }}
           >
-            <span
-              style={{
-                fontFamily: "'Outfit', sans-serif",
-                fontWeight: 700,
-                fontSize: '1.1rem',
-                letterSpacing: '-0.02em',
-                color: 'var(--text-main)',
-              }}
-            >
-              Next Opportunity
-            </span>
+            <BrandMark size={24} wordmarkSize="1.15rem" />
           </button>
         </div>
 

@@ -5,7 +5,7 @@ Target architecture:
 - **PostgreSQL**: Supabase
 - **API**: Render (Docker web service via [render.yaml](render.yaml) and [Dockerfile](Dockerfile))
 - **Frontend & Static Files**: Vercel (via [vercel.json](vercel.json), serving `apps/web/dist`)
-- **Chrome Extension**: Local & Cloud `.zip` variants packaged at container/Vercel build time (`pnpm package:extension -- --target=auto`) or locally via `pnpm package:extension -- --target=local` under `apps/extension/releases/` (`next-opportunity-extension-local.zip` / `next-opportunity-extension-cloud.zip`) and served at `/extension` (`apps/web/public/downloads/`)
+- **Chrome Extension**: Local & Cloud `.zip` variants packaged at container/Vercel build time (`pnpm package:extension -- --target=auto`) or locally via `pnpm package:extension -- --target=local` under `apps/extension/releases/` (`nextop-extension-local.zip` / `nextop-extension-cloud.zip`) and served at `/extension` (`apps/web/public/downloads/`)
 
 ---
 
@@ -54,7 +54,7 @@ Target architecture:
 
 ## 3. Vercel (Frontend & Static Files)
 
-1. Import the repository in Vercel with **Root Directory** set to `.` (repository root). Vercel reads [vercel.json](vercel.json) to build `@next-opportunity/shared-types` and `@next-opportunity/web`, publishing `apps/web/dist`.
+1. Import the repository in Vercel with **Root Directory** set to `.` (repository root). Vercel reads [vercel.json](vercel.json) to build `@nextop/shared-types` and `@nextop/web`, publishing `apps/web/dist`.
 2. Add the environment variable in Vercel:
    - `VITE_API_URL=https://<your-render-service>.onrender.com`
 3. Deploy and copy the resulting Vercel URL into Render's `FRONTEND_URL` and `CORS_ORIGINS`.
@@ -78,8 +78,8 @@ In-tab authentication uses Bearer JWTs in memory, while full browser reloads hyd
 
 The extension is packaged in two target variants and served directly from `/extension` (`apps/web/public/downloads/`) as well as `apps/extension/releases/` rather than via the Chrome Web Store:
 
-- **`local` (`next-opportunity-extension-local.zip`)**: Built with loopback API/Web defaults and portless `http://localhost/*` + `http://127.0.0.1/*` permissions/`externally_connectable` so any local port (`:5173`, `:15173`, etc.) connects cleanly without CSRF/CORS or port-mismatch errors.
-- **`cloud` (`next-opportunity-extension-cloud.zip`)**: Built with your deployed HTTPS API (`VITE_API_URL`) and Web (`VITE_WEB_URL`) origins strictly scoped in `manifest.json`.
+- **`local` (`nextop-extension-local.zip`)**: Built with loopback API/Web defaults and portless `http://localhost/*` + `http://127.0.0.1/*` permissions/`externally_connectable` so any local port (`:5173`, `:15173`, etc.) connects cleanly without CSRF/CORS or port-mismatch errors.
+- **`cloud` (`nextop-extension-cloud.zip`)**: Built with your deployed HTTPS API (`VITE_API_URL`) and Web (`VITE_WEB_URL`) origins strictly scoped in `manifest.json`.
 
 `/extension` automatically selects `local` when visited on `localhost` / `127.0.0.1` / `::1` and `cloud` when visited on a hosted domain, with a manual `Local` / `Cloud` toggle if needed.
 
@@ -102,7 +102,7 @@ VITE_WEB_URL=https://<your-vercel-app>.vercel.app \
 pnpm package:extension -- --target=all
 ```
 
-- `scripts/package-extension.mjs` builds `@next-opportunity/shared-types` and both Vite extension bundles (`vite.config.ts` and `vite.content.config.ts`), strips `VITE_EXTENSION_API_KEY`, scopes `host_permissions` and `externally_connectable` per variant, verifies required MV3 files, writes `apps/extension/releases/next-opportunity-extension-<variant>.zip`, and syncs `apps/web/public/downloads/next-opportunity-extension-<variant>.zip` + `extension-meta-<variant>.json`.
+- `scripts/package-extension.mjs` builds `@nextop/shared-types` and both Vite extension bundles (`vite.config.ts` and `vite.content.config.ts`), strips `VITE_EXTENSION_API_KEY`, scopes `host_permissions` and `externally_connectable` per variant, verifies required MV3 files, writes `apps/extension/releases/nextop-extension-<variant>.zip`, and syncs `apps/web/public/downloads/nextop-extension-<variant>.zip` + `extension-meta-<variant>.json`.
 - Because [manifest.json](apps/extension/public/manifest.json) pins a deterministic `"key"`, every user loading the unpacked zip gets extension ID `bdkbkphbladciffajpifhehagajcglpi`, matching `EXTENSION_ALLOWED_IDS` on Render and the 1-click Web-to-Extension bridge.
 
 ### Installing the Extension From the Website
@@ -110,4 +110,4 @@ pnpm package:extension -- --target=all
 1. Visit `/extension` (the matching `local` or `cloud` zip is pre-selected for your host) and download the archive, then extract it to a permanent folder.
 2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder (the folder containing `manifest.json`).
-4. Sign in on the website and click **Connect Extension** on `/extension` (or sign in directly inside the **Next-Opportunity** side panel).
+4. Sign in on the website and click **Connect Extension** on `/extension` (or sign in directly inside the **nextop** side panel).

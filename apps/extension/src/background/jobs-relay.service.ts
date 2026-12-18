@@ -1,4 +1,4 @@
-import type { ExtensionIngestResponse, ExtractedJobData } from '@next-opportunity/shared-types';
+import type { ExtensionIngestResponse, ExtractedJobData } from '@nextop/shared-types';
 import { getApiBaseUrl } from '../utils/config';
 import { authorizedExtensionFetch, hasStoredAuthToken } from './auth-session.service';
 import { setTabState } from './tab-state.store';

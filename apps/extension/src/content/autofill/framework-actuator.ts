@@ -3,7 +3,7 @@ import type {
   FillFieldInstruction,
   FillFieldOutcome,
   ScannedFieldOption,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { escapeCssIdentifier, getElementView } from './dom-compat';
 import {
   extractMenuOptionElements,

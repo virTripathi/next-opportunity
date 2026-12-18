@@ -1,4 +1,4 @@
-import { ExtensionJobDetectionResult } from '@next-opportunity/shared-types';
+import { ExtensionJobDetectionResult } from '@nextop/shared-types';
 import { extractFromJsonLd } from './extractors/jsonld.extractor';
 import { extractFromLinkedIn } from './extractors/linkedin.extractor';
 import { extractFromHeuristics } from './extractors/heuristic.extractor';

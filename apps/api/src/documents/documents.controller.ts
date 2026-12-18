@@ -315,7 +315,7 @@ export class DocumentsController {
   @ApiOperation({
     summary: 'Generate Google OAuth authorization URL',
     description:
-      'Produces the consent URL for authorizing NextOpportunity to manage resumes in Google Drive.',
+      'Produces the consent URL for authorizing nextop to manage resumes in Google Drive.',
   })
   @ApiQuery({
     name: 'returnUrl',
@@ -348,7 +348,7 @@ export class DocumentsController {
   @ApiOperation({
     summary: 'Exchange Google OAuth callback authorization code',
     description:
-      'Exchanges code for tokens, creates NextOpportunity Drive folder, and stores encrypted credentials.',
+      'Exchanges code for tokens, creates nextop Drive folder, and stores encrypted credentials.',
   })
   @ApiQuery({
     name: 'code',

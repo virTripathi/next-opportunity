@@ -1,6 +1,6 @@
 /**
- * Switch Agent contracts, payloads, and DTOs shared across Next Opportunity,
- * Chrome Extension, and the Next-Opportunity-Switch automation agent.
+ * Switch Agent contracts, payloads, and DTOs shared across nextop,
+ * Chrome Extension, and the nextop-switch automation agent.
  */
 
 import { ExtractedJobData } from './extension';

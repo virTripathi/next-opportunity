@@ -4,7 +4,7 @@ import type {
   ApiMeta,
   ApiSuccessResponse,
   ApiValidationIssue,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 export class ApiValidationIssueDto implements ApiValidationIssue {
   @ApiProperty({ example: 'email', description: 'Field path causing validation error' })

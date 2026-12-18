@@ -6,7 +6,7 @@ import type {
   SearchRunSummary,
   SourceRunStatus,
   SourceRunSummary,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 export class RunSearchDto {
   @ApiPropertyOptional({

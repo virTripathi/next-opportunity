@@ -1,4 +1,4 @@
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 
 /**
  * Contract that every job-source connector must implement.

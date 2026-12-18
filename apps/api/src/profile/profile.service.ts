@@ -1,9 +1,5 @@
 import { Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
-import type {
-  CandidateProfile,
-  CandidateExperience,
-  UserDocument,
-} from '@next-opportunity/shared-types';
+import type { CandidateProfile, CandidateExperience, UserDocument } from '@nextop/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { PreferencesService } from '../preferences/preferences.service';
 import { CreateExperienceDto, UpdateExperienceDto, UpsertProfileDto } from './dto/profile.dto';

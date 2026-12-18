@@ -2,7 +2,7 @@ import {
   ConnectionDegree,
   ExtensionProfileDetectionResult,
   ExtractedProfileData,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 const X_SYSTEM_SEGMENTS = new Set([
   'home',

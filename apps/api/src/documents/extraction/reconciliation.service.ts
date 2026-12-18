@@ -6,7 +6,7 @@ import {
   ExtractedSkill,
   ExtractionDiff,
   RawExtractedData,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 export interface CandidateContext {
   profile?: {

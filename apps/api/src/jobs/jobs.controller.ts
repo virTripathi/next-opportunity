@@ -28,11 +28,7 @@ import {
   inferWorkMode,
   stripHtml,
 } from '../common/text-utils';
-import {
-  ExtensionIngestResponse,
-  JobReportData,
-  NormalizedJob,
-} from '@next-opportunity/shared-types';
+import { ExtensionIngestResponse, JobReportData, NormalizedJob } from '@nextop/shared-types';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,

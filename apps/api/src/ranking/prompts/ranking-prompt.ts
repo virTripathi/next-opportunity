@@ -1,4 +1,4 @@
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
 import type { DeterministicEvaluationResult } from '../funnel/deterministic-scorer.service';
 

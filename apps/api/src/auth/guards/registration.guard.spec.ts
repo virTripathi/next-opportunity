@@ -40,7 +40,7 @@ describe('RegistrationGuard', () => {
 
     await expect(guard.canActivate(mockContext)).rejects.toThrow(ForbiddenException);
     await expect(guard.canActivate(mockContext)).rejects.toThrow(
-      'Registration is disabled. Next-Opportunity Community Edition is configured for a single user.',
+      'Registration is disabled. nextop Community Edition is configured for a single user.',
     );
   });
 

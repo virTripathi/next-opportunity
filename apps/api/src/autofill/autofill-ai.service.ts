@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
-import type { AiSuggestedFieldResult, AiSuggestResponse } from '@next-opportunity/shared-types';
+import type { AiSuggestedFieldResult, AiSuggestResponse } from '@nextop/shared-types';
 import { AppConfig } from '../config/configuration';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { AutofillRepository } from './autofill.repository';

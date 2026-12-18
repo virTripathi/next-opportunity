@@ -145,7 +145,7 @@ export class GoogleDriveStorageProvider implements StorageProvider {
       // Ignore userinfo failure; fallback to default alias
     }
 
-    // 3. Create or find dedicated "NextOpportunity" app folder
+    // 3. Create or find dedicated "nextop" app folder
     const appFolderId = await this.getOrCreateAppFolder(tokenData.access_token);
 
     return {
@@ -263,11 +263,11 @@ export class GoogleDriveStorageProvider implements StorageProvider {
   }
 
   /**
-   * Finds or creates a dedicated "NextOpportunity" application folder on the user's Drive.
+   * Finds or creates a dedicated "nextop" application folder on the user's Drive.
    */
   async getOrCreateAppFolder(
     accessToken: string,
-    folderName = 'NextOpportunity',
+    folderName = 'nextop',
     parentFolderId?: string,
   ): Promise<string> {
     const safeFolderName = this.escapeDriveQueryLiteral(folderName);
@@ -323,14 +323,14 @@ export class GoogleDriveStorageProvider implements StorageProvider {
     const token = await this.getValidAccessToken(credentials);
     const parentFolder = (credentials as GoogleDriveCredentials | undefined)?.appFolderId;
 
-    const boundary = `-------NextOpportunityBoundary${Date.now()}`;
+    const boundary = `-------nextopBoundary${Date.now()}`;
     const delimiter = `\r\n--${boundary}\r\n`;
     const closeDelimiter = `\r\n--${boundary}--`;
 
     const metadata: Record<string, unknown> = {
       name: file.name,
       mimeType: file.mimeType,
-      description: 'Uploaded via NextOpportunity',
+      description: 'Uploaded via nextop',
     };
 
     if (parentFolder) {

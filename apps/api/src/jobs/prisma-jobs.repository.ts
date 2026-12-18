@@ -8,7 +8,7 @@ import {
   JobDetailResponse,
   JobReportData,
   ApplicationStatus,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
 import {
   extractSalaryFromText,

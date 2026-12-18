@@ -6,7 +6,7 @@ import {
   SearchPreferences,
   RankingWeights,
   DEFAULT_RANKING_WEIGHTS,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 export const WorkModeSchema: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);
 export const SenioritySchema: z.ZodType<Seniority> = z.enum([

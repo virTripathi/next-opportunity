@@ -1,4 +1,4 @@
-import { ExtractedProfileData } from '@next-opportunity/shared-types';
+import { ExtractedProfileData } from '@nextop/shared-types';
 import { detectProfilePage } from './profile-detector';
 
 export interface ObservedSendEvent {

@@ -1,7 +1,7 @@
 {
-  "name": "@next-opportunity/api",
+  "name": "@nextop/api",
   "version": "0.1.0",
-  "description": "Backend API for next-opportunity job-discovery and ranking application",
+  "description": "Backend API for nextop job-discovery and ranking application",
   "author": "",
   "private": true,
   "license": "MIT",
@@ -45,7 +45,7 @@
     "@nestjs/swagger": "^8.1.1",
     "@nestjs/terminus": "^10.2.3",
     "@nestjs/throttler": "^5.2.0",
-    "@next-opportunity/shared-types": "workspace:*",
+    "@nextop/shared-types": "workspace:*",
     "@prisma/client": "^6.6.0",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",
@@ -103,7 +103,7 @@
     "coverageDirectory": "./coverage",
     "testEnvironment": "node",
     "moduleNameMapper": {
-      "^@next-opportunity/shared-types$": "<rootDir>/../../../packages/shared-types/src"
+      "^@nextop/shared-types$": "<rootDir>/../../../packages/shared-types/src"
     }
   }
 }

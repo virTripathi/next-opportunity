@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { HttpUrlSchema } from '@next-opportunity/shared-types';
+import { HttpUrlSchema } from '@nextop/shared-types';
 import type {
   CandidateExperience,
   CandidateProfile,
@@ -8,7 +8,7 @@ import type {
   EmploymentType,
   Seniority,
   WorkMode,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 
 export const WorkTypeEnum: z.ZodType<EmploymentType> = z.enum([
   'full_time',

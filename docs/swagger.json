@@ -2644,7 +2644,7 @@
     },
     "/documents/google/auth-url": {
       "get": {
-        "description": "Produces the consent URL for authorizing NextOpportunity to manage resumes in Google Drive.",
+        "description": "Produces the consent URL for authorizing nextop to manage resumes in Google Drive.",
         "operationId": "DocumentsController_getGoogleAuthUrl",
         "parameters": [
           {
@@ -2732,7 +2732,7 @@
     },
     "/documents/google/callback": {
       "get": {
-        "description": "Exchanges code for tokens, creates NextOpportunity Drive folder, and stores encrypted credentials.",
+        "description": "Exchanges code for tokens, creates nextop Drive folder, and stores encrypted credentials.",
         "operationId": "DocumentsController_handleGoogleCallback",
         "parameters": [
           {
@@ -5535,7 +5535,7 @@
     }
   },
   "info": {
-    "title": "Next Opportunity API",
+    "title": "nextop API",
     "description": "Open-source job-discovery and AI-powered job-ranking engine. Provides authenticated REST endpoints for candidate profiles, document storage (Google Drive / Local), job ingestion, and multi-model ranking workflows.",
     "version": "0.1.0",
     "contact": {},

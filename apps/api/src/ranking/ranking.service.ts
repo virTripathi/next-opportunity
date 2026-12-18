@@ -4,7 +4,7 @@ import {
   RankingProvider,
   RankingResult,
 } from './contracts/ranking-provider';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { RankingValidationError } from '../common/errors';
 
 @Injectable()

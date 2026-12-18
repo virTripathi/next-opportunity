@@ -10,7 +10,7 @@ import {
   ExtractedSkill,
   ExtractedSkillCategory,
   RawExtractedData,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import {
   parseCompensationSummary,
   parseLocationCityAndCountry,

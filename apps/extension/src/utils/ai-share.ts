@@ -1,4 +1,4 @@
-import type { ExtractedJobData, ExtensionIngestResponse } from '@next-opportunity/shared-types';
+import type { ExtractedJobData, ExtensionIngestResponse } from '@nextop/shared-types';
 
 export type AiShareTarget = 'chatgpt' | 'claude';
 

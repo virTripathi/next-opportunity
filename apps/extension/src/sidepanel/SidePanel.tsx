@@ -19,8 +19,8 @@ import {
 import {
   type ExtensionJobDetectionResult,
   type ExtensionProfileDetectionResult,
-} from '@next-opportunity/shared-types';
-import { isSafeHttpUrl } from '@next-opportunity/shared-types/url';
+} from '@nextop/shared-types';
+import { isSafeHttpUrl } from '@nextop/shared-types/url';
 import { TabSessionState } from '../background';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 import { AutofillPanel } from './AutofillPanel';
@@ -43,13 +43,13 @@ export const SidePanel: React.FC = () => {
     hasChromeTabs
       ? null
       : {
-          tabId: 0,
-          status: 'error',
-          detection: null,
-          saveResult: null,
-          error: 'Chrome extension tab APIs are unavailable in this context.',
-          updatedAt: Date.now(),
-        },
+        tabId: 0,
+        status: 'error',
+        detection: null,
+        saveResult: null,
+        error: 'Chrome extension tab APIs are unavailable in this context.',
+        updatedAt: Date.now(),
+      },
   );
   const [loading, setLoading] = useState(hasChromeTabs);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -211,7 +211,7 @@ export const SidePanel: React.FC = () => {
           status: 'error',
           detection: null,
           saveResult: null,
-          error: 'Next-Opportunity companion cannot run on browser system pages.',
+          error: 'nextop companion cannot run on browser system pages.',
           updatedAt: Date.now(),
         });
         setLoading(false);
@@ -574,7 +574,7 @@ export const SidePanel: React.FC = () => {
         }
       }
     } catch (err: any) {
-      setLoginError(err.message || 'Unable to connect to Next-Opportunity auth service.');
+      setLoginError(err.message || 'Unable to connect to nextop auth service.');
     } finally {
       setIsLoggingIn(false);
     }
@@ -812,8 +812,19 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
       {/* Header */}
       <header className="sidepanel-header">
         <div className="brand-wrapper">
-          <div className="brand-icon">N</div>
-          <span className="brand-title">Next-Opportunity Job Companion</span>
+          <div className="brand-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+              <path
+                d="M 6.5 26 V 9.5 L 25.5 26 V 14"
+                stroke="#818cf8"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="25.5" cy="6" r="3.3" fill="#2dd4bf" />
+            </svg>
+          </div>
+          <span className="brand-title">nextop </span>
         </div>
         <div className="header-actions">
           {user ? (
@@ -906,7 +917,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               >
                 Autofill
                 {tabState?.autofill?.gate?.isJobApplicationForm ||
-                (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
+                  (tabState?.autofill?.pendingSaveAnswers?.answers?.length ?? 0) > 0
                   ? ' •'
                   : ''}
               </button>
@@ -995,10 +1006,10 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         <Copy size={13} /> Copy Markdown
                       </button>
                       {saveResult?.job?.id &&
-                      safeWebBaseUrl &&
-                      isSafeHttpUrl(
-                        `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
-                      ) ? (
+                        safeWebBaseUrl &&
+                        isSafeHttpUrl(
+                          `${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`,
+                        ) ? (
                         <a
                           href={`${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`}
                           target="_blank"

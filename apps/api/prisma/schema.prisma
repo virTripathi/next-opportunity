@@ -1,4 +1,4 @@
-// Prisma schema for Next-Opportunity
+// Prisma schema for nextop
 // Run `npm run db:generate` after changes.
 // Run `npm run db:migrate` to apply migrations in development.
 

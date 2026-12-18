@@ -1,4 +1,4 @@
-import { DEFAULT_RANKING_WEIGHTS } from '@next-opportunity/shared-types';
+import { DEFAULT_RANKING_WEIGHTS } from '@nextop/shared-types';
 import { NotFoundError } from '../common/errors';
 import { PrismaPreferencesRepository } from './prisma-preferences.repository';
 

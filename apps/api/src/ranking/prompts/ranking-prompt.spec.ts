@@ -1,5 +1,5 @@
 import { buildRankingSystemPrompt, buildRankingUserPrompt } from './ranking-prompt';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
 
 describe('Ranking Prompt Hygiene & Isolation', () => {

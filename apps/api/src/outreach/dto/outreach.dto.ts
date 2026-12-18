@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HttpUrlSchema } from '@next-opportunity/shared-types';
+import { HttpUrlSchema } from '@nextop/shared-types';
 import { z } from 'zod';
 
 export const OutreachPlatformSchema = z.enum(['linkedin', 'x', 'gmail']);

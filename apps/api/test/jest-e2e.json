@@ -8,6 +8,6 @@
   "testEnvironment": "node",
   "testTimeout": 30000,
   "moduleNameMapper": {
-    "^@next-opportunity/shared-types$": "<rootDir>/../../packages/shared-types/src"
+    "^@nextop/shared-types$": "<rootDir>/../../packages/shared-types/src"
   }
 }

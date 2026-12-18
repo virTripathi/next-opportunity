@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ExtensionIngestPayload, HttpUrlSchema } from '@next-opportunity/shared-types';
+import { ExtensionIngestPayload, HttpUrlSchema } from '@nextop/shared-types';
 
 export const ExtensionIngestSchema = z.object({
   sourceJobId: z.string().max(200).optional().nullable(),

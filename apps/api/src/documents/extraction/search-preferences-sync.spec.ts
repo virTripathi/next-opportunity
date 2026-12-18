@@ -1,6 +1,6 @@
 import { HardFilterService } from '../../ranking/funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../../ranking/funnel/local-coarse-matcher.service';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { ConfigService } from '@nestjs/config';
 
 describe('Search Preferences Synchronization & Funnel Integration (NO-904)', () => {

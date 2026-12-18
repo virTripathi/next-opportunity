@@ -6,7 +6,7 @@ import type {
   CandidateAutofillProfileData,
   OptionalEeoPreferences,
   WorkAuthorizationRule,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { AppConfig } from '../config/configuration';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AutofillRepository } from './autofill.repository';

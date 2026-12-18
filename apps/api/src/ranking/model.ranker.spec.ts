@@ -5,7 +5,7 @@ import { BaselineRanker } from './baseline.ranker';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
 import { LlmQuotaExceededError } from './harness/llm-quota-exceeded.error';
 import { LlmHarness } from './harness/llm-harness.interface';
-import { NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 
 describe('ModelRanker', () => {
   let modelRanker: ModelRanker;

@@ -18,7 +18,7 @@ import {
   type OutreachJobRunResult,
   type OutreachQueueResponse,
   type OutreachTargetStatus,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { api } from '../api/client';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';

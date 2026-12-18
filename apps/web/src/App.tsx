@@ -13,7 +13,7 @@ import {
   isSafeHttpUrl,
   type AuthStatusResponse,
   type CandidateProfile,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { api } from './api/client';
 import { useRouter, type AppRoute } from './router/router';
 
@@ -680,7 +680,7 @@ export const MainAppContent: React.FC = () => {
           textAlign: 'center',
         }}
       >
-        <span>Next-Opportunity v0.2.0</span>
+        <span>nextop v0.2.0</span>
       </footer>
     </div>
   );

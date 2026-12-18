@@ -4,7 +4,7 @@ import type {
   OutreachTargetRecord,
   ResolveProfileResponse,
   UpdateOutreachTargetRequest,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { authorizedExtensionFetch, hasStoredAuthToken } from './auth-session.service';
 import { getTabState, setTabState } from './tab-state.store';
 

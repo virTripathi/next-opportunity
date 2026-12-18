@@ -1,6 +1,6 @@
 import React from 'react';
 import { Bookmark, ExternalLink } from 'lucide-react';
-import { type ApplicationStatus, type JobRecord } from '@next-opportunity/shared-types';
+import { type ApplicationStatus, type JobRecord } from '@nextop/shared-types';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 

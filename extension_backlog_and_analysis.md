@@ -232,7 +232,7 @@ If the URL is dynamic, redirected, or proprietary:
 ```diff
  {
    "manifest_version": 3,
-   "name": "Next-Opportunity Job Companion",
+   "name": "Next-Opportunity ",
    "version": "1.1.0",
    "permissions": [
      "activeTab",
@@ -243,7 +243,7 @@ If the URL is dynamic, redirected, or proprietary:
    ],
    "action": {
 -    "default_popup": "popup.html",
--    "default_title": "Next-Opportunity Job Companion"
+-    "default_title": "Next-Opportunity "
 +    "default_title": "Open Next-Opportunity Companion"
    },
 +  "side_panel": {

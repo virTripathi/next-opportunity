@@ -49,7 +49,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
   const meta = !metaLoading ? metaState.meta : null;
   const metaError = !metaLoading ? metaState.error : null;
 
-  const archiveName = `next-opportunity-extension-${variant}.zip`;
+  const archiveName = `nextop-extension-${variant}.zip`;
   const downloadHref = `/downloads/${archiveName}`;
   const metaHref = `/downloads/extension-meta-${variant}.json`;
 
@@ -145,7 +145,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
         <CardHeader>
           <CardTitle as="h2">Chrome Extension</CardTitle>
           <CardDescription>
-            Download the Next-Opportunity Job Companion archive and load it in Google Chrome.
+            Download the nextop  archive and load it in Google Chrome.
           </CardDescription>
         </CardHeader>
 

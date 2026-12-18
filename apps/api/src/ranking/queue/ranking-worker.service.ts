@@ -7,7 +7,7 @@ import { RankingService } from '../ranking.service';
 import { RankingQueue, RankingTask } from './ranking-queue.interface';
 import { RequestContext } from '../../common/context/request-context';
 
-import { JobRecord, NormalizedJob, SearchPreferences } from '@next-opportunity/shared-types';
+import { JobRecord, NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import {
   extractSalaryFromText,
   inferSeniority,

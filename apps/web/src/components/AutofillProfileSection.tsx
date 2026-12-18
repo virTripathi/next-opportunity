@@ -4,7 +4,7 @@ import type {
   ApplicationAnswerItem,
   AutofillProfileBundle,
   CandidateAutofillProfileData,
-} from '@next-opportunity/shared-types';
+} from '@nextop/shared-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { api } from '../api/client';

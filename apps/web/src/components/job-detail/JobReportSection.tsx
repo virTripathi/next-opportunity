@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, FileText } from 'lucide-react';
-import type { JobReportData } from '@next-opportunity/shared-types';
+import type { JobReportData } from '@nextop/shared-types';
 import { Badge } from '../ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 

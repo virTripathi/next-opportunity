@@ -126,7 +126,7 @@ async function bootstrap() {
   // Restrict to loopback by default for local-only operation
   await app.listen(port, host);
 
-  appLogger.log(`Next-Opportunity API listening on http://${host}:${port}`);
+  appLogger.log(`nextop API listening on http://${host}:${port}`);
   if (enableSwaggerDocs) {
     appLogger.log(`API Documentation available at: http://${host}:${port}/docs`);
     appLogger.log(`OpenAPI JSON specification at: http://${host}:${port}/docs-json`);
