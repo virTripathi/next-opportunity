@@ -343,8 +343,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
         : 'Back to Jobs';
 
   if (isLoading) {
-    const scorePct = ranking ? Math.round(ranking.score * 100) : null;
-
     return (
       <div style={{ maxWidth: 1180, margin: '0 auto', padding: '32px 24px 80px' }}>
         <button
@@ -378,8 +376,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   }
 
   if (loadError || !detail) {
-    const scorePct = ranking ? Math.round(ranking.score * 100) : null;
-
     return (
       <div style={{ maxWidth: 1180, margin: '0 auto', padding: '32px 24px 80px' }}>
         <button

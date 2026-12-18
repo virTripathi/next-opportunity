@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
-  NotFoundException,
   Optional,
   Param,
   Post,
@@ -35,7 +34,6 @@ import {
   TranslateJobSchema,
 } from './dto/job-application.dto';
 import { parseBoundedIntParam } from '../common/validation/query-params.util';
-import { assertJobAccessible } from './job-access.util';
 import {
   extractSalaryFromText,
   inferSeniority,

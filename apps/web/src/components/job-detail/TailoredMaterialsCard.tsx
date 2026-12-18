@@ -297,7 +297,7 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
                   </Button>
                   <Button
                     type="button"
-                    variant="primary"
+                    variant="default"
                     size="sm"
                     disabled={isDownloadingCoverLetterPdf}
                     onClick={onDownloadCoverLetterPdf}
@@ -541,7 +541,7 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
                   </Button>
                   <Button
                     type="button"
-                    variant="primary"
+                    variant="default"
                     size="sm"
                     disabled={isDownloadingResumePdf}
                     onClick={onDownloadResumePdf}

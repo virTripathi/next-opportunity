@@ -317,7 +317,12 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     fireEvent.click(editButtons[0]);
     const editTextarea = screen.getByDisplayValue('Follow up with hiring manager');
     fireEvent.change(editTextarea, { target: { value: 'Updated follow up note' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save edited note' }));
+    await waitFor(() => {
+      expect(api.updateJobNote).toHaveBeenCalledWith('job-1', 'note-1', {
+        content: 'Updated follow up note',
+      });
+    });
     expect(await screen.findByText('Updated follow up note')).toBeInTheDocument();
 
     const deleteButtons = screen.getAllByRole('button', { name: 'Delete note' });

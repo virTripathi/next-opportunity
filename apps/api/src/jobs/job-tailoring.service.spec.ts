@@ -50,8 +50,8 @@ describe('JobTailoringService', () => {
       const longText =
         'I bring 8 years of embedded C++ and automated hardware-in-the-loop test architecture experience across aerospace and automotive programs. ' +
         'At my previous company I designed modular LabVIEW and Python test runners, authored clear design and verification specifications, and eliminated regression bottlenecks in CI. ' +
-        'My background in optical metrology and Git workflows directly supports jember GmbH engineering teams. ' +
-        'This extra fourth sentence pushes the total paragraph well past the six hundred character limit so it must be trimmed cleanly without cutting mid-word or breaking formatting.';
+        'My background in optical metrology and Git workflows directly supports jember GmbH engineering teams across Munich. ' +
+        'This extra fourth sentence pushes the total paragraph well past the six hundred character limit so it must be trimmed cleanly without cutting mid-word or breaking formatting in the UI.';
       expect(longText.length).toBeGreaterThan(PITCH_MAX_CHARS);
 
       const normalized = normalizeSingleParagraphPitch(longText);

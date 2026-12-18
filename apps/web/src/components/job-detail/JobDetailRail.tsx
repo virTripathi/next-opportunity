@@ -324,6 +324,7 @@ export const JobDetailRail: React.FC<JobDetailRailProps> = ({
                             <Button
                               type="button"
                               size="sm"
+                              aria-label="Save edited note"
                               disabled={isSavingNote || !editingContent.trim()}
                               onClick={() => void handleConfirmEdit(note.id)}
                               style={{ height: 24, fontSize: '0.74rem', padding: '0 8px' }}
