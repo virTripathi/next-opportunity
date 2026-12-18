@@ -8,7 +8,11 @@ import {
   JobDetailResponse,
   JobReportData,
   ApplicationStatus,
+  JobTranslationResponse,
+  TailoredCoverLetterResponse,
+  TailoredResumeResponse,
 } from '@nextop/shared-types';
+import { hashJobDescription } from './job-translation.service';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
 import {
   extractSalaryFromText,
@@ -246,7 +250,7 @@ export class PrismaJobRepository implements JobRepository {
 
     const jobRecord = toJobRecord(jobRow);
 
-    const [scoreRow, appRow] = await Promise.all([
+    const [scoreRow, appRow, noteRows, translationRow, tailoredRows] = await Promise.all([
       this.prisma.jobScore.findFirst({
         where: { jobId: id, userId },
         orderBy: { scoredAt: 'desc' },
@@ -254,7 +258,109 @@ export class PrismaJobRepository implements JobRepository {
       this.prisma.jobApplication.findUnique({
         where: { userId_jobId: { userId, jobId: id } },
       }),
+      typeof this.prisma.jobNote?.findMany === 'function'
+        ? this.prisma.jobNote.findMany({
+            where: { userId, jobId: id },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
+      typeof this.prisma.jobTranslation?.findUnique === 'function'
+        ? this.prisma.jobTranslation.findUnique({
+            where: { jobId_targetLang: { jobId: id, targetLang: 'en' } },
+          })
+        : Promise.resolve(null),
+      typeof this.prisma.jobTailoredDocument?.findMany === 'function'
+        ? this.prisma.jobTailoredDocument.findMany({
+            where: { userId, jobId: id, language: 'en' },
+          })
+        : Promise.resolve([]),
     ]);
+
+    let cachedTranslation: JobTranslationResponse | null = null;
+    if (translationRow && jobRow.description?.trim()) {
+      const currentHash = hashJobDescription(jobRow.description);
+      if (translationRow.sourceHash === currentHash) {
+        cachedTranslation = {
+          jobId: id,
+          targetLang: translationRow.targetLang,
+          detectedLanguage: translationRow.detectedLang ?? null,
+          translatedDescription: translationRow.translatedText,
+          cached: true,
+          provider: translationRow.provider,
+          model: translationRow.model,
+        };
+      }
+    }
+
+    const coverRow = tailoredRows.find((r) => r.kind === 'cover_letter');
+    const resumeRow = tailoredRows.find((r) => r.kind === 'tailored_resume');
+
+    const coverMeta = coverRow
+      ? this.parseJsonSafe<{ subjectLine?: string | null; groundedHighlights?: string[] }>(
+          coverRow.contentJson,
+        )
+      : null;
+
+    const resumeMeta = resumeRow
+      ? this.parseJsonSafe<{
+          candidateName?: string;
+          contactLine?: string | null;
+          targetTitle?: string;
+          professionalSummary?: string;
+          highlightedSkills?: string[];
+          tailoredExperiences?: TailoredResumeResponse['tailoredExperiences'];
+          education?: string[];
+          certifications?: string[];
+          gapsNotClaimed?: string[];
+        }>(resumeRow.contentJson)
+      : null;
+
+    const cachedCoverLetter: TailoredCoverLetterResponse | null = coverRow
+      ? {
+          id: coverRow.id,
+          jobId: coverRow.jobId,
+          language: 'en',
+          subjectLine: coverMeta?.subjectLine ?? null,
+          contentMarkdown: coverRow.contentMarkdown,
+          groundedHighlights: Array.isArray(coverMeta?.groundedHighlights)
+            ? coverMeta.groundedHighlights
+            : [],
+          provider: coverRow.provider,
+          model: coverRow.model,
+          cached: true,
+          updatedAt: coverRow.updatedAt,
+        }
+      : null;
+
+    const cachedTailoredResume: TailoredResumeResponse | null = resumeRow
+      ? {
+          id: resumeRow.id,
+          jobId: resumeRow.jobId,
+          language: 'en',
+          candidateName: resumeMeta?.candidateName ?? 'Candidate',
+          contactLine: resumeMeta?.contactLine ?? null,
+          targetTitle: resumeMeta?.targetTitle ?? 'Tailored Resume',
+          professionalSummary: resumeMeta?.professionalSummary ?? '',
+          highlightedSkills: Array.isArray(resumeMeta?.highlightedSkills)
+            ? resumeMeta.highlightedSkills
+            : [],
+          tailoredExperiences: Array.isArray(resumeMeta?.tailoredExperiences)
+            ? resumeMeta.tailoredExperiences
+            : [],
+          education: Array.isArray(resumeMeta?.education) ? resumeMeta.education : [],
+          certifications: Array.isArray(resumeMeta?.certifications)
+            ? resumeMeta.certifications
+            : [],
+          gapsNotClaimed: Array.isArray(resumeMeta?.gapsNotClaimed)
+            ? resumeMeta.gapsNotClaimed
+            : [],
+          contentMarkdown: resumeRow.contentMarkdown,
+          provider: resumeRow.provider,
+          model: resumeRow.model,
+          cached: true,
+          updatedAt: resumeRow.updatedAt,
+        }
+      : null;
 
     return {
       job: jobRecord,
@@ -266,12 +372,19 @@ export class PrismaJobRepository implements JobRepository {
             jobId: appRow.jobId,
             status: appRow.status as ApplicationStatus,
             appliedAt: appRow.appliedAt,
-            notes: appRow.notes,
+            notes: noteRows[0]?.content ?? appRow.notes,
+            notesList: noteRows,
             createdAt: appRow.createdAt,
             updatedAt: appRow.updatedAt,
             job: jobRecord,
           }
         : null,
+      notes: noteRows,
+      cachedTranslation,
+      tailoredDocuments: {
+        coverLetter: cachedCoverLetter,
+        tailoredResume: cachedTailoredResume,
+      },
     };
   }
 

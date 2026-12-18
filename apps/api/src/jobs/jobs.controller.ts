@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Logger,
@@ -10,7 +11,11 @@ import {
   Param,
   Post,
   Query,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -19,7 +24,16 @@ import { RankingService } from '../ranking/ranking.service';
 import { PreferencesRepository } from '../preferences/preferences.repository';
 import { PrismaService } from '../storage/prisma.service';
 import { ExtensionIngestDto, ExtensionIngestSchema } from './dto/extension-ingest.dto';
-import { TailoredPitchResponseDto } from './dto/job-application.dto';
+import {
+  GenerateTailoredDocumentDto,
+  GenerateTailoredDocumentSchema,
+  JobTranslationResponseDto,
+  TailoredCoverLetterResponseDto,
+  TailoredPitchResponseDto,
+  TailoredResumeResponseDto,
+  TranslateJobDto,
+  TranslateJobSchema,
+} from './dto/job-application.dto';
 import { parseBoundedIntParam } from '../common/validation/query-params.util';
 import { assertJobAccessible } from './job-access.util';
 import {
@@ -37,12 +51,11 @@ import { CandidateRankingContext, RankingResult } from '../ranking/contracts/ran
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
-import {
-  buildTailoringSystemPrompt,
-  buildTailoringUserPrompt,
-  CandidateTailoringContext,
-} from '../ranking/prompts/tailoring-prompt';
-import { z } from 'zod';
+import { AppConfig } from '../config/configuration';
+import { BypassResponseEnvelope } from '../common/decorators/response.decorator';
+import { JobTranslationService } from './job-translation.service';
+import { JobTailoringService } from './job-tailoring.service';
+import { buildSafePdfFilename, JobPdfExportService } from './job-pdf-export.service';
 import {
   buildDeduplicationKey,
   normalizeJobUrl,
@@ -64,7 +77,29 @@ export class JobsController {
     private readonly prisma: PrismaService,
     private readonly llmHarness: LlmHarness,
     @Optional() private readonly rankingQueue?: RankingQueue,
+    @Optional() private readonly configService?: ConfigService<AppConfig, true>,
+    @Optional() private readonly translationService?: JobTranslationService,
+    @Optional() private readonly tailoringService?: JobTailoringService,
+    @Optional() private readonly pdfExportService?: JobPdfExportService,
   ) {}
+
+  private getTranslationService(): JobTranslationService {
+    return (
+      this.translationService ??
+      new JobTranslationService(this.prisma, this.llmHarness, this.configService)
+    );
+  }
+
+  private getTailoringService(): JobTailoringService {
+    return (
+      this.tailoringService ??
+      new JobTailoringService(this.prisma, this.llmHarness, this.configService)
+    );
+  }
+
+  private getPdfExportService(): JobPdfExportService {
+    return this.pdfExportService ?? new JobPdfExportService();
+  }
 
   private parseReportData(raw?: string | null): JobReportData | null {
     if (!raw) return null;
@@ -541,82 +576,147 @@ export class JobsController {
   }
 
   // ---------------------------------------------------------------------------
-  // Genuine AI Tailored Application Pitch (CORE-003)
+  // On-Demand Role Description Translation, 1-Paragraph Pitch, Cover Letter & Tailored Resume
   // ---------------------------------------------------------------------------
+
+  @Post(':id/translate')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Translate role description to English',
+    description:
+      'Translates a non-English role description into English using the configured AI provider (Gemini or Ollama) with database caching.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  @ApiBody({ type: TranslateJobDto, required: false })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Translated role description',
+    type: JobTranslationResponseDto,
+  })
+  async translateJob(
+    @CurrentUser('id') userId: string,
+    @Param('id') jobId: string,
+    @Body() body: TranslateJobDto = {},
+  ): Promise<JobTranslationResponseDto> {
+    const validated = TranslateJobSchema.parse(body ?? {});
+    return this.getTranslationService().translateDescription(jobId, userId, validated.targetLang);
+  }
 
   @Post(':id/tailor-pitch')
   @Throttle({ default: { limit: 15, ttl: 60000 } })
   @ApiOperation({
     summary: 'Generate genuine AI tailored application pitch',
     description:
-      'Synthesizes a 2-paragraph bespoke application pitch grounded in candidate verified CV and experience notes using LlmHarness.',
+      'Synthesizes a 1-paragraph (max 600 chars) bespoke application pitch grounded in candidate verified CV and experience notes using LlmHarness.',
   })
   @ApiParam({ name: 'id', description: 'Job UUID' })
   async tailorPitch(
     @CurrentUser('id') userId: string,
     @Param('id') jobId: string,
   ): Promise<TailoredPitchResponseDto> {
-    const job = await this.prisma.job.findUnique({
-      where: { id: jobId },
-    });
+    return this.getTailoringService().generatePitch(jobId, userId);
+  }
 
-    if (!job) {
-      throw new NotFoundException(`Job with ID "${jobId}" not found`);
-    }
-    assertJobAccessible(job, userId);
+  @Post(':id/cover-letter')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Generate a tailored English cover letter for this role',
+    description:
+      'Generates and caches an English cover letter strictly grounded in the candidate CV, profile, and experience.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  @ApiBody({ type: GenerateTailoredDocumentDto, required: false })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Generated or cached cover letter',
+    type: TailoredCoverLetterResponseDto,
+  })
+  async generateCoverLetter(
+    @CurrentUser('id') userId: string,
+    @Param('id') jobId: string,
+    @Body() body: GenerateTailoredDocumentDto = {},
+  ): Promise<TailoredCoverLetterResponseDto> {
+    const validated = GenerateTailoredDocumentSchema.parse(body ?? {});
+    return this.getTailoringService().generateCoverLetter(jobId, userId, validated);
+  }
 
-    // Load candidate profile context (CV text & experiences)
-    const profile = await this.prisma.userProfile.findUnique({
-      where: { id: userId },
-      include: {
-        user: {
-          select: {
-            documents: { where: { type: 'cv', isPrimary: true }, take: 1 },
-            experiences: { take: 5, orderBy: { displayOrder: 'asc' } },
-          },
-        },
-      },
-    });
-
-    const candidateContext: CandidateTailoringContext = {
-      userId,
-      name: profile?.name || 'Candidate',
-      headline: profile?.headline,
-      bio: profile?.bio,
-      targetTitles: profile?.targetTitles ? JSON.parse(profile.targetTitles) : [],
-      skills: profile?.skills ? JSON.parse(profile.skills) : [],
-      cvText: profile?.user?.documents[0]?.extractedText,
-      experienceNotes: (profile?.user?.experiences ?? [])
-        .map((e) => e.notes)
-        .filter((n): n is string => Boolean(n)),
-    };
-
-    const systemPrompt = buildTailoringSystemPrompt();
-    const userPrompt = buildTailoringUserPrompt(
-      {
-        title: job.title,
-        company: job.company,
-        descriptionSnippet: job.description,
-      },
-      candidateContext,
-    );
-
-    const TailoredPitchSchema = z.object({
-      pitchMarkdown: z.string().min(1),
-      keyStrengths: z.array(z.string()).default([]),
-    });
-
-    const result = await this.llmHarness.generateStructured({
-      systemPrompt,
-      userPrompt,
-      schema: TailoredPitchSchema,
-      temperature: 0.3,
-    });
-
-    return {
+  @Get(':id/cover-letter/pdf')
+  @BypassResponseEnvelope()
+  @Header('Content-Type', 'application/pdf')
+  @ApiOperation({
+    summary: 'Download generated cover letter as PDF',
+    description: 'Streams the cached role-specific cover letter rendered as an ATS-friendly PDF.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  async downloadCoverLetterPdf(
+    @CurrentUser('id') userId: string,
+    @Param('id') jobId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const payload = await this.getTailoringService().getExportPayload(
       jobId,
-      pitchMarkdown: result.pitchMarkdown,
-      keyStrengths: result.keyStrengths,
-    };
+      userId,
+      'cover_letter',
+    );
+    const buffer = await this.getPdfExportService().renderCoverLetterPdf(
+      payload.coverLetter!,
+      payload.candidateHeader,
+      payload.job,
+    );
+    const fileName = buildSafePdfFilename('cover-letter', payload.job.company, payload.job.title);
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    return new StreamableFile(buffer);
+  }
+
+  @Post(':id/tailored-resume')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Generate a role-specific tailored English resume',
+    description:
+      'Reorganizes and tailors verified candidate CV, experience, skills, and education for the target role without inventing facts.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  @ApiBody({ type: GenerateTailoredDocumentDto, required: false })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Generated or cached role-specific resume',
+    type: TailoredResumeResponseDto,
+  })
+  async generateTailoredResume(
+    @CurrentUser('id') userId: string,
+    @Param('id') jobId: string,
+    @Body() body: GenerateTailoredDocumentDto = {},
+  ): Promise<TailoredResumeResponseDto> {
+    const validated = GenerateTailoredDocumentSchema.parse(body ?? {});
+    return this.getTailoringService().generateTailoredResume(jobId, userId, validated);
+  }
+
+  @Get(':id/tailored-resume/pdf')
+  @BypassResponseEnvelope()
+  @Header('Content-Type', 'application/pdf')
+  @ApiOperation({
+    summary: 'Download generated role-specific resume as PDF',
+    description: 'Streams the cached role-specific resume rendered as an ATS-friendly PDF.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  async downloadTailoredResumePdf(
+    @CurrentUser('id') userId: string,
+    @Param('id') jobId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const payload = await this.getTailoringService().getExportPayload(
+      jobId,
+      userId,
+      'tailored_resume',
+    );
+    const buffer = await this.getPdfExportService().renderTailoredResumePdf(
+      payload.tailoredResume!,
+    );
+    const fileName = buildSafePdfFilename('resume', payload.job.company, payload.job.title);
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    return new StreamableFile(buffer);
   }
 }

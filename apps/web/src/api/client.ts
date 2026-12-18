@@ -23,9 +23,15 @@ import type {
   ApplyExtractionResponse,
   JobApplicationRecord,
   JobDetailResponse,
+  JobNoteRecord,
+  JobTranslationResponse,
+  CreateJobNoteDto,
+  UpdateJobNoteDto,
   TrackApplicationDto,
   UpdateApplicationDto,
   TailoredPitchResponse,
+  TailoredCoverLetterResponse,
+  TailoredResumeResponse,
   OutreachQueueResponse,
   OutreachJobRunResult,
   OutreachTargetRecord,
@@ -97,6 +103,86 @@ class ApiClient {
     this.onUnauthorizedCallback = callback;
   }
 
+  private async handleUnauthorizedResponse(
+    endpoint: string,
+    allowRefreshRetry: boolean,
+  ): Promise<boolean> {
+    if (
+      allowRefreshRetry &&
+      !endpoint.includes('/auth/refresh') &&
+      !endpoint.includes('/auth/login')
+    ) {
+      try {
+        const refreshed = await this.refreshTokens();
+        if (refreshed?.accessToken) {
+          return true;
+        }
+      } catch {
+        // Fall through to session clear
+      }
+    }
+
+    this.setToken(null);
+    this.setRefreshToken(null);
+    localStorage.removeItem('no_user');
+
+    if (this.onUnauthorizedCallback) {
+      this.onUnauthorizedCallback();
+    }
+    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    return false;
+  }
+
+  private async requestBinary(
+    endpoint: string,
+    defaultFileName: string,
+    allowRefreshRetry = true,
+  ): Promise<{ blob: Blob; fileName: string }> {
+    const headers: Record<string, string> = {
+      Accept: 'application/pdf, application/json',
+    };
+
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    const res = await fetch(`${API_BASE}${endpoint}`, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+
+    if (res.status === 401) {
+      const refreshed = await this.handleUnauthorizedResponse(endpoint, allowRefreshRetry);
+      if (refreshed) {
+        return this.requestBinary(endpoint, defaultFileName, false);
+      }
+      throw new ApiClientError(
+        'Authentication credentials missing or expired. Please sign in again.',
+        401,
+      );
+    }
+
+    if (!res.ok) {
+      const rawText = await res.text().catch(() => '');
+      let errorData: Partial<ApiErrorResponse> | null = null;
+      if (rawText) {
+        try {
+          errorData = JSON.parse(rawText) as Partial<ApiErrorResponse>;
+        } catch {
+          errorData = null;
+        }
+      }
+      throw new ApiClientError(formatApiErrorMessage(errorData, res.status), res.status);
+    }
+
+    const disposition = res.headers.get('content-disposition') ?? '';
+    const match = disposition.match(/filename="?([^";\n]+)"?/i);
+    const fileName = match?.[1]?.trim() || defaultFileName;
+    const blob = await res.blob();
+    return { blob, fileName };
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
@@ -147,32 +233,10 @@ class ApiClient {
 
     // Handle 401 Unauthorized
     if (res.status === 401) {
-      // Single-flight refresh supports both HttpOnly refresh_token cookie and in-memory refreshToken
-      if (
-        allowRefreshRetry &&
-        !endpoint.includes('/auth/refresh') &&
-        !endpoint.includes('/auth/login')
-      ) {
-        try {
-          const refreshed = await this.refreshTokens();
-          if (refreshed?.accessToken) {
-            // Retry the original request once with the new access token
-            return this.request<T>(endpoint, options, false);
-          }
-        } catch {
-          // Fall through to session clear
-        }
+      const refreshed = await this.handleUnauthorizedResponse(endpoint, allowRefreshRetry);
+      if (refreshed) {
+        return this.request<T>(endpoint, options, false);
       }
-
-      // If refresh failed or not available, clear auth session immediately
-      this.setToken(null);
-      this.setRefreshToken(null);
-      localStorage.removeItem('no_user');
-
-      if (this.onUnauthorizedCallback) {
-        this.onUnauthorizedCallback();
-      }
-      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
 
       const errorMsg =
         data.message || 'Authentication credentials missing or expired. Please sign in again.';
@@ -513,11 +577,92 @@ class ApiClient {
     });
   }
 
-  // AI Tailored Pitch Engine (CORE-003)
+  // Role Translation, Multi-Note, Pitch, Cover Letter & Tailored Resume Endpoints
+  async translateJob(jobId: string, targetLang: 'en' = 'en'): Promise<JobTranslationResponse> {
+    return this.request<JobTranslationResponse>(`/jobs/${encodeURIComponent(jobId)}/translate`, {
+      method: 'POST',
+      body: JSON.stringify({ targetLang }),
+    });
+  }
+
+  async listJobNotes(jobId: string): Promise<JobNoteRecord[]> {
+    return this.request<JobNoteRecord[]>(`/jobs/${encodeURIComponent(jobId)}/notes`);
+  }
+
+  async createJobNote(jobId: string, payload: CreateJobNoteDto): Promise<JobNoteRecord> {
+    return this.request<JobNoteRecord>(`/jobs/${encodeURIComponent(jobId)}/notes`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateJobNote(
+    jobId: string,
+    noteId: string,
+    payload: UpdateJobNoteDto,
+  ): Promise<JobNoteRecord> {
+    return this.request<JobNoteRecord>(
+      `/jobs/${encodeURIComponent(jobId)}/notes/${encodeURIComponent(noteId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  async deleteJobNote(jobId: string, noteId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(
+      `/jobs/${encodeURIComponent(jobId)}/notes/${encodeURIComponent(noteId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
   async tailorPitch(jobId: string): Promise<TailoredPitchResponse> {
     return this.request<TailoredPitchResponse>(`/jobs/${encodeURIComponent(jobId)}/tailor-pitch`, {
       method: 'POST',
     });
+  }
+
+  async generateCoverLetter(
+    jobId: string,
+    options?: { regenerate?: boolean },
+  ): Promise<TailoredCoverLetterResponse> {
+    return this.request<TailoredCoverLetterResponse>(
+      `/jobs/${encodeURIComponent(jobId)}/cover-letter`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ regenerate: Boolean(options?.regenerate) }),
+      },
+    );
+  }
+
+  async downloadCoverLetterPdf(jobId: string): Promise<{ blob: Blob; fileName: string }> {
+    return this.requestBinary(
+      `/jobs/${encodeURIComponent(jobId)}/cover-letter/pdf`,
+      'cover-letter.pdf',
+    );
+  }
+
+  async generateTailoredResume(
+    jobId: string,
+    options?: { regenerate?: boolean },
+  ): Promise<TailoredResumeResponse> {
+    return this.request<TailoredResumeResponse>(
+      `/jobs/${encodeURIComponent(jobId)}/tailored-resume`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ regenerate: Boolean(options?.regenerate) }),
+      },
+    );
+  }
+
+  async downloadTailoredResumePdf(jobId: string): Promise<{ blob: Blob; fileName: string }> {
+    return this.requestBinary(
+      `/jobs/${encodeURIComponent(jobId)}/tailored-resume/pdf`,
+      'tailored-resume.pdf',
+    );
   }
 
   // Autofill Extended Profile & Credentials Endpoints

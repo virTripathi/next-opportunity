@@ -1,4 +1,5 @@
 import { PrismaJobRepository } from './prisma-jobs.repository';
+import { hashJobDescription } from './job-translation.service';
 
 describe('PrismaJobRepository tenant isolation', () => {
   const prismaMock = {
@@ -16,6 +17,15 @@ describe('PrismaJobRepository tenant isolation', () => {
     },
     userDocument: {
       findMany: jest.fn(),
+    },
+    jobNote: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    jobTranslation: {
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
+    jobTailoredDocument: {
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 
@@ -277,5 +287,71 @@ describe('PrismaJobRepository tenant isolation', () => {
         }),
       }),
     );
+  });
+
+  it('findDetailById hydrates notes, matching cachedTranslation, and tailoredDocuments', async () => {
+    const desc = 'Entwicklung von Treibern.';
+    prismaMock.job.findFirst.mockResolvedValueOnce({
+      id: 'job-de',
+      sourceId: 'extension',
+      sourceJobId: null,
+      ownerUserId: 'user-1',
+      deduplicationKey: 'k-de',
+      canonicalUrl: 'https://jember.de/jobs/1',
+      applyUrl: null,
+      rawSalary: null,
+      company: 'jember GmbH',
+      title: 'Software Engineer',
+      description: desc,
+      location: 'Munich',
+      workMode: 'hybrid',
+      employmentType: 'full_time',
+      seniority: 'mid',
+      postedAt: null,
+      firstSeenAt: new Date(),
+      lastSeenAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    prismaMock.jobScore.findFirst.mockResolvedValueOnce(null);
+    prismaMock.jobApplication.findUnique.mockResolvedValueOnce(null);
+    prismaMock.jobNote.findMany.mockResolvedValueOnce([
+      {
+        id: 'n1',
+        userId: 'user-1',
+        jobId: 'job-de',
+        content: 'Note 1',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    prismaMock.jobTranslation.findUnique.mockResolvedValueOnce({
+      jobId: 'job-de',
+      targetLang: 'en',
+      sourceHash: hashJobDescription(desc),
+      detectedLang: 'de',
+      translatedText: 'Driver development.',
+      provider: 'gemini',
+      model: 'gemini-2.0-flash',
+    });
+    prismaMock.jobTailoredDocument.findMany.mockResolvedValueOnce([
+      {
+        id: 'td-cl',
+        jobId: 'job-de',
+        kind: 'cover_letter',
+        contentJson: JSON.stringify({ subjectLine: 'App', groundedHighlights: ['C++'] }),
+        contentMarkdown: 'Dear Hiring Team,',
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
+        updatedAt: new Date(),
+      },
+    ]);
+
+    const detail = await repo.findDetailById('job-de', 'user-1');
+
+    expect(detail?.notes).toHaveLength(1);
+    expect(detail?.cachedTranslation?.translatedDescription).toBe('Driver development.');
+    expect(detail?.tailoredDocuments?.coverLetter?.subjectLine).toBe('App');
+    expect(detail?.tailoredDocuments?.tailoredResume).toBeNull();
   });
 });

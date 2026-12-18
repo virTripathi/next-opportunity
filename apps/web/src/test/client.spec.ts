@@ -172,7 +172,14 @@ describe('ApiClient security & single-flight session refresh', () => {
     await api.applyExtraction(dirtyId, {} as any);
     await api.updateApplication(dirtyId, {} as any);
     await api.deleteApplication(dirtyId);
+    await api.translateJob(dirtyId);
+    await api.listJobNotes(dirtyId);
+    await api.createJobNote(dirtyId, { content: 'Note' });
+    await api.updateJobNote(dirtyId, dirtyId, { content: 'Edited' });
+    await api.deleteJobNote(dirtyId, dirtyId);
     await api.tailorPitch(dirtyId);
+    await api.generateCoverLetter(dirtyId);
+    await api.generateTailoredResume(dirtyId);
     await api.deleteEducation(dirtyId);
     await api.deleteCertification(dirtyId);
     await api.deleteLanguage(dirtyId);
@@ -180,6 +187,27 @@ describe('ApiClient security & single-flight session refresh', () => {
     for (const calledUrl of urls) {
       expect(calledUrl).toContain(encodeURIComponent(dirtyId));
     }
+  });
+
+  it('downloads PDF binaries with Content-Disposition filename parsing', async () => {
+    api.setToken('jwt-1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': 'attachment; filename="cover-letter-jember.pdf"',
+            },
+          }),
+      ),
+    );
+
+    const downloaded = await api.downloadCoverLetterPdf('job-1');
+    expect(downloaded.fileName).toBe('cover-letter-jember.pdf');
+    expect(downloaded.blob.size).toBe(4);
   });
 
   it('throws when POST /auth/logout returns non-2xx or fails over network while clearing local tokens', async () => {

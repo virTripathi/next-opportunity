@@ -7,7 +7,15 @@ vi.mock('../api/client', () => ({
   api: {
     getJobDetail: vi.fn(),
     getStorageAccounts: vi.fn(),
+    translateJob: vi.fn(),
+    createJobNote: vi.fn(),
+    updateJobNote: vi.fn(),
+    deleteJobNote: vi.fn(),
     tailorPitch: vi.fn(),
+    generateCoverLetter: vi.fn(),
+    downloadCoverLetterPdf: vi.fn(),
+    generateTailoredResume: vi.fn(),
+    downloadTailoredResumePdf: vi.fn(),
     trackApplication: vi.fn(),
     updateApplication: vi.fn(),
     deleteApplication: vi.fn(),
@@ -170,5 +178,171 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     expect(
       screen.getByText('Refreshed fit analysis with grounded Python requirements.'),
     ).toBeInTheDocument();
+  });
+
+  it('supports inline Translate toggle, Status label, Save Note multi-note feed, and Cover Letter / Resume PDF download', async () => {
+    vi.mocked(api.getJobDetail).mockResolvedValueOnce({
+      ...baseDetail,
+      job: {
+        ...baseDetail.job,
+        description: 'Entwicklung von Treibern mit NI LabVIEW.',
+      },
+      notes: [
+        {
+          id: 'note-0',
+          userId: 'user-1',
+          jobId: 'job-1',
+          content: 'Existing note',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+    });
+
+    vi.mocked(api.translateJob).mockResolvedValueOnce({
+      jobId: 'job-1',
+      targetLang: 'en',
+      detectedLanguage: 'de',
+      translatedDescription: 'Driver development with NI LabVIEW.',
+      cached: false,
+      provider: 'gemini',
+      model: 'gemini-2.0-flash',
+    });
+
+    vi.mocked(api.createJobNote).mockResolvedValueOnce({
+      id: 'note-1',
+      userId: 'user-1',
+      jobId: 'job-1',
+      content: 'Follow up with hiring manager',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    vi.mocked(api.updateJobNote).mockResolvedValueOnce({
+      id: 'note-1',
+      userId: 'user-1',
+      jobId: 'job-1',
+      content: 'Updated follow up note',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    vi.mocked(api.deleteJobNote).mockResolvedValueOnce({ success: true });
+
+    vi.mocked(api.generateCoverLetter).mockResolvedValueOnce({
+      jobId: 'job-1',
+      language: 'en',
+      subjectLine: 'Application for Staff Platform Engineer',
+      contentMarkdown: 'Dear Acme Corp Hiring Team,\n\nI am excited to apply.',
+      groundedHighlights: ['TypeScript'],
+      provider: 'gemini',
+      model: 'gemini-2.0-flash',
+      cached: false,
+    });
+    vi.mocked(api.downloadCoverLetterPdf).mockResolvedValueOnce({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      fileName: 'cover-letter.pdf',
+    });
+
+    vi.mocked(api.generateTailoredResume).mockResolvedValueOnce({
+      jobId: 'job-1',
+      language: 'en',
+      candidateName: 'Ada Lovelace',
+      contactLine: 'ada@example.com',
+      targetTitle: 'Staff Platform Engineer',
+      professionalSummary: 'Distributed backend leader.',
+      highlightedSkills: ['TypeScript', 'PostgreSQL'],
+      tailoredExperiences: [
+        {
+          title: 'Staff Engineer',
+          company: 'Beta',
+          period: '2023 - Present',
+          bullets: ['Scaled API'],
+        },
+      ],
+      education: ['B.Sc. CS'],
+      certifications: [],
+      gapsNotClaimed: ['Kubernetes'],
+      contentMarkdown: '# Ada Lovelace',
+      provider: 'gemini',
+      model: 'gemini-2.0-flash',
+      cached: false,
+    });
+    vi.mocked(api.downloadTailoredResumePdf).mockResolvedValueOnce({
+      blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      fileName: 'resume.pdf',
+    });
+
+    const createObjectUrlSpy = vi.fn(() => 'blob:mock-pdf');
+    const revokeObjectUrlSpy = vi.fn();
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: createObjectUrlSpy,
+      revokeObjectURL: revokeObjectUrlSpy,
+    });
+
+    render(
+      <JobDetailView
+        jobId="job-1"
+        onBack={vi.fn()}
+        onApplyJob={vi.fn()}
+        onNavigateConnections={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Staff Platform Engineer' }),
+    ).toBeInTheDocument();
+
+    // Status label instead of Pipeline Stage
+    expect(screen.getByLabelText('Status')).toBeInTheDocument();
+    expect(screen.queryByText('Pipeline Stage')).not.toBeInTheDocument();
+
+    // Translate toggle
+    fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
+    expect(await screen.findByText('Driver development with NI LabVIEW.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show original' }));
+    expect(await screen.findByText('Entwicklung von Treibern mit NI LabVIEW.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
+    expect(await screen.findByText('Driver development with NI LabVIEW.')).toBeInTheDocument();
+    expect(api.translateJob).toHaveBeenCalledTimes(1);
+
+    // Multi-note composer + feed beneath Save Note
+    expect(screen.getByText('Existing note')).toBeInTheDocument();
+    const noteInput = screen.getByLabelText(/Notes/i);
+    fireEvent.change(noteInput, { target: { value: 'Follow up with hiring manager' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Note' }));
+    expect(await screen.findByText('Follow up with hiring manager')).toBeInTheDocument();
+
+    // Edit and delete newly created note
+    const editButtons = screen.getAllByRole('button', { name: 'Edit note' });
+    fireEvent.click(editButtons[0]);
+    const editTextarea = screen.getByDisplayValue('Follow up with hiring manager');
+    fireEvent.change(editTextarea, { target: { value: 'Updated follow up note' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Updated follow up note')).toBeInTheDocument();
+
+    const deleteButtons = screen.getAllByRole('button', { name: 'Delete note' });
+    fireEvent.click(deleteButtons[0]);
+    await waitFor(() => {
+      expect(screen.queryByText('Updated follow up note')).not.toBeInTheDocument();
+    });
+
+    // Cover Letter tab + PDF download
+    fireEvent.click(screen.getByRole('tab', { name: 'Cover Letter' }));
+    fireEvent.click(screen.getByRole('button', { name: /Generate cover letter/i }));
+    expect(await screen.findByText(/Dear Acme Corp Hiring Team/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Download PDF/i }));
+    await waitFor(() => {
+      expect(api.downloadCoverLetterPdf).toHaveBeenCalledWith('job-1');
+    });
+
+    // Tailored Resume tab + gapsNotClaimed + PDF download
+    fireEvent.click(screen.getByRole('tab', { name: 'Tailored Resume' }));
+    fireEvent.click(screen.getByRole('button', { name: /Generate tailored resume/i }));
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getByText(/Unmatched job requirements/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Download PDF/i }));
+    await waitFor(() => {
+      expect(api.downloadTailoredResumePdf).toHaveBeenCalledWith('job-1');
+    });
   });
 });

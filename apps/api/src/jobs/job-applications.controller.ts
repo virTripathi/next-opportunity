@@ -41,7 +41,7 @@ export class JobApplicationsController {
     enum: ['VIEWED', 'SAVED', 'APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED'],
   })
   async getApplications(@CurrentUser('id') userId: string, @Query('status') status?: string) {
-    return this.prisma.jobApplication.findMany({
+    const applications = await this.prisma.jobApplication.findMany({
       where: {
         userId,
         ...(status ? { status } : {}),
@@ -50,6 +50,32 @@ export class JobApplicationsController {
         job: true,
       },
       orderBy: { updatedAt: 'desc' },
+    });
+
+    if (applications.length === 0 || typeof this.prisma.jobNote?.findMany !== 'function') {
+      return applications;
+    }
+
+    const jobIds = Array.from(new Set(applications.map((a) => a.jobId)));
+    const notes = await this.prisma.jobNote.findMany({
+      where: { userId, jobId: { in: jobIds } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const notesByJob = new Map<string, typeof notes>();
+    for (const note of notes) {
+      const existing = notesByJob.get(note.jobId) ?? [];
+      existing.push(note);
+      notesByJob.set(note.jobId, existing);
+    }
+
+    return applications.map((app) => {
+      const jobNotes = notesByJob.get(app.jobId) ?? [];
+      return {
+        ...app,
+        notes: jobNotes[0]?.content ?? app.notes ?? null,
+        notesList: jobNotes,
+      };
     });
   }
 

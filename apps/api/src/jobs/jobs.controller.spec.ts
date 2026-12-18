@@ -577,5 +577,127 @@ describe('JobsController', () => {
         BadRequestException,
       );
     });
+
+    it('enforces single-paragraph <= 600 character pitch cap', async () => {
+      const llm = (controller as any).llmHarness;
+      llm.generateStructured.mockResolvedValueOnce({
+        pitchMarkdown:
+          'First paragraph sentence one.\n\nSecond paragraph sentence two. ' + 'A'.repeat(700),
+        keyStrengths: ['TypeScript'],
+      });
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-1',
+        title: 'Engineer',
+        company: 'Acme',
+        description: 'Build systems',
+        ownerUserId: 'user-abc',
+      });
+      prisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-abc',
+        name: 'Alex',
+        user: { documents: [{ extractedText: 'CV' }], experiences: [] },
+      });
+
+      const res = await controller.tailorPitch('user-abc', 'job-1');
+      expect(res.pitchMarkdown).not.toContain('\n');
+      expect(res.pitchMarkdown.length).toBeLessThanOrEqual(600);
+    });
+
+    it('delegates translateJob, coverLetter, tailoredResume, and PDF downloads cleanly', async () => {
+      prisma.jobTranslation = {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({
+          jobId: 'job-1',
+          targetLang: 'en',
+          detectedLang: 'de',
+          translatedText: 'English role text',
+          provider: 'gemini',
+          model: 'gemini-2.0-flash',
+        }),
+      };
+      prisma.jobTailoredDocument = {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockImplementation(async ({ create }: any) => ({
+          id: 'td-1',
+          ...create,
+          updatedAt: new Date(),
+        })),
+      };
+      prisma.job.findUnique.mockResolvedValue({
+        id: 'job-1',
+        title: 'Engineer',
+        company: 'jember GmbH',
+        description: 'German description',
+        ownerUserId: 'user-abc',
+      });
+      prisma.userProfile.findUnique.mockResolvedValue({
+        id: 'user-abc',
+        name: 'Alex',
+        skills: '["TypeScript"]',
+        targetTitles: '[]',
+        user: {
+          email: 'alex@example.com',
+          documents: [{ extractedText: 'CV content' }],
+          experiences: [],
+          educations: [],
+          certifications: [],
+          languages: [],
+          autofillProfile: null,
+        },
+      });
+
+      const llm = (controller as any).llmHarness;
+      llm.generateStructured
+        .mockResolvedValueOnce({
+          detectedLanguage: 'de',
+          translatedDescription: 'English role text',
+        })
+        .mockResolvedValueOnce({
+          subjectLine: 'Application',
+          paragraphs: ['Opening paragraph.'],
+          closingLine: 'Sincerely,',
+          groundedHighlights: ['TypeScript'],
+        })
+        .mockResolvedValueOnce({
+          targetTitle: 'Engineer',
+          professionalSummary: 'Strong engineer.',
+          highlightedSkills: ['TypeScript'],
+          tailoredExperiences: [],
+          education: [],
+          certifications: [],
+          gapsNotClaimed: [],
+        });
+
+      const translated = await controller.translateJob('user-abc', 'job-1', { targetLang: 'en' });
+      expect(translated.translatedDescription).toBe('English role text');
+
+      const cover = await controller.generateCoverLetter('user-abc', 'job-1', {});
+      expect(cover.contentMarkdown).toContain('Dear jember GmbH Hiring Team,');
+
+      const resume = await controller.generateTailoredResume('user-abc', 'job-1', {});
+      expect(resume.targetTitle).toBe('Engineer');
+
+      prisma.jobTailoredDocument.findUnique.mockResolvedValueOnce({
+        id: 'td-1',
+        jobId: 'job-1',
+        contentJson: JSON.stringify({
+          candidateName: 'Alex',
+          contactLine: 'alex@example.com',
+          subjectLine: 'Application',
+          groundedHighlights: ['TypeScript'],
+        }),
+        contentMarkdown: cover.contentMarkdown,
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
+        updatedAt: new Date(),
+      });
+      const mockRes = { setHeader: jest.fn() } as any;
+      const pdfFile = await controller.downloadCoverLetterPdf('user-abc', 'job-1', mockRes);
+      expect(mockRes.setHeader).toHaveBeenCalledWith(
+        'Content-Disposition',
+        expect.stringContaining('cover-letter-jember-gmbh-engineer.pdf'),
+      );
+      expect(pdfFile.getStream()).toBeDefined();
+    });
   });
 });

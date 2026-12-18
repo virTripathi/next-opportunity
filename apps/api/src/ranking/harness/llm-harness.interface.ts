@@ -8,6 +8,7 @@ export interface LlmCompletionRequest<T> {
   userPrompt: string;
   schema: z.ZodType<T, z.ZodTypeDef, any>;
   temperature?: number;
+  maxTokens?: number;
   responseSchema?: Record<string, unknown>;
 }
 

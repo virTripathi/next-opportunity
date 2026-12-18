@@ -186,8 +186,10 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     const term = searchFilter.toLowerCase();
     const title = app.job?.title?.toLowerCase() || '';
     const company = app.job?.company?.toLowerCase() || '';
-    const notes = app.notes?.toLowerCase() || '';
-    return title.includes(term) || company.includes(term) || notes.includes(term);
+    const allNotes = [app.notes || '', ...(app.notesList?.map((n) => n.content) ?? [])]
+      .join(' ')
+      .toLowerCase();
+    return title.includes(term) || company.includes(term) || allNotes.includes(term);
   });
 
   const activePipelineCount = applications.filter(
@@ -653,11 +655,14 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                           <div
                             onClick={() => {
                               setEditingNotesId(app.id);
-                              setNotesDraft(app.notes || '');
+                              setNotesDraft(app.notesList?.[0]?.content || app.notes || '');
                             }}
                             style={{
                               fontSize: '0.78rem',
-                              color: app.notes ? 'var(--text-main)' : 'var(--text-dim)',
+                              color:
+                                app.notesList?.[0]?.content || app.notes
+                                  ? 'var(--text-main)'
+                                  : 'var(--text-dim)',
                               backgroundColor: 'var(--bg-card-subtle)',
                               padding: '6px 8px',
                               borderRadius: 6,
@@ -665,6 +670,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
+                              gap: 6,
                               minHeight: 28,
                             }}
                             title="Click to edit notes"
@@ -676,12 +682,25 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {app.notes || 'Add notes or interview schedule...'}
+                              {app.notesList?.[0]?.content ||
+                                app.notes ||
+                                'Add notes or interview schedule...'}
                             </span>
-                            <Edit3
-                              size={11}
-                              style={{ opacity: 0.6, flexShrink: 0, marginLeft: 4 }}
-                            />
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {(app.notesList?.length ?? 0) > 1 && (
+                                <Badge variant="subtle" style={{ fontSize: '0.66rem' }}>
+                                  {app.notesList!.length} notes
+                                </Badge>
+                              )}
+                              <Edit3 size={11} style={{ opacity: 0.6 }} />
+                            </div>
                           </div>
                         )}
 

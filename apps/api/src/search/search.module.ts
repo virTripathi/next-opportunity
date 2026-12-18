@@ -4,6 +4,9 @@ import { SearchController } from './search.controller';
 import { JobsController } from '../jobs/jobs.controller';
 import { JobApplicationsController } from '../jobs/job-applications.controller';
 import { JobFeedbackController } from '../jobs/job-feedback.controller';
+import { JobNotesController } from '../jobs/job-notes.controller';
+import { JobTranslationService } from '../jobs/job-translation.service';
+import { JobTailoringService } from '../jobs/job-tailoring.service';
 import { JobSourcesModule } from '../job-sources/job-sources.module';
 import { JobsModule } from '../jobs/jobs.module';
 import { PreferencesModule } from '../preferences/preferences.module';
@@ -20,8 +23,14 @@ import { DocumentsModule } from '../documents/documents.module';
     StorageModule,
     DocumentsModule,
   ],
-  providers: [SearchService],
-  controllers: [SearchController, JobApplicationsController, JobFeedbackController, JobsController],
-  exports: [SearchService],
+  providers: [SearchService, JobTranslationService, JobTailoringService],
+  controllers: [
+    SearchController,
+    JobApplicationsController,
+    JobFeedbackController,
+    JobNotesController,
+    JobsController,
+  ],
+  exports: [SearchService, JobTranslationService, JobTailoringService],
 })
 export class SearchModule {}

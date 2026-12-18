@@ -1813,6 +1813,164 @@
         ]
       }
     },
+    "/jobs/{jobId}/notes": {
+      "get": {
+        "description": "Retrieves all chronological notes written by the authenticated user for a job.",
+        "operationId": "JobNotesController_listNotes",
+        "parameters": [
+          {
+            "name": "jobId",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List user notes for a job",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "post": {
+        "description": "Creates a new note entry for the specified job.",
+        "operationId": "JobNotesController_createNote",
+        "parameters": [
+          {
+            "name": "jobId",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJobNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add a note to a job",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/{jobId}/notes/{noteId}": {
+      "patch": {
+        "description": "Updates the content of an existing note owned by the authenticated user.",
+        "operationId": "JobNotesController_updateNote",
+        "parameters": [
+          {
+            "name": "jobId",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noteId",
+            "required": true,
+            "in": "path",
+            "description": "Note UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateJobNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update a job note",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "delete": {
+        "description": "Deletes an existing note owned by the authenticated user.",
+        "operationId": "JobNotesController_deleteNote",
+        "parameters": [
+          {
+            "name": "jobId",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noteId",
+            "required": true,
+            "in": "path",
+            "description": "Note UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a job note",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
     "/jobs/lookup": {
       "get": {
         "description": "Performs deterministic lookup using platform ID, clean URL, or company/title metadata.",
@@ -2062,9 +2220,72 @@
         ]
       }
     },
+    "/jobs/{id}/translate": {
+      "post": {
+        "description": "Translates a non-English role description into English using the configured AI provider (Gemini or Ollama) with database caching.",
+        "operationId": "JobsController_translateJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslateJobDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Translated role description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/JobTranslationResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Translate role description to English",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
     "/jobs/{id}/tailor-pitch": {
       "post": {
-        "description": "Synthesizes a 2-paragraph bespoke application pitch grounded in candidate verified CV and experience notes using LlmHarness.",
+        "description": "Synthesizes a 1-paragraph (max 600 chars) bespoke application pitch grounded in candidate verified CV and experience notes using LlmHarness.",
         "operationId": "JobsController_tailorPitch",
         "parameters": [
           {
@@ -2088,6 +2309,194 @@
           }
         ],
         "summary": "Generate genuine AI tailored application pitch",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/cover-letter": {
+      "post": {
+        "description": "Generates and caches an English cover letter strictly grounded in the candidate CV, profile, and experience.",
+        "operationId": "JobsController_generateCoverLetter",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateTailoredDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Generated or cached cover letter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TailoredCoverLetterResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate a tailored English cover letter for this role",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/cover-letter/pdf": {
+      "get": {
+        "description": "Streams the cached role-specific cover letter rendered as an ATS-friendly PDF.",
+        "operationId": "JobsController_downloadCoverLetterPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download generated cover letter as PDF",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/tailored-resume": {
+      "post": {
+        "description": "Reorganizes and tailors verified candidate CV, experience, skills, and education for the target role without inventing facts.",
+        "operationId": "JobsController_generateTailoredResume",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateTailoredDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Generated or cached role-specific resume",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TailoredResumeResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate a role-specific tailored English resume",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/tailored-resume/pdf": {
+      "get": {
+        "description": "Streams the cached role-specific resume rendered as an ATS-friendly PDF.",
+        "operationId": "JobsController_downloadTailoredResumePdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download generated role-specific resume as PDF",
         "tags": [
           "Jobs"
         ]
@@ -6609,6 +7018,30 @@
           "pageMarkdown"
         ]
       },
+      "CreateJobNoteDto": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Note content (1-5000 chars)"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "UpdateJobNoteDto": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Updated note content (1-5000 chars)"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
       "ExtensionIngestDto": {
         "type": "object",
         "properties": {
@@ -6682,6 +7115,226 @@
           "canonicalUrl",
           "title",
           "company"
+        ]
+      },
+      "JobTranslationResponseDto": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "targetLang": {
+            "type": "string",
+            "example": "en"
+          },
+          "detectedLanguage": {
+            "type": "object",
+            "nullable": true,
+            "example": "de"
+          },
+          "translatedDescription": {
+            "type": "string"
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "targetLang",
+          "translatedDescription",
+          "cached",
+          "provider",
+          "model"
+        ]
+      },
+      "TranslateJobDto": {
+        "type": "object",
+        "properties": {
+          "targetLang": {
+            "type": "string",
+            "enum": [
+              "en"
+            ],
+            "default": "en"
+          }
+        }
+      },
+      "TailoredCoverLetterResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "example": "en"
+          },
+          "subjectLine": {
+            "type": "object",
+            "nullable": true
+          },
+          "contentMarkdown": {
+            "type": "string"
+          },
+          "groundedHighlights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "cached": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "jobId",
+          "language",
+          "contentMarkdown",
+          "groundedHighlights",
+          "provider",
+          "model",
+          "cached"
+        ]
+      },
+      "GenerateTailoredDocumentDto": {
+        "type": "object",
+        "properties": {
+          "regenerate": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TailoredResumeExperienceItemDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "object",
+            "nullable": true
+          },
+          "period": {
+            "type": "object",
+            "nullable": true
+          },
+          "location": {
+            "type": "object",
+            "nullable": true
+          },
+          "bullets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "bullets"
+        ]
+      },
+      "TailoredResumeResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "example": "en"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "contactLine": {
+            "type": "object",
+            "nullable": true
+          },
+          "targetTitle": {
+            "type": "string"
+          },
+          "professionalSummary": {
+            "type": "string"
+          },
+          "highlightedSkills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tailoredExperiences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TailoredResumeExperienceItemDto"
+            }
+          },
+          "education": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "certifications": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gapsNotClaimed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contentMarkdown": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "cached": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "jobId",
+          "language",
+          "candidateName",
+          "targetTitle",
+          "professionalSummary",
+          "highlightedSkills",
+          "tailoredExperiences",
+          "education",
+          "certifications",
+          "gapsNotClaimed",
+          "contentMarkdown",
+          "provider",
+          "model",
+          "cached"
         ]
       },
       "DocumentResponseDto": {

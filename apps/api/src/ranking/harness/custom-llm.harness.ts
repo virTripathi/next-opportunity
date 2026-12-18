@@ -85,6 +85,7 @@ export class CustomLlmHarness implements LlmHarness {
       ],
       generationConfig: {
         temperature: request.temperature ?? 0.2,
+        ...(request.maxTokens ? { maxOutputTokens: request.maxTokens } : {}),
         responseMimeType: 'application/json',
         ...(request.responseSchema
           ? { responseSchema: request.responseSchema }
@@ -250,7 +251,7 @@ export class CustomLlmHarness implements LlmHarness {
       format,
       options: {
         temperature: request.temperature ?? 0.1,
-        num_predict: 2048,
+        num_predict: request.maxTokens ?? 2048,
         num_ctx: 8192,
       },
       messages: [

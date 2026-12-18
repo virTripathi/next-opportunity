@@ -1,27 +1,35 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  AlertCircle,
-  MapPin,
-  DollarSign,
-  Copy,
-  RefreshCw,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, AlertCircle, MapPin, DollarSign, RefreshCw } from 'lucide-react';
 import {
   isSafeHttpUrl,
   type ApplicationStatus,
   type JobDetailResponse,
+  type JobNoteRecord,
   type JobRecord,
+  type JobTranslationResponse,
+  type TailoredCoverLetterResponse,
   type TailoredPitchResponse,
+  type TailoredResumeResponse,
 } from '@nextop/shared-types';
 import { api } from '../api/client';
 import { cleanTypography } from '../utils/typography';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { JobDetailRail } from './job-detail/JobDetailRail';
+import { APPLICATION_STATUS_OPTIONS, JobDetailRail } from './job-detail/JobDetailRail';
 import { JobReportSection } from './job-detail/JobReportSection';
+import { TailoredMaterialsCard } from './job-detail/TailoredMaterialsCard';
+
+function triggerPdfDownload(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 interface JobDetailViewProps {
   jobId: string;
@@ -45,16 +53,32 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const [notes, setNotes] = useState<JobNoteRecord[]>([]);
   const [notesDraft, setNotesDraft] = useState('');
   const [isSavingStatus, setIsSavingStatus] = useState(false);
+  const [isSavingNote, setIsSavingNote] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [translationData, setTranslationData] = useState<JobTranslationResponse | null>(null);
+  const [showingTranslation, setShowingTranslation] = useState(false);
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState<string | null>(null);
 
   const [isReranking, setIsReranking] = useState(false);
   const [isDraftingPitch, setIsDraftingPitch] = useState(false);
   const [pitchData, setPitchData] = useState<TailoredPitchResponse | null>(null);
   const [pitchError, setPitchError] = useState<string | null>(null);
-  const [copiedPitch, setCopiedPitch] = useState(false);
+
+  const [coverLetterData, setCoverLetterData] = useState<TailoredCoverLetterResponse | null>(null);
+  const [isGeneratingCoverLetter, setIsGeneratingCoverLetter] = useState(false);
+  const [isDownloadingCoverLetterPdf, setIsDownloadingCoverLetterPdf] = useState(false);
+  const [coverLetterError, setCoverLetterError] = useState<string | null>(null);
+
+  const [resumeData, setResumeData] = useState<TailoredResumeResponse | null>(null);
+  const [isGeneratingResume, setIsGeneratingResume] = useState(false);
+  const [isDownloadingResumePdf, setIsDownloadingResumePdf] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
 
   const fetchDetail = useCallback(async () => {
     setIsLoading(true);
@@ -62,7 +86,10 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     try {
       const res = await api.getJobDetail(jobId);
       setDetail(res);
-      setNotesDraft(res.application?.notes || '');
+      setNotes(res.notes ?? res.application?.notesList ?? []);
+      setTranslationData(res.cachedTranslation ?? null);
+      setCoverLetterData(res.tailoredDocuments?.coverLetter ?? null);
+      setResumeData(res.tailoredDocuments?.tailoredResume ?? null);
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load job details.');
     } finally {
@@ -73,6 +100,15 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   useEffect(() => {
     setPitchData(null);
     setPitchError(null);
+    setCoverLetterData(null);
+    setCoverLetterError(null);
+    setResumeData(null);
+    setResumeError(null);
+    setTranslationData(null);
+    setShowingTranslation(false);
+    setTranslateError(null);
+    setNotes([]);
+    setNotesDraft('');
     setStatusNotice(null);
     setActionError(null);
     fetchDetail();
@@ -139,25 +175,78 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     }
   };
 
-  const handleSaveNotes = async () => {
+  const handleCreateNote = async () => {
     if (!detail) return;
-    setIsSavingStatus(true);
+    const trimmed = notesDraft.trim();
+    if (!trimmed) return;
+    setIsSavingNote(true);
     setActionError(null);
     try {
-      const updated = detail.application
-        ? await api.updateApplication(detail.application.id, { notes: notesDraft })
-        : await api.trackApplication({
-            jobId: detail.job.id,
-            status: 'SAVED',
-            notes: notesDraft,
-          });
-      setDetail((prev) => (prev ? { ...prev, application: updated } : prev));
+      const created = await api.createJobNote(detail.job.id, { content: trimmed });
+      setNotes((prev) => [created, ...prev]);
+      setNotesDraft('');
       onApplicationsChanged?.();
-      showTempNotice('Notes saved.');
+      showTempNotice('Note saved.');
     } catch (err: any) {
-      setActionError(err?.message || 'Could not save notes.');
+      setActionError(err?.message || 'Could not save note.');
     } finally {
-      setIsSavingStatus(false);
+      setIsSavingNote(false);
+    }
+  };
+
+  const handleUpdateNote = async (noteId: string, content: string) => {
+    if (!detail) return;
+    setIsSavingNote(true);
+    setActionError(null);
+    try {
+      const updated = await api.updateJobNote(detail.job.id, noteId, { content });
+      setNotes((prev) => prev.map((n) => (n.id === noteId ? updated : n)));
+      onApplicationsChanged?.();
+      showTempNotice('Note updated.');
+    } catch (err: any) {
+      setActionError(err?.message || 'Could not update note.');
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    if (!detail) return;
+    setIsSavingNote(true);
+    setActionError(null);
+    try {
+      await api.deleteJobNote(detail.job.id, noteId);
+      setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      onApplicationsChanged?.();
+      showTempNotice('Note deleted.');
+    } catch (err: any) {
+      setActionError(err?.message || 'Could not delete note.');
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
+  const handleToggleTranslation = async () => {
+    if (!detail) return;
+    if (showingTranslation) {
+      setShowingTranslation(false);
+      return;
+    }
+    if (translationData) {
+      setShowingTranslation(true);
+      return;
+    }
+
+    setIsTranslating(true);
+    setTranslateError(null);
+    try {
+      const translated = await api.translateJob(detail.job.id, 'en');
+      setTranslationData(translated);
+      setShowingTranslation(true);
+    } catch (err: any) {
+      setTranslateError(err?.message || 'Could not translate role description.');
+    } finally {
+      setIsTranslating(false);
     }
   };
 
@@ -190,6 +279,62 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     }
   };
 
+  const handleGenerateCoverLetter = async (regenerate = false) => {
+    if (!detail) return;
+    setIsGeneratingCoverLetter(true);
+    setCoverLetterError(null);
+    try {
+      const result = await api.generateCoverLetter(detail.job.id, { regenerate });
+      setCoverLetterData(result);
+    } catch (err: any) {
+      setCoverLetterError(err?.message || 'Failed to generate cover letter.');
+    } finally {
+      setIsGeneratingCoverLetter(false);
+    }
+  };
+
+  const handleDownloadCoverLetterPdf = async () => {
+    if (!detail) return;
+    setIsDownloadingCoverLetterPdf(true);
+    setCoverLetterError(null);
+    try {
+      const { blob, fileName } = await api.downloadCoverLetterPdf(detail.job.id);
+      triggerPdfDownload(blob, fileName);
+    } catch (err: any) {
+      setCoverLetterError(err?.message || 'Failed to download cover letter PDF.');
+    } finally {
+      setIsDownloadingCoverLetterPdf(false);
+    }
+  };
+
+  const handleGenerateResume = async (regenerate = false) => {
+    if (!detail) return;
+    setIsGeneratingResume(true);
+    setResumeError(null);
+    try {
+      const result = await api.generateTailoredResume(detail.job.id, { regenerate });
+      setResumeData(result);
+    } catch (err: any) {
+      setResumeError(err?.message || 'Failed to generate tailored resume.');
+    } finally {
+      setIsGeneratingResume(false);
+    }
+  };
+
+  const handleDownloadResumePdf = async () => {
+    if (!detail) return;
+    setIsDownloadingResumePdf(true);
+    setResumeError(null);
+    try {
+      const { blob, fileName } = await api.downloadTailoredResumePdf(detail.job.id);
+      triggerPdfDownload(blob, fileName);
+    } catch (err: any) {
+      setResumeError(err?.message || 'Failed to download tailored resume PDF.');
+    } finally {
+      setIsDownloadingResumePdf(false);
+    }
+  };
+
   const backLabel =
     fromTab === 'tracker'
       ? 'Back to Tracker'
@@ -198,6 +343,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
         : 'Back to Jobs';
 
   if (isLoading) {
+    const scorePct = ranking ? Math.round(ranking.score * 100) : null;
+
     return (
       <div style={{ maxWidth: 1180, margin: '0 auto', padding: '32px 24px 80px' }}>
         <button
@@ -231,6 +378,8 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   }
 
   if (loadError || !detail) {
+    const scorePct = ranking ? Math.round(ranking.score * 100) : null;
+
     return (
       <div style={{ maxWidth: 1180, margin: '0 auto', padding: '32px 24px 80px' }}>
         <button
@@ -289,6 +438,12 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     currentStatus === 'INTERVIEWING' ||
     currentStatus === 'OFFERED' ||
     currentStatus === 'REJECTED';
+  const currentStatusLabel = currentStatus
+    ? APPLICATION_STATUS_OPTIONS.find((opt) => opt.value === currentStatus)?.label || currentStatus
+    : null;
+  const displayedDescription =
+    showingTranslation && translationData ? translationData.translatedDescription : job.description;
+
   const scorePct = ranking ? Math.round(ranking.score * 100) : null;
 
   return (
@@ -331,7 +486,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                 currentStatus === 'APPLIED' || currentStatus === 'OFFERED' ? 'green' : 'blue'
               }
             >
-              Status: {currentStatus}
+              Status: {currentStatusLabel}
             </Badge>
           )}
           {scorePct !== null && (
@@ -623,11 +778,51 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
 
           {/* Full Role Overview / Description */}
           <Card>
-            <CardHeader>
+            <CardHeader
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
               <CardTitle as="h2">Role Description</CardTitle>
+              {job.description && (
+                <button
+                  type="button"
+                  disabled={isTranslating}
+                  onClick={() => void handleToggleTranslation()}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: 'var(--accent-primary, #4f46e5)',
+                    cursor: isTranslating ? 'wait' : 'pointer',
+                    opacity: isTranslating ? 0.65 : 1,
+                  }}
+                >
+                  {isTranslating
+                    ? 'Translating...'
+                    : showingTranslation
+                      ? 'Show original'
+                      : 'Translate'}
+                </button>
+              )}
             </CardHeader>
             <CardContent>
-              {job.description ? (
+              {translateError && (
+                <div
+                  role="alert"
+                  style={{ fontSize: '0.84rem', color: '#ef4444', marginBottom: 10 }}
+                >
+                  {translateError}
+                </div>
+              )}
+              {displayedDescription ? (
                 <div
                   style={{
                     fontSize: '0.92rem',
@@ -637,7 +832,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                     wordBreak: 'break-word',
                   }}
                 >
-                  {cleanTypography(job.description)}
+                  {cleanTypography(displayedDescription)}
                 </div>
               ) : (
                 <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '0.88rem' }}>
@@ -650,87 +845,25 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
           {/* Structured Fit & Strategy Report (when available) */}
           {ranking?.reportData && <JobReportSection reportData={ranking.reportData} />}
 
-          {/* On-Demand Application Pitch */}
-          <Card>
-            <CardHeader
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 10,
-              }}
-            >
-              <CardTitle as="h2">Application Pitch</CardTitle>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleDraftPitch}
-                disabled={isDraftingPitch}
-              >
-                {isDraftingPitch
-                  ? 'Drafting...'
-                  : pitchData
-                    ? 'Regenerate pitch'
-                    : 'Draft tailored pitch'}
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {pitchError && (
-                <div
-                  role="alert"
-                  style={{ fontSize: '0.84rem', color: '#ef4444', marginBottom: 10 }}
-                >
-                  {pitchError}
-                </div>
-              )}
-
-              {pitchData ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '0.9rem',
-                      lineHeight: 1.65,
-                      color: 'var(--text-main)',
-                      whiteSpace: 'pre-wrap',
-                    }}
-                  >
-                    {pitchData.pitchMarkdown}
-                  </p>
-                  {pitchData.keyStrengths?.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {pitchData.keyStrengths.map((s) => (
-                        <Badge key={s} variant="subtle">
-                          {s}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                  <div>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        navigator.clipboard.writeText(pitchData.pitchMarkdown);
-                        setCopiedPitch(true);
-                        setTimeout(() => setCopiedPitch(false), 2000);
-                      }}
-                    >
-                      <Copy size={13} />
-                      <span>{copiedPitch ? 'Copied' : 'Copy Pitch'}</span>
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-dim)' }}>
-                  Generate a concise, tailored outreach pitch aligned with this role and your
-                  profile.
-                </p>
-              )}
-            </CardContent>
-          </Card>
+          {/* On-Demand Pitch, Cover Letter & Role-Specific Resume */}
+          <TailoredMaterialsCard
+            pitchData={pitchData}
+            isDraftingPitch={isDraftingPitch}
+            pitchError={pitchError}
+            onDraftPitch={() => void handleDraftPitch()}
+            coverLetterData={coverLetterData}
+            isGeneratingCoverLetter={isGeneratingCoverLetter}
+            isDownloadingCoverLetterPdf={isDownloadingCoverLetterPdf}
+            coverLetterError={coverLetterError}
+            onGenerateCoverLetter={(regenerate) => void handleGenerateCoverLetter(regenerate)}
+            onDownloadCoverLetterPdf={() => void handleDownloadCoverLetterPdf()}
+            resumeData={resumeData}
+            isGeneratingResume={isGeneratingResume}
+            isDownloadingResumePdf={isDownloadingResumePdf}
+            resumeError={resumeError}
+            onGenerateResume={(regenerate) => void handleGenerateResume(regenerate)}
+            onDownloadResumePdf={() => void handleDownloadResumePdf()}
+          />
         </div>
 
         <JobDetailRail
@@ -738,13 +871,17 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
           hasSafeApplyUrl={hasSafeApplyUrl}
           currentStatus={currentStatus}
           isAppliedOrFurther={isAppliedOrFurther}
+          notes={notes}
           notesDraft={notesDraft}
           setNotesDraft={setNotesDraft}
           isSavingStatus={isSavingStatus}
+          isSavingNote={isSavingNote}
           onApplyJob={onApplyJob}
           onToggleBookmark={handleToggleBookmark}
           onStatusChange={handleStatusChange}
-          onSaveNotes={handleSaveNotes}
+          onCreateNote={handleCreateNote}
+          onUpdateNote={handleUpdateNote}
+          onDeleteNote={handleDeleteNote}
         />
       </div>
     </div>

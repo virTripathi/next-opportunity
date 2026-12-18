@@ -47,6 +47,8 @@ model User {
   preferences            SearchPreferences[]
   scores                 JobScore[]
   jobApplications        JobApplication[]
+  jobNotes               JobNote[]
+  tailoredDocuments      JobTailoredDocument[]
   autofillProfile        CandidateAutofillProfile?
   educations             CandidateEducation[]
   certifications         CandidateCertification[]
@@ -393,10 +395,13 @@ model Job {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  scores        JobScore[]
-  sourceResults SourceRunResult[]
-  feedbacks     JobFeedback[]
-  applications  JobApplication[]
+  scores            JobScore[]
+  sourceResults     SourceRunResult[]
+  feedbacks         JobFeedback[]
+  applications      JobApplication[]
+  translations      JobTranslation[]
+  jobNotes          JobNote[]
+  tailoredDocuments JobTailoredDocument[]
 
   @@index([sourceId, sourceJobId])
   @@index([deduplicationKey])
@@ -540,6 +545,55 @@ model JobApplication {
   @@index([userId])
   @@index([jobId])
   @@index([status])
+}
+
+model JobTranslation {
+  id             String   @id @default(uuid())
+  jobId          String
+  job            Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  targetLang     String   @default("en")
+  sourceHash     String
+  detectedLang   String?
+  translatedText String
+  provider       String
+  model          String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([jobId, targetLang])
+  @@index([jobId])
+}
+
+model JobNote {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, jobId, createdAt])
+}
+
+model JobTailoredDocument {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId           String
+  job             Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  kind            String   // "cover_letter" | "tailored_resume"
+  language        String   @default("en")
+  contentJson     String
+  contentMarkdown String
+  provider        String
+  model           String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, jobId, kind, language])
+  @@index([userId, jobId])
 }
 
 // ---------------------------------------------------------------------------

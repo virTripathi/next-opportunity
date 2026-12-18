@@ -141,4 +141,20 @@ describe('JobApplicationsController', () => {
     expect(res.success).toBe(true);
     expect(prisma.jobApplication.delete).toHaveBeenCalledWith({ where: { id: 'app-1' } });
   });
+
+  it('attaches multi-note feed (notesList) when jobNote model is available', async () => {
+    prisma.jobNote = {
+      findMany: jest.fn().mockResolvedValue([
+        { id: 'n2', userId: 'user-abc', jobId: 'job-1', content: 'Latest follow-up' },
+        { id: 'n1', userId: 'user-abc', jobId: 'job-1', content: 'Initial note' },
+      ]),
+    };
+    prisma.jobApplication.findMany.mockResolvedValue([
+      { id: 'app-1', userId: 'user-abc', jobId: 'job-1', status: 'APPLIED', notes: null, job: {} },
+    ]);
+
+    const res = await controller.getApplications('user-abc');
+    expect(res[0].notes).toBe('Latest follow-up');
+    expect((res[0] as any).notesList).toHaveLength(2);
+  });
 });

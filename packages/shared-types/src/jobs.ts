@@ -140,10 +140,86 @@ export interface SearchPreferences<TDate = Date | string> {
 export type ApplicationStatus =
   'VIEWED' | 'SAVED' | 'APPLIED' | 'INTERVIEWING' | 'OFFERED' | 'REJECTED';
 
+export interface JobTranslationResponse {
+  jobId: string;
+  targetLang: string;
+  detectedLanguage: string | null;
+  translatedDescription: string;
+  cached: boolean;
+  provider: string;
+  model: string;
+}
+
+export interface JobNoteRecord<TDate = Date | string> {
+  id: string;
+  userId: string;
+  jobId: string;
+  content: string;
+  createdAt: TDate;
+  updatedAt: TDate;
+}
+
+export interface CreateJobNoteDto {
+  content: string;
+}
+
+export interface UpdateJobNoteDto {
+  content: string;
+}
+
+export type TailoredDocumentKind = 'cover_letter' | 'tailored_resume';
+
+export interface TailoredCoverLetterResponse<TDate = Date | string> {
+  id?: string;
+  jobId: string;
+  language: 'en';
+  subjectLine: string | null;
+  contentMarkdown: string;
+  groundedHighlights: string[];
+  provider: string;
+  model: string;
+  cached: boolean;
+  updatedAt?: TDate;
+}
+
+export interface TailoredResumeExperienceItem {
+  title: string;
+  company?: string | null;
+  period?: string | null;
+  location?: string | null;
+  bullets: string[];
+}
+
+export interface TailoredResumeResponse<TDate = Date | string> {
+  id?: string;
+  jobId: string;
+  language: 'en';
+  candidateName: string;
+  contactLine: string | null;
+  targetTitle: string;
+  professionalSummary: string;
+  highlightedSkills: string[];
+  tailoredExperiences: TailoredResumeExperienceItem[];
+  education: string[];
+  certifications: string[];
+  gapsNotClaimed: string[];
+  contentMarkdown: string;
+  provider: string;
+  model: string;
+  cached: boolean;
+  updatedAt?: TDate;
+}
+
 export interface JobDetailResponse<TDate = Date | string> {
   job: JobRecord<TDate>;
   ranking: RankedJobRecord<TDate> | null;
   application: JobApplicationRecord<TDate> | null;
+  notes?: JobNoteRecord<TDate>[];
+  cachedTranslation?: JobTranslationResponse | null;
+  tailoredDocuments?: {
+    coverLetter: TailoredCoverLetterResponse<TDate> | null;
+    tailoredResume: TailoredResumeResponse<TDate> | null;
+  };
 }
 
 export interface JobApplicationRecord<TDate = Date | string> {
@@ -153,6 +229,7 @@ export interface JobApplicationRecord<TDate = Date | string> {
   status: ApplicationStatus;
   appliedAt: TDate | null;
   notes: string | null;
+  notesList?: JobNoteRecord<TDate>[];
   createdAt: TDate;
   updatedAt: TDate;
   job: JobRecord<TDate>;
