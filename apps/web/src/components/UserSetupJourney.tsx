@@ -12,9 +12,11 @@ import type {
   CandidateProfile,
   CandidateSkill,
   DocumentExtractionResult,
+  LocationOption,
   WorkMode,
   Seniority,
 } from '@nextop/shared-types';
+import { api } from '../api/client';
 import { BrandMark } from './BrandMark';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -23,6 +25,8 @@ import { SkillsChipsEditor } from './profile/SkillsChipsEditor';
 import { TargetRolesEditor } from './profile/TargetRolesEditor';
 import { WorkCriteriaFields } from './profile/WorkCriteriaFields';
 import { MinimumCompensationField } from './profile/MinimumCompensationField';
+import { AuthorizedCountrySelect } from './profile/AuthorizedCountrySelect';
+import { LocationSearchPicker } from './profile/LocationSearchPicker';
 
 interface UserSetupJourneyProps {
   user: { id: string; email: string; name?: string; role?: string };
@@ -68,6 +72,12 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
   const [minimumCompensation, setMinimumCompensation] = useState(
     initialProfile?.targetCompensation || '',
   );
+  const [authorizedCountries, setAuthorizedCountries] = useState<string[]>(
+    initialProfile?.authorizedCountries || [],
+  );
+  const [preferredLocations, setPreferredLocations] = useState<LocationOption[]>(
+    initialProfile?.preferredLocations || [],
+  );
   const [extractedExperiences, setExtractedExperiences] = useState<any[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -95,6 +105,28 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
     }
     if (extraction.experiences && extraction.experiences.length > 0) {
       setExtractedExperiences(extraction.experiences);
+    }
+    const countryCode = extraction.autofillContact?.countryCode?.trim().toUpperCase();
+    if (countryCode && countryCode.length === 2 && authorizedCountries.length === 0) {
+      setAuthorizedCountries([countryCode]);
+    }
+    const city = extraction.autofillContact?.city?.trim();
+    if (city && preferredLocations.length === 0 && typeof api.searchLocations === 'function') {
+      void api
+        .searchLocations(city, 5)
+        .then((matches) => {
+          const picked =
+            (countryCode ? matches.find((m) => m.countryIso2 === countryCode) : undefined) ??
+            matches[0];
+          if (picked) {
+            setPreferredLocations((prev) =>
+              prev.some((p) => p.id === picked.id) ? prev : [...prev, picked],
+            );
+          }
+        })
+        .catch(() => {
+          // Non-blocking prefill lookup; user can always pick manually
+        });
     }
   };
 
@@ -133,6 +165,8 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
         targetTitles,
         targetWorkModes,
         targetSeniority,
+        authorizedCountries,
+        preferredLocations,
         documentId: uploadedDocumentId,
       });
       localStorage.setItem(`no_onboarding_completed_${user.id}`, 'true');
@@ -383,6 +417,14 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                 onWorkModesChange={setTargetWorkModes}
                 onSeniorityChange={setTargetSeniority}
               />
+              <AuthorizedCountrySelect
+                authorizedCountries={authorizedCountries}
+                onChange={setAuthorizedCountries}
+              />
+              <LocationSearchPicker
+                selectedLocations={preferredLocations}
+                onChange={setPreferredLocations}
+              />
 
               <details
                 style={{
@@ -544,6 +586,14 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
               seniority={targetSeniority}
               onWorkModesChange={setTargetWorkModes}
               onSeniorityChange={setTargetSeniority}
+            />
+            <AuthorizedCountrySelect
+              authorizedCountries={authorizedCountries}
+              onChange={setAuthorizedCountries}
+            />
+            <LocationSearchPicker
+              selectedLocations={preferredLocations}
+              onChange={setPreferredLocations}
             />
 
             <details

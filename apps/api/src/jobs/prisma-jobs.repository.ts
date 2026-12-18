@@ -6,6 +6,7 @@ import {
   JobRecord,
   RankedJobRecord,
   JobDetailResponse,
+  JobFeasibilityAssessment,
   JobReportData,
   ApplicationStatus,
   JobTranslationResponse,
@@ -177,6 +178,7 @@ export class PrismaJobRepository implements JobRepository {
       matchedSkills: JSON.stringify(result.matchedSkills),
       missingSkills: JSON.stringify(result.missingSkills),
       reportData: result.reportData ? JSON.stringify(result.reportData) : null,
+      feasibilityData: result.feasibility ? JSON.stringify(result.feasibility) : null,
       coarseScore: coarseScore ?? null,
       breakdown: result.breakdown ? JSON.stringify(result.breakdown) : null,
       scoredAt: new Date(),
@@ -409,6 +411,7 @@ export class PrismaJobRepository implements JobRepository {
       matchedSkills: string;
       missingSkills: string;
       reportData: string | null;
+      feasibilityData?: string | null;
       breakdown: string | null;
       rankingVersion: string;
       scoredAt: Date;
@@ -426,6 +429,7 @@ export class PrismaJobRepository implements JobRepository {
       matchedSkills: JSON.parse(row.matchedSkills || '[]'),
       missingSkills: JSON.parse(row.missingSkills || '[]'),
       reportData: this.parseJsonSafe<JobReportData>(row.reportData),
+      feasibility: this.parseJsonSafe<JobFeasibilityAssessment>(row.feasibilityData ?? null),
       breakdown: this.parseJsonSafe(row.breakdown),
       rankingVersion: row.rankingVersion,
       scoredAt: row.scoredAt,

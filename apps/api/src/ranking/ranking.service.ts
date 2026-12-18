@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   CandidateRankingContext,
   RankingProvider,
@@ -6,19 +6,32 @@ import {
 } from './contracts/ranking-provider';
 import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { RankingValidationError } from '../common/errors';
+import { FeasibilityScorerService } from './funnel/feasibility-scorer.service';
 
 @Injectable()
 export class RankingService {
   private readonly logger = new Logger(RankingService.name);
 
-  constructor(private readonly rankingProvider: RankingProvider) {}
+  constructor(
+    private readonly rankingProvider: RankingProvider,
+    @Optional() private readonly feasibilityScorer?: FeasibilityScorerService,
+  ) {}
 
   async rankJob(
     job: NormalizedJob,
     preferences: SearchPreferences<Date>,
     candidateContext?: CandidateRankingContext,
   ): Promise<RankingResult> {
-    const result = await this.rankingProvider.rank(job, preferences, candidateContext);
+    let enrichedContext = candidateContext;
+    if (this.feasibilityScorer && !candidateContext?.feasibility) {
+      const feasibility = await this.feasibilityScorer.evaluate(job, preferences, candidateContext);
+      enrichedContext = { ...candidateContext, feasibility };
+    }
+
+    const result = await this.rankingProvider.rank(job, preferences, enrichedContext);
+    if (!result.feasibility && enrichedContext?.feasibility) {
+      result.feasibility = enrichedContext.feasibility;
+    }
     this.validateResult(result);
     return result;
   }

@@ -21,6 +21,7 @@ import { CollapsibleSectionCard } from './job-detail/CollapsibleSectionCard';
 import { APPLICATION_STATUS_OPTIONS, JobDetailRail } from './job-detail/JobDetailRail';
 import { JobReportSection } from './job-detail/JobReportSection';
 import { TailoredMaterialsCard } from './job-detail/TailoredMaterialsCard';
+import { FeasibilityBadge } from './job-detail/FeasibilityBadge';
 
 function triggerPdfDownload(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
@@ -593,6 +594,9 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                       {job.seniority}
                     </Badge>
                   )}
+                  {ranking?.feasibility?.sponsorship && (
+                    <FeasibilityBadge sponsorship={ranking.feasibility.sponsorship} />
+                  )}
                   {job.rawSalary && (
                     <span
                       style={{
@@ -731,6 +735,35 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                         <AlertCircle size={12} /> {gap}
                       </Badge>
                     ))}
+                  </div>
+                )}
+
+                {ranking.feasibility && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-subtle)',
+                      backgroundColor: 'var(--bg-card-subtle)',
+                      fontSize: '0.82rem',
+                      color: 'var(--text-dim)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div>
+                      <strong style={{ color: 'var(--text-main)' }}>Location:</strong>{' '}
+                      {ranking.feasibility.location.detail}
+                      {ranking.feasibility.locationPenalty > 0 &&
+                        ` (-${Math.round(ranking.feasibility.locationPenalty * 100)}%)`}
+                    </div>
+                    <div>
+                      <strong style={{ color: 'var(--text-main)' }}>Visa Sponsorship:</strong>{' '}
+                      {ranking.feasibility.sponsorship.detail}
+                      {ranking.feasibility.sponsorshipPenalty > 0 &&
+                        ` (-${Math.round(ranking.feasibility.sponsorshipPenalty * 100)}%)`}
+                    </div>
                   </div>
                 )}
               </div>

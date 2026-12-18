@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { DEFAULT_RANKING_WEIGHTS, RankingWeights, SearchPreferences } from '@nextop/shared-types';
+import {
+  DEFAULT_RANKING_WEIGHTS,
+  LocationOption,
+  RankingWeights,
+  SearchPreferences,
+} from '@nextop/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dto';
 import { PreferencesRepository } from './preferences.repository';
@@ -29,13 +34,20 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
   }
 
   async create(dto: SearchPreferencesDto, userId?: string): Promise<SearchPreferences<Date>> {
+    const derivedLocations =
+      dto.locations && dto.locations.length > 0
+        ? dto.locations
+        : (dto.preferredLocations ?? []).map((l) => l.label);
+
     const row = await this.prisma.searchPreferences.create({
       data: {
         userId,
         name: dto.name ?? 'default',
         targetTitles: JSON.stringify(dto.targetTitles ?? []),
         skills: JSON.stringify(dto.skills ?? []),
-        locations: JSON.stringify(dto.locations ?? []),
+        locations: JSON.stringify(derivedLocations),
+        preferredLocationsJson: JSON.stringify(dto.preferredLocations ?? []),
+        authorizedCountries: JSON.stringify(dto.authorizedCountries ?? []),
         workModes: JSON.stringify(dto.workModes ?? []),
         seniority: JSON.stringify(dto.seniority ?? []),
         excludedCompanies: JSON.stringify(dto.excludedCompanies ?? []),
@@ -52,6 +64,13 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
       throw new NotFoundError('SearchPreferences', id);
     }
 
+    const syncedLocations =
+      dto.locations !== undefined
+        ? dto.locations
+        : dto.preferredLocations !== undefined
+          ? dto.preferredLocations.map((l) => l.label)
+          : undefined;
+
     const row = await this.prisma.searchPreferences.update({
       where: { id },
       data: {
@@ -59,7 +78,13 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
           targetTitles: JSON.stringify(dto.targetTitles),
         }),
         ...(dto.skills !== undefined && { skills: JSON.stringify(dto.skills) }),
-        ...(dto.locations !== undefined && { locations: JSON.stringify(dto.locations) }),
+        ...(syncedLocations !== undefined && { locations: JSON.stringify(syncedLocations) }),
+        ...(dto.preferredLocations !== undefined && {
+          preferredLocationsJson: JSON.stringify(dto.preferredLocations),
+        }),
+        ...(dto.authorizedCountries !== undefined && {
+          authorizedCountries: JSON.stringify(dto.authorizedCountries),
+        }),
         ...(dto.workModes !== undefined && { workModes: JSON.stringify(dto.workModes) }),
         ...(dto.seniority !== undefined && { seniority: JSON.stringify(dto.seniority) }),
         ...(dto.excludedCompanies !== undefined && {
@@ -131,6 +156,8 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     targetTitles: string;
     skills: string;
     locations: string;
+    preferredLocationsJson?: string | null;
+    authorizedCountries?: string | null;
     workModes: string;
     seniority: string;
     excludedCompanies: string;
@@ -146,6 +173,8 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
       targetTitles: this.parseJson(row.targetTitles),
       skills: this.parseJson(row.skills),
       locations: this.parseJson(row.locations),
+      preferredLocations: this.parseJsonTyped<LocationOption>(row.preferredLocationsJson),
+      authorizedCountries: this.parseJson(row.authorizedCountries ?? '[]'),
       workModes: this.parseJson(row.workModes),
       seniority: this.parseJson(row.seniority),
       excludedCompanies: this.parseJson(row.excludedCompanies),
@@ -160,6 +189,16 @@ export class PrismaPreferencesRepository implements PreferencesRepository {
     try {
       const parsed = JSON.parse(value);
       return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private parseJsonTyped<T>(value?: string | null): T[] {
+    if (!value) return [];
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? (parsed as T[]) : [];
     } catch {
       return [];
     }

@@ -16,7 +16,7 @@ export function buildRankingSystemPrompt(): string {
     '3. Interview Readiness: Core language fundamentals, databases, system design (LLD/HLD), and role-specific preparation needed.',
     '4. Compensation Fit: Advertised or estimated pay compared against candidate minimum expected compensation goals if specified. Account for currency conversion, local taxes, purchasing power, and living costs.',
     '5. Career Growth: Technical ownership, engineering modernization, learning velocity, and long-term employability.',
-    '6. Practical Feasibility: Remote eligibility, location/hiring jurisdiction, relocation feasibility, visa sponsorship requirements, security clearance requirements (e.g., UK BPSS/SC/CTC, US clearance), and employment arrangement (employee vs contractor/EOR). Strongly penalize incompatibility with location, work mode, visa, or mandatory security clearances.',
+    '6. Practical Feasibility: Remote eligibility, location/hiring jurisdiction, preferred locations, authorized work countries, relocation feasibility, visa sponsorship requirements (grounded strictly by verifiedSponsorLookup when provided — never guess or contradict verified register status), security clearance requirements (e.g., UK BPSS/SC/CTC, US clearance), and employment arrangement (employee vs contractor/EOR). Do not inflate scores for matching locations; penalize incompatibility or unconfirmed foreign sponsorship.',
     '7. Negative Constraints: Heavily penalize or score 0 if company or keywords match excluded criteria.',
     '',
     'SKILL GROUNDING RULE:',
@@ -95,6 +95,10 @@ export function buildRankingUserPrompt(
     candidatePreferences: {
       targetTitles: preferences.targetTitles,
       skills: preferences.skills,
+      preferredLocations: preferences.preferredLocations?.length
+        ? preferences.preferredLocations.map((l) => l.label)
+        : preferences.locations,
+      authorizedCountries: preferences.authorizedCountries,
       preferredWorkModes: preferences.workModes,
       preferredSeniority: preferences.seniority,
       excludedCompanies: preferences.excludedCompanies,
@@ -129,6 +133,14 @@ export function buildRankingUserPrompt(
         ? candidateContext.relocationLocations
         : undefined,
       needsVisaSponsorship: candidateContext.needsVisaSponsorship ?? false,
+      authorizedCountries: candidateContext.authorizedCountries?.length
+        ? candidateContext.authorizedCountries
+        : undefined,
+      preferredLocations: candidateContext.preferredLocations?.length
+        ? candidateContext.preferredLocations.map((l) => l.label)
+        : candidateContext.targetLocations?.length
+          ? candidateContext.targetLocations
+          : undefined,
       targetWorkModes: candidateContext.targetWorkModes?.length
         ? candidateContext.targetWorkModes
         : undefined,
@@ -143,6 +155,15 @@ export function buildRankingUserPrompt(
       experienceNotes: candidateContext.experienceNotes?.length
         ? candidateContext.experienceNotes
         : undefined,
+    };
+  }
+
+  if (candidateContext?.feasibility) {
+    payload.verifiedFeasibilityLookup = {
+      location: candidateContext.feasibility.location,
+      sponsorship: candidateContext.feasibility.sponsorship,
+      locationPenalty: candidateContext.feasibility.locationPenalty,
+      sponsorshipPenalty: candidateContext.feasibility.sponsorshipPenalty,
     };
   }
 

@@ -1,5 +1,7 @@
 import {
+  JobFeasibilityAssessment,
   JobReportData,
+  LocationOption,
   NormalizedJob,
   RankingScoreBreakdown,
   SearchPreferences,
@@ -23,6 +25,8 @@ export interface RankingResult {
   reportData?: JobReportData | null;
   /** Mathematical breakdown across dimensions and user weights */
   breakdown?: RankingScoreBreakdown | null;
+  /** Location & visa sponsorship feasibility assessment */
+  feasibility?: JobFeasibilityAssessment | null;
   /** Identifier for the ranking strategy and version used. */
   rankingVersion: string;
 }
@@ -37,6 +41,8 @@ export interface CandidateRankingContext {
   openToRelocation?: boolean;
   relocationLocations?: string[];
   needsVisaSponsorship?: boolean;
+  authorizedCountries?: string[];
+  preferredLocations?: LocationOption[];
   targetWorkTypes?: string[];
   targetWorkModes?: string[];
   targetSeniority?: string[];
@@ -46,6 +52,7 @@ export interface CandidateRankingContext {
   experienceNotes?: string[] | null;
   totalExperienceYears?: number;
   skillsWithYears?: { name: string; years?: number }[];
+  feasibility?: JobFeasibilityAssessment;
 }
 
 /**

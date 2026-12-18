@@ -6,7 +6,10 @@ import {
   SearchPreferences,
   RankingWeights,
   DEFAULT_RANKING_WEIGHTS,
+  LocationOption,
+  LocationOptionSchema,
 } from '@nextop/shared-types';
+import { LocationOptionDto } from '../../locations/dto/locations.dto';
 
 export const WorkModeSchema: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);
 export const SenioritySchema: z.ZodType<Seniority> = z.enum([
@@ -55,6 +58,8 @@ export const SearchPreferencesSchema = z.object({
   targetTitles: z.array(z.string().min(1).max(200)).max(50).default([]),
   skills: z.array(z.string().min(1).max(100)).max(200).default([]),
   locations: z.array(z.string().min(1).max(200)).max(50).default([]),
+  preferredLocations: z.array(LocationOptionSchema).max(50).default([]),
+  authorizedCountries: z.array(z.string().min(2).max(2).toUpperCase()).max(30).default([]),
   workModes: z.array(WorkModeSchema).default([]),
   seniority: z.array(SenioritySchema).default([]),
   excludedCompanies: z.array(z.string().min(1).max(200)).max(100).default([]),
@@ -79,6 +84,12 @@ export class UpdatePreferencesPayloadDto implements UpdatePreferencesDto {
 
   @ApiPropertyOptional({ example: ['Berlin', 'Remote'], type: [String] })
   locations?: string[];
+
+  @ApiPropertyOptional({ type: [LocationOptionDto] })
+  preferredLocations?: LocationOption[];
+
+  @ApiPropertyOptional({ example: ['IN'], type: [String] })
+  authorizedCountries?: string[];
 
   @ApiPropertyOptional({
     example: ['remote', 'hybrid'],

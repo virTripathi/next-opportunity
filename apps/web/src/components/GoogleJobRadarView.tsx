@@ -19,6 +19,7 @@ import {
 } from '@nextop/shared-types';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { FeasibilityBadge } from './job-detail/FeasibilityBadge';
 import { cleanTypography } from '../utils/typography';
 
 interface GoogleJobRadarViewProps {
@@ -617,6 +618,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                           >
                             {job.seniority}
                           </Badge>
+                        )}
+                        {item.feasibility?.sponsorship && (
+                          <FeasibilityBadge sponsorship={item.feasibility.sponsorship} />
                         )}
                         {item.verdict && (
                           <span

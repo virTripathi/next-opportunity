@@ -316,6 +316,14 @@ export class AutofillSyncService {
       const shouldUpdateName =
         derivedFullName.length > 0 && (!profile.name || profile.name === 'Candidate');
 
+      const existingAuthorizedCountries = profile.authorizedCountries ?? [];
+      const derivedAuthorizedCountries =
+        existingAuthorizedCountries.length > 0
+          ? existingAuthorizedCountries
+          : contact?.countryCode
+            ? [contact.countryCode.toUpperCase()]
+            : [];
+
       await this.profileService.upsertProfile(userId, {
         name: shouldUpdateName ? derivedFullName : profile.name,
         headline:
@@ -327,6 +335,12 @@ export class AutofillSyncService {
         relocationLocations: profile.relocationLocations ?? [],
         needsVisaSponsorship: profile.needsVisaSponsorship,
         citizenship: profile.citizenship || contact?.citizenship || undefined,
+        ...(derivedAuthorizedCountries.length > 0 && {
+          authorizedCountries: derivedAuthorizedCountries,
+        }),
+        ...(profile.preferredLocations?.length && {
+          preferredLocations: profile.preferredLocations,
+        }),
         targetWorkTypes: (profile.targetWorkTypes ?? []) as any,
         targetWorkModes: (profile.targetWorkModes?.length
           ? profile.targetWorkModes
@@ -373,6 +387,9 @@ export class AutofillSyncService {
         locations: prefLocs,
         skills: prefSkills,
         targetTitles: prefTitles,
+        ...(derivedAuthorizedCountries.length > 0 && {
+          authorizedCountries: derivedAuthorizedCountries,
+        }),
       });
     } catch (err) {
       this.logger.warn(`Partial profile/preferences sync warning for user ${userId}: ${err}`);

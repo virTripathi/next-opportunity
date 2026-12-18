@@ -416,6 +416,9 @@ export class JobsController {
         openToRelocation: profile.openToRelocation,
         relocationLocations: JSON.parse(profile.relocationLocations || '[]'),
         needsVisaSponsorship: profile.needsVisaSponsorship,
+        authorizedCountries: JSON.parse(profile.authorizedCountries || '[]'),
+        preferredLocations: JSON.parse(profile.preferredLocationsJson || '[]'),
+        targetLocations: JSON.parse(profile.targetLocations || '[]'),
         targetWorkModes: JSON.parse(profile.targetWorkModes || '[]'),
         targetSeniority: JSON.parse(profile.targetSeniority || '[]'),
         targetTitles: JSON.parse(profile.targetTitles || '[]'),
@@ -496,6 +499,7 @@ export class JobsController {
             matchedSkills: rankingResult.matchedSkills,
             missingSkills: rankingResult.missingSkills,
             reportData: rankingResult.reportData ?? null,
+            ...(rankingResult.feasibility ? { feasibility: rankingResult.feasibility } : {}),
             rankingVersion: rankingResult.rankingVersion,
           }
         : null,

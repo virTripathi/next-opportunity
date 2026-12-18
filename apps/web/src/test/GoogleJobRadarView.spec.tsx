@@ -178,4 +178,49 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     });
     expect(await screen.findByText('Backend Engineer 21')).toBeInTheDocument();
   });
+
+  it('renders sponsorship feasibility badge on radar cards without hiding unconfirmed jobs', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([
+      {
+        id: 'score-s1',
+        jobId: 'job-s1',
+        score: 0.72,
+        verdict: 'APPLY',
+        explanation: 'Strong backend skills.',
+        matchedSkills: ['TypeScript'],
+        missingSkills: [],
+        feasibility: {
+          location: { status: 'matched', detail: 'Matches United Kingdom.' },
+          sponsorship: {
+            status: 'unconfirmed',
+            badgeLabel: 'Not in United Kingdom Register',
+            detail: 'Trading name may differ.',
+            jobCountryIso2: 'GB',
+            registerCoverage: 'active_register',
+            requiresSponsorshipForUser: true,
+          },
+          locationPenalty: 0,
+          sponsorshipPenalty: 0.08,
+        },
+        scoredAt: new Date().toISOString(),
+        job: {
+          id: 'job-s1',
+          sourceId: 'arbeitnow',
+          sourceJobId: 'uk-1',
+          canonicalUrl: 'https://example.com/uk-1',
+          company: 'Tiny UK Startup',
+          title: 'Backend Engineer',
+          description: 'Node.js role',
+          location: 'London, UK',
+          workMode: 'hybrid',
+          seniority: 'senior',
+        },
+      } as any,
+    ]);
+
+    render(<GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />);
+
+    expect(await screen.findByText('Backend Engineer')).toBeInTheDocument();
+    expect(screen.getByText('Not in United Kingdom Register')).toBeInTheDocument();
+  });
 });

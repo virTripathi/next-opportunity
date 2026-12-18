@@ -155,6 +155,12 @@ export const AppConfigSchema = z
       }),
     OUTREACH_DAILY_BATCH_LIMIT: z.coerce.number().int().min(1).max(50).default(15),
 
+    // Normalized Location Directory & Free Sponsor Register Sync
+    LOCATIONS_AUTO_SEED: BooleanEnvSchema(true),
+    SPONSOR_SYNC_ENABLED: BooleanEnvSchema(false),
+    SPONSOR_SYNC_HOUR: z.coerce.number().int().min(0).max(23).default(3),
+    SPONSOR_SYNC_TIMEZONE: z.string().default('UTC'),
+
     // API Documentation (Swagger UI & OpenAPI JSON)
     ENABLE_SWAGGER_DOCS: z
       .preprocess((val) => {

@@ -1,0 +1,185 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { api } from '../api/client';
+import { UserSetupJourney } from '../components/UserSetupJourney';
+import { FeasibilityBadge } from '../components/job-detail/FeasibilityBadge';
+import { AuthorizedCountrySelect } from '../components/profile/AuthorizedCountrySelect';
+import { LocationSearchPicker } from '../components/profile/LocationSearchPicker';
+
+vi.mock('../api/client', () => ({
+  api: {
+    getStorageAccounts: vi.fn().mockResolvedValue([]),
+    getCountries: vi.fn().mockResolvedValue([
+      { iso2: 'IN', name: 'India', hasPublicSponsorRegister: false },
+      { iso2: 'NL', name: 'Netherlands', hasPublicSponsorRegister: true },
+      { iso2: 'GB', name: 'United Kingdom', hasPublicSponsorRegister: true },
+    ]),
+    searchLocations: vi.fn().mockImplementation(async (q: string) => {
+      if (q.toLowerCase().includes('bangalore')) {
+        return [
+          {
+            id: 'city:1277333',
+            type: 'city',
+            label: 'Bengaluru, Karnataka, India',
+            countryIso2: 'IN',
+            countryName: 'India',
+            stateName: 'Karnataka',
+            cityName: 'Bengaluru',
+          },
+        ];
+      }
+      return [];
+    }),
+    uploadDocument: vi.fn(),
+    extractDocument: vi.fn(),
+    parsePreview: vi.fn(),
+    updateProfile: vi.fn().mockResolvedValue({ id: 'u1' }),
+    updatePreferences: vi.fn().mockResolvedValue({ id: 'p1' }),
+  },
+}));
+
+describe('Location Pickers, Onboarding Locations, and Sponsorship Badges', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('allows searching and selecting authorized countries and normalized locations', async () => {
+    const onCountryChange = vi.fn();
+    render(<AuthorizedCountrySelect authorizedCountries={[]} onChange={onCountryChange} />);
+
+    const countryInput = screen.getByLabelText(/Work-Authorized \/ Home Country/i);
+    fireEvent.focus(countryInput);
+    fireEvent.change(countryInput, { target: { value: 'India' } });
+
+    const indiaOption = await screen.findByRole('option', { name: /India/i });
+    fireEvent.mouseDown(indiaOption);
+    expect(onCountryChange).toHaveBeenCalledWith(['IN']);
+
+    const onLocChange = vi.fn();
+    render(<LocationSearchPicker selectedLocations={[]} onChange={onLocChange} />);
+
+    const locInput = screen.getByLabelText(/Preferred Locations/i);
+    fireEvent.focus(locInput);
+    fireEvent.change(locInput, { target: { value: 'Bangalore' } });
+
+    const blrOption = await screen.findByRole('option', {
+      name: /Bengaluru, Karnataka, India/i,
+    });
+    fireEvent.mouseDown(blrOption);
+    expect(onLocChange).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'city:1277333', countryIso2: 'IN' }),
+    ]);
+  });
+
+  it('persists authorizedCountries and preferredLocations during manual onboarding', async () => {
+    const onComplete = vi.fn();
+    render(
+      <UserSetupJourney
+        user={{ id: 'u1', email: 'a@b.com', name: 'Ada' }}
+        onComplete={onComplete}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Enter role & skills manually/i }));
+    fireEvent.click(screen.getByRole('button', { name: '+TypeScript' }));
+
+    const countryInput = screen.getByLabelText(/Work-Authorized \/ Home Country/i);
+    fireEvent.focus(countryInput);
+    fireEvent.change(countryInput, { target: { value: 'India' } });
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /India/i }));
+
+    const locInput = screen.getByLabelText(/Preferred Locations/i);
+    fireEvent.focus(locInput);
+    fireEvent.change(locInput, { target: { value: 'Bangalore' } });
+    fireEvent.mouseDown(
+      await screen.findByRole('option', { name: /Bengaluru, Karnataka, India/i }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Find Matching Jobs/i }));
+
+    await waitFor(() => {
+      expect(api.updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          authorizedCountries: ['IN'],
+          targetLocations: ['Bengaluru, Karnataka, India'],
+          preferredLocations: [expect.objectContaining({ id: 'city:1277333' })],
+        }),
+      );
+      expect(api.updatePreferences).toHaveBeenCalledWith(
+        expect.objectContaining({
+          authorizedCountries: ['IN'],
+          locations: ['Bengaluru, Karnataka, India'],
+          preferredLocations: [expect.objectContaining({ id: 'city:1277333' })],
+        }),
+      );
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('renders verified, neutral unconfirmed, and warning sponsorship badges accurately', () => {
+    const { rerender } = render(
+      <FeasibilityBadge
+        sponsorship={{
+          status: 'verified_active',
+          badgeLabel: 'Verified Sponsor · UK Home Office',
+          detail: 'Matched in UK Home Office.',
+          jobCountryIso2: 'GB',
+          registerCoverage: 'active_register',
+          requiresSponsorshipForUser: true,
+        }}
+      />,
+    );
+    expect(screen.getByText('Verified Sponsor · UK Home Office').closest('.ui-badge')).toHaveClass(
+      'ui-badge-green',
+    );
+
+    rerender(
+      <FeasibilityBadge
+        sponsorship={{
+          status: 'unconfirmed',
+          badgeLabel: 'Not in United Kingdom Register',
+          detail: 'Trading name may differ.',
+          jobCountryIso2: 'GB',
+          registerCoverage: 'active_register',
+          requiresSponsorshipForUser: true,
+        }}
+      />,
+    );
+    expect(screen.getByText('Not in United Kingdom Register').closest('.ui-badge')).toHaveClass(
+      'ui-badge-subtle',
+    );
+
+    rerender(
+      <FeasibilityBadge
+        sponsorship={{
+          status: 'no_public_register',
+          badgeLabel: 'No Public Register (Germany)',
+          detail: 'Germany has no public whitelist.',
+          jobCountryIso2: 'DE',
+          registerCoverage: 'no_public_register',
+          requiresSponsorshipForUser: true,
+        }}
+      />,
+    );
+    expect(screen.getByText('No Public Register (Germany)').closest('.ui-badge')).toHaveClass(
+      'ui-badge-subtle',
+    );
+
+    rerender(
+      <FeasibilityBadge
+        sponsorship={{
+          status: 'explicit_no_sponsorship',
+          badgeLabel: 'No Visa Sponsorship Stated',
+          detail: 'JD rejects sponsorship.',
+          jobCountryIso2: 'GB',
+          registerCoverage: 'active_register',
+          requiresSponsorshipForUser: true,
+        }}
+      />,
+    );
+    expect(screen.getByText('No Visa Sponsorship Stated').closest('.ui-badge')).toHaveClass(
+      'ui-badge-red',
+    );
+  });
+});

@@ -95,7 +95,12 @@ export class DeterministicScorerService {
     const cappedScoreRaw =
       skillsScore === 0 && titleScore === 0 ? Math.min(finalScoreRaw, 0.35) : finalScoreRaw;
 
-    const finalScore = Math.min(1.0, Math.max(0.0, Number(cappedScoreRaw.toFixed(4))));
+    // Apply penalty-only feasibility deductions (never inflate scores for location/sponsor match)
+    const locationPenalty = candidateContext?.feasibility?.locationPenalty ?? 0;
+    const sponsorshipPenalty = candidateContext?.feasibility?.sponsorshipPenalty ?? 0;
+    const adjustedScoreRaw = Math.max(0.0, cappedScoreRaw - locationPenalty - sponsorshipPenalty);
+
+    const finalScore = Math.min(1.0, Math.max(0.0, Number(adjustedScoreRaw.toFixed(4))));
 
     const breakdown: RankingScoreBreakdown = {
       experienceScore: Number(experienceScore.toFixed(3)),
@@ -103,6 +108,10 @@ export class DeterministicScorerService {
       titleScore: Number(titleScore.toFixed(3)),
       workModeScore: Number(workModeScore.toFixed(3)),
       compensationScore: Number(compensationScore.toFixed(3)),
+      ...(locationPenalty > 0 ? { locationPenalty: Number(locationPenalty.toFixed(3)) } : {}),
+      ...(sponsorshipPenalty > 0
+        ? { sponsorshipPenalty: Number(sponsorshipPenalty.toFixed(3)) }
+        : {}),
       appliedWeights: weights,
     };
 
@@ -118,6 +127,17 @@ export class DeterministicScorerService {
       `Title: ${(titleScore * 100).toFixed(0)}% [weight: ${(weights.title * 100).toFixed(0)}%]`,
       `Work Mode: ${(workModeScore * 100).toFixed(0)}% [weight: ${(weights.workMode * 100).toFixed(0)}%]`,
     ];
+
+    if (locationPenalty > 0 && candidateContext?.feasibility?.location?.detail) {
+      explanationParts.push(
+        `Location Penalty: -${Math.round(locationPenalty * 100)}% (${candidateContext.feasibility.location.detail})`,
+      );
+    }
+    if (sponsorshipPenalty > 0 && candidateContext?.feasibility?.sponsorship?.detail) {
+      explanationParts.push(
+        `Sponsorship Penalty: -${Math.round(sponsorshipPenalty * 100)}% (${candidateContext.feasibility.sponsorship.detail})`,
+      );
+    }
 
     return {
       finalScore,

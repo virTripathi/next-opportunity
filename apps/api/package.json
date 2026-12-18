@@ -31,6 +31,8 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "db:seed": "ts-node prisma/seed.ts",
+    "locations:seed": "ts-node scripts/seed-locations.ts",
+    "sponsors:sync": "ts-node scripts/sync-sponsors.ts",
     "db:clear-scores": "ts-node scripts/clear-scores.ts",
     "db:clear-all": "ts-node scripts/clear-all-data.ts",
     "swagger:export": "ts-node scripts/export-swagger.ts"

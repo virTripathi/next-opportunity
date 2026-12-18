@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import type {
   CandidateSkill,
   DocumentExtractionResult,
+  LocationOption,
   Seniority,
   WorkMode,
 } from '@nextop/shared-types';
@@ -27,6 +28,8 @@ export interface SaveCandidateSetupInput {
   targetTitles: string[];
   targetWorkModes: WorkMode[];
   targetSeniority: Seniority[];
+  authorizedCountries?: string[];
+  preferredLocations?: LocationOption[];
   documentId?: string | null;
 }
 
@@ -86,6 +89,13 @@ export function useResumeIngestion() {
         targetWorkModes: input.targetWorkModes,
         targetSeniority: input.targetSeniority,
         targetWorkTypes: ['full_time', 'b2b'],
+        ...(input.authorizedCountries !== undefined && {
+          authorizedCountries: input.authorizedCountries,
+        }),
+        ...(input.preferredLocations !== undefined && {
+          preferredLocations: input.preferredLocations,
+          targetLocations: input.preferredLocations.map((l) => l.label),
+        }),
       });
 
       await api.updatePreferences({
@@ -93,6 +103,13 @@ export function useResumeIngestion() {
         targetTitles: input.targetTitles,
         workModes: input.targetWorkModes,
         seniority: input.targetSeniority,
+        ...(input.authorizedCountries !== undefined && {
+          authorizedCountries: input.authorizedCountries,
+        }),
+        ...(input.preferredLocations !== undefined && {
+          preferredLocations: input.preferredLocations,
+          locations: input.preferredLocations.map((l) => l.label),
+        }),
       });
     } finally {
       setIsWorking(false);

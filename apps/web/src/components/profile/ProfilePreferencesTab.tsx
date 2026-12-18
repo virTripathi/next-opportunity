@@ -3,6 +3,7 @@ import { CheckCircle2, AlertCircle, RotateCcw, ChevronDown } from 'lucide-react'
 import {
   DEFAULT_RANKING_WEIGHTS,
   type CandidateProfile,
+  type LocationOption,
   type RankingWeights,
   type Seniority,
   type WorkMode,
@@ -14,6 +15,8 @@ import { Input } from '../ui/input';
 import { api } from '../../api/client';
 import { WorkCriteriaFields } from './WorkCriteriaFields';
 import { MinimumCompensationField } from './MinimumCompensationField';
+import { AuthorizedCountrySelect } from './AuthorizedCountrySelect';
+import { LocationSearchPicker } from './LocationSearchPicker';
 
 interface ProfilePreferencesTabProps {
   userProfile?: CandidateProfile | null;
@@ -45,6 +48,12 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
   const [needsVisaSponsorship, setNeedsVisaSponsorship] = useState<boolean>(
     userProfile?.needsVisaSponsorship ?? false,
   );
+  const [authorizedCountries, setAuthorizedCountries] = useState<string[]>(
+    userProfile?.authorizedCountries || [],
+  );
+  const [preferredLocations, setPreferredLocations] = useState<LocationOption[]>(
+    userProfile?.preferredLocations || [],
+  );
   const [weights, setWeights] = useState<RankingWeights>(DEFAULT_RANKING_WEIGHTS);
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -70,6 +79,12 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
     if (userProfile.needsVisaSponsorship !== undefined) {
       setNeedsVisaSponsorship(userProfile.needsVisaSponsorship);
     }
+    if (userProfile.authorizedCountries !== undefined) {
+      setAuthorizedCountries(userProfile.authorizedCountries);
+    }
+    if (userProfile.preferredLocations !== undefined) {
+      setPreferredLocations(userProfile.preferredLocations);
+    }
   }, [userProfile]);
 
   useEffect(() => {
@@ -78,6 +93,12 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
       .then((prefs) => {
         if (prefs?.rankingWeights) {
           setWeights(prefs.rankingWeights);
+        }
+        if (prefs?.authorizedCountries?.length) {
+          setAuthorizedCountries((prev) => (prev.length === 0 ? prefs.authorizedCountries! : prev));
+        }
+        if (prefs?.preferredLocations?.length) {
+          setPreferredLocations((prev) => (prev.length === 0 ? prefs.preferredLocations! : prev));
         }
       })
       .catch((err) => console.warn('Could not load user ranking preferences', err));
@@ -124,11 +145,17 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
           targetCompensation: targetCompensation.trim() || undefined,
           openToRelocation,
           needsVisaSponsorship,
+          authorizedCountries,
+          preferredLocations,
+          targetLocations: preferredLocations.map((l) => l.label),
         }),
         api.updatePreferences({
           rankingWeights: weights,
           workModes,
           seniority,
+          authorizedCountries,
+          preferredLocations,
+          locations: preferredLocations.map((l) => l.label),
         }),
       ]);
       setToastMessage('Preferences saved.');
@@ -307,6 +334,16 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
             seniority={seniority}
             onWorkModesChange={setWorkModes}
             onSeniorityChange={setSeniority}
+          />
+
+          <AuthorizedCountrySelect
+            authorizedCountries={authorizedCountries}
+            onChange={setAuthorizedCountries}
+          />
+
+          <LocationSearchPicker
+            selectedLocations={preferredLocations}
+            onChange={setPreferredLocations}
           />
 
           <div style={{ maxWidth: 420 }}>

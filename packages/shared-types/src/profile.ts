@@ -1,4 +1,5 @@
 import type { UserDocument } from './documents';
+import type { LocationOption } from './locations';
 
 export type WorkMode = 'remote' | 'hybrid' | 'onsite' | 'any';
 export type Seniority = 'entry' | 'mid' | 'senior' | 'lead' | 'any';
@@ -42,6 +43,8 @@ export interface CandidateProfile<TDate = Date | string> {
   relocationLocations?: string[];
   needsVisaSponsorship?: boolean;
   citizenship?: string | null;
+  authorizedCountries?: string[];
+  preferredLocations?: LocationOption[];
   targetWorkTypes?: (EmploymentType | string)[];
   targetWorkModes?: (WorkMode | string)[];
   targetSeniority?: (Seniority | string)[];

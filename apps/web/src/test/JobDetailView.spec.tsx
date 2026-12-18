@@ -392,4 +392,44 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
       expect(api.downloadTailoredResumePdf).toHaveBeenCalledWith('job-1');
     });
   });
+
+  it('displays neutral sponsorship badge and penalty details from ranking.feasibility', async () => {
+    vi.mocked(api.getJobDetail).mockResolvedValue({
+      ...baseDetail,
+      ranking: {
+        ...baseDetail.ranking,
+        feasibility: {
+          location: {
+            status: 'mismatch',
+            resolvedCountryIso2: 'GB',
+            resolvedLabel: 'London, United Kingdom',
+            detail: 'Location "London, United Kingdom" is outside your preferred locations.',
+          },
+          sponsorship: {
+            status: 'unconfirmed',
+            badgeLabel: 'Not in United Kingdom Register',
+            detail: 'Company was not matched in the United Kingdom register.',
+            jobCountryIso2: 'GB',
+            jobCountryName: 'United Kingdom',
+            registerCoverage: 'active_register',
+            requiresSponsorshipForUser: true,
+          },
+          locationPenalty: 0.12,
+          sponsorshipPenalty: 0.08,
+        },
+      },
+    } as any);
+
+    render(<JobDetailView jobId="job-1" onBack={vi.fn()} onApplyJob={vi.fn()} />);
+
+    expect(await screen.findByText('Not in United Kingdom Register')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Location "London, United Kingdom" is outside your preferred locations\. \(-12%\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Company was not matched in the United Kingdom register\. \(-8%\)/),
+    ).toBeInTheDocument();
+  });
 });

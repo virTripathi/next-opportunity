@@ -98,6 +98,7 @@ export class ModelRanker implements RankingProvider {
         matchedSkills: grounded.matchedSkills,
         missingSkills: grounded.missingSkills,
         breakdown: detResult.breakdown,
+        feasibility: candidateContext?.feasibility ?? null,
         reportData: finalScore >= 0.6 ? (payload.reportData ?? null) : null,
         rankingVersion: `${this.harness.providerName}-${this.harness.modelName}`,
       };

@@ -2,6 +2,7 @@ export * from './api';
 export { isSafeHttpUrl, HttpUrlSchema } from './api';
 export * from './auth';
 export * from './profile';
+export * from './locations';
 export * from './documents';
 export * from './jobs';
 export { DEFAULT_RANKING_WEIGHTS } from './jobs';

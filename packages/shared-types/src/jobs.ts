@@ -1,4 +1,5 @@
 import { WorkMode, Seniority, EmploymentType } from './profile';
+import type { JobFeasibilityAssessment, LocationOption } from './locations';
 
 export type RunStatus = 'pending' | 'running' | 'completed' | 'partial' | 'failed';
 export type SourceRunStatus = 'pending' | 'running' | 'completed' | 'failed';
@@ -51,6 +52,8 @@ export interface RankingScoreBreakdown {
   titleScore: number;
   workModeScore: number;
   compensationScore: number;
+  locationPenalty?: number;
+  sponsorshipPenalty?: number;
   appliedWeights: RankingWeights;
 }
 
@@ -98,6 +101,7 @@ export interface RankedJobRecord<TDate = Date | string> {
   verdict?: string | null;
   reportData?: JobReportData | null;
   breakdown?: RankingScoreBreakdown | null;
+  feasibility?: JobFeasibilityAssessment | null;
   scoredAt: TDate;
   job: JobRecord<TDate>;
 }
@@ -128,6 +132,8 @@ export interface SearchPreferences<TDate = Date | string> {
   targetTitles: string[];
   skills: string[];
   locations: string[];
+  preferredLocations?: LocationOption[];
+  authorizedCountries?: string[];
   workModes: (WorkMode | string)[];
   seniority: (Seniority | string)[];
   excludedCompanies: string[];

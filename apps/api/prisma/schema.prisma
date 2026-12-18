@@ -115,10 +115,12 @@ model UserProfile {
   bio      String? // Personal narrative, tone/voice preferences
 
   // Relocation & Visa constraints
-  openToRelocation     Boolean @default(false)
-  relocationLocations  String  @default("[]") // JSON: string[]
-  needsVisaSponsorship Boolean @default(false)
-  citizenship          String?
+  openToRelocation       Boolean @default(false)
+  relocationLocations    String  @default("[]") // JSON: string[]
+  needsVisaSponsorship   Boolean @default(false)
+  citizenship            String?
+  authorizedCountries    String  @default("[]") // JSON: string[] ISO-2 codes
+  preferredLocationsJson String  @default("[]") // JSON: LocationOption[]
 
   // Work parameters
   targetWorkTypes String @default("[]") // JSON: ("full_time" | "b2b" | "part_time")[]
@@ -351,9 +353,11 @@ model SearchPreferences {
   name   String       @default("default")
 
   // Stored as JSON strings (SQLite has no native JSON column; we serialize/deserialize in the repository)
-  targetTitles      String @default("[]") // JSON: string[]
-  skills            String @default("[]") // JSON: string[]
-  locations         String @default("[]") // JSON: string[]
+  targetTitles           String @default("[]") // JSON: string[]
+  skills                 String @default("[]") // JSON: string[]
+  locations              String @default("[]") // JSON: string[]
+  preferredLocationsJson String @default("[]") // JSON: LocationOption[]
+  authorizedCountries    String @default("[]") // JSON: string[] ISO-2 codes
   workModes         String @default("[]") // JSON: WorkMode[] ("remote"|"hybrid"|"onsite"|"any")
   seniority         String @default("[]") // JSON: Seniority[] ("entry"|"mid"|"senior"|"lead"|"any")
   excludedCompanies String @default("[]") // JSON: string[]
@@ -469,9 +473,10 @@ model JobScore {
   explanation           String
   matchedSkills         String       @default("[]") // JSON: string[]
   missingSkills         String       @default("[]") // JSON: string[]
-  verdict        String? // "APPLY" | "PRIORITIZE" | "SKIP"
-  reportData     String? // JSON: JobReportData (structured match report when score >= 0.60)
-  rankingVersion String // e.g. "baseline-1.0"
+  verdict         String? // "APPLY" | "PRIORITIZE" | "SKIP"
+  reportData      String? // JSON: JobReportData (structured match report when score >= 0.60)
+  feasibilityData String? // JSON: JobFeasibilityAssessment (sponsorship + location fit)
+  rankingVersion  String // e.g. "baseline-1.0"
   scoredAt              DateTime     @default(now())
 
   @@unique([jobId, userId, rankingVersion])
@@ -710,6 +715,93 @@ model GmailSyncState {
   lastEveningError  String?
   lastSyncedEmailAt DateTime?
   updatedAt         DateTime  @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Normalized Geographic Location Directory (Country / State / City + Aliases)
+// ---------------------------------------------------------------------------
+
+model LocationCountry {
+  iso2                     String          @id // ISO 3166-1 alpha-2 uppercase (e.g. "IN", "NL", "GB", "AU")
+  iso3                     String?
+  name                     String
+  normalizedName           String
+  aliases                  String          @default("[]") // JSON: string[]
+  searchTerms              String // lowercase searchable terms
+  hasPublicSponsorRegister Boolean         @default(false)
+  states                   LocationState[]
+  cities                   LocationCity[]
+
+  @@index([normalizedName])
+}
+
+model LocationState {
+  id             String          @id // e.g. "IN.19"
+  countryIso2    String
+  country        LocationCountry @relation(fields: [countryIso2], references: [iso2], onDelete: Cascade)
+  code           String
+  name           String
+  normalizedName String
+  searchTerms    String
+  cities         LocationCity[]
+
+  @@index([countryIso2])
+  @@index([normalizedName])
+}
+
+model LocationCity {
+  id             String          @id // GeoNames ID
+  countryIso2    String
+  country        LocationCountry @relation(fields: [countryIso2], references: [iso2], onDelete: Cascade)
+  stateId        String?
+  state          LocationState?  @relation(fields: [stateId], references: [id], onDelete: SetNull)
+  name           String
+  normalizedName String
+  population     Int             @default(0)
+  aliases        String          @default("[]") // JSON: string[]
+  searchTerms    String // lowercase primary + ascii + aliases
+
+  @@index([countryIso2])
+  @@index([stateId])
+  @@index([normalizedName])
+  @@index([population])
+}
+
+// ---------------------------------------------------------------------------
+// Visa Sponsor Registry (Free Official Government Registers)
+// ---------------------------------------------------------------------------
+
+model SponsorEntity {
+  id                 String   @id @default(uuid())
+  countryIso2        String
+  sourceId           String   // e.g. "uk_home_office", "nl_ind", "us_uscis", "ca_lmia", "ie_dete", "au_abf_sanctions"
+  legalName          String
+  normalizedName     String
+  registryIdentifier String   @default("")
+  status             String   // "active" | "historical" | "sanctioned"
+  routesJson         String   @default("[]") // JSON: string[]
+  city               String?
+  metaJson           String   @default("{}")
+  lastSeenAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([countryIso2, sourceId, normalizedName, registryIdentifier])
+  @@index([countryIso2, normalizedName])
+  @@index([countryIso2, status])
+}
+
+model SponsorSyncRun {
+  id               String    @id @default(uuid())
+  sourceId         String
+  countryIso2      String
+  status           String    @default("running") // "running" | "completed" | "failed"
+  recordsProcessed Int       @default(0)
+  errorMessage     String?
+  startedAt        DateTime  @default(now())
+  completedAt      DateTime?
+
+  @@index([sourceId, startedAt])
 }
 
 

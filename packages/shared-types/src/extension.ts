@@ -4,6 +4,7 @@
 
 import { MissedJobDomSnapshot } from './switch';
 import { JobReportData } from './jobs';
+import type { JobFeasibilityAssessment } from './locations';
 
 export type ExtractorSource = 'json-ld' | 'adapter' | 'heuristic' | 'manual';
 
@@ -66,6 +67,7 @@ export interface ExtensionIngestResponse {
     matchedSkills: string[];
     missingSkills: string[];
     reportData?: JobReportData | null;
+    feasibility?: JobFeasibilityAssessment | null;
     rankingVersion: string;
   } | null;
   message?: string;

@@ -34,6 +34,7 @@ export class BaselineRanker implements RankingProvider {
       matchedSkills: detResult.matchedSkills,
       missingSkills: detResult.missingSkills,
       breakdown: detResult.breakdown,
+      feasibility: candidateContext?.feasibility ?? null,
       reportData: null,
       rankingVersion: BaselineRanker.VERSION,
     };

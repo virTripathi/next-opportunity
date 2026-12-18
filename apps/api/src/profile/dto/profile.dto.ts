@@ -1,14 +1,16 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { HttpUrlSchema } from '@nextop/shared-types';
+import { HttpUrlSchema, LocationOptionSchema } from '@nextop/shared-types';
 import type {
   CandidateExperience,
   CandidateProfile,
   CandidateSkill,
   EmploymentType,
+  LocationOption,
   Seniority,
   WorkMode,
 } from '@nextop/shared-types';
+import { LocationOptionDto } from '../../locations/dto/locations.dto';
 
 export const WorkTypeEnum: z.ZodType<EmploymentType> = z.enum([
   'full_time',
@@ -50,6 +52,8 @@ export const UpsertProfileSchema = z.object({
   relocationLocations: z.array(z.string()).optional(),
   needsVisaSponsorship: z.boolean().optional(),
   citizenship: z.string().optional(),
+  authorizedCountries: z.array(z.string().min(2).max(2).toUpperCase()).max(30).optional(),
+  preferredLocations: z.array(LocationOptionSchema).max(50).optional(),
 
   // Target job preferences
   targetWorkTypes: z.array(WorkTypeEnum).optional(),
@@ -112,6 +116,21 @@ export class UpsertProfileDto implements Partial<CandidateProfile<Date | string>
 
   @ApiPropertyOptional({ example: 'German', description: 'Citizenship status' })
   citizenship?: string;
+
+  @ApiPropertyOptional({
+    example: ['IN'],
+    type: [String],
+    default: [],
+    description: 'ISO-2 country codes where candidate has existing work authorization',
+  })
+  authorizedCountries?: string[];
+
+  @ApiPropertyOptional({
+    type: [LocationOptionDto],
+    default: [],
+    description: 'Structured preferred target locations (country, state, or city)',
+  })
+  preferredLocations?: LocationOption[];
 
   @ApiPropertyOptional({
     example: ['full_time', 'b2b'],
@@ -391,6 +410,12 @@ export class ProfileResponseDto implements CandidateProfile<Date | string> {
 
   @ApiPropertyOptional({ example: 'German', nullable: true })
   citizenship?: string | null;
+
+  @ApiProperty({ example: ['IN'], type: [String] })
+  authorizedCountries!: string[];
+
+  @ApiProperty({ type: [LocationOptionDto] })
+  preferredLocations!: LocationOption[];
 
   @ApiProperty({ example: ['full_time', 'b2b'], type: [String] })
   targetWorkTypes!: (EmploymentType | string)[];

@@ -14,9 +14,12 @@ import { InternalRankingQueue } from './queue/internal-ranking.queue';
 import { RankingWorkerService } from './queue/ranking-worker.service';
 
 import { StorageModule } from '../storage/storage.module';
+import { LocationsModule } from '../locations/locations.module';
+import { SponsorsModule } from '../sponsors/sponsors.module';
 import { HardFilterService } from './funnel/hard-filter.service';
 import { LocalCoarseMatcher } from './funnel/local-coarse-matcher.service';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
+import { FeasibilityScorerService } from './funnel/feasibility-scorer.service';
 
 /**
  * RankingModule.
@@ -29,11 +32,12 @@ import { DeterministicScorerService } from './funnel/deterministic-scorer.servic
  * - RankingWorkerService: Background consumer processing unranked jobs with retries
  */
 @Module({
-  imports: [JobsModule, PreferencesModule, StorageModule],
+  imports: [JobsModule, PreferencesModule, StorageModule, LocationsModule, SponsorsModule],
   providers: [
     HardFilterService,
     LocalCoarseMatcher,
     DeterministicScorerService,
+    FeasibilityScorerService,
     BaselineRanker,
     CustomLlmHarness,
     {
@@ -68,6 +72,7 @@ import { DeterministicScorerService } from './funnel/deterministic-scorer.servic
     HardFilterService,
     LocalCoarseMatcher,
     DeterministicScorerService,
+    FeasibilityScorerService,
     RankingService,
     RankingProvider,
     BaselineRanker,

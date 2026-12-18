@@ -2502,6 +2502,167 @@
         ]
       }
     },
+    "/locations/countries": {
+      "get": {
+        "description": "Returns countries from the location directory for authorized-country selection.",
+        "operationId": "LocationsController_listCountries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Countries retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CountryOptionDto"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List normalized countries",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
+    "/locations/search": {
+      "get": {
+        "description": "Matches primary names and aliases (e.g. Bangalore -> Bengaluru, UK -> United Kingdom).",
+        "operationId": "LocationsController_searchLocations",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Max results (1-50, default 15)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": true,
+            "in": "query",
+            "description": "Location search query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching locations retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/LocationOptionDto"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Search normalized countries, states, and cities",
+        "tags": [
+          "Locations"
+        ]
+      }
+    },
     "/documents/create": {
       "post": {
         "description": "Creates a CV, portfolio, or cover letter document from raw text or base64 and persists it to the configured storage provider.",
@@ -6360,6 +6521,53 @@
           "code"
         ]
       },
+      "LocationOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "city:1277333"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "country",
+              "state",
+              "city"
+            ],
+            "example": "city"
+          },
+          "label": {
+            "type": "string",
+            "example": "Bengaluru, Karnataka, India"
+          },
+          "countryIso2": {
+            "type": "string",
+            "example": "IN"
+          },
+          "countryName": {
+            "type": "string",
+            "example": "India"
+          },
+          "stateName": {
+            "type": "object",
+            "example": "Karnataka",
+            "nullable": true
+          },
+          "cityName": {
+            "type": "object",
+            "example": "Bengaluru",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "label",
+          "countryIso2",
+          "countryName"
+        ]
+      },
       "RankingWeightsDto": {
         "type": "object",
         "properties": {
@@ -6424,6 +6632,21 @@
             "example": [
               "Berlin",
               "Remote"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferredLocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationOptionDto"
+            }
+          },
+          "authorizedCountries": {
+            "example": [
+              "IN"
             ],
             "type": "array",
             "items": {
@@ -7335,6 +7558,27 @@
           "provider",
           "model",
           "cached"
+        ]
+      },
+      "CountryOptionDto": {
+        "type": "object",
+        "properties": {
+          "iso2": {
+            "type": "string",
+            "example": "IN"
+          },
+          "name": {
+            "type": "string",
+            "example": "India"
+          },
+          "hasPublicSponsorRegister": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "iso2",
+          "name"
         ]
       },
       "DocumentResponseDto": {
@@ -8252,6 +8496,21 @@
             "example": "German",
             "nullable": true
           },
+          "authorizedCountries": {
+            "example": [
+              "IN"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferredLocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationOptionDto"
+            }
+          },
           "targetWorkTypes": {
             "example": [
               "full_time",
@@ -8347,6 +8606,8 @@
           "openToRelocation",
           "relocationLocations",
           "needsVisaSponsorship",
+          "authorizedCountries",
+          "preferredLocations",
           "targetWorkTypes",
           "targetWorkModes",
           "targetSeniority",
@@ -8410,6 +8671,25 @@
             "type": "string",
             "example": "German",
             "description": "Citizenship status"
+          },
+          "authorizedCountries": {
+            "example": [
+              "IN"
+            ],
+            "default": [],
+            "description": "ISO-2 country codes where candidate has existing work authorization",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferredLocations": {
+            "default": [],
+            "description": "Structured preferred target locations (country, state, or city)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationOptionDto"
+            }
           },
           "targetWorkTypes": {
             "type": "array",

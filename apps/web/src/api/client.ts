@@ -12,7 +12,9 @@ import type {
   CandidateExperience,
   CandidateLanguageItem,
   CandidateProfile,
+  CountryOption,
   DocumentExtractionResult,
+  LocationOption,
   UserDocument,
   RankedJobRecord,
   SearchPreferences,
@@ -372,6 +374,21 @@ class ApiClient {
         // Ignore storage errors
       }
     }
+  }
+
+  // Location Directory Endpoints
+  async getCountries(): Promise<CountryOption[]> {
+    return this.request<CountryOption[]>('/locations/countries');
+  }
+
+  async searchLocations(query: string, limit = 15): Promise<LocationOption[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    const params = new URLSearchParams({
+      q: trimmed,
+      limit: String(limit),
+    });
+    return this.request<LocationOption[]>(`/locations/search?${params.toString()}`);
   }
 
   // Search Preferences & Ranking Weights

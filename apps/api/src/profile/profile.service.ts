@@ -90,10 +90,14 @@ export class ProfileService {
       relocationLocations: JSON.stringify(dto.relocationLocations ?? []),
       needsVisaSponsorship: dto.needsVisaSponsorship ?? false,
       citizenship: dto.citizenship ?? null,
+      authorizedCountries: JSON.stringify(dto.authorizedCountries ?? []),
+      preferredLocationsJson: JSON.stringify(dto.preferredLocations ?? []),
       targetWorkTypes: JSON.stringify(dto.targetWorkTypes ?? ['full_time']),
       targetWorkModes: JSON.stringify(dto.targetWorkModes ?? ['remote']),
       targetSeniority: JSON.stringify(dto.targetSeniority ?? ['senior']),
-      targetLocations: JSON.stringify(dto.targetLocations ?? []),
+      targetLocations: JSON.stringify(
+        dto.targetLocations ?? (dto.preferredLocations ?? []).map((l) => l.label),
+      ),
       targetTitles: JSON.stringify(dto.targetTitles ?? []),
       skills: JSON.stringify(dto.skills ?? []),
       excludedCompanies: JSON.stringify(dto.excludedCompanies ?? []),
@@ -114,6 +118,15 @@ export class ProfileService {
         needsVisaSponsorship: dto.needsVisaSponsorship,
       }),
       ...(dto.citizenship !== undefined && { citizenship: dto.citizenship }),
+      ...(dto.authorizedCountries !== undefined && {
+        authorizedCountries: JSON.stringify(dto.authorizedCountries),
+      }),
+      ...(dto.preferredLocations !== undefined && {
+        preferredLocationsJson: JSON.stringify(dto.preferredLocations),
+        ...(dto.targetLocations === undefined && {
+          targetLocations: JSON.stringify(dto.preferredLocations.map((l) => l.label)),
+        }),
+      }),
       ...(dto.targetWorkTypes !== undefined && {
         targetWorkTypes: JSON.stringify(dto.targetWorkTypes),
       }),
@@ -189,6 +202,15 @@ export class ProfileService {
         ...(dto.targetWorkModes !== undefined && { workModes: dto.targetWorkModes }),
         ...(dto.targetSeniority !== undefined && { seniority: dto.targetSeniority }),
         ...(dto.targetLocations !== undefined && { locations: dto.targetLocations }),
+        ...(dto.preferredLocations !== undefined && {
+          preferredLocations: dto.preferredLocations,
+          ...(dto.targetLocations === undefined && {
+            locations: dto.preferredLocations.map((l) => l.label),
+          }),
+        }),
+        ...(dto.authorizedCountries !== undefined && {
+          authorizedCountries: dto.authorizedCountries,
+        }),
         ...(dto.excludedCompanies !== undefined && {
           excludedCompanies: dto.excludedCompanies,
         }),
@@ -329,6 +351,8 @@ export class ProfileService {
       relocationLocations: string;
       needsVisaSponsorship?: boolean;
       citizenship?: string | null;
+      authorizedCountries?: string;
+      preferredLocationsJson?: string;
       targetWorkTypes: string;
       targetWorkModes: string;
       targetSeniority: string;
@@ -364,6 +388,8 @@ export class ProfileService {
       relocationLocations: this.safeParseJson(raw.relocationLocations, []),
       needsVisaSponsorship: raw.needsVisaSponsorship ?? false,
       citizenship: raw.citizenship ?? null,
+      authorizedCountries: this.safeParseJson(raw.authorizedCountries ?? '[]', []),
+      preferredLocations: this.safeParseJson(raw.preferredLocationsJson ?? '[]', []),
       targetWorkTypes: this.safeParseJson(raw.targetWorkTypes, []),
       targetWorkModes: this.safeParseJson(raw.targetWorkModes, []),
       targetSeniority: this.safeParseJson(raw.targetSeniority, []),
