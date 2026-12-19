@@ -1,16 +1,27 @@
 import { HttpException, HttpStatus, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/configuration';
+import { RequestContext } from '../common/context/request-context';
+import { ByokKeyRequiredException } from '../common/errors';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
 
 /**
- * Ensures an active AI provider ('gemini' or 'ollama') is configured before invoking LLM operations.
+ * Ensures an active AI provider is available (BYOK on live HTTP requests, or server config otherwise).
  */
 export function resolveActiveLlmProvider(
   harness: LlmHarness,
   configService?: ConfigService<AppConfig, true>,
-): 'gemini' | 'ollama' {
+): string {
+  const byok = RequestContext.getByokCredentials();
+  if (byok) {
+    return byok.provider;
+  }
+
+  if (RequestContext.getSource() === 'http') {
+    throw new ByokKeyRequiredException();
+  }
+
   const configured = configService?.get('RANKING_PROVIDER', { infer: true });
   const provider = configured ?? harness.providerName;
 

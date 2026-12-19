@@ -1,11 +1,13 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { JobRepository } from '../../jobs/jobs.repository';
 import { PreferencesRepository } from '../../preferences/preferences.repository';
 import { RankingService } from '../ranking.service';
 import { RankingQueue, RankingTask } from './ranking-queue.interface';
-import { RequestContext } from '../../common/context/request-context';
+import { RequestContext, type RequestStore } from '../../common/context/request-context';
+import { ByokKeyInvalidException, ByokKeyRequiredException } from '../../common/errors';
+import { BackgroundQuotaService } from '../../common/quota/background-quota.service';
 
 import { JobRecord, NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import {
@@ -18,7 +20,7 @@ import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
 import { PrismaService } from '../../storage/prisma.service';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
-import { LlmQuotaExceededError } from '../harness/llm-quota-exceeded.error';
+import { getNextUtcMidnight, LlmQuotaExceededError } from '../harness/llm-quota-exceeded.error';
 
 /**
  * RankingWorkerService — background queue worker that processes unranked jobs with 3-stage funnel.
@@ -46,6 +48,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     private readonly hardFilter: HardFilterService,
     private readonly coarseMatcher: LocalCoarseMatcher,
     private readonly prisma: PrismaService,
+    @Optional() private readonly backgroundQuota?: BackgroundQuotaService,
   ) {}
 
   onModuleInit(): void {
@@ -178,8 +181,12 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       return 0;
     }
 
+    const parentStore = RequestContext.getStore();
     const tasks = await this.queue.dequeue(this.batchSize, userId);
-    return this.processTasks(tasks);
+    return this.processTasks(
+      tasks,
+      parentStore?.source === 'http' ? { inheritHttpContext: parentStore } : undefined,
+    );
   }
 
   private async evaluateUnrankedJob(
@@ -225,7 +232,10 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async processTasks(tasks: RankingTask[]): Promise<number> {
+  private async processTasks(
+    tasks: RankingTask[],
+    options?: { inheritHttpContext?: RequestStore },
+  ): Promise<number> {
     if (tasks.length === 0) {
       return 0;
     }
@@ -233,67 +243,114 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     let processedCount = 0;
     this.logger.log(`Processing batch of ${tasks.length} ranking task(s)...`);
 
+    const isHttpTriggered = options?.inheritHttpContext?.source === 'http';
+    const serverProvider = this.configService.get('RANKING_PROVIDER', { infer: true });
+
     // Stage 3 Deep AI ranking with candidate CV context
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
       const traceId = task.traceId || RequestContext.generateTraceId('rank');
       let quotaError: LlmQuotaExceededError | null = null;
+      let fatalByokError: unknown = null;
 
-      await RequestContext.run({ traceId, source: 'worker' }, async () => {
-        try {
-          const job = await this.jobRepository.findById(task.jobId);
-          if (!job) {
-            this.logger.warn(`Job "${task.jobId}" no longer exists in DB; completing task.`);
-            await this.queue.complete(task);
-            return;
-          }
+      await RequestContext.run(
+        {
+          traceId,
+          source: isHttpTriggered ? 'http' : 'worker',
+          userId: task.userId,
+          backgroundDomain: isHttpTriggered ? undefined : 'ranking',
+          byokCredentials: options?.inheritHttpContext?.byokCredentials,
+        },
+        async () => {
+          try {
+            const job = await this.jobRepository.findById(task.jobId);
+            if (!job) {
+              this.logger.warn(`Job "${task.jobId}" no longer exists in DB; completing task.`);
+              await this.queue.complete(task);
+              return;
+            }
 
-          const preferences = task.preferencesId
-            ? await this.preferencesRepository.findById(task.preferencesId)
-            : await this.preferencesRepository.findOrCreateDefault();
+            const preferences = task.preferencesId
+              ? await this.preferencesRepository.findById(task.preferencesId)
+              : await this.preferencesRepository.findOrCreateDefault();
 
-          if (!preferences) {
-            throw new Error(`Preferences "${task.preferencesId ?? 'default'}" not found`);
-          }
+            if (!preferences) {
+              throw new Error(`Preferences "${task.preferencesId ?? 'default'}" not found`);
+            }
 
-          // Load candidate profile CV & experience context if userId is present
-          const targetUserId = task.userId || preferences.userId;
-          const candidateContext = targetUserId
-            ? await this.loadCandidateContext(targetUserId)
-            : undefined;
+            const targetUserId = task.userId || preferences.userId;
 
-          const rankingResult = await this.rankingService.rankJob(
-            job,
-            preferences,
-            candidateContext,
-          );
-          await this.jobRepository.saveScore(
-            task.jobId,
-            rankingResult,
-            targetUserId ?? undefined,
-            task.coarseScore,
-          );
-          await this.queue.complete(task);
+            if (
+              !isHttpTriggered &&
+              targetUserId &&
+              this.backgroundQuota &&
+              serverProvider !== 'baseline'
+            ) {
+              const allowed = await this.backgroundQuota.tryConsumeRankingCall(targetUserId);
+              if (!allowed) {
+                await this.queue.defer(
+                  task,
+                  getNextUtcMidnight(),
+                  'Daily background ranking quota reached (50 calls or 5 high-match jobs)',
+                );
+                return;
+              }
+            }
 
-          processedCount++;
-          this.logger.log(
-            `Ranked job "${job.title}" (${job.company}) -> score: ${rankingResult.score.toFixed(2)} [${rankingResult.rankingVersion}]`,
-          );
-        } catch (err: unknown) {
-          if (err instanceof LlmQuotaExceededError) {
-            quotaError = err;
-            this.logger.warn(
-              `Quota exceeded during ranking for job "${task.jobId}" (${err.provider}/${err.model}). Reset at: ${err.resetAt.toISOString()}`,
+            // Load candidate profile CV & experience context if userId is present
+            const candidateContext = targetUserId
+              ? await this.loadCandidateContext(targetUserId)
+              : undefined;
+
+            const rankingResult = await this.rankingService.rankJob(
+              job,
+              preferences,
+              candidateContext,
             );
-            await this.queue.defer(task, err.resetAt, `Quota exceeded: ${err.message}`);
-            return;
-          }
+            await this.jobRepository.saveScore(
+              task.jobId,
+              rankingResult,
+              targetUserId ?? undefined,
+              task.coarseScore,
+            );
+            if (
+              !isHttpTriggered &&
+              targetUserId &&
+              this.backgroundQuota &&
+              serverProvider !== 'baseline'
+            ) {
+              await this.backgroundQuota.recordRankingHighMatch(targetUserId, rankingResult.score);
+            }
+            await this.queue.complete(task);
 
-          const error = err instanceof Error ? err : new Error(String(err));
-          this.logger.warn(`Error ranking job "${task.jobId}": ${error.message}`);
-          await this.queue.retry(task, error);
-        }
-      });
+            processedCount++;
+            this.logger.log(
+              `Ranked job "${job.title}" (${job.company}) -> score: ${rankingResult.score.toFixed(2)} [${rankingResult.rankingVersion}]`,
+            );
+          } catch (err: unknown) {
+            if (err instanceof ByokKeyRequiredException || err instanceof ByokKeyInvalidException) {
+              fatalByokError = err;
+              return;
+            }
+            if (err instanceof LlmQuotaExceededError) {
+              quotaError = err;
+              this.logger.warn(
+                `Quota exceeded during ranking for job "${task.jobId}" (${err.provider}/${err.model}). Reset at: ${err.resetAt.toISOString()}`,
+              );
+              await this.queue.defer(task, err.resetAt, `Quota exceeded: ${err.message}`);
+              return;
+            }
+
+            const error = err instanceof Error ? err : new Error(String(err));
+            this.logger.warn(`Error ranking job "${task.jobId}": ${error.message}`);
+            await this.queue.retry(task, error);
+          }
+        },
+      );
+
+      if (fatalByokError) {
+        throw fatalByokError;
+      }
 
       if (quotaError) {
         const qErr: LlmQuotaExceededError = quotaError;

@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { AppConfig } from '../../config/configuration';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
 import { GmailMessagePayload, ParsedLinkedInEvent } from '../contracts/gmail-parser.interface';
-import { invokeOutreachStructuredLlm } from '../engine/outreach-llm.util';
+import {
+  invokeOutreachStructuredLlm,
+  resolveOutreachLlmProvider,
+} from '../engine/outreach-llm.util';
 
 const LinkedInAcceptanceExtractSchema = z.object({
   fullName: z.string().nullable(),
@@ -46,8 +49,8 @@ export class LinkedInEmailParser {
       const profileUrl = this.extractLinkedInProfileUrl(msg.links, msg.textBody);
       let { headline, company } = this.extractHeadlineAndCompany(fullName, msg.textBody);
 
-      const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
-      if (!company && this.llmHarness && (provider === 'gemini' || provider === 'ollama')) {
+      const provider = resolveOutreachLlmProvider(this.configService, this.llmHarness);
+      if (!company && provider) {
         const extracted = await this.extractWithLlm(msg, provider);
         if (extracted.fullName) fullName = extracted.fullName;
         if (extracted.company) company = extracted.company;

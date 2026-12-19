@@ -24,6 +24,7 @@ import { RolesGuard } from './auth/guards/roles.guard';
 import { ResourceOwnershipGuard } from './auth/guards/resource-ownership.guard';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
+import { ByokInterceptor } from './common/interceptors/byok.interceptor';
 
 @Module({
   imports: [
@@ -59,6 +60,10 @@ import { TransformResponseInterceptor } from './common/interceptors/transform-re
     {
       provide: APP_INTERCEPTOR,
       useClass: TransformResponseInterceptor,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: ByokInterceptor,
     },
     {
       provide: APP_GUARD,

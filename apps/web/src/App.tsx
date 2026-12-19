@@ -9,6 +9,8 @@ import { OutreachHubView } from './components/OutreachHubView';
 import { JobDetailView } from './components/JobDetailView';
 import { ExtensionDownloadView } from './components/ExtensionDownloadView';
 import { AuthPage } from './components/AuthPage';
+import { ByokUnlockModal } from './components/ByokUnlockModal';
+import { byokVaultStore } from './crypto/byok-vault.store';
 import {
   isSafeHttpUrl,
   type AuthStatusResponse,
@@ -54,6 +56,8 @@ export const MainAppContent: React.FC = () => {
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showPublicAuth, setShowPublicAuth] = useState<boolean>(false);
+  const [byokPromptOpen, setByokPromptOpen] = useState<boolean>(false);
+  const byokResolverRef = useRef<((unlocked: boolean) => void) | null>(null);
   const lastFetchedAuthRef = React.useRef(false);
   const attemptedCookieRefreshRef = React.useRef(false);
 
@@ -94,13 +98,24 @@ export const MainAppContent: React.FC = () => {
     const handleUnauthorized = () => {
       setUser(null);
       setUserProfile(null);
+      byokVaultStore.setActiveUserId(null);
       localStorage.removeItem('no_user');
       setSessionExpiredMsg('Authentication credentials expired. Please sign in again.');
       fetchAuthStatus();
       navigate('radar');
     };
 
+    byokVaultStore.setActiveUserId(user?.id ?? null);
     api.setOnUnauthorized(handleUnauthorized);
+    if (typeof api.setOnByokRequired === 'function') {
+      api.setOnByokRequired(
+        () =>
+          new Promise<boolean>((resolve) => {
+            byokResolverRef.current = resolve;
+            setByokPromptOpen(true);
+          }),
+      );
+    }
     window.addEventListener('auth:unauthorized', handleUnauthorized);
 
     if (!lastFetchedAuthRef.current) {
@@ -171,6 +186,13 @@ export const MainAppContent: React.FC = () => {
 
     return () => {
       window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      if (typeof api.setOnByokRequired === 'function') {
+        api.setOnByokRequired(null);
+      }
+      if (byokResolverRef.current) {
+        byokResolverRef.current(false);
+        byokResolverRef.current = null;
+      }
     };
   }, [user]);
 
@@ -359,6 +381,7 @@ export const MainAppContent: React.FC = () => {
     setAutoTriggerInitialSearch(false);
     setSessionExpiredMsg(logoutWarning);
     setActionError(null);
+    byokVaultStore.setActiveUserId(null);
     localStorage.removeItem('no_user');
     fetchAuthStatus();
     navigate('radar');
@@ -669,6 +692,22 @@ export const MainAppContent: React.FC = () => {
           />
         )}
       </main>
+
+      <ByokUnlockModal
+        open={byokPromptOpen}
+        onUnlocked={() => {
+          setByokPromptOpen(false);
+          const resolve = byokResolverRef.current;
+          byokResolverRef.current = null;
+          resolve?.(true);
+        }}
+        onCancel={() => {
+          setByokPromptOpen(false);
+          const resolve = byokResolverRef.current;
+          byokResolverRef.current = null;
+          resolve?.(false);
+        }}
+      />
 
       <footer
         style={{

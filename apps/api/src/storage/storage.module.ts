@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
 import { InMemoryOAuthNonceStore, OAUTH_NONCE_STORE } from '../common/crypto/oauth-state.util';
+import { BackgroundQuotaService } from '../common/quota/background-quota.service';
 
 /**
  * StorageModule centralizes the database client lifecycle.
@@ -16,11 +17,12 @@ import { InMemoryOAuthNonceStore, OAUTH_NONCE_STORE } from '../common/crypto/oau
 @Module({
   providers: [
     PrismaService,
+    BackgroundQuotaService,
     {
       provide: OAUTH_NONCE_STORE,
       useFactory: () => new InMemoryOAuthNonceStore(),
     },
   ],
-  exports: [PrismaService, OAUTH_NONCE_STORE],
+  exports: [PrismaService, BackgroundQuotaService, OAUTH_NONCE_STORE],
 })
 export class StorageModule {}

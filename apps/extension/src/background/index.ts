@@ -4,7 +4,14 @@ import type {
   ExtensionProfileDetectionResult,
 } from '@nextop/shared-types';
 import { getWebBaseUrl } from '../utils/config';
-import { exchangeExtensionCode, logoutSession } from './auth-session.service';
+import {
+  deleteExtensionByokVault,
+  getExtensionByokStatus,
+  lockExtensionByokVault,
+  saveAndUnlockExtensionByok,
+  unlockExtensionByok,
+} from './byok-vault.service';
+import { exchangeExtensionCode, ExtensionApiError, logoutSession } from './auth-session.service';
 import {
   clearCachedAutofillBundle,
   handleCaptureFormSubmission,
@@ -69,6 +76,11 @@ const UI_PRIVILEGED_MESSAGES = new Set([
   'REPORT_MISSED_JOB',
   'SUBMIT_JOB_FEEDBACK',
   'GET_FEEDBACK_CONFIG',
+  'BYOK_GET_STATUS',
+  'BYOK_SAVE_AND_UNLOCK',
+  'BYOK_UNLOCK',
+  'BYOK_LOCK',
+  'BYOK_DELETE',
   'LOGOUT',
 ]);
 
@@ -103,6 +115,10 @@ if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onUpdated) {
 
 function formatErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : String(err || fallback);
+}
+
+function getErrorCode(err: unknown): string | undefined {
+  return err instanceof ExtensionApiError ? err.errorCode : undefined;
 }
 
 const inFlightFormFrameSyncs = new Map<number, Promise<void>>();
@@ -164,6 +180,66 @@ export function handleRuntimeMessage(
   if (CONTENT_SCRIPT_MESSAGES.has(request.type) && !_sender?.tab?.id) {
     sendResponse({ success: false, error: 'Missing content-script tab context' });
     return false;
+  }
+
+  if (request.type === 'BYOK_GET_STATUS') {
+    getExtensionByokStatus()
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to read API key status'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'BYOK_SAVE_AND_UNLOCK') {
+    saveAndUnlockExtensionByok(request.credentials, request.passphrase)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to encrypt API key'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'BYOK_UNLOCK') {
+    unlockExtensionByok(request.passphrase)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Incorrect passphrase'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'BYOK_LOCK') {
+    lockExtensionByokVault()
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to lock API key'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'BYOK_DELETE') {
+    deleteExtensionByokVault()
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to delete API key'),
+        }),
+      );
+    return true;
   }
 
   if (request.type === 'LOGOUT') {
@@ -376,6 +452,7 @@ export function handleRuntimeMessage(
         sendResponse({
           success: false,
           error: formatErrorMessage(err, 'Failed to generate AI field suggestions'),
+          errorCode: getErrorCode(err),
         }),
       );
     return true;
@@ -523,6 +600,7 @@ export function handleRuntimeMessage(
         sendResponse({
           success: false,
           error: formatErrorMessage(err, 'Failed to rank job'),
+          errorCode: getErrorCode(err),
         }),
       );
     return true;

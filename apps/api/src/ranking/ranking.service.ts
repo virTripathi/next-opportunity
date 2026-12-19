@@ -6,7 +6,9 @@ import {
 } from './contracts/ranking-provider';
 import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { RankingValidationError } from '../common/errors';
+import { RequestContext } from '../common/context/request-context';
 import { FeasibilityScorerService } from './funnel/feasibility-scorer.service';
+import { ModelRanker } from './model.ranker';
 
 @Injectable()
 export class RankingService {
@@ -15,6 +17,7 @@ export class RankingService {
   constructor(
     private readonly rankingProvider: RankingProvider,
     @Optional() private readonly feasibilityScorer?: FeasibilityScorerService,
+    @Optional() private readonly modelRanker?: ModelRanker,
   ) {}
 
   async rankJob(
@@ -28,7 +31,11 @@ export class RankingService {
       enrichedContext = { ...candidateContext, feasibility };
     }
 
-    const result = await this.rankingProvider.rank(job, preferences, enrichedContext);
+    const activeProvider =
+      RequestContext.getByokCredentials() && this.modelRanker
+        ? this.modelRanker
+        : this.rankingProvider;
+    const result = await activeProvider.rank(job, preferences, enrichedContext);
     if (!result.feasibility && enrichedContext?.feasibility) {
       result.feasibility = enrichedContext.feasibility;
     }

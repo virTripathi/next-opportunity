@@ -15,17 +15,21 @@ import {
   User,
   Database,
   MessageSquare,
+  KeyRound,
 } from 'lucide-react';
 import {
+  BYOK_ERROR_CODE,
   type ExtensionJobDetectionResult,
   type ExtensionProfileDetectionResult,
 } from '@nextop/shared-types';
 import { isSafeHttpUrl } from '@nextop/shared-types/url';
 import { TabSessionState } from '../background';
+import type { ExtensionByokStatus } from '../background/byok-vault.service';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
 import { AutofillPanel } from './AutofillPanel';
 import { OutreachProfileCard } from './OutreachProfileCard';
 import { SidePanelAuthModal } from './SidePanelAuthModal';
+import { SidePanelByokModal } from './SidePanelByokModal';
 import { MissedJobFeedbackSection } from './MissedJobFeedbackSection';
 import { JobReportCard } from './JobReportCard';
 import { getApiBaseUrl, getWebBaseUrl } from '../utils/config';
@@ -62,6 +66,9 @@ export const SidePanel: React.FC = () => {
   const [loginPassword, setLoginPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [showByokModal, setShowByokModal] = useState(false);
+  const [byokStatus, setByokStatus] = useState<ExtensionByokStatus | null>(null);
+  const pendingRetryIngestRef = React.useRef<boolean | null>(null);
 
   // Mode UI
   const [activeMode, setActiveMode] = useState<'match' | 'autofill'>('match');
@@ -621,6 +628,12 @@ export const SidePanel: React.FC = () => {
           showToast(forceRerank ? 'Job re-ranked successfully!' : 'Job evaluated successfully!');
           syncTabState(activeTabId);
         } else {
+          if (response?.errorCode === BYOK_ERROR_CODE.KEY_REQUIRED) {
+            pendingRetryIngestRef.current = forceRerank;
+            setShowByokModal(true);
+            syncTabState(activeTabId);
+            return;
+          }
           if (typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
             chrome.storage.local.get(
               ['accessToken', 'refreshToken', 'userEmail', 'userId'],
@@ -836,6 +849,19 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               <button
                 className="icon-btn"
                 type="button"
+                title={
+                  byokStatus?.unlocked
+                    ? 'Browser AI Key Unlocked'
+                    : 'Configure / Unlock Browser AI Key'
+                }
+                aria-label="Browser AI Key"
+                onClick={() => setShowByokModal((v) => !v)}
+              >
+                <KeyRound size={14} color={byokStatus?.unlocked ? '#34d399' : undefined} />
+              </button>
+              <button
+                className="icon-btn"
+                type="button"
                 title="Sign Out"
                 aria-label="Sign Out"
                 onClick={handleLogout}
@@ -883,7 +909,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
         </div>
       )}
 
-      {/* Auth Form */}
+      {/* Auth or BYOK Form */}
       {showAuthModal ? (
         <SidePanelAuthModal
           apiHostLabel={apiHostLabel}
@@ -896,6 +922,23 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
           safeWebBaseUrl={safeWebBaseUrl}
           onSubmit={handleLogin}
           onCancel={() => setShowAuthModal(false)}
+        />
+      ) : showByokModal ? (
+        <SidePanelByokModal
+          onStatusChange={setByokStatus}
+          onUnlocked={() => {
+            setShowByokModal(false);
+            showToast('Browser AI key unlocked.');
+            const retryForce = pendingRetryIngestRef.current;
+            pendingRetryIngestRef.current = null;
+            if (retryForce !== null) {
+              triggerIngest(retryForce);
+            }
+          }}
+          onCancel={() => {
+            pendingRetryIngestRef.current = null;
+            setShowByokModal(false);
+          }}
         />
       ) : (
         /* Main Companion Body */
@@ -937,6 +980,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                 if (activeTabId) syncTabState(activeTabId);
               }}
               onRequireSignIn={() => setShowAuthModal(true)}
+              onRequireByokUnlock={() => setShowByokModal(true)}
               onToast={showToast}
             />
           ) : (

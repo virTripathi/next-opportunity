@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/configuration';
 import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
@@ -103,7 +103,7 @@ export class ModelRanker implements RankingProvider {
         rankingVersion: `${this.harness.providerName}-${this.harness.modelName}`,
       };
     } catch (err: unknown) {
-      if (err instanceof LlmQuotaExceededError) {
+      if (err instanceof LlmQuotaExceededError || err instanceof HttpException) {
         throw err;
       }
 

@@ -1,3 +1,4 @@
+import { BYOK_ERROR_CODE, BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
 import type {
   ApiErrorResponse,
   ApiResponse,
@@ -39,17 +40,25 @@ import type {
   OutreachTargetRecord,
   UpdateOutreachTargetRequest,
 } from '@nextop/shared-types';
+import { byokVaultStore } from '../crypto/byok-vault.store';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export class ApiClientError extends Error {
   statusCode?: number;
+  errorCode?: string;
   issues?: ApiValidationIssue[];
 
-  constructor(message: string, statusCode?: number, issues?: ApiValidationIssue[]) {
+  constructor(
+    message: string,
+    statusCode?: number,
+    issues?: ApiValidationIssue[],
+    errorCode?: string,
+  ) {
     super(message);
     this.name = 'ApiClientError';
     this.statusCode = statusCode;
+    this.errorCode = errorCode;
     this.issues = issues;
   }
 }
@@ -69,6 +78,8 @@ class ApiClient {
   private token: string | null = null;
   private refreshToken: string | null = null;
   private onUnauthorizedCallback: (() => void) | null = null;
+  private onByokRequiredCallback: (() => Promise<boolean>) | null = null;
+  private byokPromptPromise: Promise<boolean> | null = null;
   private refreshPromise: Promise<{
     accessToken: string;
     refreshToken?: string;
@@ -105,6 +116,22 @@ class ApiClient {
     this.onUnauthorizedCallback = callback;
   }
 
+  setOnByokRequired(callback: (() => Promise<boolean>) | null) {
+    this.onByokRequiredCallback = callback;
+  }
+
+  private async promptForByokUnlock(): Promise<boolean> {
+    if (!this.onByokRequiredCallback) {
+      return false;
+    }
+    if (!this.byokPromptPromise) {
+      this.byokPromptPromise = this.onByokRequiredCallback().finally(() => {
+        this.byokPromptPromise = null;
+      });
+    }
+    return this.byokPromptPromise;
+  }
+
   private async handleUnauthorizedResponse(
     endpoint: string,
     allowRefreshRetry: boolean,
@@ -126,6 +153,7 @@ class ApiClient {
 
     this.setToken(null);
     this.setRefreshToken(null);
+    byokVaultStore.lockVault();
     localStorage.removeItem('no_user');
 
     if (this.onUnauthorizedCallback) {
@@ -189,6 +217,7 @@ class ApiClient {
     endpoint: string,
     options: RequestInit = {},
     allowRefreshRetry = true,
+    allowByokRetry = true,
   ): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -197,6 +226,10 @@ class ApiClient {
 
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
+      const unlockedByok = byokVaultStore.getUnlockedCredentials();
+      if (unlockedByok && !endpoint.startsWith('/auth/')) {
+        headers[BYOK_HEADER_NAME] = encodeByokHeader(unlockedByok);
+      }
     }
 
     if (!(options.body instanceof FormData) && !headers['Content-Type']) {
@@ -237,7 +270,7 @@ class ApiClient {
     if (res.status === 401) {
       const refreshed = await this.handleUnauthorizedResponse(endpoint, allowRefreshRetry);
       if (refreshed) {
-        return this.request<T>(endpoint, options, false);
+        return this.request<T>(endpoint, options, false, allowByokRetry);
       }
 
       const errorMsg =
@@ -247,10 +280,20 @@ class ApiClient {
 
     if (!res.ok || !data.success) {
       const errorData = data.success === false ? (data as ApiErrorResponse) : null;
+      if (
+        allowByokRetry &&
+        (res.status === 428 || errorData?.error === BYOK_ERROR_CODE.KEY_REQUIRED)
+      ) {
+        const unlocked = await this.promptForByokUnlock();
+        if (unlocked) {
+          return this.request<T>(endpoint, options, allowRefreshRetry, false);
+        }
+      }
       throw new ApiClientError(
         formatApiErrorMessage(errorData, res.status),
         res.status,
         errorData?.issues,
+        errorData?.error,
       );
     }
 

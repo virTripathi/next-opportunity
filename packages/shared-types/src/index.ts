@@ -10,3 +10,5 @@ export * from './extension';
 export * from './switch';
 export * from './autofill';
 export * from './outreach';
+export * from './byok';
+export * from './byok-vault';

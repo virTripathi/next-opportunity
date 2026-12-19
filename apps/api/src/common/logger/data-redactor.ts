@@ -68,6 +68,14 @@ export class DataRedactor {
     'xgoogapikey',
     'x_goog_api_key',
     'x-goog-api-key',
+    'xbyokcredentials',
+    'x_byok_credentials',
+    'x-byok-credentials',
+    'byokcredentials',
+    'openaikey',
+    'openai_api_key',
+    'anthropickey',
+    'anthropic_api_key',
   ]);
 
   /**
@@ -85,6 +93,11 @@ export class DataRedactor {
    * Regex matching Google API keys (typically starting with AIza)
    */
   private static readonly GOOGLE_API_KEY_REGEX = /\bAIza[0-9A-Za-z-_]{35}\b/g;
+
+  /**
+   * Regex matching OpenAI / Anthropic API keys (sk-..., sk-proj-..., sk-ant-...)
+   */
+  private static readonly SK_API_KEY_REGEX = /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b/g;
 
   /**
    * Regex matching Slack incoming webhook URLs containing embedded workspace secrets
@@ -137,6 +150,7 @@ export class DataRedactor {
     return text
       .replace(this.SLACK_WEBHOOK_REGEX, this.REDACTED_WEBHOOK_PLACEHOLDER)
       .replace(this.GOOGLE_API_KEY_REGEX, this.REDACTED_KEY_PLACEHOLDER)
+      .replace(this.SK_API_KEY_REGEX, this.REDACTED_KEY_PLACEHOLDER)
       .replace(this.JWT_REGEX, this.REDACTED_JWT_PLACEHOLDER)
       .replace(this.BEARER_REGEX, 'Bearer [REDACTED_TOKEN]')
       .replace(this.QUERY_PARAM_REGEX, '$1[REDACTED]');

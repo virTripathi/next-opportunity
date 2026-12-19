@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AppConfig } from '../../config/configuration';
 import { PrismaService } from '../../storage/prisma.service';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
-import { invokeOutreachStructuredLlm } from './outreach-llm.util';
+import { invokeOutreachStructuredLlm, resolveOutreachLlmProvider } from './outreach-llm.util';
 
 export interface CandidateOutreachContext {
   name: string;
@@ -102,9 +102,9 @@ export class OutreachDraftGenerator {
     target: TargetDraftInput,
   ): Promise<{ connectNote: string; xMessage: string }> {
     const ctx = await this.loadCandidateContext(userId);
-    const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
+    const provider = resolveOutreachLlmProvider(this.configService, this.llmHarness);
 
-    if (this.llmHarness && (provider === 'gemini' || provider === 'ollama')) {
+    if (provider) {
       const systemPrompt = [
         'You write concise, authentic professional networking messages for job seekers.',
         'STRICT RULES:',
@@ -167,9 +167,9 @@ export class OutreachDraftGenerator {
 
   async generateReferralDraft(userId: string, target: TargetDraftInput): Promise<string> {
     const ctx = await this.loadCandidateContext(userId);
-    const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
+    const provider = resolveOutreachLlmProvider(this.configService, this.llmHarness);
 
-    if (this.llmHarness && (provider === 'gemini' || provider === 'ollama')) {
+    if (provider) {
       const systemPrompt = [
         'You write concise, respectful referral requests after a LinkedIn connection is accepted.',
         'REQUIREMENTS:',

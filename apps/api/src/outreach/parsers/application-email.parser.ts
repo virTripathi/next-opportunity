@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { AppConfig } from '../../config/configuration';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
 import { GmailMessagePayload, ParsedApplicationEmail } from '../contracts/gmail-parser.interface';
-import { invokeOutreachStructuredLlm } from '../engine/outreach-llm.util';
+import {
+  invokeOutreachStructuredLlm,
+  resolveOutreachLlmProvider,
+} from '../engine/outreach-llm.util';
 
 const ApplicationEmailSchema = z.object({
   category: z.enum(['application_confirmation', 'rejection', 'other']),
@@ -58,8 +61,8 @@ export class ApplicationEmailParser {
       };
     }
 
-    const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
-    if (this.llmHarness && (provider === 'gemini' || provider === 'ollama')) {
+    const provider = resolveOutreachLlmProvider(this.configService, this.llmHarness);
+    if (provider) {
       return this.parseWithLlm(msg, provider);
     }
 

@@ -39,6 +39,7 @@ export interface TabSessionState {
   updatedAt: number;
   quotaExceeded?: boolean;
   quotaResetAt?: string | null;
+  byokRequired?: boolean;
   autofill?: TabAutofillState;
 }
 

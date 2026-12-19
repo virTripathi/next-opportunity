@@ -1,6 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
+import { RequestContext } from '../../common/context/request-context';
+import { ByokKeyInvalidException, ByokKeyRequiredException } from '../../common/errors';
+import { BackgroundQuotaService } from '../../common/quota/background-quota.service';
 import { CustomLlmHarness } from './custom-llm.harness';
 import { LlmQuotaExceededError } from './llm-quota-exceeded.error';
 
@@ -332,6 +335,165 @@ describe('CustomLlmHarness', () => {
       });
 
       expect(result.verdict).toBe('PRIORITIZE');
+    });
+  });
+
+  describe('BYOK & worker quota enforcement', () => {
+    it('fails fast with ByokKeyRequiredException in HTTP context when no browser BYOK key is unlocked', async () => {
+      global.fetch = jest.fn();
+
+      await RequestContext.run({ traceId: 'http-no-key', source: 'http' }, async () => {
+        await expect(
+          harness.generateStructured({
+            systemPrompt: 'Sys',
+            userPrompt: 'User',
+            schema: testSchema,
+          }),
+        ).rejects.toBeInstanceOf(ByokKeyRequiredException);
+      });
+
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('uses OpenAI and Anthropic BYOK credentials from RequestContext instead of server Gemini key', async () => {
+      const captured: Array<{ url: string; headers: Record<string, string> }> = [];
+      global.fetch = jest.fn().mockImplementation(async (url: string, init: RequestInit) => {
+        captured.push({ url, headers: init.headers as Record<string, string> });
+        if (url.includes('api.openai.com')) {
+          return {
+            ok: true,
+            json: async () => ({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({ score: 0.91, explanation: 'OpenAI BYOK ok' }),
+                  },
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({ score: 0.87, explanation: 'Anthropic BYOK ok' }),
+              },
+            ],
+          }),
+        };
+      });
+
+      await RequestContext.run(
+        {
+          traceId: 'http-openai',
+          source: 'http',
+          byokCredentials: {
+            provider: 'openai',
+            apiKey: 'sk-user-openai-key-1234567890',
+            model: 'gpt-4o-mini',
+          },
+        },
+        async () => {
+          const res = await harness.generateStructured({
+            systemPrompt: 'Sys',
+            userPrompt: 'User',
+            schema: testSchema,
+          });
+          expect(res.explanation).toBe('OpenAI BYOK ok');
+          expect(harness.providerName).toBe('openai');
+          expect(harness.modelName).toBe('gpt-4o-mini');
+        },
+      );
+
+      await RequestContext.run(
+        {
+          traceId: 'http-anthropic',
+          source: 'http',
+          byokCredentials: {
+            provider: 'anthropic',
+            apiKey: 'sk-ant-user-key-1234567890',
+            model: 'claude-3-5-haiku-latest',
+          },
+        },
+        async () => {
+          const res = await harness.generateStructured({
+            systemPrompt: 'Sys',
+            userPrompt: 'User',
+            schema: testSchema,
+          });
+          expect(res.explanation).toBe('Anthropic BYOK ok');
+        },
+      );
+
+      expect(captured[0].url).toBe('https://api.openai.com/v1/chat/completions');
+      expect(captured[0].headers['Authorization']).toBe('Bearer sk-user-openai-key-1234567890');
+      expect(captured[1].url).toBe('https://api.anthropic.com/v1/messages');
+      expect(captured[1].headers['x-api-key']).toBe('sk-ant-user-key-1234567890');
+    });
+
+    it('throws ByokKeyInvalidException (422) when upstream rejects BYOK key with 401', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        text: async () => 'Invalid API key sk-user-bad-key-1234567890',
+      });
+
+      await RequestContext.run(
+        {
+          traceId: 'http-bad-key',
+          source: 'http',
+          byokCredentials: {
+            provider: 'openai',
+            apiKey: 'sk-user-bad-key-1234567890',
+          },
+        },
+        async () => {
+          await expect(
+            harness.generateStructured({
+              systemPrompt: 'Sys',
+              userPrompt: 'User',
+              schema: testSchema,
+            }),
+          ).rejects.toBeInstanceOf(ByokKeyInvalidException);
+        },
+      );
+    });
+
+    it('enforces outreach 50/day cap via BackgroundQuotaService in worker context', async () => {
+      const mockQuota = {
+        tryConsumeOutreachCall: jest.fn().mockResolvedValue(false),
+      } as unknown as BackgroundQuotaService;
+
+      const harnessWithQuota = new CustomLlmHarness(
+        { get: jest.fn((key: string) => mockConfig[key]) } as unknown as ConfigService<any, true>,
+        undefined,
+        mockQuota,
+      );
+      global.fetch = jest.fn();
+
+      await RequestContext.run(
+        {
+          traceId: 'outreach-worker-1',
+          source: 'worker',
+          userId: 'user-1',
+          backgroundDomain: 'outreach',
+        },
+        async () => {
+          await expect(
+            harnessWithQuota.generateStructured({
+              systemPrompt: 'Sys',
+              userPrompt: 'User',
+              schema: testSchema,
+            }),
+          ).rejects.toBeInstanceOf(LlmQuotaExceededError);
+        },
+      );
+
+      expect(mockQuota.tryConsumeOutreachCall).toHaveBeenCalledWith('user-1');
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

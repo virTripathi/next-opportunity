@@ -11,6 +11,8 @@ import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
 import { PrismaService } from '../../storage/prisma.service';
 import { LlmQuotaExceededError } from '../harness/llm-quota-exceeded.error';
+import { RequestContext } from '../../common/context/request-context';
+import { BackgroundQuotaService } from '../../common/quota/background-quota.service';
 
 describe('RankingWorkerService', () => {
   let worker: RankingWorkerService;
@@ -470,5 +472,124 @@ describe('RankingWorkerService', () => {
       'user-b',
       expect.any(Number),
     );
+  });
+
+  it('defers background ranking tasks when user daily cap is reached and records >= 0.80 high matches', async () => {
+    const mockQuota = {
+      tryConsumeRankingCall: jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false),
+      recordRankingHighMatch: jest.fn().mockResolvedValue(undefined),
+    } as unknown as BackgroundQuotaService;
+
+    const fakeConfig = {
+      get: jest.fn((key: string) => (key === 'RANKING_PROVIDER' ? 'gemini' : mockConfig[key])),
+    } as unknown as ConfigService<any, true>;
+
+    const workerWithQuota = new RankingWorkerService(
+      fakeConfig,
+      mockQueue,
+      mockJobRepository,
+      mockPreferencesRepository,
+      mockRankingService,
+      new HardFilterService(),
+      new LocalCoarseMatcher(fakeConfig),
+      mockPrismaService,
+      mockQuota,
+    );
+
+    const task1: RankingTask = {
+      id: 't1',
+      jobId: 'job-1',
+      preferencesId: 'pref-default',
+      userId: 'user-1',
+      attempt: 0,
+      maxRetries: 3,
+      createdAt: new Date(),
+      nextRunAt: new Date(),
+    };
+    const task2: RankingTask = { ...task1, id: 't2', jobId: 'job-2' };
+
+    mockQueue.dequeue.mockResolvedValueOnce([task1, task2]);
+    mockJobRepository.findById.mockResolvedValue(mockJobRecord);
+    mockRankingService.rankJob.mockResolvedValueOnce({
+      score: 0.84,
+      explanation: 'Strong match',
+      matchedSkills: ['TypeScript'],
+      missingSkills: [],
+      rankingVersion: 'gemini-test',
+    });
+
+    const processed = await workerWithQuota.processNextBatch();
+
+    expect(processed).toBe(1);
+    expect(mockQuota.tryConsumeRankingCall).toHaveBeenCalledTimes(2);
+    expect(mockQuota.recordRankingHighMatch).toHaveBeenCalledWith('user-1', 0.84);
+    expect(mockQueue.defer).toHaveBeenCalledWith(
+      task2,
+      expect.any(Date),
+      expect.stringContaining('Daily background ranking quota reached'),
+    );
+  });
+
+  it('preserves HTTP BYOK context inside processUserBatch without consuming background quota', async () => {
+    const mockQuota = {
+      tryConsumeRankingCall: jest.fn(),
+      recordRankingHighMatch: jest.fn(),
+    } as unknown as BackgroundQuotaService;
+
+    const fakeConfig = {
+      get: jest.fn((key: string) => (key === 'RANKING_PROVIDER' ? 'gemini' : mockConfig[key])),
+    } as unknown as ConfigService<any, true>;
+
+    const workerWithQuota = new RankingWorkerService(
+      fakeConfig,
+      mockQueue,
+      mockJobRepository,
+      mockPreferencesRepository,
+      mockRankingService,
+      new HardFilterService(),
+      new LocalCoarseMatcher(fakeConfig),
+      mockPrismaService,
+      mockQuota,
+    );
+
+    const task: RankingTask = {
+      id: 't-http',
+      jobId: 'job-1',
+      preferencesId: 'pref-default',
+      userId: 'user-1',
+      attempt: 0,
+      maxRetries: 3,
+      createdAt: new Date(),
+      nextRunAt: new Date(),
+    };
+    mockQueue.dequeue.mockResolvedValueOnce([task]);
+    mockJobRepository.findById.mockResolvedValue(mockJobRecord);
+
+    let observedCreds: unknown;
+    let observedSource: unknown;
+    mockRankingService.rankJob.mockImplementationOnce(async () => {
+      observedCreds = RequestContext.getByokCredentials();
+      observedSource = RequestContext.getSource();
+      return {
+        score: 0.9,
+        explanation: 'BYOK ok',
+        matchedSkills: [],
+        missingSkills: [],
+        rankingVersion: 'openai-gpt-4o-mini',
+      };
+    });
+
+    await RequestContext.run(
+      {
+        traceId: 'req-batch',
+        source: 'http',
+        byokCredentials: { provider: 'openai', apiKey: 'sk-user-123456' },
+      },
+      () => workerWithQuota.processUserBatch('user-1'),
+    );
+
+    expect(observedSource).toBe('http');
+    expect(observedCreds).toEqual({ provider: 'openai', apiKey: 'sk-user-123456' });
+    expect(mockQuota.tryConsumeRankingCall).not.toHaveBeenCalled();
   });
 });

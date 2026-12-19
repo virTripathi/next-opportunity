@@ -60,6 +60,7 @@ model User {
   gmailProcessedMessages GmailProcessedMessage[]
   gmailSyncState         GmailSyncState?
   extensionHandoffCodes  ExtensionHandoffCode[]
+  dailyAiQuotas          UserDailyAiQuota[]
 }
 
 model RefreshToken {
@@ -802,6 +803,22 @@ model SponsorSyncRun {
   completedAt      DateTime?
 
   @@index([sourceId, startedAt])
+}
+
+model UserDailyAiQuota {
+  id                    String   @id @default(uuid())
+  userId                String
+  dateKey               String
+  rankingCallsUsed      Int      @default(0)
+  rankingHighMatchCount Int      @default(0)
+  outreachCallsUsed     Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+  @@index([dateKey])
 }
 
 

@@ -36,6 +36,7 @@ interface AutofillPanelProps {
   onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
   onRefreshTabState?: () => void;
   onRequireSignIn: () => void;
+  onRequireByokUnlock?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -213,6 +214,7 @@ interface AutofillFieldsEditorProps {
   webBaseUrl?: string;
   onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
   onRefreshTabState?: () => void;
+  onRequireByokUnlock?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -223,6 +225,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   webBaseUrl,
   onScanAutofill,
   onRefreshTabState,
+  onRequireByokUnlock,
   onToast,
 }) => {
   const [draftProposals, setDraftProposals] = useState<AutofillProposalItem[]>(
@@ -398,6 +401,9 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
           const errMsg = runtimeErr || res?.error || 'Failed to generate AI field suggestions';
           setAiError(errMsg);
           onToast(errMsg);
+          if (res?.errorCode === 'BYOK_KEY_REQUIRED') {
+            onRequireByokUnlock?.();
+          }
           return;
         }
 
@@ -748,6 +754,7 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
   onScanAutofill,
   onRefreshTabState,
   onRequireSignIn,
+  onRequireByokUnlock,
   onToast,
 }) => {
   const gate = autofillState?.gate;
@@ -869,6 +876,7 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
         webBaseUrl={webBaseUrl}
         onScanAutofill={onScanAutofill}
         onRefreshTabState={onRefreshTabState}
+        onRequireByokUnlock={onRequireByokUnlock}
         onToast={onToast}
       />
     </>

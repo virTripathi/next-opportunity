@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { AiSuggestedFieldResult, AiSuggestResponse } from '@nextop/shared-types';
 import { AppConfig } from '../config/configuration';
+import { RequestContext } from '../common/context/request-context';
+import { ByokKeyRequiredException } from '../common/errors';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { AutofillRepository } from './autofill.repository';
 import { sanitizeCvTextForLlm } from './autofill-normalizer.util';
@@ -36,11 +38,22 @@ export class AutofillAiService {
   ) {}
 
   async suggestFields(userId: string, input: AiSuggestInput): Promise<AiSuggestResponse> {
+    const byok = RequestContext.getByokCredentials();
     const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
-    if (!this.harness || provider === 'baseline') {
+    if (!this.harness) {
       throw new ServiceUnavailableException(
-        'AI autofill suggestions require Gemini or Ollama to be configured (RANKING_PROVIDER is currently "baseline").',
+        'AI autofill suggestions require an AI provider to be configured.',
       );
+    }
+    if (!byok) {
+      if (RequestContext.getSource() === 'http') {
+        throw new ByokKeyRequiredException();
+      }
+      if (provider === 'baseline') {
+        throw new ServiceUnavailableException(
+          'AI autofill suggestions require Gemini or Ollama to be configured (RANKING_PROVIDER is currently "baseline").',
+        );
+      }
     }
 
     const user = await this.repository.findUserAggregate(userId);

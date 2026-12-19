@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
+import { RequestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../storage/prisma.service';
 import { OutreachJobsService } from './outreach-jobs.service';
 
@@ -83,7 +84,15 @@ export class OutreachSchedulerService implements OnModuleInit, OnModuleDestroy {
       this.lastMorningDate = dateKey;
       for (const user of users) {
         try {
-          await this.outreachJobs.runMorningIntake(user.id);
+          await RequestContext.run(
+            {
+              traceId: RequestContext.generateTraceId('outreach'),
+              source: 'worker',
+              userId: user.id,
+              backgroundDomain: 'outreach',
+            },
+            () => this.outreachJobs.runMorningIntake(user.id),
+          );
         } catch (err: any) {
           this.logger.warn(`Scheduled morning intake failed for ${user.id}: ${err.message}`);
         }
@@ -94,7 +103,15 @@ export class OutreachSchedulerService implements OnModuleInit, OnModuleDestroy {
       this.lastEveningDate = dateKey;
       for (const user of users) {
         try {
-          await this.outreachJobs.runEveningSync(user.id);
+          await RequestContext.run(
+            {
+              traceId: RequestContext.generateTraceId('outreach'),
+              source: 'worker',
+              userId: user.id,
+              backgroundDomain: 'outreach',
+            },
+            () => this.outreachJobs.runEveningSync(user.id),
+          );
         } catch (err: any) {
           this.logger.warn(`Scheduled evening sync failed for ${user.id}: ${err.message}`);
         }

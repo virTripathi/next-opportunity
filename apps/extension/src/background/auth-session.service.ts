@@ -1,5 +1,18 @@
+import { BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
 import { DEFAULT_EXTENSION_KEY, getApiBaseUrl } from '../utils/config';
+import { getUnlockedExtensionByok, lockExtensionByokVault } from './byok-vault.service';
 import { clearAllSessionState } from './tab-state.store';
+
+export class ExtensionApiError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: number,
+    public readonly errorCode?: string,
+  ) {
+    super(message);
+    this.name = 'ExtensionApiError';
+  }
+}
 
 export interface StoredAuthTokens {
   accessToken?: string;
@@ -88,7 +101,7 @@ export async function clearAuthSession(): Promise<void> {
       );
     });
   }
-  await clearAllSessionState();
+  await Promise.all([clearAllSessionState(), lockExtensionByokVault()]);
 }
 
 export async function getExtensionHeaders(
@@ -107,6 +120,10 @@ export async function getExtensionHeaders(
   const token = (options.accessTokenOverride ?? stored.accessToken ?? '').trim();
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`;
+  }
+  const byokCreds = await getUnlockedExtensionByok().catch(() => null);
+  if (byokCreds && token && !headers[BYOK_HEADER_NAME]) {
+    headers[BYOK_HEADER_NAME] = encodeByokHeader(byokCreds);
   }
   return headers;
 }
@@ -348,7 +365,11 @@ export async function authorizedExtensionFetch<T>(
       await clearAuthSession();
     }
     const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
-    throw new Error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+    throw new ExtensionApiError(
+      typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg),
+      res.status,
+      typeof data?.error === 'string' ? data.error : undefined,
+    );
   }
 
   return (data.data ?? data) as T;

@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
+import { RequestContext } from '../../common/context/request-context';
+import { ByokKeyInvalidException } from '../../common/errors';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { CandidateContext, ReconciliationService } from './reconciliation.service';
@@ -43,9 +45,12 @@ export class DocumentIntelligenceService {
     // 1. Tier 1: Local heuristic extraction
     const heuristicData = this.heuristicExtractor.extract(text);
 
-    // 2. Check LLM provider availability
+    // 2. Check LLM provider availability (HTTP uses BYOK if unlocked; background uses server config)
+    const byok = RequestContext.getByokCredentials();
     const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
-    const isLlmAvailable = provider === 'gemini' || provider === 'ollama';
+    const isLlmAvailable =
+      Boolean(byok) ||
+      (RequestContext.getSource() !== 'http' && (provider === 'gemini' || provider === 'ollama'));
 
     if (!isLlmAvailable) {
       this.logger.debug('LLM provider not active; using Tier 1 heuristic extractor.');
@@ -96,6 +101,9 @@ export class DocumentIntelligenceService {
         modelUsed: this.llmExtractor.modelName,
       };
     } catch (err: unknown) {
+      if (err instanceof ByokKeyInvalidException) {
+        throw err;
+      }
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.warn(
         `Tier 2 LLM extraction failed (${msg}). Falling back gracefully to Tier 1 heuristic extractor.`,

@@ -5,6 +5,7 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { isSafeHttpUrl } from '@nextop/shared-types';
 import { api } from '../../api/client';
+import { ByokSettingsCard } from './ByokSettingsCard';
 
 interface ProfileConnectionsTabProps {
   onNavigateOutreach?: () => void;
@@ -238,6 +239,8 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      <ByokSettingsCard />
     </div>
   );
 };

@@ -100,6 +100,7 @@ async function bootstrap() {
       'x-trace-id',
       'x-extension-key',
       'x-switch-key',
+      'x-byok-credentials',
     ],
   });
 

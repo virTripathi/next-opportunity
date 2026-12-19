@@ -1,9 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
+import type { ByokCredentials } from '@nextop/shared-types';
 
 export interface RequestStore {
   traceId: string;
   source: 'http' | 'worker' | 'system';
+  userId?: string;
+  backgroundDomain?: 'ranking' | 'outreach';
+  byokCredentials?: ByokCredentials;
   metadata?: Record<string, unknown>;
 }
 
@@ -41,6 +45,44 @@ export class RequestContext {
    */
   static getStore(): RequestStore | undefined {
     return this.storage.getStore();
+  }
+
+  /**
+   * Returns the active execution source ('http' | 'worker' | 'system').
+   */
+  static getSource(): RequestStore['source'] | undefined {
+    return this.storage.getStore()?.source;
+  }
+
+  /**
+   * Returns the active background userId if running in a worker context.
+   */
+  static getUserId(): string | undefined {
+    return this.storage.getStore()?.userId;
+  }
+
+  /**
+   * Returns the active background domain ('ranking' | 'outreach') if set.
+   */
+  static getBackgroundDomain(): RequestStore['backgroundDomain'] | undefined {
+    return this.storage.getStore()?.backgroundDomain;
+  }
+
+  /**
+   * Returns per-request BYOK credentials if attached to the active HTTP request.
+   */
+  static getByokCredentials(): ByokCredentials | undefined {
+    return this.storage.getStore()?.byokCredentials;
+  }
+
+  /**
+   * Sets or clears per-request BYOK credentials on the active store.
+   */
+  static setByokCredentials(credentials: ByokCredentials | undefined): void {
+    const store = this.storage.getStore();
+    if (store) {
+      store.byokCredentials = credentials;
+    }
   }
 
   /**

@@ -49,6 +49,7 @@ import { CandidateRankingContext, RankingResult } from '../ranking/contracts/ran
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
+import { ByokKeyInvalidException, ByokKeyRequiredException } from '../common/errors';
 import { AppConfig } from '../config/configuration';
 import { BypassResponseEnvelope } from '../common/decorators/response.decorator';
 import { JobTranslationService } from './job-translation.service';
@@ -440,6 +441,9 @@ export class JobsController {
       try {
         rankingResult = await this.inFlightRankings.get(lockKey)!;
       } catch (err: unknown) {
+        if (err instanceof ByokKeyRequiredException || err instanceof ByokKeyInvalidException) {
+          throw err;
+        }
         if (err instanceof LlmQuotaExceededError) {
           quotaExceeded = true;
           quotaResetAt = err.resetAt.toISOString();
@@ -463,6 +467,9 @@ export class JobsController {
       try {
         rankingResult = await rankingPromise;
       } catch (err: unknown) {
+        if (err instanceof ByokKeyRequiredException || err instanceof ByokKeyInvalidException) {
+          throw err;
+        }
         if (err instanceof LlmQuotaExceededError) {
           quotaExceeded = true;
           quotaResetAt = err.resetAt.toISOString();

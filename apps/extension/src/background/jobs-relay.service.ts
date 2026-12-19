@@ -1,6 +1,14 @@
-import type { ExtensionIngestResponse, ExtractedJobData } from '@nextop/shared-types';
+import {
+  BYOK_ERROR_CODE,
+  type ExtensionIngestResponse,
+  type ExtractedJobData,
+} from '@nextop/shared-types';
 import { getApiBaseUrl } from '../utils/config';
-import { authorizedExtensionFetch, hasStoredAuthToken } from './auth-session.service';
+import {
+  authorizedExtensionFetch,
+  ExtensionApiError,
+  hasStoredAuthToken,
+} from './auth-session.service';
 import { setTabState } from './tab-state.store';
 
 export async function handleIngestAndRank(
@@ -38,7 +46,10 @@ export async function handleIngestAndRank(
     );
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err || 'Failed to reach API');
-    await setTabState(tabId, { status: 'error', error: errMsg });
+    const isByokRequired =
+      err instanceof ExtensionApiError &&
+      (err.statusCode === 428 || err.errorCode === BYOK_ERROR_CODE.KEY_REQUIRED);
+    await setTabState(tabId, { status: 'error', error: errMsg, byokRequired: isByokRequired });
     throw err instanceof Error ? err : new Error(errMsg);
   }
 
