@@ -20,13 +20,14 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/auth': 'http://127.0.0.1:3000',
+      '/auth': spaHtmlProxy,
       '/profile': spaHtmlProxy,
       '/preferences': spaHtmlProxy,
       '/documents': 'http://127.0.0.1:3000',
       '/search': 'http://127.0.0.1:3000',
       '/jobs': spaHtmlProxy,
       '/outreach': spaHtmlProxy,
+      '/locations': 'http://127.0.0.1:3000',
       '/autofill': 'http://127.0.0.1:3000',
       '/health': 'http://127.0.0.1:3000',
       '/docs': 'http://127.0.0.1:3000',

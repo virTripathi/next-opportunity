@@ -230,7 +230,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
           style={{
             backgroundColor: 'rgba(239, 68, 68, 0.08)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             padding: '10px 14px',
             borderRadius: 8,
             marginBottom: 20,
@@ -300,6 +300,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
+                  aria-label="Upload resume file input"
                   accept=".pdf,.txt,.md"
                   style={{ display: 'none' }}
                   onChange={handleFileChange}
@@ -343,6 +344,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                   Or paste resume text
                 </summary>
                 <textarea
+                  aria-label="Paste resume text"
                   rows={5}
                   value={textCV}
                   onChange={(e) => setTextCV(e.target.value)}

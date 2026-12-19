@@ -195,10 +195,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               letterSpacing: '-0.02em',
             }}
           >
-            {!hasAdmin ? 'Administrator setup' : mode === 'signup' ? 'Create account' : 'Sign in'}
+            {!hasAdmin && mode === 'signup'
+              ? 'Administrator setup'
+              : mode === 'signup'
+                ? 'Create account'
+                : 'Sign in'}
           </h1>
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim, #64748b)', marginTop: 4 }}>
-            {!hasAdmin
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim, #475569)', marginTop: 4 }}>
+            {!hasAdmin && mode === 'signup'
               ? 'Create the initial administrator account'
               : mode === 'signup'
                 ? 'Enter your details to get started'
@@ -268,12 +272,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         {/* Error Notice */}
         {errorMsg && (
           <div
+            role="alert"
             style={{
               padding: '10px 14px',
               borderRadius: 'var(--vira-radius-sm, 10px)',
               backgroundColor: 'rgba(239, 68, 68, 0.1)',
               border: '1px solid rgba(239, 68, 68, 0.25)',
-              color: '#ef4444',
+              color: 'var(--status-red-text, #b91c1c)',
               fontSize: '0.8rem',
               marginBottom: 16,
               lineHeight: 1.4,
@@ -402,7 +407,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           >
             {isLoading
               ? 'Processing...'
-              : !hasAdmin
+              : !hasAdmin && mode === 'signup'
                 ? 'Complete Admin Setup'
                 : mode === 'signup'
                   ? 'Sign Up'
@@ -420,7 +425,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             }}
             style={{
               fontSize: '0.82rem',
-              color: 'var(--accent-primary)',
+              color: 'var(--accent-text, #4338ca)',
               textDecoration: 'none',
               fontWeight: 500,
             }}

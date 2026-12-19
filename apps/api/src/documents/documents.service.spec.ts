@@ -131,7 +131,7 @@ describe('DocumentsService', () => {
         },
         {
           name: 'cv.pdf',
-          buffer: Buffer.from('dummy-pdf-content'),
+          buffer: Buffer.from('%PDF-1.4\ndummy-pdf-content'),
           mimeType: 'application/pdf',
         },
       );

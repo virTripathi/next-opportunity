@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
-import type { JobReportData } from '@nextop/shared-types';
+import {
+  formatDimensionScore,
+  getDimensionScoreTier,
+  type JobReportData,
+} from '@nextop/shared-types';
 
 interface JobReportCardProps {
   reportData: JobReportData;
@@ -64,13 +68,19 @@ export const JobReportCard: React.FC<JobReportCardProps> = ({ reportData }) => {
           <div className="report-dimensions">
             {dimensions.map((dim, idx) => {
               const clamped = Math.max(0, Math.min(10, dim.score));
-              const fillColor = clamped >= 7.5 ? '#34d399' : clamped >= 5 ? '#818cf8' : '#f87171';
+              const tier = getDimensionScoreTier(clamped);
+              const fillColor =
+                tier === 'high'
+                  ? 'var(--status-green-text)'
+                  : tier === 'medium'
+                    ? 'var(--accent-primary)'
+                    : 'var(--status-red-text)';
               return (
                 <div key={idx} className="report-dimension-row">
                   <div className="report-dimension-header">
                     <span className="report-dimension-name">{dim.name}</span>
                     <span className="report-dimension-score" style={{ color: fillColor }}>
-                      {clamped.toFixed(1)}/10
+                      {formatDimensionScore(clamped)}
                     </span>
                   </div>
                   <div className="report-dimension-bar">

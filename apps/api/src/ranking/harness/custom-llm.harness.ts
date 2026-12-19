@@ -21,6 +21,7 @@ interface ResolvedInvocation {
   model: string;
   apiKey?: string;
   baseUrl?: string;
+  allowPrivateNetwork: boolean;
   isByok: boolean;
 }
 
@@ -105,6 +106,7 @@ export class CustomLlmHarness implements LlmHarness {
         model: invocation.model,
         apiKey: invocation.apiKey,
         baseUrl: invocation.baseUrl,
+        allowPrivateNetwork: invocation.allowPrivateNetwork,
         timeoutMs,
         maxRetries,
       });
@@ -137,15 +139,21 @@ export class CustomLlmHarness implements LlmHarness {
   private resolveInvocation(): ResolvedInvocation {
     const byok = RequestContext.getByokCredentials();
     if (byok) {
+      const appEdition = this.configService.get('APP_EDITION', { infer: true });
+      const serverOllamaUrl = this.configService.get('OLLAMA_BASE_URL', { infer: true });
+      const effectiveBaseUrl =
+        byok.provider === 'ollama' ? byok.baseUrl || serverOllamaUrl : undefined;
+      // Only allow private-network Ollama targets in single-user community edition or when matching server-configured OLLAMA_BASE_URL
+      const allowPrivateNetwork =
+        byok.provider === 'ollama' &&
+        (appEdition !== 'pro' || !byok.baseUrl || byok.baseUrl === serverOllamaUrl);
+
       return {
         provider: byok.provider,
         model: byok.model || DEFAULT_BYOK_MODELS[byok.provider],
         apiKey: byok.apiKey || undefined,
-        baseUrl:
-          byok.baseUrl ||
-          (byok.provider === 'ollama'
-            ? this.configService.get('OLLAMA_BASE_URL', { infer: true })
-            : undefined),
+        baseUrl: effectiveBaseUrl,
+        allowPrivateNetwork,
         isByok: true,
       };
     }
@@ -160,6 +168,7 @@ export class CustomLlmHarness implements LlmHarness {
         provider: 'gemini',
         model: this.configService.get('GEMINI_MODEL', { infer: true }),
         apiKey: this.configService.get('GEMINI_API_KEY', { infer: true }),
+        allowPrivateNetwork: false,
         isByok: false,
       };
     }
@@ -168,6 +177,7 @@ export class CustomLlmHarness implements LlmHarness {
         provider: 'ollama',
         model: this.configService.get('OLLAMA_MODEL', { infer: true }),
         baseUrl: this.configService.get('OLLAMA_BASE_URL', { infer: true }),
+        allowPrivateNetwork: true,
         isByok: false,
       };
     }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Award, Globe, GraduationCap, Plus, Trash2 } from 'lucide-react';
 import type { ApplicationAnswerItem, AutofillProfileBundle } from '@nextop/shared-types';
 import { Button } from '../ui/button';
+import { ConfirmButton } from '../ui/confirm-button';
 import { api } from '../../api/client';
 
 interface AutofillCredentialsListsProps {
@@ -129,7 +130,7 @@ export const AutofillCredentialsLists: React.FC<AutofillCredentialsListsProps> =
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
           gap: 16,
           paddingTop: 12,
           borderTop: '1px solid var(--border-subtle)',
@@ -167,19 +168,13 @@ export const AutofillCredentialsLists: React.FC<AutofillCredentialsListsProps> =
                   {edu.degree ? ` — ${edu.degree}` : ''}
                 </span>
                 {edu.id && (
-                  <button
-                    type="button"
-                    aria-label={`Remove education ${edu.institution}`}
-                    onClick={() => handleDeleteEducation(edu.id!)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#ef4444',
-                      cursor: 'pointer',
-                    }}
+                  <ConfirmButton
+                    variant="icon"
+                    triggerLabel={`Remove education ${edu.institution}`}
+                    onConfirm={() => handleDeleteEducation(edu.id!)}
                   >
                     <Trash2 size={13} />
-                  </button>
+                  </ConfirmButton>
                 )}
               </div>
             ))}
@@ -250,19 +245,13 @@ export const AutofillCredentialsLists: React.FC<AutofillCredentialsListsProps> =
                   {c.authority ? ` (${c.authority})` : ''}
                 </span>
                 {c.id && (
-                  <button
-                    type="button"
-                    aria-label={`Remove certification ${c.name}`}
-                    onClick={() => handleDeleteCertification(c.id!)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#ef4444',
-                      cursor: 'pointer',
-                    }}
+                  <ConfirmButton
+                    variant="icon"
+                    triggerLabel={`Remove certification ${c.name}`}
+                    onConfirm={() => handleDeleteCertification(c.id!)}
                   >
                     <Trash2 size={13} />
-                  </button>
+                  </ConfirmButton>
                 )}
               </div>
             ))}
@@ -325,19 +314,13 @@ export const AutofillCredentialsLists: React.FC<AutofillCredentialsListsProps> =
                   <strong>{lang.language}</strong> — {lang.proficiency}
                 </span>
                 {lang.id && (
-                  <button
-                    type="button"
-                    aria-label={`Remove language ${lang.language}`}
-                    onClick={() => handleDeleteLanguage(lang.id!)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#ef4444',
-                      cursor: 'pointer',
-                    }}
+                  <ConfirmButton
+                    variant="icon"
+                    triggerLabel={`Remove language ${lang.language}`}
+                    onConfirm={() => handleDeleteLanguage(lang.id!)}
                   >
                     <Trash2 size={13} />
-                  </button>
+                  </ConfirmButton>
                 )}
               </div>
             ))}
@@ -414,10 +397,10 @@ export const AutofillCredentialsLists: React.FC<AutofillCredentialsListsProps> =
                     {ans.company ? `${ans.company} · ` : ''}Used {ans.usageCount}x
                   </div>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Remove saved answer ${ans.questionText}`}
-                  onClick={async () => {
+                <ConfirmButton
+                  variant="icon"
+                  triggerLabel={`Remove saved answer ${ans.questionText}`}
+                  onConfirm={async () => {
                     if (typeof api.deleteApplicationAnswer !== 'function') return;
                     onError(null);
                     try {
@@ -429,16 +412,9 @@ export const AutofillCredentialsLists: React.FC<AutofillCredentialsListsProps> =
                       );
                     }
                   }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#ef4444',
-                    cursor: 'pointer',
-                    padding: 6,
-                  }}
                 >
                   <Trash2 size={13} />
-                </button>
+                </ConfirmButton>
               </div>
             ))}
           </div>

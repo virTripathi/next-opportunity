@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { StrictJwtAuthGuard } from './strict-jwt-auth.guard';
 import { REQUIRE_STRICT_JWT_KEY } from '../decorators/auth.decorators';
+import { JobsController } from '../../jobs/jobs.controller';
+import { SearchController } from '../../search/search.controller';
 
 describe('Autofill Auth Hardening (JwtAuthGuard & StrictJwtAuthGuard)', () => {
   it('JwtAuthGuard skips x-extension-key auto-login fallback when @RequireStrictJwt is set', async () => {
@@ -45,5 +47,11 @@ describe('Autofill Auth Hardening (JwtAuthGuard & StrictJwtAuthGuard)', () => {
   it('StrictJwtAuthGuard throws UnauthorizedException when user is absent', () => {
     const strictGuard = new StrictJwtAuthGuard();
     expect(() => strictGuard.handleRequest(null, null)).toThrow(UnauthorizedException);
+  });
+
+  it('enforces @RequireStrictJwt() on JobsController and SearchController', () => {
+    const reflector = new Reflector();
+    expect(reflector.get<boolean>(REQUIRE_STRICT_JWT_KEY, JobsController)).toBe(true);
+    expect(reflector.get<boolean>(REQUIRE_STRICT_JWT_KEY, SearchController)).toBe(true);
   });
 });

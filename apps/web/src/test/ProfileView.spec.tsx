@@ -314,6 +314,10 @@ describe('ProfileView (Centralized Profile Hub)', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Delete document Secondary_CV\.pdf/i }));
+    expect(api.deleteDocument).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Confirm Delete document Secondary_CV\.pdf/i }),
+    );
     await waitFor(() => {
       expect(api.deleteDocument).toHaveBeenCalledWith('doc-cv-2');
     });
@@ -338,8 +342,40 @@ describe('ProfileView (Centralized Profile Hub)', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /Remove experience Senior Backend Engineer/i }),
     );
+    expect(api.deleteExperience).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Confirm Remove experience Senior Backend Engineer/i }),
+    );
     await waitFor(() => {
       expect(api.deleteExperience).toHaveBeenCalledWith('exp-1');
     });
+  });
+
+  it('warns before switching tabs when unsaved changes exist and discards only when confirmed', async () => {
+    render(<ProfileView userProfile={sampleProfile} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /\+Go/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Preferences/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/unsaved changes/i);
+    expect(screen.getByRole('tab', { name: /Resume & Skills/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Keep editing/i }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Resume & Skills/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Preferences/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Discard & switch/i }));
+    expect(screen.getByRole('tab', { name: /Preferences/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyRound, Lock, X } from 'lucide-react';
 import { BYOK_PROVIDERS, DEFAULT_BYOK_MODELS, type ByokProvider } from '@nextop/shared-types';
 import { Button } from './ui/button';
@@ -26,9 +26,20 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
   const [passphrase, setPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (previousFocusRef.current) {
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        prev.focus();
+      }
+      return;
+    }
+
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
     setError(null);
     setPassphrase('');
     setApiKey('');
@@ -36,7 +47,35 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
       .hasSavedVault()
       .then(setHasVault)
       .catch(() => setHasVault(false));
-  }, [open]);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, onCancel]);
 
   if (!open) return null;
 
@@ -95,6 +134,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
       }}
     >
       <div
+        ref={dialogRef}
         style={{
           width: '100%',
           maxWidth: 440,
@@ -158,7 +198,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
               borderRadius: 6,
               backgroundColor: 'rgba(239, 68, 68, 0.1)',
               border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: '#ef4444',
+              color: 'var(--status-red-text, #b91c1c)',
               fontSize: '0.82rem',
             }}
           >

@@ -297,14 +297,27 @@ export class AuthService {
   }
 
   /**
-   * Revokes a refresh token on logout.
+   * Revokes the active refresh token family on logout.
    */
   async logout(rawRefreshToken?: string): Promise<void> {
     if (!rawRefreshToken) return;
 
     const tokenHash = EncryptionUtil.hashToken(rawRefreshToken);
-    await this.prisma.refreshToken.updateMany({
+    const storedToken = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
+      select: { familyId: true },
+    });
+
+    if (storedToken?.familyId) {
+      await this.prisma.refreshToken.updateMany({
+        where: { familyId: storedToken.familyId, isRevoked: false },
+        data: { isRevoked: true },
+      });
+      return;
+    }
+
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash, isRevoked: false },
       data: { isRevoked: true },
     });
   }

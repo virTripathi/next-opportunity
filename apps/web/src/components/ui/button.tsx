@@ -18,7 +18,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       cursor: props.disabled ? 'not-allowed' : 'pointer',
       opacity: props.disabled ? 0.5 : 1,
       transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-      border: '1px solid transparent',
+      borderWidth: '1px',
+      borderStyle: 'solid',
+      borderColor: 'transparent',
       textDecoration: 'none',
       userSelect: 'none',
       ...style,
@@ -42,11 +44,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       },
       ghost: {
         backgroundColor: 'transparent',
-        color: 'var(--text-dim, #64748b)',
+        color: 'var(--text-dim, #475569)',
       },
       destructive: {
         backgroundColor: 'rgba(239, 68, 68, 0.1)',
-        color: '#ef4444',
+        color: 'var(--status-red-text, #b91c1c)',
         borderColor: 'rgba(239, 68, 68, 0.25)',
       },
       success: {

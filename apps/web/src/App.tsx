@@ -27,6 +27,16 @@ interface PendingApplyConfirmation {
 
 const PENDING_APPLY_STORAGE_KEY = 'no_pending_apply_confirm';
 
+function hasSessionHintCookie(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.cookie.split(';').some((c) => c.trim().startsWith('no_session='));
+}
+
+function clearSessionHintCookie(): void {
+  if (typeof document === 'undefined') return;
+  document.cookie = 'no_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+}
+
 export const MainAppContent: React.FC = () => {
   const { route, profileTab, jobId, jobOrigin, navigate, navigateToJob } = useRouter();
   const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
@@ -54,6 +64,7 @@ export const MainAppContent: React.FC = () => {
   const [isCheckingProfile, setIsCheckingProfile] = useState<boolean>(false);
   const [isHydratingSession, setIsHydratingSession] = useState<boolean>(false);
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(null);
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showPublicAuth, setShowPublicAuth] = useState<boolean>(false);
   const [byokPromptOpen, setByokPromptOpen] = useState<boolean>(false);
@@ -71,6 +82,7 @@ export const MainAppContent: React.FC = () => {
   const checkAndLoadUserProfile = async (currentUser: any) => {
     if (!currentUser) return;
     setIsCheckingProfile(true);
+    setProfileLoadError(null);
 
     try {
       const profile = await api.getProfile();
@@ -85,9 +97,10 @@ export const MainAppContent: React.FC = () => {
         navigate('setup');
       }
     } catch (err: any) {
-      console.warn('Profile fetch warning (using local setup state):', err);
       if (err.message?.includes('401') || err.message?.includes('Unauthorized')) {
         handleLogout();
+      } else {
+        setProfileLoadError(err?.message || 'Failed to load your profile from server.');
       }
     } finally {
       setIsCheckingProfile(false);
@@ -98,8 +111,10 @@ export const MainAppContent: React.FC = () => {
     const handleUnauthorized = () => {
       setUser(null);
       setUserProfile(null);
+      setProfileLoadError(null);
       byokVaultStore.setActiveUserId(null);
       localStorage.removeItem('no_user');
+      clearSessionHintCookie();
       setSessionExpiredMsg('Authentication credentials expired. Please sign in again.');
       fetchAuthStatus();
       navigate('radar');
@@ -130,7 +145,7 @@ export const MainAppContent: React.FC = () => {
       }
     } else if (
       typeof api.refreshTokens === 'function' &&
-      (user || !attemptedCookieRefreshRef.current)
+      (Boolean(user) || (hasSessionHintCookie() && !attemptedCookieRefreshRef.current))
     ) {
       attemptedCookieRefreshRef.current = true;
       setIsHydratingSession(true);
@@ -175,11 +190,14 @@ export const MainAppContent: React.FC = () => {
             }
             checkAndLoadUserProfile(resolvedUser);
             loadApplications();
+          } else {
+            clearSessionHintCookie();
           }
         })
         .catch(() => {
           setUser(null);
           localStorage.removeItem('no_user');
+          clearSessionHintCookie();
         })
         .finally(() => setIsHydratingSession(false));
     }
@@ -207,8 +225,10 @@ export const MainAppContent: React.FC = () => {
       setSavedJobIds(saved);
       setViewedJobIds(viewed);
       setAppliedJobIds(applied);
-    } catch (err) {
-      console.warn('Could not load applications from server', err);
+    } catch (err: any) {
+      if (!(err?.message?.includes('401') || err?.message?.includes('Unauthorized'))) {
+        setActionError(err?.message || 'Failed to load tracked applications from server.');
+      }
     }
   }, []);
 
@@ -374,6 +394,7 @@ export const MainAppContent: React.FC = () => {
     }
     setUser(null);
     setUserProfile(null);
+    setProfileLoadError(null);
     setSavedJobIds([]);
     setViewedJobIds([]);
     setAppliedJobIds([]);
@@ -383,6 +404,7 @@ export const MainAppContent: React.FC = () => {
     setActionError(null);
     byokVaultStore.setActiveUserId(null);
     localStorage.removeItem('no_user');
+    clearSessionHintCookie();
     fetchAuthStatus();
     navigate('radar');
   };
@@ -611,6 +633,44 @@ export const MainAppContent: React.FC = () => {
           </div>
         )}
 
+        {profileLoadError && (
+          <div
+            role="alert"
+            style={{
+              maxWidth: 1100,
+              margin: '12px auto 0',
+              padding: '10px 14px',
+              borderRadius: 8,
+              backgroundColor: 'rgba(239, 68, 68, 0.12)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              color: 'var(--status-red-text, #b91c1c)',
+              fontSize: '0.85rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>{profileLoadError}</span>
+            <button
+              type="button"
+              onClick={() => checkAndLoadUserProfile(user)}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 6,
+                border: '1px solid currentColor',
+                background: 'transparent',
+                color: 'inherit',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {actionError && (
           <div
             role="alert"
@@ -621,7 +681,7 @@ export const MainAppContent: React.FC = () => {
               borderRadius: 8,
               backgroundColor: 'rgba(239, 68, 68, 0.12)',
               border: '1px solid rgba(239, 68, 68, 0.35)',
-              color: '#dc2626',
+              color: 'var(--status-red-text, #b91c1c)',
               fontSize: '0.85rem',
               display: 'flex',
               justifyContent: 'space-between',

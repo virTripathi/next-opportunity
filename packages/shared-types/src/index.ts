@@ -12,3 +12,4 @@ export * from './autofill';
 export * from './outreach';
 export * from './byok';
 export * from './byok-vault';
+export * from './score';

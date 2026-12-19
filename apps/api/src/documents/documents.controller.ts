@@ -18,6 +18,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -344,6 +345,7 @@ export class DocumentsController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @Get('google/callback')
   @ApiOperation({
     summary: 'Exchange Google OAuth callback authorization code',

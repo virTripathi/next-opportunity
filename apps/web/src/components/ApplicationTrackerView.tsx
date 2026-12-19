@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import {
   Bookmark,
   Send,
@@ -45,21 +45,21 @@ const STATUS_COLUMNS: {
     title: 'Applied',
     icon: Send,
     badgeVariant: 'purple',
-    borderAccent: 'var(--vira-accent)',
+    borderAccent: 'var(--accent-primary)',
   },
   {
     id: 'INTERVIEWING',
     title: 'Interviewing',
     icon: Calendar,
     badgeVariant: 'purple',
-    borderAccent: '#8b5cf6',
+    borderAccent: 'var(--status-purple-text)',
   },
   {
     id: 'OFFERED',
     title: 'Offer Received',
     icon: Award,
     badgeVariant: 'green',
-    borderAccent: '#10b981',
+    borderAccent: 'var(--status-green-text)',
   },
   {
     id: 'REJECTED',
@@ -79,9 +79,11 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   onApplicationsChanged,
   onOpenJobDetail,
 }) => {
+  const filterInputId = useId();
   const [applications, setApplications] = useState<JobApplicationRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
+  const [activeMobileStage, setActiveMobileStage] = useState<ApplicationStatus>('SAVED');
   const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -222,7 +224,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {/* Search bar */}
           <div
             style={{
@@ -233,11 +235,18 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
               border: '1px solid var(--border-subtle)',
               borderRadius: 8,
               padding: '6px 12px',
+              flex: '1 1 200px',
+              minWidth: 0,
             }}
           >
-            <Search size={15} style={{ color: 'var(--text-dim)' }} />
+            <Search size={15} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
+            <label htmlFor={filterInputId} className="sr-only">
+              Filter tracked applications
+            </label>
             <input
+              id={filterInputId}
               type="text"
+              aria-label="Filter tracked applications"
               placeholder="Filter by company, role..."
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
@@ -247,7 +256,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                 background: 'transparent',
                 color: 'var(--text-main)',
                 fontSize: '0.86rem',
-                width: 200,
+                width: '100%',
+                minWidth: 160,
               }}
             />
           </div>
@@ -259,10 +269,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             disabled={isLoading}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            <RefreshCw
-              size={14}
-              style={{ animation: isLoading ? 'spin 1s linear infinite' : 'none' }}
-            />
+            <RefreshCw size={14} className={isLoading ? 'animate-spin' : undefined} />
             <span>Refresh</span>
           </Button>
         </div>
@@ -307,10 +314,10 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Clock size={18} style={{ color: 'var(--vira-accent)' }} />
+            <Clock size={18} style={{ color: 'var(--accent-text)' }} />
             <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Active in Pipeline</span>
           </div>
-          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--vira-accent)' }}>
+          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--accent-text)' }}>
             {activePipelineCount}
           </span>
         </div>
@@ -327,21 +334,45 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Award size={18} style={{ color: '#10b981' }} />
+            <Award size={18} style={{ color: 'var(--status-green-text)' }} />
             <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Offers Received</span>
           </div>
-          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981' }}>
+          <span style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--status-green-text)' }}>
             {offersCount}
           </span>
         </div>
       </div>
 
+      {isLoading && applications.length === 0 && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            padding: '18px 16px',
+            marginBottom: 16,
+            borderRadius: 8,
+            border: '1px solid var(--border-subtle)',
+            backgroundColor: 'var(--bg-card)',
+            color: 'var(--text-dim)',
+            fontSize: '0.88rem',
+            fontWeight: 500,
+          }}
+        >
+          <RefreshCw size={16} className="animate-spin" />
+          <span>Loading tracked applications...</span>
+        </div>
+      )}
+
       {errorMsg && (
         <div
+          role="alert"
           style={{
             backgroundColor: 'rgba(239, 68, 68, 0.08)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             padding: '12px 16px',
             borderRadius: 8,
             marginBottom: 20,
@@ -356,13 +387,17 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             <span>{errorMsg}</span>
           </div>
           <button
+            type="button"
+            aria-label="Dismiss error"
             onClick={() => setErrorMsg(null)}
             style={{
               background: 'none',
               border: 'none',
-              color: '#ef4444',
+              color: 'var(--status-red-text)',
               cursor: 'pointer',
               fontWeight: 700,
+              minWidth: 28,
+              minHeight: 28,
             }}
           >
             ×
@@ -469,33 +504,50 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         </Card>
       )}
 
+      {/* Mobile Stage Filter Tabs */}
+      <div role="tablist" aria-label="Pipeline stages" className="tracker-mobile-tabs">
+        {STATUS_COLUMNS.map((col) => {
+          const count = filteredApps.filter((a) => a.status === col.id).length;
+          const isSelected = activeMobileStage === col.id;
+          return (
+            <button
+              key={col.id}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setActiveMobileStage(col.id)}
+              className={`filter-chip ${isSelected ? 'active' : ''}`}
+              style={{ flexShrink: 0 }}
+            >
+              {`${col.title} (${count})`}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Kanban Board with Drag & Drop */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 16,
-          alignItems: 'start',
-        }}
-      >
+      <div className="tracker-board-grid">
         {STATUS_COLUMNS.map((col) => {
           const colApps = filteredApps.filter((a) => a.status === col.id);
           const Icon = col.icon;
           const isOver = dragOverColumn === col.id;
+          const isMobileActive = activeMobileStage === col.id;
 
           return (
             <div
               key={col.id}
+              className={`tracker-column ${isMobileActive ? 'tracker-column-active' : 'tracker-column-inactive'}`}
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={(e) => handleDragLeave(e, col.id)}
               onDrop={(e) => handleDrop(e, col.id)}
               style={{
-                backgroundColor: isOver ? 'rgba(124, 58, 237, 0.05)' : 'var(--bg-card-subtle)',
+                backgroundColor: isOver ? 'rgba(99, 102, 241, 0.06)' : 'var(--bg-card-subtle)',
                 borderRadius: 12,
-                border: isOver ? '2px dashed var(--vira-accent)' : '1px solid var(--border-subtle)',
+                border: isOver
+                  ? '2px dashed var(--accent-primary)'
+                  : '1px solid var(--border-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
-                minHeight: 520,
                 transition: 'all 0.15s ease',
               }}
             >
@@ -549,7 +601,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                         onDragEnd={handleDragEnd}
                         style={{
                           padding: 14,
-                          boxShadow: 'var(--vira-shadow-sm)',
+                          boxShadow: 'var(--shadow-card)',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 10,
@@ -617,6 +669,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                         {editingNotesId === app.id ? (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             <textarea
+                              aria-label={`Application notes for ${cleanTypography(app.job?.title || 'Job Application')}`}
                               value={notesDraft}
                               onChange={(e) => setNotesDraft(e.target.value)}
                               placeholder="Add recruiter contacts, salary details, interview schedule..."
@@ -652,12 +705,17 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                             </div>
                           </div>
                         ) : (
-                          <div
+                          <button
+                            type="button"
+                            aria-label={`Edit notes for ${cleanTypography(app.job?.title || 'Job Application')}`}
                             onClick={() => {
                               setEditingNotesId(app.id);
                               setNotesDraft(app.notesList?.[0]?.content || app.notes || '');
                             }}
                             style={{
+                              width: '100%',
+                              textAlign: 'left',
+                              border: 'none',
                               fontSize: '0.78rem',
                               color:
                                 app.notesList?.[0]?.content || app.notes
@@ -671,7 +729,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                               alignItems: 'center',
                               justifyContent: 'space-between',
                               gap: 6,
-                              minHeight: 28,
+                              minHeight: 32,
                             }}
                             title="Click to edit notes"
                           >
@@ -699,9 +757,9 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                   {app.notesList!.length} notes
                                 </Badge>
                               )}
-                              <Edit3 size={11} style={{ opacity: 0.6 }} />
+                              <Edit3 size={11} style={{ opacity: 0.7 }} />
                             </div>
-                          </div>
+                          </button>
                         )}
 
                         {/* Delete Confirmation Banner */}
@@ -735,8 +793,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                   height: 24,
                                   fontSize: '0.72rem',
                                   padding: '0 8px',
-                                  backgroundColor: '#ef4444',
-                                  color: '#fff',
+                                  backgroundColor: '#b91c1c',
+                                  color: '#ffffff',
                                 }}
                               >
                                 Confirm Delete
@@ -758,6 +816,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                         >
                           {/* Stage Transition Selector */}
                           <select
+                            aria-label={`Change stage for ${cleanTypography(app.job?.title || 'Job Application')}`}
                             value={app.status}
                             onChange={(e) =>
                               handleStatusChange(app.id, e.target.value as ApplicationStatus)
@@ -781,16 +840,20 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                             ))}
                           </select>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                             {isSafeHttpUrl(app.job?.applyUrl || app.job?.canonicalUrl) && (
                               <a
                                 href={(app.job?.applyUrl || app.job?.canonicalUrl)!}
                                 target="_blank"
                                 rel="noreferrer"
+                                aria-label={`Open original job posting for ${cleanTypography(app.job?.title || 'Job Application')}`}
                                 style={{
                                   color: 'var(--text-dim)',
-                                  display: 'flex',
+                                  display: 'inline-flex',
                                   alignItems: 'center',
+                                  justifyContent: 'center',
+                                  minWidth: 32,
+                                  minHeight: 32,
                                 }}
                                 title="Open original job posting"
                               >
@@ -798,15 +861,20 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                               </a>
                             )}
                             <button
+                              type="button"
+                              aria-label={`Delete ${cleanTypography(app.job?.title || 'Job Application')} from tracker`}
                               onClick={() => setConfirmDeleteId(app.id)}
                               style={{
                                 background: 'none',
                                 border: 'none',
                                 cursor: 'pointer',
                                 color: 'var(--text-dim)',
-                                display: 'flex',
+                                display: 'inline-flex',
                                 alignItems: 'center',
-                                padding: 2,
+                                justifyContent: 'center',
+                                minWidth: 32,
+                                minHeight: 32,
+                                padding: 4,
                               }}
                               title="Delete from tracker"
                             >

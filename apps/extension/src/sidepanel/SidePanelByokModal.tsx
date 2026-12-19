@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { BYOK_PROVIDERS, DEFAULT_BYOK_MODELS, type ByokProvider } from '@nextop/shared-types';
 import type { ExtensionByokStatus } from '../background/byok-vault.service';
 
@@ -47,8 +47,29 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
   const [model, setModel] = useState(DEFAULT_BYOK_MODELS.gemini);
   const [apiKey, setApiKey] = useState('');
   const [passphrase, setPassphrase] = useState('');
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const unlockPassphraseId = useId();
+  const providerId = useId();
+  const modelId = useId();
+  const apiKeyId = useId();
+  const savePassphraseId = useId();
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (confirmRemove) {
+          setConfirmRemove(false);
+        } else {
+          onCancel();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [confirmRemove, onCancel]);
 
   useEffect(() => {
     sendByokMessage<ExtensionByokStatus>({ type: 'BYOK_GET_STATUS' })
@@ -132,6 +153,7 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
       const next = await sendByokMessage<ExtensionByokStatus>({ type: 'BYOK_DELETE' });
       setStatus(next);
       onStatusChange?.(next);
+      setConfirmRemove(false);
       setEditing(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to remove key.');
@@ -141,7 +163,7 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
   };
 
   return (
-    <div className="card">
+    <div className="card" role="dialog" aria-label="Browser AI Key">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Browser AI Key (BYOK)</h3>
         <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
@@ -154,7 +176,11 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
         lock or sign out.
       </p>
 
-      {error && <div className="error-message">{error}</div>}
+      {error && (
+        <div role="alert" className="error-message">
+          {error}
+        </div>
+      )}
 
       {status?.unlocked && !editing ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -162,26 +188,50 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
             Active: <strong>{status.provider ? PROVIDER_LABELS[status.provider] : 'AI'}</strong>
             {status.model ? ` (${status.model})` : ''}
           </div>
-          <div className="btn-group-row">
-            <button className="btn-secondary" type="button" disabled={busy} onClick={handleLock}>
-              Lock
-            </button>
-            <button className="btn-secondary" type="button" onClick={() => setEditing(true)}>
-              Replace
-            </button>
-            <button className="btn-secondary" type="button" disabled={busy} onClick={handleDelete}>
-              Remove
-            </button>
-            <button className="btn-primary" type="button" onClick={onCancel}>
-              Done
-            </button>
-          </div>
+          {confirmRemove ? (
+            <div className="btn-group-row" role="group" aria-label="Confirm key removal">
+              <button className="btn-danger" type="button" disabled={busy} onClick={handleDelete}>
+                {busy ? 'Removing...' : 'Confirm Remove'}
+              </button>
+              <button
+                className="btn-secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmRemove(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <div className="btn-group-row">
+              <button className="btn-secondary" type="button" disabled={busy} onClick={handleLock}>
+                Lock
+              </button>
+              <button className="btn-secondary" type="button" onClick={() => setEditing(true)}>
+                Replace
+              </button>
+              <button
+                className="btn-secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmRemove(true)}
+              >
+                Remove
+              </button>
+              <button className="btn-primary" type="button" onClick={onCancel}>
+                Done
+              </button>
+            </div>
+          )}
         </div>
       ) : status?.hasVault && !editing ? (
         <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
-            <label className="input-label">Passphrase</label>
+            <label className="input-label" htmlFor={unlockPassphraseId}>
+              Passphrase
+            </label>
             <input
+              id={unlockPassphraseId}
               className="text-input"
               type="password"
               placeholder="Enter passphrase to unlock key"
@@ -205,8 +255,11 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
       ) : (
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
-            <label className="input-label">Provider</label>
+            <label className="input-label" htmlFor={providerId}>
+              Provider
+            </label>
             <select
+              id={providerId}
               className="text-input"
               value={provider}
               onChange={(e) => {
@@ -223,8 +276,11 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
             </select>
           </div>
           <div>
-            <label className="input-label">Model</label>
+            <label className="input-label" htmlFor={modelId}>
+              Model
+            </label>
             <input
+              id={modelId}
               className="text-input"
               type="text"
               value={model}
@@ -234,8 +290,11 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
           </div>
           {provider !== 'ollama' && (
             <div>
-              <label className="input-label">API Key</label>
+              <label className="input-label" htmlFor={apiKeyId}>
+                API Key
+              </label>
               <input
+                id={apiKeyId}
                 className="text-input"
                 type="password"
                 placeholder="Paste provider API key"
@@ -246,8 +305,11 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
             </div>
           )}
           <div>
-            <label className="input-label">Local Passphrase (min 4 chars)</label>
+            <label className="input-label" htmlFor={savePassphraseId}>
+              Local Passphrase (min 4 chars)
+            </label>
             <input
+              id={savePassphraseId}
               className="text-input"
               type="password"
               placeholder="Encrypts key in browser storage"

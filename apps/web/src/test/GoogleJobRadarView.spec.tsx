@@ -222,5 +222,56 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
 
     expect(await screen.findByText('Backend Engineer')).toBeInTheDocument();
     expect(screen.getByText('Not in United Kingdom Register')).toBeInTheDocument();
+    expect(screen.getByText('7.2 / 10')).toBeInTheDocument();
+    expect(screen.queryByText('72%')).not.toBeInTheDocument();
+  });
+
+  it('uses out-of-10 scores, truthful missing-metadata fallbacks, loading status, and Retry on failed fetch', async () => {
+    let rejectFirst!: (err: Error) => void;
+    vi.mocked(api.getRankedJobs)
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockResolvedValueOnce([
+        {
+          id: 'score-null-meta',
+          jobId: 'job-null-meta',
+          score: 0.85,
+          verdict: 'PRIORITIZE',
+          explanation: 'Strong match.',
+          matchedSkills: ['TypeScript'],
+          missingSkills: [],
+          scoredAt: new Date().toISOString(),
+          job: {
+            id: 'job-null-meta',
+            canonicalUrl: 'https://example.com/1',
+            company: '',
+            title: '',
+          },
+        } as any,
+      ]);
+
+    render(<GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading ranked jobs/i);
+    expect(
+      screen.getByRole('button', { name: /Top Matches \(8\.0\+ \/ 10\)/i }),
+    ).toBeInTheDocument();
+
+    rejectFirst(new Error('Network timeout'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Network timeout/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+    expect(await screen.findByText('8.5 / 10')).toBeInTheDocument();
+    expect(screen.getByText('Company not specified')).toBeInTheDocument();
+    expect(screen.getByText('Untitled role')).toBeInTheDocument();
+    expect(screen.queryByText('Technology Company')).not.toBeInTheDocument();
+    expect(screen.queryByText('Senior Software Engineer')).not.toBeInTheDocument();
   });
 });

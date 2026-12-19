@@ -1,16 +1,29 @@
-/**
- * Formats a normalized 0..1 match score onto a 0.0..10.0 scale string (one decimal).
- */
-export function formatScoreOutOfTen(score: number): string {
-  const clamped = Math.max(0, Math.min(1, score));
-  return (clamped * 10).toFixed(1);
-}
+import {
+  formatDimensionScore,
+  formatScoreLabel,
+  formatScoreOutOfTen,
+  getDimensionScoreTier,
+  getScoreTier,
+  SCORE_HIGH_THRESHOLD,
+  SCORE_MEDIUM_THRESHOLD,
+} from '@nextop/shared-types';
+
+export {
+  formatDimensionScore,
+  formatScoreLabel,
+  formatScoreOutOfTen,
+  getDimensionScoreTier,
+  getScoreTier,
+  SCORE_HIGH_THRESHOLD,
+  SCORE_MEDIUM_THRESHOLD,
+};
 
 /**
  * Resolves badge color variant from a normalized 0..1 match score.
  */
 export function getScoreBadgeVariant(score: number): 'green' | 'blue' | 'subtle' {
-  if (score >= 0.8) return 'green';
-  if (score >= 0.6) return 'blue';
+  const tier = getScoreTier(score);
+  if (tier === 'high') return 'green';
+  if (tier === 'medium') return 'blue';
   return 'subtle';
 }

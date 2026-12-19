@@ -7,6 +7,7 @@ export interface ProviderInvokeParams<T> {
   model: string;
   apiKey?: string;
   baseUrl?: string;
+  allowPrivateNetwork?: boolean;
   timeoutMs: number;
   maxRetries: number;
 }
@@ -180,7 +181,10 @@ const ANTHROPIC_STRATEGY: LlmProviderStrategy = {
 const OLLAMA_STRATEGY: LlmProviderStrategy = {
   provider: 'ollama',
   displayName: 'Ollama',
-  async invoke(httpClient, { request, model, baseUrl, timeoutMs, maxRetries }) {
+  async invoke(
+    httpClient,
+    { request, model, baseUrl, allowPrivateNetwork, timeoutMs, maxRetries },
+  ) {
     const root = (baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '');
     const endpoint = `${root}/api/chat`;
 
@@ -282,7 +286,7 @@ const OLLAMA_STRATEGY: LlmProviderStrategy = {
     }>(endpoint, payload, {
       serviceName: 'Ollama',
       headers: { 'Content-Type': 'application/json' },
-      allowPrivateNetwork: true,
+      allowPrivateNetwork: allowPrivateNetwork === true,
       timeoutMs,
       maxRetries,
       initialDelayMs: 1500,

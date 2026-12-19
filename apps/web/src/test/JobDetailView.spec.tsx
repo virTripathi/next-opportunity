@@ -368,6 +368,8 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
 
     const deleteButtons = screen.getAllByRole('button', { name: 'Delete note' });
     fireEvent.click(deleteButtons[0]);
+    expect(screen.getByRole('button', { name: /Confirm Delete note/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Delete note/i }));
     await waitFor(() => {
       expect(screen.queryByText('Updated follow up note')).not.toBeInTheDocument();
     });

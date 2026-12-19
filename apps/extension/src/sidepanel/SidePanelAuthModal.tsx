@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useId } from 'react';
 
 interface SidePanelAuthModalProps {
   apiHostLabel: string;
@@ -27,56 +27,82 @@ export const SidePanelAuthModal: React.FC<SidePanelAuthModalProps> = ({
   safeWebBaseUrl,
   onSubmit,
   onCancel,
-}) => (
-  <div className="card">
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to nextop</h3>
-      <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{apiHostLabel}</span>
-    </div>
-    {loginError && <div className="error-message">{loginError}</div>}
-    <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div>
-        <label className="input-label">Email</label>
-        <input
-          className="text-input"
-          type="email"
-          placeholder="you@example.com"
-          value={loginEmail}
-          onChange={(e) => setLoginEmail(e.target.value)}
-          required
-        />
+}) => {
+  const emailId = useId();
+  const passwordId = useId();
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onCancel]);
+
+  return (
+    <div className="card" role="dialog" aria-label="Sign In to nextop">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to nextop</h3>
+        <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{apiHostLabel}</span>
       </div>
-      <div>
-        <label className="input-label">Password</label>
-        <input
-          className="text-input"
-          type="password"
-          placeholder="••••••••"
-          value={loginPassword}
-          onChange={(e) => setLoginPassword(e.target.value)}
-          required
-        />
-      </div>
-      <div className="btn-group-row">
-        <button className="btn-primary" type="submit" disabled={isLoggingIn}>
-          {isLoggingIn ? 'Signing in...' : 'Sign In'}
-        </button>
-        <button className="btn-secondary" type="button" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-      {safeWebBaseUrl && (
-        <div style={{ textAlign: 'center', marginTop: 2 }}>
-          <a
-            href={safeWebBaseUrl}
-            target="_blank"
-            rel="noreferrer"
-            style={{ fontSize: '11px', color: '#a5b4fc', textDecoration: 'none' }}
-          >
-            Open web app to create an account
-          </a>
+      {loginError && (
+        <div role="alert" className="error-message">
+          {loginError}
         </div>
       )}
-    </form>
-  </div>
-);
+      <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div>
+          <label className="input-label" htmlFor={emailId}>
+            Email
+          </label>
+          <input
+            id={emailId}
+            className="text-input"
+            type="email"
+            placeholder="you@example.com"
+            value={loginEmail}
+            onChange={(e) => setLoginEmail(e.target.value)}
+            required
+          />
+        </div>
+        <div>
+          <label className="input-label" htmlFor={passwordId}>
+            Password
+          </label>
+          <input
+            id={passwordId}
+            className="text-input"
+            type="password"
+            placeholder="••••••••"
+            value={loginPassword}
+            onChange={(e) => setLoginPassword(e.target.value)}
+            required
+          />
+        </div>
+        <div className="btn-group-row">
+          <button className="btn-primary" type="submit" disabled={isLoggingIn}>
+            {isLoggingIn ? 'Signing in...' : 'Sign In'}
+          </button>
+          <button className="btn-secondary" type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+        {safeWebBaseUrl && (
+          <div style={{ textAlign: 'center', marginTop: 2 }}>
+            <a
+              href={safeWebBaseUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{ fontSize: '11px', color: 'var(--accent-text)', textDecoration: 'none' }}
+            >
+              Open web app to create an account
+            </a>
+          </div>
+        )}
+      </form>
+    </div>
+  );
+};

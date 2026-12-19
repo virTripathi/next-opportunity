@@ -75,7 +75,7 @@ describe('JobReportCard & AI Share', () => {
 
     expect(prompt.length).toBeLessThanOrEqual(1500);
     expect(prompt).toContain('Senior Full-Stack Engineer at Ardo Technologies');
-    expect(prompt).toContain('Match score: 72% (APPLY)');
+    expect(prompt).toContain('Match score: 7.2 / 10 (APPLY)');
     expect(prompt).toContain('Gaps noted: Flutter');
 
     expect(buildAiTargetUrl('chatgpt', 'hello world')).toBe('https://chatgpt.com/?q=hello%20world');
@@ -170,6 +170,7 @@ describe('JobReportCard & AI Share', () => {
       updatedAt: Date.now(),
     };
 
+    const setStorage = vi.fn((_items: any, cb?: () => void) => cb?.());
     (globalThis as any).chrome = {
       tabs: {
         query: vi.fn((_q: any, cb?: any) => {
@@ -208,6 +209,7 @@ describe('JobReportCard & AI Share', () => {
             cb?.(val);
             return Promise.resolve(val);
           }),
+          set: setStorage,
         },
         onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
       },
@@ -221,12 +223,25 @@ describe('JobReportCard & AI Share', () => {
       root.render(React.createElement(SidePanel));
     });
 
+    expect(container.textContent).toContain('7.2 / 10');
+    expect(container.textContent).not.toContain('72%');
     expect(container.textContent).toContain('Copy Markdown');
     expect(container.textContent).toContain('Open in ChatGPT');
     expect(container.textContent).toContain('Open in Claude');
     expect(container.textContent).toContain('On-site Location Mismatch');
     expect(container.textContent).not.toContain('Download .md');
     expect(container.textContent).not.toContain('Strategy Report');
+
+    const themeBtn = container.querySelector(
+      'button[aria-label*="Switch to dark theme"], button[aria-label*="Switch to light theme"]',
+    ) as HTMLButtonElement;
+    expect(themeBtn).toBeTruthy();
+    await act(async () => {
+      themeBtn.click();
+    });
+    expect(setStorage).toHaveBeenCalledWith(
+      expect.objectContaining({ sidepanelTheme: expect.stringMatching(/light|dark/) }),
+    );
 
     const chatGptBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Open in ChatGPT'),

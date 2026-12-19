@@ -1,4 +1,12 @@
-import { isSafeHttpUrl } from '@nextop/shared-types';
+import {
+  ByokCredentialsSchema,
+  formatDimensionScore,
+  formatScoreLabel,
+  formatScoreOutOfTen,
+  getDimensionScoreTier,
+  getScoreTier,
+  isSafeHttpUrl,
+} from '@nextop/shared-types';
 import { ExtensionIngestSchema } from '../../jobs/dto/extension-ingest.dto';
 import { JobFeedbackSchema, MissedJobSchema } from '../../jobs/dto/job-feedback.dto';
 import {
@@ -162,5 +170,45 @@ describe('Shared URL & DTO Security Validation', () => {
         postedAt: '2026-10-25T12:00:00Z',
       }),
     ).not.toThrow();
+  });
+
+  it('rejects custom baseUrl for hosted cloud BYOK providers while permitting it for ollama', () => {
+    expect(() =>
+      ByokCredentialsSchema.parse({
+        provider: 'gemini',
+        apiKey: 'AIzaTestKey123456',
+        baseUrl: 'https://evil.example.com',
+      }),
+    ).toThrow(/ollama/i);
+
+    expect(() =>
+      ByokCredentialsSchema.parse({
+        provider: 'openai',
+        apiKey: 'sk-test-123456',
+        baseUrl: 'http://127.0.0.1:8080',
+      }),
+    ).toThrow(/ollama/i);
+
+    expect(() =>
+      ByokCredentialsSchema.parse({
+        provider: 'ollama',
+        apiKey: '',
+        baseUrl: 'http://127.0.0.1:11434',
+      }),
+    ).not.toThrow();
+  });
+
+  it('formats unified /10 match and dimension scores with consistent tier cutoffs', () => {
+    expect(formatScoreOutOfTen(0.88)).toBe('8.8');
+    expect(formatScoreOutOfTen(1.5)).toBe('10.0');
+    expect(formatScoreOutOfTen(-0.2)).toBe('0.0');
+    expect(formatScoreLabel(0.72)).toBe('7.2 / 10');
+    expect(formatDimensionScore(7.5)).toBe('7.5/10');
+    expect(getScoreTier(0.8)).toBe('high');
+    expect(getScoreTier(0.6)).toBe('medium');
+    expect(getScoreTier(0.59)).toBe('low');
+    expect(getDimensionScoreTier(8.0)).toBe('high');
+    expect(getDimensionScoreTier(6.0)).toBe('medium');
+    expect(getDimensionScoreTier(5.9)).toBe('low');
   });
 });

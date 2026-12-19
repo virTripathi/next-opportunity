@@ -133,6 +133,7 @@ export class JobFeedbackController {
 
   @Get('missed-job/:id')
   @Public()
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Fetch missed job report details for Switch agent or admin',

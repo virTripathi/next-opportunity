@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Compass,
   Sun,
@@ -37,6 +37,20 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const { theme, toggleTheme } = useTheme();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isUserMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsUserMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isUserMenuOpen]);
 
   const navItems = user
     ? [
@@ -58,11 +72,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         style={{
           maxWidth: 1380,
           margin: '0 auto',
-          padding: '12px 24px',
+          padding: '12px 16px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 16,
+          gap: 12,
           flexWrap: 'wrap',
         }}
       >
@@ -88,7 +102,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
+            gap: 4,
+            flexWrap: 'wrap',
+            minWidth: 0,
           }}
         >
           {navItems.map((item) => {
@@ -128,14 +144,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           {user ? (
             <div style={{ position: 'relative' }}>
               <Button
+                ref={menuTriggerRef}
                 variant="secondary"
                 size="sm"
+                aria-haspopup="menu"
+                aria-expanded={isUserMenuOpen}
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                 style={{
                   padding: '5px 10px',
                   gap: 8,
                   borderRadius: 'var(--vira-radius-full, 9999px)',
-                  border: '1px solid var(--border-subtle)',
+                  borderColor: 'var(--border-subtle)',
                 }}
               >
                 <div
@@ -167,6 +186,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onClick={() => setIsUserMenuOpen(false)}
                   />
                   <div
+                    role="menu"
+                    aria-label="Account menu"
                     style={{
                       position: 'absolute',
                       top: '115%',
@@ -181,6 +202,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }}
                   >
                     <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => {
                         setActiveTab('profile');
                         setIsUserMenuOpen(false);
@@ -205,6 +228,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
 
                     <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => {
                         toggleTheme();
                         setIsUserMenuOpen(false);
@@ -229,13 +254,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                         {theme === 'light' ? (
                           <Moon size={15} color="var(--accent-primary)" />
                         ) : (
-                          <Sun size={15} color="#d97706" />
+                          <Sun size={15} color="var(--status-amber-text)" />
                         )}
                         <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
                       </span>
                     </button>
 
                     <div
+                      role="separator"
                       style={{
                         height: 1,
                         backgroundColor: 'var(--border-subtle)',
@@ -244,6 +270,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     />
 
                     <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => {
                         onLogout();
                         setIsUserMenuOpen(false);
@@ -256,7 +284,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         padding: '8px 12px',
                         border: 'none',
                         background: 'transparent',
-                        color: '#ef4444',
+                        color: 'var(--status-red-text, #b91c1c)',
                         borderRadius: 6,
                         cursor: 'pointer',
                         fontSize: '0.84rem',

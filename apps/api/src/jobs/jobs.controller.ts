@@ -18,6 +18,7 @@ import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import { JobRepository } from './jobs.repository';
 import { RankingService } from '../ranking/ranking.service';
 import { PreferencesRepository } from '../preferences/preferences.repository';
@@ -64,6 +65,7 @@ import {
 
 @ApiTags('Jobs')
 @ApiBearerAuth('bearerAuth')
+@RequireStrictJwt()
 @Controller('jobs')
 export class JobsController {
   private readonly logger = new Logger(JobsController.name);

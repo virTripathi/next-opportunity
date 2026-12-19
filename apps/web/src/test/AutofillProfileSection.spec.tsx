@@ -114,6 +114,12 @@ describe('AutofillProfileSection', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /Remove saved answer Why do you want to join Stripe\?/i }),
     );
+    expect(api.deleteApplicationAnswer).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Confirm Remove saved answer Why do you want to join Stripe\?/i,
+      }),
+    );
 
     await waitFor(() => {
       expect(api.deleteApplicationAnswer).toHaveBeenCalledWith('ans-1');

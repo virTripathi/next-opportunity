@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import type { ScannedFieldOption } from '@nextop/shared-types';
 
@@ -47,11 +47,14 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
   onChange,
   onRequestOptions,
 }) => {
+  const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
+
+  const getOptionId = (index: number) => `${listboxId}-option-${index}`;
 
   const selectedOption = useMemo(() => resolveSelectedOption(options, value), [options, value]);
   const displayValue = selectedOption ? selectedOption.label : value;
@@ -150,8 +153,15 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
                 ? `${placeholder} (${options.length})`
                 : placeholder
           }
+          aria-label={placeholder}
           aria-expanded={isOpen}
           aria-haspopup="listbox"
+          aria-controls={isOpen ? listboxId : undefined}
+          aria-activedescendant={
+            isOpen && !loadingOptions && filteredOptions[safeHighlightIdx]
+              ? getOptionId(safeHighlightIdx)
+              : undefined
+          }
           role="combobox"
           onFocus={openDropdown}
           onClick={openDropdown}
@@ -201,7 +211,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
       </div>
 
       {isOpen && (
-        <div className="af-options-dropdown" role="listbox">
+        <div id={listboxId} className="af-options-dropdown" role="listbox">
           {loadingOptions ? (
             <div className="af-option-status">Loading choices from page...</div>
           ) : filteredOptions.length > 0 ? (
@@ -216,6 +226,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
               return (
                 <button
                   key={`${opt.value}::${opt.label}`}
+                  id={getOptionId(index)}
                   type="button"
                   role="option"
                   aria-selected={isSelected}

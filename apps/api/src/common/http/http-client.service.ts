@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RequestContext } from '../context/request-context';
 import { DataRedactor } from '../logger/data-redactor';
-import { assertSafeOutboundUrl } from './ssrf-guard.util';
+import { assertSafeOutboundUrlWithDns, SsrfPolicyError } from './ssrf-guard.util';
 
 export interface HttpRequestOptions {
   url: string;
@@ -110,9 +110,10 @@ export class HttpClientService {
     const maxDelayMs = Number(options.maxDelayMs ?? HttpClientService.DEFAULT_MAX_DELAY_MS);
     const responseType = options.responseType ?? 'json';
 
-    // 1. Resolve URL with query parameters & guard against SSRF
+    // 1. Resolve URL with query parameters & guard against SSRF (including DNS resolution)
+    const allowPrivateNetwork = options.allowPrivateNetwork === true;
     const targetUrl = this.buildUrl(options.url, options.params);
-    assertSafeOutboundUrl(targetUrl, options.allowPrivateNetwork === true);
+    await assertSafeOutboundUrlWithDns(targetUrl, allowPrivateNetwork);
     const redactedUrl = DataRedactor.redactUrl(targetUrl);
 
     // 2. Resolve headers & inject traceId
@@ -150,12 +151,14 @@ export class HttpClientService {
       const attemptStartMs = Date.now();
 
       try {
-        const response = await fetch(targetUrl, {
+        const response = await this.executeWithSafeRedirects(
+          targetUrl,
           method,
-          headers: resolvedHeaders,
-          body: serializedBody as BodyInit,
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+          resolvedHeaders,
+          serializedBody,
+          timeoutMs,
+          allowPrivateNetwork,
+        );
 
         const durationMs = Date.now() - attemptStartMs;
 
@@ -218,7 +221,7 @@ export class HttpClientService {
           redactedUrl,
         );
       } catch (err) {
-        if (err instanceof HttpClientError) {
+        if (err instanceof HttpClientError || err instanceof SsrfPolicyError) {
           throw err;
         }
 
@@ -259,6 +262,86 @@ export class HttpClientService {
       undefined,
       redactedUrl,
     );
+  }
+
+  private async executeWithSafeRedirects(
+    initialUrl: string,
+    initialMethod: string,
+    initialHeaders: Record<string, string>,
+    initialBody: string | FormData | URLSearchParams | Buffer | undefined,
+    timeoutMs: number,
+    allowPrivateNetwork: boolean,
+  ): Promise<Response> {
+    const MAX_REDIRECTS = 3;
+    let currentUrl = initialUrl;
+    let currentMethod = initialMethod;
+    let currentHeaders = { ...initialHeaders };
+    let currentBody = initialBody;
+
+    for (let redirectHop = 0; redirectHop <= MAX_REDIRECTS; redirectHop++) {
+      const response = await fetch(currentUrl, {
+        method: currentMethod,
+        headers: currentHeaders,
+        body: currentBody as BodyInit,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+      const location =
+        response.status >= 300 && response.status < 400
+          ? response.headers?.get?.('location')
+          : null;
+      if (!location) {
+        return response;
+      }
+
+      if (redirectHop === MAX_REDIRECTS) {
+        throw new HttpClientError(
+          `HTTP request exceeded maximum redirects (${MAX_REDIRECTS})`,
+          response.status,
+          response.statusText,
+          undefined,
+          DataRedactor.redactUrl(currentUrl),
+        );
+      }
+
+      const nextUrl = new URL(location, currentUrl).toString();
+      await assertSafeOutboundUrlWithDns(nextUrl, allowPrivateNetwork);
+
+      const prevOrigin = new URL(currentUrl).origin;
+      const nextOrigin = new URL(nextUrl).origin;
+      if (prevOrigin !== nextOrigin) {
+        currentHeaders = this.stripCrossOriginAuthHeaders(currentHeaders);
+      }
+
+      if (response.status === 301 || response.status === 302 || response.status === 303) {
+        if (currentMethod !== 'GET' && currentMethod !== 'HEAD') {
+          currentMethod = 'GET';
+          currentBody = undefined;
+        }
+      }
+
+      currentUrl = nextUrl;
+    }
+
+    throw new HttpClientError(
+      'HTTP request exceeded maximum redirects',
+      0,
+      'TooManyRedirects',
+      undefined,
+      DataRedactor.redactUrl(currentUrl),
+    );
+  }
+
+  private stripCrossOriginAuthHeaders(headers: Record<string, string>): Record<string, string> {
+    const sensitive = new Set(['authorization', 'x-api-key', 'x-goog-api-key', 'cookie']);
+    const cleaned: Record<string, string> = {};
+    for (const [k, v] of Object.entries(headers)) {
+      if (!sensitive.has(k.toLowerCase())) {
+        cleaned[k] = v;
+      }
+    }
+    return cleaned;
   }
 
   private buildUrl(

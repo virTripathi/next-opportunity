@@ -176,4 +176,52 @@ describe('HttpClientService', () => {
       service.get('http://169.254.169.254/latest/meta-data/', { allowPrivateNetwork: true }),
     ).rejects.toThrow(/blocked|unsafe/i);
   });
+
+  it('uses manual redirect mode and blocks HTTP redirects targeting metadata or private IPs', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 302,
+      statusText: 'Found',
+      headers: new Headers({ location: 'http://169.254.169.254/latest/meta-data/' }),
+      text: jest.fn().mockResolvedValue(''),
+    });
+
+    await expect(service.get('https://api.example.com/redirect')).rejects.toThrow(
+      /blocked|unsafe/i,
+    );
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://api.example.com/redirect',
+      expect.objectContaining({ redirect: 'manual' }),
+    );
+  });
+
+  it('strips sensitive auth headers when following a safe cross-origin redirect', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 302,
+        statusText: 'Found',
+        headers: new Headers({ location: 'https://cdn.other.example.com/payload.json' }),
+        text: jest.fn().mockResolvedValue(''),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        text: jest.fn().mockResolvedValue('{"ok":true}'),
+      });
+
+    const res = await service.get('https://api.example.com/resource', {
+      headers: { Authorization: 'Bearer secret-token', 'x-api-key': 'secret-key' },
+    });
+
+    expect(res.data).toEqual({ ok: true });
+    const secondCallInit = (global.fetch as jest.Mock).mock.calls[1][1] as RequestInit;
+    const secondHeaders = secondCallInit.headers as Record<string, string>;
+    expect(secondHeaders.Authorization).toBeUndefined();
+    expect(secondHeaders['x-api-key']).toBeUndefined();
+  });
 });

@@ -1,7 +1,8 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { MapPin, X } from 'lucide-react';
 import type { LocationOption } from '@nextop/shared-types';
 import { api } from '../../api/client';
+import { useListboxNavigation } from '../../hooks/useListboxNavigation';
 import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 
@@ -70,14 +71,38 @@ export const LocationSearchPicker: React.FC<LocationSearchPickerProps> = ({
     (item) => !selectedLocations.some((sel) => sel.id === item.id),
   );
 
-  const handleSelect = (option: LocationOption) => {
-    if (!selectedLocations.some((sel) => sel.id === option.id)) {
-      onChange([...selectedLocations, option]);
-    }
-    setQuery('');
-    setResults([]);
-    setIsOpen(false);
-  };
+  const handleSelect = useCallback(
+    (option: LocationOption) => {
+      if (!selectedLocations.some((sel) => sel.id === option.id)) {
+        onChange([...selectedLocations, option]);
+      }
+      setQuery('');
+      setResults([]);
+      setIsOpen(false);
+    },
+    [onChange, selectedLocations],
+  );
+
+  const isDropdownVisible = isOpen && query.trim().length > 0;
+
+  const handleSelectIndex = useCallback(
+    (index: number) => {
+      const selected = unselectedResults[index];
+      if (selected) {
+        handleSelect(selected);
+      }
+    },
+    [handleSelect, unselectedResults],
+  );
+
+  const { activeIndex, setActiveIndex, listboxId, getOptionId, activeDescendantId, handleKeyDown } =
+    useListboxNavigation({
+      isOpen: isDropdownVisible,
+      itemCount: isSearching ? 0 : unselectedResults.length,
+      onOpen: () => setIsOpen(true),
+      onClose: () => setIsOpen(false),
+      onSelectIndex: handleSelectIndex,
+    });
 
   const handleRemove = (id: string) => {
     onChange(selectedLocations.filter((sel) => sel.id !== id));
@@ -103,12 +128,18 @@ export const LocationSearchPicker: React.FC<LocationSearchPickerProps> = ({
       <div style={{ position: 'relative' }}>
         <Input
           id={inputId}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={isDropdownVisible}
+          aria-controls={isDropdownVisible ? listboxId : undefined}
+          aria-activedescendant={activeDescendantId}
           aria-label={label}
           value={query}
           onFocus={() => setIsOpen(true)}
           onBlur={() => {
             setTimeout(() => setIsOpen(false), 150);
           }}
+          onKeyDown={handleKeyDown}
           onChange={(e) => {
             setQuery(e.target.value);
             setIsOpen(true);
@@ -116,8 +147,9 @@ export const LocationSearchPicker: React.FC<LocationSearchPickerProps> = ({
           placeholder="Search city, state, or country..."
         />
 
-        {isOpen && query.trim().length > 0 && (
+        {isDropdownVisible && (
           <div
+            id={listboxId}
             role="listbox"
             aria-label={`${label} results`}
             style={{
@@ -146,52 +178,60 @@ export const LocationSearchPicker: React.FC<LocationSearchPickerProps> = ({
               </div>
             )}
             {!isSearching &&
-              unselectedResults.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handleSelect(item);
-                  }}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '8px 12px',
-                    border: 'none',
-                    background: 'transparent',
-                    color: 'var(--text-main)',
-                    fontSize: '0.84rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <MapPin size={13} color="var(--text-dim)" />
-                    {item.label}
-                  </span>
-                  <span
+              unselectedResults.map((item, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={item.id}
+                    id={getOptionId(idx)}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleSelect(item);
+                    }}
                     style={{
-                      fontSize: '0.72rem',
-                      color: 'var(--text-dim)',
-                      textTransform: 'capitalize',
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '8px 12px',
+                      border: 'none',
+                      background: isActive ? 'var(--bg-card-subtle)' : 'transparent',
+                      color: 'var(--text-main)',
+                      fontSize: '0.84rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
                     }}
                   >
-                    {item.type}
-                  </span>
-                </button>
-              ))}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <MapPin size={13} color="var(--text-dim)" />
+                      {item.label}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        color: 'var(--text-dim)',
+                        textTransform: 'capitalize',
+                      }}
+                    >
+                      {item.type}
+                    </span>
+                  </button>
+                );
+              })}
           </div>
         )}
       </div>
 
       {searchError && (
-        <div role="alert" style={{ fontSize: '0.76rem', color: '#ef4444', marginTop: 4 }}>
+        <div
+          role="alert"
+          style={{ fontSize: '0.76rem', color: 'var(--status-red-text)', marginTop: 4 }}
+        >
           {searchError}
         </div>
       )}

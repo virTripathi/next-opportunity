@@ -201,13 +201,14 @@ export const OutreachHubView: React.FC = () => {
 
       {errorMsg && (
         <div
+          role="alert"
           style={{
             marginBottom: 16,
             padding: '12px 16px',
             borderRadius: 10,
             background: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             display: 'flex',
             alignItems: 'center',
             gap: 10,
@@ -282,7 +283,7 @@ export const OutreachHubView: React.FC = () => {
                     role="alert"
                     style={{
                       fontSize: '0.78rem',
-                      color: '#ef4444',
+                      color: 'var(--status-red-text)',
                       marginTop: 6,
                       padding: '6px 10px',
                       borderRadius: 6,
@@ -314,7 +315,9 @@ export const OutreachHubView: React.FC = () => {
 
       {/* Needs Review Exception Inbox */}
       {queue && queue.needsReview.length > 0 && (
-        <Card style={{ padding: 18, marginBottom: 20, borderColor: 'rgba(245, 158, 11, 0.45)' }}>
+        <Card
+          style={{ padding: 18, marginBottom: 20, border: '1px solid rgba(245, 158, 11, 0.45)' }}
+        >
           <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: 10 }}>
             Needs Role Assignment ({queue.needsReview.length})
           </div>
@@ -355,6 +358,7 @@ export const OutreachHubView: React.FC = () => {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <select
+                    aria-label={`Select applied role for ${target.fullName}`}
                     value={reviewSelections[target.id] || ''}
                     onChange={(e) =>
                       setReviewSelections((prev) => ({ ...prev, [target.id]: e.target.value }))
@@ -659,6 +663,7 @@ export const OutreachHubView: React.FC = () => {
             </div>
             <input
               type="text"
+              aria-label="Filter 1st-degree connections"
               placeholder="Filter by company or name..."
               value={connectionFilter}
               onChange={(e) => setConnectionFilter(e.target.value)}

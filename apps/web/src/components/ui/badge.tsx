@@ -16,7 +16,9 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
       borderRadius: 'var(--vira-radius-full, 9999px)',
       lineHeight: 1.25,
       whiteSpace: 'nowrap',
-      border: '1px solid transparent',
+      borderWidth: '1px',
+      borderStyle: 'solid',
+      borderColor: 'transparent',
       ...style,
     };
 

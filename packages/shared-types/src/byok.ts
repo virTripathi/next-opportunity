@@ -41,6 +41,13 @@ export const ByokCredentialsSchema = z
         message: `An API key is required for provider "${data.provider}"`,
       });
     }
+    if (data.provider !== 'ollama' && data.baseUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['baseUrl'],
+        message: `Custom baseUrl is only supported for local "ollama" provider, not "${data.provider}"`,
+      });
+    }
   });
 
 export type ByokCredentials = z.infer<typeof ByokCredentialsSchema>;

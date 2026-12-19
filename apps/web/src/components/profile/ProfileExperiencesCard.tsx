@@ -4,6 +4,7 @@ import type { CandidateExperience } from '@nextop/shared-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
+import { ConfirmButton } from '../ui/confirm-button';
 import { api } from '../../api/client';
 
 interface ProfileExperiencesCardProps {
@@ -137,20 +138,13 @@ export const ProfileExperiencesCard: React.FC<ProfileExperiencesCardProps> = ({
                   )}
                 </div>
                 {exp.id && (
-                  <button
-                    type="button"
-                    aria-label={`Remove experience ${exp.title}`}
-                    onClick={() => handleDelete(exp.id!)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#ef4444',
-                      cursor: 'pointer',
-                      padding: 6,
-                    }}
+                  <ConfirmButton
+                    variant="icon"
+                    triggerLabel={`Remove experience ${exp.title}`}
+                    onConfirm={() => handleDelete(exp.id!)}
                   >
                     <Trash2 size={14} />
-                  </button>
+                  </ConfirmButton>
                 )}
               </div>
             ))}

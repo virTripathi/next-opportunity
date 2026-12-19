@@ -1,4 +1,8 @@
-import type { ExtractedJobData, ExtensionIngestResponse } from '@nextop/shared-types';
+import {
+  formatScoreLabel,
+  type ExtractedJobData,
+  type ExtensionIngestResponse,
+} from '@nextop/shared-types';
 
 export type AiShareTarget = 'chatgpt' | 'claude';
 
@@ -17,7 +21,7 @@ function formatJobSummaryLines(job: ExtractedJobData, ranking?: ShareableRanking
 
   if (ranking) {
     lines.push(
-      `Match score: ${Math.round(ranking.score * 100)}%${ranking.verdict ? ` (${ranking.verdict})` : ''}`,
+      `Match score: ${formatScoreLabel(ranking.score)}${ranking.verdict ? ` (${ranking.verdict})` : ''}`,
     );
     if (ranking.missingSkills?.length) {
       lines.push(`Gaps noted: ${ranking.missingSkills.join(', ')}`);

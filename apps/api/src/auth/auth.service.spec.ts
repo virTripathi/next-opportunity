@@ -442,4 +442,21 @@ describe('AuthService', () => {
       );
     });
   });
+
+  describe('logout', () => {
+    it('revokes the entire refresh token family on logout', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: 'token-1',
+        familyId: 'family-logout-1',
+      });
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 });
+
+      await service.logout('raw-refresh-token');
+
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { familyId: 'family-logout-1', isRevoked: false },
+        data: { isRevoked: true },
+      });
+    });
+  });
 });

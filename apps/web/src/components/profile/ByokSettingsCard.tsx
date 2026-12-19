@@ -4,6 +4,7 @@ import { BYOK_PROVIDERS, DEFAULT_BYOK_MODELS, type ByokProvider } from '@nextop/
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { ConfirmButton } from '../ui/confirm-button';
 import { Input } from '../ui/input';
 import { byokVaultStore, type ByokVaultMeta } from '../../crypto/byok-vault.store';
 
@@ -157,7 +158,7 @@ export const ByokSettingsCard: React.FC = () => {
               borderRadius: 8,
               backgroundColor: 'rgba(16, 185, 129, 0.1)',
               border: '1px solid rgba(16, 185, 129, 0.25)',
-              color: '#059669',
+              color: 'var(--status-green-text)',
               fontSize: '0.82rem',
               display: 'flex',
               alignItems: 'center',
@@ -177,7 +178,7 @@ export const ByokSettingsCard: React.FC = () => {
               borderRadius: 8,
               backgroundColor: 'rgba(239, 68, 68, 0.08)',
               border: '1px solid rgba(239, 68, 68, 0.25)',
-              color: '#ef4444',
+              color: 'var(--status-red-text)',
               fontSize: '0.82rem',
               display: 'flex',
               alignItems: 'center',
@@ -223,15 +224,15 @@ export const ByokSettingsCard: React.FC = () => {
               >
                 Replace Key
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
+              <ConfirmButton
+                variant="button"
+                triggerLabel="Remove saved API key"
+                confirmLabel="Confirm Delete"
                 disabled={busy}
-                onClick={handleRemove}
+                onConfirm={handleRemove}
               >
                 <Trash2 size={13} /> Remove
-              </Button>
+              </ConfirmButton>
             </div>
           </div>
         )}
@@ -277,15 +278,15 @@ export const ByokSettingsCard: React.FC = () => {
               >
                 Replace
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
+              <ConfirmButton
+                variant="button"
+                triggerLabel="Remove saved API key"
+                confirmLabel="Confirm Delete"
                 disabled={busy}
-                onClick={handleRemove}
+                onConfirm={handleRemove}
               >
                 <Trash2 size={13} /> Remove
-              </Button>
+              </ConfirmButton>
             </div>
           </form>
         )}

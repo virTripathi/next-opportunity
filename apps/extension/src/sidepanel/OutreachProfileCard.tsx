@@ -247,7 +247,7 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
               <span
                 style={{
                   fontSize: 11,
-                  color: overConnectLimit ? '#f87171' : 'var(--text-muted)',
+                  color: overConnectLimit ? 'var(--status-red-text)' : 'var(--text-muted)',
                 }}
               >
                 {charCount} / 300
@@ -289,12 +289,13 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
               alignItems: 'center',
               marginTop: 8,
               paddingTop: 8,
-              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+              borderTop: '1px solid var(--border-color)',
               gap: 6,
             }}
           >
             <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Override status:</span>
             <select
+              aria-label="Override outreach status"
               className="text-input"
               value={resolved?.target?.status || 'APPLIED'}
               disabled={isBusy}
@@ -388,8 +389,8 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
                 marginTop: 8,
                 padding: '6px 8px',
                 borderRadius: 6,
-                background: 'rgba(16, 185, 129, 0.14)',
-                color: '#34d399',
+                background: 'var(--status-green-bg)',
+                color: 'var(--status-green-text)',
                 fontSize: 11,
               }}
             >
@@ -403,8 +404,8 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
                 marginTop: 8,
                 padding: '6px 8px',
                 borderRadius: 6,
-                background: 'rgba(99, 102, 241, 0.12)',
-                color: '#a5b4fc',
+                background: 'var(--accent-soft-bg)',
+                color: 'var(--accent-text)',
                 fontSize: 11,
               }}
             >
@@ -414,7 +415,7 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
           )}
 
           {outreachError && (
-            <div className="error-message" style={{ marginTop: 8 }}>
+            <div role="alert" className="error-message" style={{ marginTop: 8 }}>
               <AlertTriangle size={13} style={{ display: 'inline', marginRight: 6 }} />
               {outreachError}
             </div>

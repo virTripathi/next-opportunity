@@ -182,4 +182,55 @@ describe('Location Pickers, Onboarding Locations, and Sponsorship Badges', () =>
       'ui-badge-red',
     );
   });
+
+  it('supports keyboard ArrowDown, ArrowUp, Enter, Escape, and ARIA combobox attributes in both pickers', async () => {
+    const onCountryChange = vi.fn();
+    render(<AuthorizedCountrySelect authorizedCountries={[]} onChange={onCountryChange} />);
+
+    const countryInput = screen.getByRole('combobox', {
+      name: /Work-Authorized \/ Home Country/i,
+    });
+    expect(countryInput).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.focus(countryInput);
+    expect(countryInput).toHaveAttribute('aria-expanded', 'true');
+    const listboxId = countryInput.getAttribute('aria-controls');
+    expect(listboxId).toBeTruthy();
+    await screen.findByRole('option', { name: /India/i });
+
+    fireEvent.keyDown(countryInput, { key: 'ArrowDown' });
+    const firstActiveId = countryInput.getAttribute('aria-activedescendant');
+    expect(firstActiveId).toBeTruthy();
+    expect(document.getElementById(firstActiveId!)).toHaveTextContent(/India/i);
+
+    fireEvent.keyDown(countryInput, { key: 'ArrowDown' });
+    const secondActiveId = countryInput.getAttribute('aria-activedescendant');
+    expect(secondActiveId).not.toBe(firstActiveId);
+    expect(document.getElementById(secondActiveId!)).toHaveTextContent(/Netherlands/i);
+
+    fireEvent.keyDown(countryInput, { key: 'Enter' });
+    expect(onCountryChange).toHaveBeenCalledWith(['NL']);
+    expect(countryInput).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.focus(countryInput);
+    expect(countryInput).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(countryInput, { key: 'Escape' });
+    expect(countryInput).toHaveAttribute('aria-expanded', 'false');
+
+    const onLocChange = vi.fn();
+    render(<LocationSearchPicker selectedLocations={[]} onChange={onLocChange} />);
+
+    const locInput = screen.getByRole('combobox', { name: /Preferred Locations/i });
+    fireEvent.focus(locInput);
+    fireEvent.change(locInput, { target: { value: 'Bangalore' } });
+
+    await screen.findByRole('option', { name: /Bengaluru, Karnataka, India/i });
+    fireEvent.keyDown(locInput, { key: 'ArrowDown' });
+    expect(locInput.getAttribute('aria-activedescendant')).toBeTruthy();
+
+    fireEvent.keyDown(locInput, { key: 'Enter' });
+    expect(onLocChange).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'city:1277333', countryIso2: 'IN' }),
+    ]);
+  });
 });

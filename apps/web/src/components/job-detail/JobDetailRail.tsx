@@ -3,6 +3,7 @@ import { Bookmark, Check, Edit3, ExternalLink, Trash2, X } from 'lucide-react';
 import { type ApplicationStatus, type JobNoteRecord, type JobRecord } from '@nextop/shared-types';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { ConfirmButton } from '../ui/confirm-button';
 
 export const APPLICATION_STATUS_OPTIONS: { value: ApplicationStatus; label: string }[] = [
   { value: 'VIEWED', label: 'Viewed' },
@@ -264,30 +265,26 @@ export const JobDetailRail: React.FC<JobDetailRailProps> = ({
                               style={{
                                 background: 'none',
                                 border: 'none',
-                                padding: 2,
+                                minWidth: 32,
+                                minHeight: 32,
+                                padding: 4,
                                 color: 'var(--text-dim)',
                                 cursor: 'pointer',
                                 display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                               }}
                             >
-                              <Edit3 size={12} />
+                              <Edit3 size={13} />
                             </button>
-                            <button
-                              type="button"
-                              aria-label="Delete note"
+                            <ConfirmButton
+                              variant="icon"
+                              triggerLabel="Delete note"
                               disabled={isSavingNote}
-                              onClick={() => void onDeleteNote(note.id)}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                padding: 2,
-                                color: 'var(--text-dim)',
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                              }}
+                              onConfirm={() => onDeleteNote(note.id)}
                             >
-                              <Trash2 size={12} />
-                            </button>
+                              <Trash2 size={13} />
+                            </ConfirmButton>
                           </div>
                         )}
                       </div>

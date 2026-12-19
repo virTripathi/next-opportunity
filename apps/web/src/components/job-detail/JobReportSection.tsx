@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { JobReportData } from '@nextop/shared-types';
+import { formatDimensionScore } from '../../utils/score';
 import { Badge } from '../ui/badge';
 import { CollapsibleSectionCard } from './CollapsibleSectionCard';
 
@@ -64,7 +65,7 @@ export const JobReportSection: React.FC<JobReportSectionProps> = ({
                 >
                   <AlertTriangle
                     size={16}
-                    color={isHigh ? '#ef4444' : '#d97706'}
+                    color={isHigh ? 'var(--status-red-text)' : 'var(--status-amber-text)'}
                     style={{ flexShrink: 0, marginTop: 2 }}
                   />
                   <div>
@@ -143,7 +144,6 @@ export const JobReportSection: React.FC<JobReportSectionProps> = ({
               }}
             >
               {dimensions.map((dim, idx) => {
-                const clamped = Math.max(0, Math.min(10, dim.score));
                 return (
                   <div
                     key={idx}
@@ -159,7 +159,7 @@ export const JobReportSection: React.FC<JobReportSectionProps> = ({
                     >
                       <span style={{ fontWeight: 600, fontSize: '0.84rem' }}>{dim.name}</span>
                       <span style={{ fontWeight: 700, fontSize: '0.84rem' }}>
-                        {clamped.toFixed(1)}/10
+                        {formatDimensionScore(dim.score)}
                       </span>
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', lineHeight: 1.45 }}>

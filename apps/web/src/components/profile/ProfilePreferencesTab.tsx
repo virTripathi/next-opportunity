@@ -21,6 +21,7 @@ import { LocationSearchPicker } from './LocationSearchPicker';
 interface ProfilePreferencesTabProps {
   userProfile?: CandidateProfile | null;
   onRefreshProfile?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
@@ -29,6 +30,7 @@ interface ProfilePreferencesTabProps {
 export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
   userProfile,
   onRefreshProfile,
+  onDirtyChange,
 }) => {
   const [candidateName, setCandidateName] = useState(userProfile?.name || '');
   const [candidateHeadline, setCandidateHeadline] = useState(userProfile?.headline || '');
@@ -55,9 +57,53 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
     userProfile?.preferredLocations || [],
   );
   const [weights, setWeights] = useState<RankingWeights>(DEFAULT_RANKING_WEIGHTS);
+  const [baseline, setBaseline] = useState(() => ({
+    candidateName: userProfile?.name || '',
+    candidateHeadline: userProfile?.headline || '',
+    candidateBio: userProfile?.bio || '',
+    workModes: ((userProfile?.targetWorkModes as WorkMode[]) || ['remote']) as WorkMode[],
+    seniority: ((userProfile?.targetSeniority as Seniority[]) || ['senior']) as Seniority[],
+    targetCompensation: userProfile?.targetCompensation || '',
+    openToRelocation: userProfile?.openToRelocation ?? false,
+    needsVisaSponsorship: userProfile?.needsVisaSponsorship ?? false,
+    authorizedCountries: userProfile?.authorizedCountries || ([] as string[]),
+    preferredLocations: userProfile?.preferredLocations || ([] as LocationOption[]),
+    weights: DEFAULT_RANKING_WEIGHTS,
+  }));
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const current = {
+      candidateName,
+      candidateHeadline,
+      candidateBio,
+      workModes,
+      seniority,
+      targetCompensation,
+      openToRelocation,
+      needsVisaSponsorship,
+      authorizedCountries,
+      preferredLocations,
+      weights,
+    };
+    onDirtyChange?.(JSON.stringify(current) !== JSON.stringify(baseline));
+  }, [
+    candidateName,
+    candidateHeadline,
+    candidateBio,
+    workModes,
+    seniority,
+    targetCompensation,
+    openToRelocation,
+    needsVisaSponsorship,
+    authorizedCountries,
+    preferredLocations,
+    weights,
+    baseline,
+    onDirtyChange,
+  ]);
 
   useEffect(() => {
     if (!userProfile) return;
@@ -85,6 +131,39 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
     if (userProfile.preferredLocations !== undefined) {
       setPreferredLocations(userProfile.preferredLocations);
     }
+    setBaseline((prev) => ({
+      ...prev,
+      candidateName: userProfile.name || prev.candidateName,
+      candidateHeadline:
+        userProfile.headline !== undefined ? userProfile.headline || '' : prev.candidateHeadline,
+      candidateBio: userProfile.bio !== undefined ? userProfile.bio || '' : prev.candidateBio,
+      workModes: userProfile.targetWorkModes?.length
+        ? (userProfile.targetWorkModes as WorkMode[])
+        : prev.workModes,
+      seniority: userProfile.targetSeniority?.length
+        ? (userProfile.targetSeniority as Seniority[])
+        : prev.seniority,
+      targetCompensation:
+        userProfile.targetCompensation !== undefined
+          ? userProfile.targetCompensation || ''
+          : prev.targetCompensation,
+      openToRelocation:
+        userProfile.openToRelocation !== undefined
+          ? userProfile.openToRelocation
+          : prev.openToRelocation,
+      needsVisaSponsorship:
+        userProfile.needsVisaSponsorship !== undefined
+          ? userProfile.needsVisaSponsorship
+          : prev.needsVisaSponsorship,
+      authorizedCountries:
+        userProfile.authorizedCountries !== undefined
+          ? userProfile.authorizedCountries
+          : prev.authorizedCountries,
+      preferredLocations:
+        userProfile.preferredLocations !== undefined
+          ? userProfile.preferredLocations
+          : prev.preferredLocations,
+    }));
   }, [userProfile]);
 
   useEffect(() => {
@@ -100,8 +179,20 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
         if (prefs?.preferredLocations?.length) {
           setPreferredLocations((prev) => (prev.length === 0 ? prefs.preferredLocations! : prev));
         }
+        setBaseline((prev) => ({
+          ...prev,
+          weights: prefs?.rankingWeights ?? prev.weights,
+          authorizedCountries:
+            prev.authorizedCountries.length === 0 && prefs?.authorizedCountries?.length
+              ? prefs.authorizedCountries
+              : prev.authorizedCountries,
+          preferredLocations:
+            prev.preferredLocations.length === 0 && prefs?.preferredLocations?.length
+              ? prefs.preferredLocations
+              : prev.preferredLocations,
+        }));
       })
-      .catch((err) => console.warn('Could not load user ranking preferences', err));
+      .catch((err: any) => setErrorMsg(err?.message || 'Could not load ranking preferences.'));
   }, []);
 
   const totalWeightPercent = Math.round(
@@ -158,6 +249,19 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
           locations: preferredLocations.map((l) => l.label),
         }),
       ]);
+      setBaseline({
+        candidateName,
+        candidateHeadline,
+        candidateBio,
+        workModes,
+        seniority,
+        targetCompensation,
+        openToRelocation,
+        needsVisaSponsorship,
+        authorizedCountries,
+        preferredLocations,
+        weights,
+      });
       setToastMessage('Preferences saved.');
       setTimeout(() => setToastMessage(null), 3000);
       onRefreshProfile?.();
@@ -178,7 +282,7 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
             borderRadius: 8,
             backgroundColor: 'rgba(16, 185, 129, 0.1)',
             border: '1px solid rgba(16, 185, 129, 0.25)',
-            color: '#059669',
+            color: 'var(--status-green-text)',
             fontSize: '0.84rem',
             fontWeight: 600,
             display: 'flex',
@@ -199,7 +303,7 @@ export const ProfilePreferencesTab: React.FC<ProfilePreferencesTabProps> = ({
             borderRadius: 8,
             backgroundColor: 'rgba(239, 68, 68, 0.08)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             fontSize: '0.84rem',
             display: 'flex',
             alignItems: 'center',

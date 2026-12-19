@@ -1,7 +1,8 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Globe, X } from 'lucide-react';
 import type { CountryOption } from '@nextop/shared-types';
 import { api } from '../../api/client';
+import { useListboxNavigation } from '../../hooks/useListboxNavigation';
 import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 
@@ -66,13 +67,35 @@ export const AuthorizedCountrySelect: React.FC<AuthorizedCountrySelectProps> = (
       .slice(0, 12);
   }, [countries, query, authorizedCountries]);
 
-  const handleAddCountry = (country: CountryOption) => {
-    if (!authorizedCountries.includes(country.iso2)) {
-      onChange([...authorizedCountries, country.iso2]);
-    }
-    setQuery('');
-    setIsOpen(false);
-  };
+  const handleAddCountry = useCallback(
+    (country: CountryOption) => {
+      if (!authorizedCountries.includes(country.iso2)) {
+        onChange([...authorizedCountries, country.iso2]);
+      }
+      setQuery('');
+      setIsOpen(false);
+    },
+    [authorizedCountries, onChange],
+  );
+
+  const handleSelectIndex = useCallback(
+    (index: number) => {
+      const selected = filteredCountries[index];
+      if (selected) {
+        handleAddCountry(selected);
+      }
+    },
+    [filteredCountries, handleAddCountry],
+  );
+
+  const { activeIndex, setActiveIndex, listboxId, getOptionId, activeDescendantId, handleKeyDown } =
+    useListboxNavigation({
+      isOpen,
+      itemCount: filteredCountries.length,
+      onOpen: () => setIsOpen(true),
+      onClose: () => setIsOpen(false),
+      onSelectIndex: handleSelectIndex,
+    });
 
   const handleRemoveCountry = (iso2: string) => {
     onChange(authorizedCountries.filter((c) => c !== iso2));
@@ -98,12 +121,18 @@ export const AuthorizedCountrySelect: React.FC<AuthorizedCountrySelectProps> = (
       <div style={{ position: 'relative' }}>
         <Input
           id={inputId}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listboxId : undefined}
+          aria-activedescendant={activeDescendantId}
           aria-label={label}
           value={query}
           onFocus={() => setIsOpen(true)}
           onBlur={() => {
             setTimeout(() => setIsOpen(false), 150);
           }}
+          onKeyDown={handleKeyDown}
           onChange={(e) => {
             setQuery(e.target.value);
             setIsOpen(true);
@@ -111,8 +140,9 @@ export const AuthorizedCountrySelect: React.FC<AuthorizedCountrySelectProps> = (
           placeholder="Search country (e.g., India, United Kingdom)..."
         />
 
-        {isOpen && filteredCountries.length > 0 && (
+        {isOpen && (
           <div
+            id={listboxId}
             role="listbox"
             aria-label={`${label} options`}
             style={{
@@ -130,45 +160,59 @@ export const AuthorizedCountrySelect: React.FC<AuthorizedCountrySelectProps> = (
               boxShadow: 'var(--shadow-card)',
             }}
           >
-            {filteredCountries.map((country) => (
-              <button
-                key={country.iso2}
-                type="button"
-                role="option"
-                aria-selected={false}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handleAddCountry(country);
-                }}
-                style={{
-                  width: '100%',
-                  textAlign: 'left',
-                  padding: '8px 12px',
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--text-main)',
-                  fontSize: '0.84rem',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Globe size={13} color="var(--text-dim)" />
-                  {country.name}
-                </span>
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)' }}>
-                  {country.iso2}
-                </span>
-              </button>
-            ))}
+            {filteredCountries.length === 0 ? (
+              <div style={{ padding: '10px 12px', fontSize: '0.82rem', color: 'var(--text-dim)' }}>
+                No matching countries.
+              </div>
+            ) : (
+              filteredCountries.map((country, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={country.iso2}
+                    id={getOptionId(idx)}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleAddCountry(country);
+                    }}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '8px 12px',
+                      border: 'none',
+                      background: isActive ? 'var(--bg-card-subtle)' : 'transparent',
+                      color: 'var(--text-main)',
+                      fontSize: '0.84rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Globe size={13} color="var(--text-dim)" />
+                      {country.name}
+                    </span>
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)' }}>
+                      {country.iso2}
+                    </span>
+                  </button>
+                );
+              })
+            )}
           </div>
         )}
       </div>
 
       {loadError && (
-        <div role="alert" style={{ fontSize: '0.76rem', color: '#ef4444', marginTop: 4 }}>
+        <div
+          role="alert"
+          style={{ fontSize: '0.76rem', color: 'var(--status-red-text)', marginTop: 4 }}
+        >
           {loadError}
         </div>
       )}

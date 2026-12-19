@@ -57,6 +57,7 @@ vi.mock('../api/client', () => ({
 describe('App Component & Centralized Navigation', () => {
   beforeEach(() => {
     localStorage.clear();
+    document.cookie = 'no_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     window.history.pushState(null, '', '/');
     vi.clearAllMocks();
     vi.mocked(api.getToken).mockReturnValue(null);
@@ -118,9 +119,9 @@ describe('App Component & Centralized Navigation', () => {
 
     fireEvent.click(within(nav).getByRole('button', { name: /test/i }));
     expect(screen.queryByText(/Signed in as/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Profile$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Dark Mode|Light Mode/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Log Out/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Profile$/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Dark Mode|Light Mode/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Log Out/i })).toBeInTheDocument();
   });
 
   it('hydrates in-memory session via HttpOnly refresh cookie when no_user exists without in-memory token', async () => {
@@ -149,8 +150,9 @@ describe('App Component & Centralized Navigation', () => {
     expect(localStorage.getItem('no_access_token')).toBeNull();
   });
 
-  it('recovers session from HttpOnly refresh cookie even when localStorage no_user is missing', async () => {
+  it('recovers session from HttpOnly refresh cookie when no_session hint cookie is present even without localStorage no_user', async () => {
     localStorage.removeItem('no_user');
+    document.cookie = 'no_session=1; path=/';
     localStorage.setItem('no_onboarding_completed_user-1', 'true');
     vi.mocked(api.getToken).mockReturnValue(null);
     vi.mocked(api.refreshTokens).mockImplementation(async () => {
@@ -173,6 +175,31 @@ describe('App Component & Centralized Navigation', () => {
     expect(await screen.findByRole('button', { name: /^Tracker/i })).toBeInTheDocument();
     expect(api.refreshTokens).toHaveBeenCalledTimes(1);
     expect(JSON.parse(localStorage.getItem('no_user') || '{}').email).toBe('test@example.com');
+  });
+
+  it('skips POST /auth/refresh on clean unauthenticated cold boot when neither no_user nor no_session exists', async () => {
+    localStorage.removeItem('no_user');
+    vi.mocked(api.getToken).mockReturnValue(null);
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
+    expect(api.refreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('surfaces non-401 profile fetch failures in an alert banner with retry instead of swallowing errors', async () => {
+    localStorage.setItem(
+      'no_user',
+      JSON.stringify({ id: 'user-1', email: 'test@example.com', role: 'admin' }),
+    );
+    localStorage.setItem('no_onboarding_completed_user-1', 'true');
+    vi.mocked(api.getToken).mockReturnValue('valid-token-123');
+    vi.mocked(api.getProfile).mockRejectedValueOnce(new Error('Database connection failed'));
+
+    render(<App />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Database connection failed/i);
   });
 
   it('updates URL route to /tracker when Tracker navigation button is clicked', async () => {

@@ -1,4 +1,4 @@
-import { assertSafeOutboundUrl } from './ssrf-guard.util';
+import { assertSafeOutboundUrl, assertSafeOutboundUrlWithDns } from './ssrf-guard.util';
 
 describe('ssrf-guard.util', () => {
   it('allows public https and http URLs', () => {
@@ -52,5 +52,25 @@ describe('ssrf-guard.util', () => {
     expect(assertSafeOutboundUrl('http://localhost:11434/api/tags', true).hostname).toBe(
       'localhost',
     );
+  });
+
+  it('blocks hostnames whose DNS resolves to private, loopback, or metadata IPs', async () => {
+    const loopbackDns = jest.fn().mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+    await expect(
+      assertSafeOutboundUrlWithDns('https://127.0.0.1.nip.io/api', false, loopbackDns),
+    ).rejects.toThrow(/DNS.*private-network/i);
+
+    const metadataDns = jest.fn().mockResolvedValue([{ address: '169.254.169.254', family: 4 }]);
+    await expect(
+      assertSafeOutboundUrlWithDns('https://169.254.169.254.nip.io/latest', true, metadataDns),
+    ).rejects.toThrow(/DNS.*metadata\/link-local/i);
+
+    const publicDns = jest.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+    const resolved = await assertSafeOutboundUrlWithDns(
+      'https://example.com/jobs',
+      false,
+      publicDns,
+    );
+    expect(resolved.hostname).toBe('example.com');
   });
 });

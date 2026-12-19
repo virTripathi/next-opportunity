@@ -21,7 +21,7 @@ import {
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { Roles } from '../auth/decorators/auth.decorators';
+import { RequireStrictJwt, Roles } from '../auth/decorators/auth.decorators';
 import {
   JobRecordDto,
   RankedJobScoreDto,
@@ -44,6 +44,7 @@ import { Throttle } from '@nestjs/throttler';
  */
 @ApiTags('Search & Ranking')
 @ApiBearerAuth('bearerAuth')
+@RequireStrictJwt()
 @Controller('search')
 export class SearchController {
   private readonly logger = new Logger(SearchController.name);

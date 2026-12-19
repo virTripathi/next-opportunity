@@ -188,7 +188,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
                 borderRadius: 8,
                 backgroundColor: 'rgba(239, 68, 68, 0.1)',
                 border: '1px solid rgba(239, 68, 68, 0.3)',
-                color: '#dc2626',
+                color: 'var(--status-red-text)',
                 fontSize: '0.86rem',
               }}
             >
@@ -345,7 +345,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
                 borderRadius: 8,
                 backgroundColor: 'rgba(16, 185, 129, 0.12)',
                 border: '1px solid rgba(16, 185, 129, 0.3)',
-                color: '#10b981',
+                color: 'var(--status-green-text)',
                 fontSize: '0.86rem',
                 fontWeight: 600,
               }}
@@ -363,7 +363,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
                 borderRadius: 8,
                 backgroundColor: 'rgba(239, 68, 68, 0.1)',
                 border: '1px solid rgba(239, 68, 68, 0.3)',
-                color: '#dc2626',
+                color: 'var(--status-red-text)',
                 fontSize: '0.86rem',
               }}
             >

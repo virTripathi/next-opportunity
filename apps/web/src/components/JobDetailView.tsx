@@ -425,7 +425,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
             borderRadius: 10,
             border: '1px solid rgba(239, 68, 68, 0.3)',
             backgroundColor: 'rgba(239, 68, 68, 0.08)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -634,7 +634,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
             borderRadius: 8,
             backgroundColor: 'rgba(239, 68, 68, 0.08)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             fontSize: '0.84rem',
             display: 'flex',
             alignItems: 'center',
@@ -821,7 +821,10 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
             }
           >
             {translateError && (
-              <div role="alert" style={{ fontSize: '0.84rem', color: '#ef4444', marginBottom: 10 }}>
+              <div
+                role="alert"
+                style={{ fontSize: '0.84rem', color: 'var(--status-red-text)', marginBottom: 10 }}
+              >
                 {translateError}
               </div>
             )}

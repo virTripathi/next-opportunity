@@ -125,6 +125,17 @@ describe('AuthController', () => {
         'at-prod',
         expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'none', path: '/' }),
       );
+      expect(res.cookie).toHaveBeenCalledWith(
+        'no_session',
+        '1',
+        expect.objectContaining({ httpOnly: false, secure: true, sameSite: 'none', path: '/' }),
+      );
+
+      await prodController.logout({}, { cookies: { refresh_token: 'rt-prod' } } as any, res);
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        'no_session',
+        expect.objectContaining({ httpOnly: false, path: '/' }),
+      );
     });
   });
 });

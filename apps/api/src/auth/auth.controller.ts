@@ -57,6 +57,38 @@ export class AuthController {
     };
   }
 
+  private getSessionHintCookieOptions() {
+    return {
+      ...this.getCookieOptions(),
+      httpOnly: false,
+    };
+  }
+
+  private setAuthCookies(res: Response, accessToken: string, refreshToken?: string) {
+    const cookieOptions = this.getCookieOptions();
+    res.cookie('access_token', accessToken, {
+      ...cookieOptions,
+      maxAge: 15 * 60 * 1000, // 15 mins
+    });
+    if (refreshToken) {
+      res.cookie('refresh_token', refreshToken, {
+        ...cookieOptions,
+        maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      });
+    }
+    res.cookie('no_session', '1', {
+      ...this.getSessionHintCookieOptions(),
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+    });
+  }
+
+  private clearAuthCookies(res: Response) {
+    const cookieOptions = this.getCookieOptions();
+    res.clearCookie('access_token', cookieOptions);
+    res.clearCookie('refresh_token', cookieOptions);
+    res.clearCookie('no_session', this.getSessionHintCookieOptions());
+  }
+
   @Public()
   @Get('status')
   @HttpCode(HttpStatus.OK)
@@ -110,18 +142,8 @@ export class AuthController {
     const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
     const result = await this.authService.register(validated, meta);
 
-    // Set HttpOnly access and refresh cookies
-    const cookieOptions = this.getCookieOptions();
-    res.cookie('access_token', result.accessToken, {
-      ...cookieOptions,
-      maxAge: 15 * 60 * 1000, // 15 mins
-    });
-    if (result.refreshToken) {
-      res.cookie('refresh_token', result.refreshToken, {
-        ...cookieOptions,
-        maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-      });
-    }
+    // Set HttpOnly access and refresh cookies plus non-HttpOnly session presence hint
+    this.setAuthCookies(res, result.accessToken, result.refreshToken);
 
     return result;
   }
@@ -160,18 +182,8 @@ export class AuthController {
     const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
     const result = await this.authService.login(validated, meta);
 
-    // Set HttpOnly cookies
-    const cookieOptions = this.getCookieOptions();
-    res.cookie('access_token', result.accessToken, {
-      ...cookieOptions,
-      maxAge: 15 * 60 * 1000,
-    });
-    if (result.refreshToken) {
-      res.cookie('refresh_token', result.refreshToken, {
-        ...cookieOptions,
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-      });
-    }
+    // Set HttpOnly cookies plus non-HttpOnly session presence hint
+    this.setAuthCookies(res, result.accessToken, result.refreshToken);
 
     return result;
   }
@@ -207,20 +219,13 @@ export class AuthController {
 
     const result = await this.authService.refreshTokens(rawToken, meta);
 
-    const cookieOptions = this.getCookieOptions();
-    res.cookie('access_token', result.accessToken, {
-      ...cookieOptions,
-      maxAge: 15 * 60 * 1000,
-    });
-    res.cookie('refresh_token', result.refreshToken, {
-      ...cookieOptions,
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    this.setAuthCookies(res, result.accessToken, result.refreshToken);
 
     return result;
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -244,9 +249,7 @@ export class AuthController {
 
     await this.authService.logout(rawToken);
 
-    const cookieOptions = this.getCookieOptions();
-    res.clearCookie('access_token', cookieOptions);
-    res.clearCookie('refresh_token', cookieOptions);
+    this.clearAuthCookies(res);
 
     return { message: 'Logged out successfully' };
   }

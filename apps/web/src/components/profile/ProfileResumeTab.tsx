@@ -4,6 +4,7 @@ import type { CandidateProfile, CandidateSkill, Seniority, WorkMode } from '@nex
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { ConfirmButton } from '../ui/confirm-button';
 import { api } from '../../api/client';
 import { useResumeIngestion } from '../../hooks/useResumeIngestion';
 import { SkillsChipsEditor } from './SkillsChipsEditor';
@@ -13,6 +14,16 @@ import { ProfileExperiencesCard } from './ProfileExperiencesCard';
 interface ProfileResumeTabProps {
   userProfile?: CandidateProfile | null;
   onRefreshProfile?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+function serializeResumeDraft(
+  skills: CandidateSkill[],
+  targetTitles: string[],
+  headline: string,
+  bio: string,
+): string {
+  return JSON.stringify({ skills, targetTitles, headline, bio });
 }
 
 /**
@@ -21,6 +32,7 @@ interface ProfileResumeTabProps {
 export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
   userProfile,
   onRefreshProfile,
+  onDirtyChange,
 }) => {
   const { isWorking, statusMessage, parseResume, saveCandidateSetup } = useResumeIngestion();
 
@@ -28,16 +40,34 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
   const [targetTitles, setTargetTitles] = useState<string[]>(userProfile?.targetTitles || []);
   const [headline, setHeadline] = useState<string>(userProfile?.headline || '');
   const [bio, setBio] = useState<string>(userProfile?.bio || '');
+  const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
+    serializeResumeDraft(
+      userProfile?.skills || [],
+      userProfile?.targetTitles || [],
+      userProfile?.headline || '',
+      userProfile?.bio || '',
+    ),
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userProfile) return;
-    setSkills(userProfile.skills || []);
-    setTargetTitles(userProfile.targetTitles || []);
-    setHeadline(userProfile.headline || '');
-    setBio(userProfile.bio || '');
+    const nextSkills = userProfile.skills || [];
+    const nextTitles = userProfile.targetTitles || [];
+    const nextHeadline = userProfile.headline || '';
+    const nextBio = userProfile.bio || '';
+    setSkills(nextSkills);
+    setTargetTitles(nextTitles);
+    setHeadline(nextHeadline);
+    setBio(nextBio);
+    setSavedSnapshot(serializeResumeDraft(nextSkills, nextTitles, nextHeadline, nextBio));
   }, [userProfile]);
+
+  useEffect(() => {
+    const dirty = serializeResumeDraft(skills, targetTitles, headline, bio) !== savedSnapshot;
+    onDirtyChange?.(dirty);
+  }, [skills, targetTitles, headline, bio, savedSnapshot, onDirtyChange]);
 
   const docs = userProfile?.documents ?? [];
   const doc =
@@ -99,6 +129,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
         documentId,
       });
 
+      setSavedSnapshot(serializeResumeDraft(nextSkills, nextTitles, nextHeadline, nextBio));
       showToast(`Uploaded and synced ${file.name}`);
       onRefreshProfile?.();
     } catch (err: any) {
@@ -119,6 +150,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
         targetWorkModes: (userProfile?.targetWorkModes as WorkMode[]) || ['remote'],
         targetSeniority: (userProfile?.targetSeniority as Seniority[]) || ['senior'],
       });
+      setSavedSnapshot(serializeResumeDraft(skills, targetTitles, headline, bio));
       showToast('Resume criteria saved.');
       onRefreshProfile?.();
     } catch (err: any) {
@@ -160,7 +192,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
             borderRadius: 8,
             backgroundColor: 'rgba(16, 185, 129, 0.1)',
             border: '1px solid rgba(16, 185, 129, 0.25)',
-            color: '#059669',
+            color: 'var(--status-green-text)',
             fontSize: '0.84rem',
             fontWeight: 600,
             display: 'flex',
@@ -181,7 +213,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
             borderRadius: 8,
             backgroundColor: 'rgba(239, 68, 68, 0.08)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             fontSize: '0.84rem',
             display: 'flex',
             alignItems: 'center',
@@ -328,20 +360,13 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
                         Set Primary
                       </Button>
                     )}
-                    <button
-                      type="button"
-                      aria-label={`Delete document ${displayName}`}
-                      onClick={() => handleDeleteDocument(item.id)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: '#ef4444',
-                        cursor: 'pointer',
-                        padding: 6,
-                      }}
+                    <ConfirmButton
+                      variant="icon"
+                      triggerLabel={`Delete document ${displayName}`}
+                      onConfirm={() => handleDeleteDocument(item.id)}
                     >
                       <Trash2 size={14} />
-                    </button>
+                    </ConfirmButton>
                   </div>
                 </div>
               );

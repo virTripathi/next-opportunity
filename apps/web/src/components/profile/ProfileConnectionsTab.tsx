@@ -31,7 +31,7 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
     api
       .getStorageAccounts()
       .then(setStorageAccounts)
-      .catch(() => {});
+      .catch((err: any) => setErrorMessage(err?.message || 'Failed to load storage connections.'));
 
     if (typeof api.getOutreachQueue === 'function') {
       api
@@ -42,7 +42,9 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
             email: queue?.gmailEmail || null,
           });
         })
-        .catch(() => {});
+        .catch((err: any) =>
+          setErrorMessage(err?.message || 'Failed to load Gmail connection status.'),
+        );
     }
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -107,7 +109,7 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
             borderRadius: 8,
             backgroundColor: 'rgba(16, 185, 129, 0.1)',
             border: '1px solid rgba(16, 185, 129, 0.25)',
-            color: '#059669',
+            color: 'var(--status-green-text)',
             fontSize: '0.84rem',
             fontWeight: 600,
             display: 'flex',
@@ -128,7 +130,7 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
             borderRadius: 8,
             backgroundColor: 'rgba(239, 68, 68, 0.08)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
-            color: '#ef4444',
+            color: 'var(--status-red-text)',
             fontSize: '0.84rem',
             display: 'flex',
             alignItems: 'center',

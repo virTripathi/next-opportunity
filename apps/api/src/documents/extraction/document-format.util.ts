@@ -5,19 +5,28 @@ import { PdfParserService } from './pdf-parser.service';
 export type SupportedDocumentKind = 'pdf' | 'text';
 
 const SUPPORTED_TEXT_EXTENSIONS = new Set(['.txt', '.md', '.markdown', '.json', '.csv']);
+const SUPPORTED_TEXT_MIME_TYPES = new Set([
+  'text/plain',
+  'text/markdown',
+  'text/x-markdown',
+  'text/csv',
+  'application/json',
+  'application/vnd.google-apps.document',
+]);
 const UNSUPPORTED_WORD_EXTENSIONS = new Set(['.docx', '.doc']);
 const ZIP_MAGIC_HEADER = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+const PDF_MAGIC_HEADER = Buffer.from('%PDF-', 'ascii');
 
 /**
  * Validates that an uploaded or stored document is a supported plain-text or PDF format,
- * failing fast on Word (.doc/.docx), ZIP archives, or arbitrary binary payloads.
+ * failing fast on Word (.doc/.docx), ZIP archives, spoofed PDFs, or arbitrary binary/script payloads.
  */
 export function assertSupportedDocumentFormat(input: {
   fileName?: string;
   mimeType?: string;
   buffer?: Buffer;
 }): SupportedDocumentKind {
-  const mime = (input.mimeType ?? '').toLowerCase();
+  const mime = (input.mimeType ?? '').split(';')[0].trim().toLowerCase();
   const ext = path.extname(input.fileName ?? '').toLowerCase();
 
   if (
@@ -40,26 +49,31 @@ export function assertSupportedDocumentFormat(input: {
     );
   }
 
-  if (mime === 'application/pdf' || mime.includes('pdf') || ext === '.pdf') {
+  if (mime === 'application/pdf' || ext === '.pdf') {
+    if (
+      input.buffer &&
+      (input.buffer.length < PDF_MAGIC_HEADER.length ||
+        !input.buffer.subarray(0, PDF_MAGIC_HEADER.length).equals(PDF_MAGIC_HEADER))
+    ) {
+      throw new BadRequestException(
+        'Invalid PDF file: missing %PDF- header signature. Please upload a valid PDF document.',
+      );
+    }
     return 'pdf';
   }
 
-  const isTextLike =
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime === 'application/vnd.google-apps.document' ||
-    SUPPORTED_TEXT_EXTENSIONS.has(ext);
+  const isAllowlistedText =
+    SUPPORTED_TEXT_MIME_TYPES.has(mime) && (!ext || SUPPORTED_TEXT_EXTENSIONS.has(ext));
+  const isAllowlistedExtWithoutConflictingMime =
+    SUPPORTED_TEXT_EXTENSIONS.has(ext) &&
+    (!mime || mime === 'application/octet-stream' || SUPPORTED_TEXT_MIME_TYPES.has(mime));
 
-  if (isTextLike) {
+  if (isAllowlistedText || isAllowlistedExtWithoutConflictingMime) {
     if (input.buffer && input.buffer.includes(0)) {
       throw new BadRequestException(
         'Unsupported binary content in document payload. Please upload valid plain text or PDF.',
       );
     }
-    return 'text';
-  }
-
-  if (input.buffer && !input.buffer.includes(0)) {
     return 'text';
   }
 

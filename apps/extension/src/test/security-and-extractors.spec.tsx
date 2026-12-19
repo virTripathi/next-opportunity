@@ -767,4 +767,118 @@ describe('Extension security, manifest hygiene & extractors', () => {
       root.unmount();
     });
   });
+
+  it('wires SearchableOptionInput ARIA combobox IDs, Escape modal dismissal, and BYOK remove confirmation', async () => {
+    const { SearchableOptionInput } = await import('../sidepanel/SearchableOptionInput');
+    const { SidePanelAuthModal } = await import('../sidepanel/SidePanelAuthModal');
+    const { SidePanelByokModal } = await import('../sidepanel/SidePanelByokModal');
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(SearchableOptionInput, {
+          value: '',
+          options: [
+            { label: 'India', value: 'IN' },
+            { label: 'Netherlands', value: 'NL' },
+          ],
+          onChange: vi.fn(),
+        }),
+      );
+    });
+
+    const input = container.querySelector('input[role="combobox"]') as HTMLInputElement;
+    await act(async () => {
+      input.focus();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    const controlsId = input.getAttribute('aria-controls');
+    expect(controlsId).toBeTruthy();
+    expect(container.querySelector(`#${CSS.escape(controlsId!)}[role="listbox"]`)).toBeTruthy();
+    expect(input.getAttribute('aria-activedescendant')).toBeTruthy();
+
+    const onAuthCancel = vi.fn();
+    await act(async () => {
+      root.render(
+        React.createElement(SidePanelAuthModal, {
+          apiHostLabel: 'localhost:3000',
+          loginError: null,
+          loginEmail: '',
+          setLoginEmail: vi.fn(),
+          loginPassword: '',
+          setLoginPassword: vi.fn(),
+          isLoggingIn: false,
+          safeWebBaseUrl: 'http://localhost:5173',
+          onSubmit: vi.fn(),
+          onCancel: onAuthCancel,
+        }),
+      );
+    });
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onAuthCancel).toHaveBeenCalledTimes(1);
+
+    const sendMessage = vi.fn((msg: any, cb?: any) => {
+      if (msg.type === 'BYOK_GET_STATUS') {
+        cb?.({
+          success: true,
+          data: { hasVault: true, unlocked: true, provider: 'gemini', model: 'gemini-2.0-flash' },
+        });
+      } else {
+        cb?.({
+          success: true,
+          data: { hasVault: false, unlocked: false },
+        });
+      }
+    });
+    (globalThis as any).chrome = {
+      runtime: { sendMessage },
+    };
+
+    const onByokCancel = vi.fn();
+    await act(async () => {
+      root.render(
+        React.createElement(SidePanelByokModal, {
+          onUnlocked: vi.fn(),
+          onCancel: onByokCancel,
+        }),
+      );
+    });
+
+    const removeBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Remove',
+    )!;
+    await act(async () => {
+      removeBtn.click();
+    });
+    expect(sendMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'BYOK_DELETE' }),
+      expect.anything(),
+    );
+
+    const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Confirm'),
+    )!;
+    expect(confirmBtn).toBeTruthy();
+    await act(async () => {
+      confirmBtn.click();
+    });
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'BYOK_DELETE' }),
+      expect.any(Function),
+    );
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onByokCancel).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });

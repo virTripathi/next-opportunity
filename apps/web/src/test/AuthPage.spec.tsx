@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { AuthPage } from '../components/AuthPage';
 import { api } from '../api/client';
 
@@ -56,5 +56,49 @@ describe('AuthPage edition copy & minimalist layout', () => {
       screen.queryByText(/Local-first zero-leakage job discovery platform/i),
     ).not.toBeInTheDocument();
     expect(container.querySelector('.lucide-sparkles')).toBeNull();
+  });
+
+  it('switches heading and CTA from admin setup to Sign in when toggling to Log In and marks errors as role="alert"', async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue({
+      edition: 'community',
+      registrationAllowed: true,
+      hasAdmin: false,
+      userCount: 0,
+    });
+    vi.mocked(api.login).mockRejectedValueOnce(new Error('Invalid credentials'));
+
+    render(
+      <AuthPage
+        initialMode="signup"
+        registrationAllowed={true}
+        hasAdmin={false}
+        deferStatusFetch={true}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Administrator setup/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Complete Admin Setup/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Log In$/i }));
+
+    expect(screen.getByRole('heading', { level: 1, name: /^Sign in$/i })).toBeInTheDocument();
+    const loginButtons = screen.getAllByRole('button', { name: /^Log In$/i });
+    expect(loginButtons.some((btn) => btn.getAttribute('type') === 'submit')).toBe(true);
+    expect(screen.queryByRole('button', { name: /Complete Admin Setup/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Email address/i), {
+      target: { value: 'a@b.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: 'wrong-pass' },
+    });
+    const submitBtn = loginButtons.find((btn) => btn.getAttribute('type') === 'submit')!;
+    fireEvent.submit(submitBtn.closest('form')!);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Invalid email or password/i);
   });
 });

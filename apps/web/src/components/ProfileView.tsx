@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { CandidateProfile } from '@nextop/shared-types';
 import type { ProfileTab } from '../router/router';
 import { ProfileResumeTab } from './profile/ProfileResumeTab';
@@ -32,14 +32,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onTabChange,
 }) => {
   const [activeTab, setActiveTab] = useState<ProfileTab>(initialTab);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingTabSwitch, setPendingTabSwitch] = useState<ProfileTab | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab);
+    setHasUnsavedChanges(false);
+    setPendingTabSwitch(null);
   }, [initialTab]);
 
+  const handleDirtyChange = useCallback((dirty: boolean) => {
+    setHasUnsavedChanges(dirty);
+  }, []);
+
   const handleSelectTab = (tab: ProfileTab) => {
+    if (tab === activeTab) return;
+    if (hasUnsavedChanges) {
+      setPendingTabSwitch(tab);
+      return;
+    }
+    setPendingTabSwitch(null);
     setActiveTab(tab);
     onTabChange?.(tab);
+  };
+
+  const confirmDiscardAndSwitch = () => {
+    if (!pendingTabSwitch) return;
+    const next = pendingTabSwitch;
+    setPendingTabSwitch(null);
+    setHasUnsavedChanges(false);
+    setActiveTab(next);
+    onTabChange?.(next);
   };
 
   return (
@@ -101,14 +124,81 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         })}
       </div>
 
+      {pendingTabSwitch && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            padding: '10px 14px',
+            marginBottom: 16,
+            borderRadius: 8,
+            backgroundColor: 'rgba(245, 158, 11, 0.1)',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            color: 'var(--status-amber-text)',
+            fontSize: '0.84rem',
+          }}
+        >
+          <span>
+            You have unsaved changes. Discard unsaved changes and switch to{' '}
+            <strong>{PROFILE_TABS.find((t) => t.id === pendingTabSwitch)?.label}</strong>?
+          </span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              onClick={() => setPendingTabSwitch(null)}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 6,
+                border: '1px solid var(--border-subtle)',
+                backgroundColor: 'var(--bg-card)',
+                color: 'var(--text-main)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              onClick={confirmDiscardAndSwitch}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 6,
+                border: 'none',
+                backgroundColor: '#b91c1c',
+                color: '#ffffff',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Discard &amp; switch
+            </button>
+          </div>
+        </div>
+      )}
+
       <div role="tabpanel">
         {activeTab === 'resume' && (
-          <ProfileResumeTab userProfile={userProfile} onRefreshProfile={onRefreshProfile} />
+          <ProfileResumeTab
+            userProfile={userProfile}
+            onRefreshProfile={onRefreshProfile}
+            onDirtyChange={handleDirtyChange}
+          />
         )}
         {activeTab === 'preferences' && (
-          <ProfilePreferencesTab userProfile={userProfile} onRefreshProfile={onRefreshProfile} />
+          <ProfilePreferencesTab
+            userProfile={userProfile}
+            onRefreshProfile={onRefreshProfile}
+            onDirtyChange={handleDirtyChange}
+          />
         )}
-        {activeTab === 'autofill' && <AutofillProfileSection />}
+        {activeTab === 'autofill' && <AutofillProfileSection onDirtyChange={handleDirtyChange} />}
         {activeTab === 'connections' && (
           <ProfileConnectionsTab onNavigateOutreach={onNavigateOutreach} />
         )}

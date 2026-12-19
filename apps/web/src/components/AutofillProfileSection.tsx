@@ -30,7 +30,20 @@ const labelStyle: React.CSSProperties = {
   display: 'block',
 };
 
-export const AutofillProfileSection: React.FC = () => {
+interface AutofillProfileSectionProps {
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+function serializeAutofillDraft(
+  profile: CandidateAutofillProfileData,
+  workAuthAuthorized: boolean,
+): string {
+  return JSON.stringify({ profile, workAuthAuthorized });
+}
+
+export const AutofillProfileSection: React.FC<AutofillProfileSectionProps> = ({
+  onDirtyChange,
+}) => {
   const [bundle, setBundle] = useState<AutofillProfileBundle | null>(null);
   const [profile, setProfile] = useState<CandidateAutofillProfileData>({
     firstName: '',
@@ -59,6 +72,9 @@ export const AutofillProfileSection: React.FC = () => {
   });
 
   const [workAuthAuthorized, setWorkAuthAuthorized] = useState(true);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
+    serializeAutofillDraft(profile, workAuthAuthorized),
+  );
   const [savedAnswers, setSavedAnswers] = useState<ApplicationAnswerItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -66,15 +82,21 @@ export const AutofillProfileSection: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    const dirty = serializeAutofillDraft(profile, workAuthAuthorized) !== savedSnapshot;
+    onDirtyChange?.(dirty);
+  }, [profile, workAuthAuthorized, savedSnapshot, onDirtyChange]);
+
   const hydrateFromBundle = (data: AutofillProfileBundle) => {
     setBundle(data);
     const ap = data.autofillProfile;
     const countryKey = (ap.countryCode || '').toUpperCase();
     const rule = countryKey ? ap.workAuthByCountry?.[countryKey] : undefined;
+    const nextAuthorized = rule ? rule.authorized : workAuthAuthorized;
     if (rule) {
-      setWorkAuthAuthorized(rule.authorized);
+      setWorkAuthAuthorized(nextAuthorized);
     }
-    setProfile({
+    const nextProfile: CandidateAutofillProfileData = {
       firstName: ap.firstName || '',
       middleName: ap.middleName || '',
       lastName: ap.lastName || '',
@@ -102,7 +124,9 @@ export const AutofillProfileSection: React.FC = () => {
         disabilityStatus: ap.eeoPreferences?.disabilityStatus || '',
       },
       preferredDocFormat: ap.preferredDocFormat || 'pdf',
-    });
+    };
+    setProfile(nextProfile);
+    setSavedSnapshot(serializeAutofillDraft(nextProfile, nextAuthorized));
   };
 
   useEffect(() => {
@@ -193,7 +217,7 @@ export const AutofillProfileSection: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <UserCheck size={18} style={{ color: 'var(--vira-accent)' }} />
+            <UserCheck size={18} style={{ color: 'var(--accent-primary)' }} />
             <div>
               <CardTitle>Browser Autofill Profile</CardTitle>
               <CardDescription>
@@ -205,10 +229,11 @@ export const AutofillProfileSection: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {statusMsg && (
               <span
+                role="status"
                 style={{
                   fontSize: '0.8rem',
                   fontWeight: 600,
-                  color: '#10b981',
+                  color: 'var(--status-green-text)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 4,
@@ -243,11 +268,12 @@ export const AutofillProfileSection: React.FC = () => {
       <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {errorMsg && (
           <div
+            role="alert"
             style={{
               padding: '10px 12px',
               borderRadius: 6,
               background: 'rgba(239, 68, 68, 0.1)',
-              color: '#ef4444',
+              color: 'var(--status-red-text)',
               fontSize: '0.84rem',
             }}
           >

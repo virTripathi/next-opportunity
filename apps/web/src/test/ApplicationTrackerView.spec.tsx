@@ -138,4 +138,45 @@ describe('ApplicationTrackerView (Kanban Pipeline)', () => {
       );
     });
   });
+
+  it('shows accessible loading status, labeled filter, semantic notes button, and mobile stage tabs', async () => {
+    let resolveApps!: (value: any[]) => void;
+    vi.mocked(api.getApplications).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveApps = resolve;
+        }),
+    );
+
+    render(<ApplicationTrackerView />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading tracked applications/i);
+
+    resolveApps(mockApplications);
+
+    expect(await screen.findByText(/Senior Distributed Systems Architect/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Filter tracked applications/i)).toBeInTheDocument();
+
+    const notesBtn = screen.getByRole('button', {
+      name: /Edit notes for Senior Distributed Systems Architect/i,
+    });
+    fireEvent.click(notesBtn);
+    expect(
+      screen.getByLabelText(/Application notes for Senior Distributed Systems Architect/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    expect(
+      screen.getByRole('combobox', {
+        name: /Change stage for Senior Distributed Systems Architect/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Delete Senior Distributed Systems Architect/i }),
+    ).toBeInTheDocument();
+
+    const appliedTab = screen.getByRole('tab', { name: /Applied/i });
+    fireEvent.click(appliedTab);
+    expect(appliedTab).toHaveAttribute('aria-selected', 'true');
+  });
 });

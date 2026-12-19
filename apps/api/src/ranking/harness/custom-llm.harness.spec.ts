@@ -495,5 +495,34 @@ describe('CustomLlmHarness', () => {
       expect(mockQuota.tryConsumeOutreachCall).toHaveBeenCalledWith('user-1');
       expect(global.fetch).not.toHaveBeenCalled();
     });
+
+    it('blocks private/loopback BYOK ollama baseUrl when APP_EDITION is pro', async () => {
+      mockConfig.APP_EDITION = 'pro';
+      global.fetch = jest.fn();
+
+      await RequestContext.run(
+        {
+          traceId: 'byok-pro-ssrf-1',
+          source: 'http',
+          userId: 'user-1',
+          byokCredentials: {
+            provider: 'ollama',
+            apiKey: '',
+            baseUrl: 'http://127.0.0.1:3000',
+          },
+        },
+        async () => {
+          await expect(
+            harness.generateStructured({
+              systemPrompt: 'Sys',
+              userPrompt: 'User',
+              schema: testSchema,
+            }),
+          ).rejects.toThrow(/blocked|private-network|internal-host/i);
+        },
+      );
+
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
   });
 });

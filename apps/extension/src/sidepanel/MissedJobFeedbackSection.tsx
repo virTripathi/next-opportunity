@@ -62,7 +62,7 @@ export const MissedJobFeedbackSection: React.FC<MissedJobFeedbackSectionProps> =
     {feedbackEnabled && (
       <div
         style={{
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          borderTop: '1px solid var(--border-color)',
           paddingTop: '14px',
         }}
       >

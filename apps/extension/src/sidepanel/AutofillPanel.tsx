@@ -640,7 +640,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
                             alignItems: 'center',
                             gap: 4,
                             fontSize: '11px',
-                            color: '#a5b4fc',
+                            color: 'var(--accent-text)',
                             textDecoration: 'none',
                           }}
                         >
