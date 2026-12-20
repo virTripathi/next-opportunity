@@ -14,6 +14,7 @@ import { api } from '../api/client';
 import {
   isSafeHttpUrl,
   type RankedJobRecord,
+  type JobRecord,
   type SearchRunSummary,
   type CandidateProfile,
 } from '@nextop/shared-types';
@@ -26,9 +27,10 @@ import { byokVaultStore } from '../crypto/byok-vault.store';
 import { BYOK_SKIPPED_STORAGE_KEY } from './UserSetupJourney';
 
 interface GoogleJobRadarViewProps {
-  savedJobIds: string[];
+  savedJobs: JobRecord[];
+  onRefreshSaved?: () => Promise<void>;
   viewedJobIds?: string[];
-  onToggleSaveJob: (id: string) => void;
+  onToggleSaveJob: (job: JobRecord) => void;
   appliedJobIds?: string[];
   onApplyJob?: (job: any) => void;
   onOpenJobDetail?: (jobId: string) => void;
@@ -40,7 +42,8 @@ interface GoogleJobRadarViewProps {
 const PAGE_SIZE = 20;
 
 export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
-  savedJobIds,
+  savedJobs,
+  onRefreshSaved,
   viewedJobIds = [],
   onToggleSaveJob,
   appliedJobIds = [],
@@ -195,9 +198,14 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     onOpenJobDetail?.(jobId);
   };
 
-  // Filtered and sorted jobs list
+  const savedJobIds = useMemo(() => new Set(savedJobs.map((job) => job.id)), [savedJobs]);
   const filteredJobs = useMemo(() => {
-    return jobs.filter((item) => {
+    const rankedById = new Map(jobs.map((item) => [item.jobId, item]));
+    const candidates: (Pick<RankedJobRecord, 'job' | 'jobId'> & Partial<RankedJobRecord>)[] =
+      activeFilter === 'saved'
+        ? savedJobs.map((job) => rankedById.get(job.id) ?? { job, jobId: job.id })
+        : jobs;
+    return candidates.filter((item) => {
       const job = item.job;
       const title = cleanTypography(job?.title || '').toLowerCase();
       const company = cleanTypography(job?.company || '').toLowerCase();
@@ -210,18 +218,21 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           title.includes(q) ||
           company.includes(q) ||
           desc.includes(q) ||
-          item.matchedSkills.some((s) => s.toLowerCase().includes(q));
+          item.matchedSkills?.some((s) => s.toLowerCase().includes(q));
         if (!matchesQuery) return false;
       }
 
       // Filter tabs
-      if (activeFilter === 'high_match' && item.score < SCORE_HIGH_THRESHOLD) return false;
+      if (
+        activeFilter === 'high_match' &&
+        (item.score === undefined || item.score < SCORE_HIGH_THRESHOLD)
+      )
+        return false;
       if (activeFilter === 'remote' && job?.workMode !== 'remote') return false;
-      if (activeFilter === 'saved' && !savedJobIds.includes(item.jobId)) return false;
 
       return true;
     });
-  }, [jobs, searchQuery, activeFilter, savedJobIds]);
+  }, [jobs, searchQuery, activeFilter, savedJobs]);
 
   return (
     <div style={{ maxWidth: 1120, margin: '0 auto', padding: '32px 20px 80px' }}>
@@ -407,7 +418,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <button
                 type="button"
-                onClick={fetchRankedJobs}
+                onClick={activeFilter === 'saved' ? onRefreshSaved : fetchRankedJobs}
                 style={{
                   padding: '4px 10px',
                   borderRadius: 6,
@@ -585,7 +596,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              Bookmarked ({savedJobIds.length})
+              Bookmarked ({savedJobs.length})
             </button>
           </div>
 
@@ -597,7 +608,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             <Button
               variant="ghost"
               size="sm"
-              onClick={fetchRankedJobs}
+              onClick={activeFilter === 'saved' ? onRefreshSaved : fetchRankedJobs}
               disabled={isLoading}
               style={{ fontSize: '0.8rem', gap: 6 }}
             >
@@ -608,7 +619,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
         </div>
 
         {/* Ranked Jobs Cards List */}
-        {isLoading && jobs.length === 0 ? (
+        {activeFilter !== 'saved' && isLoading && jobs.length === 0 ? (
           <div
             role="status"
             style={{
@@ -632,11 +643,11 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {filteredJobs.map((item) => {
               const job = item.job;
-              const isSaved = savedJobIds.includes(item.jobId);
+              const isSaved = savedJobIds.has(item.jobId);
               const isApplied = appliedJobIds.includes(item.jobId);
               const isViewed = viewedJobIds.includes(item.jobId);
-              const scoreLabel = formatScoreLabel(item.score);
-              const scoreTier = getScoreTier(item.score);
+              const scoreLabel = item.score === undefined ? null : formatScoreLabel(item.score);
+              const scoreTier = item.score === undefined ? null : getScoreTier(item.score);
 
               let scoreColor = 'var(--status-green-text)';
               let scoreBg = 'rgba(16, 185, 129, 0.1)';
@@ -650,7 +661,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
               return (
                 <div
-                  key={item.id}
+                  key={item.jobId}
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderRadius: 'var(--vira-radius, 12px)',
@@ -801,42 +812,44 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
                     {/* Match Score & Actions */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                      <div
-                        style={{
-                          textAlign: 'center',
-                          backgroundColor: scoreBg,
-                          border: `1px solid ${scoreColor}`,
-                          padding: '8px 14px',
-                          borderRadius: 12,
-                        }}
-                      >
+                      {scoreLabel && (
                         <div
                           style={{
-                            fontSize: '1.15rem',
-                            fontWeight: 800,
-                            color: scoreColor,
-                            lineHeight: 1.1,
-                            whiteSpace: 'nowrap',
+                            textAlign: 'center',
+                            backgroundColor: scoreBg,
+                            border: `1px solid ${scoreColor}`,
+                            padding: '8px 14px',
+                            borderRadius: 12,
                           }}
                         >
-                          {scoreLabel}
+                          <div
+                            style={{
+                              fontSize: '1.15rem',
+                              fontWeight: 800,
+                              color: scoreColor,
+                              lineHeight: 1.1,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {scoreLabel}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              color: scoreColor,
+                              textTransform: 'uppercase',
+                              marginTop: 2,
+                            }}
+                          >
+                            Match
+                          </div>
                         </div>
-                        <div
-                          style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            color: scoreColor,
-                            textTransform: 'uppercase',
-                            marginTop: 2,
-                          }}
-                        >
-                          Match
-                        </div>
-                      </div>
+                      )}
 
                       <button
                         type="button"
-                        onClick={() => onToggleSaveJob(item.jobId)}
+                        onClick={() => onToggleSaveJob(job)}
                         title={isSaved ? 'Remove from bookmarks' : 'Bookmark job'}
                         style={{
                           width: 38,
@@ -999,7 +1012,11 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               <Compass size={24} />
             </div>
             <h2 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: 6 }}>
-              {searchQuery ? 'No matching jobs found' : 'No ranked jobs yet'}
+              {searchQuery
+                ? 'No matching jobs found'
+                : activeFilter === 'saved'
+                  ? 'No bookmarked jobs yet'
+                  : 'No ranked jobs yet'}
             </h2>
             <p
               style={{
@@ -1011,7 +1028,9 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             >
               {searchQuery
                 ? 'Adjust your filter or run a fresh search to pull new listings.'
-                : 'Run a search to fetch and rank openings against your profile.'}
+                : activeFilter === 'saved'
+                  ? 'Bookmark a job to see it here.'
+                  : 'Run a search to fetch and rank openings against your profile.'}
             </p>
             <Button
               onClick={() => handleTriggerSearch()}
@@ -1028,7 +1047,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           </div>
         )}
 
-        {hasMore && filteredJobs.length > 0 && (
+        {activeFilter !== 'saved' && hasMore && filteredJobs.length > 0 && (
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24 }}>
             <Button
               type="button"

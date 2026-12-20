@@ -20,6 +20,7 @@ import {
   isSafeHttpUrl,
   type AuthStatusResponse,
   type CandidateProfile,
+  type JobRecord,
 } from '@nextop/shared-types';
 import { api } from './api/client';
 import { useRouter, type AppRoute } from './router/router';
@@ -45,7 +46,7 @@ function clearSessionHintCookie(): void {
 
 export const MainAppContent: React.FC = () => {
   const { route, profileTab, jobId, jobOrigin, navigate, navigateToJob } = useRouter();
-  const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
+  const [savedJobs, setSavedJobs] = useState<JobRecord[]>([]);
   const [viewedJobIds, setViewedJobIds] = useState<string[]>([]);
   const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
   const [autoTriggerInitialSearch, setAutoTriggerInitialSearch] = useState<boolean>(false);
@@ -281,12 +282,12 @@ export const MainAppContent: React.FC = () => {
   const loadApplications = useCallback(async () => {
     try {
       const apps = await api.getApplications();
-      const saved = apps.filter((a) => a.status === 'SAVED').map((a) => a.jobId);
+      const saved = apps.filter((a) => a.status === 'SAVED').map((a) => a.job);
       const viewed = apps.filter((a) => a.status === 'VIEWED').map((a) => a.jobId);
       const applied = apps
         .filter((a) => a.status !== 'SAVED' && a.status !== 'VIEWED')
         .map((a) => a.jobId);
-      setSavedJobIds(saved);
+      setSavedJobs(saved);
       setViewedJobIds(viewed);
       setAppliedJobIds(applied);
     } catch (err: any) {
@@ -327,14 +328,15 @@ export const MainAppContent: React.FC = () => {
     };
   }, [appliedJobIds]);
 
-  const handleToggleSaveJob = async (id: string) => {
-    const isCurrentlySaved = savedJobIds.includes(id);
-    const prevSaved = savedJobIds;
+  const handleToggleSaveJob = async (job: JobRecord) => {
+    const { id } = job;
+    const isCurrentlySaved = savedJobs.some((item) => item.id === id);
+    const prevSaved = savedJobs;
     const nextSaved = isCurrentlySaved
-      ? savedJobIds.filter((item) => item !== id)
-      : [...savedJobIds, id];
+      ? savedJobs.filter((item) => item.id !== id)
+      : [job, ...savedJobs];
     setActionError(null);
-    setSavedJobIds(nextSaved);
+    setSavedJobs(nextSaved);
 
     try {
       if (isCurrentlySaved) {
@@ -349,7 +351,7 @@ export const MainAppContent: React.FC = () => {
       }
       setDetailRefreshSignal((s) => s + 1);
     } catch (err: any) {
-      setSavedJobIds(prevSaved);
+      setSavedJobs(prevSaved);
       setActionError(err?.message || 'Failed to update saved job on server.');
     }
   };
@@ -380,7 +382,7 @@ export const MainAppContent: React.FC = () => {
       // Ignore sessionStorage restrictions
     }
 
-    if (!savedJobIds.includes(job.id) && !viewedJobIds.includes(job.id)) {
+    if (!savedJobs.some((item) => item.id === job.id) && !viewedJobIds.includes(job.id)) {
       setViewedJobIds((prev) => (prev.includes(job.id) ? prev : [...prev, job.id]));
     }
 
@@ -403,7 +405,7 @@ export const MainAppContent: React.FC = () => {
     setActionError(null);
     setAppliedJobIds((prev) => (prev.includes(target.jobId) ? prev : [...prev, target.jobId]));
     setViewedJobIds((prev) => prev.filter((id) => id !== target.jobId));
-    setSavedJobIds((prev) => prev.filter((id) => id !== target.jobId));
+    setSavedJobs((prev) => prev.filter((job) => job.id !== target.jobId));
     try {
       await api.trackApplication({
         jobId: target.jobId,
@@ -423,7 +425,6 @@ export const MainAppContent: React.FC = () => {
     const target = pendingApplyConfirm;
     setPendingApplyConfirm(null);
     setActionError(null);
-    setSavedJobIds((prev) => (prev.includes(target.jobId) ? prev : [...prev, target.jobId]));
     setViewedJobIds((prev) => prev.filter((id) => id !== target.jobId));
     try {
       await api.trackApplication({
@@ -459,7 +460,7 @@ export const MainAppContent: React.FC = () => {
     setUser(null);
     setUserProfile(null);
     setProfileLoadError(null);
-    setSavedJobIds([]);
+    setSavedJobs([]);
     setViewedJobIds([]);
     setAppliedJobIds([]);
     setPendingApplyConfirm(null);
@@ -527,7 +528,7 @@ export const MainAppContent: React.FC = () => {
                 setShowPublicAuth(true);
               }
             }}
-            savedCount={savedJobIds.length}
+            savedCount={savedJobs.length}
             user={null}
             authStatus={authStatus}
             onOpenAuth={() => setShowPublicAuth(true)}
@@ -614,7 +615,7 @@ export const MainAppContent: React.FC = () => {
         activeTab={route}
         originTab={jobOrigin}
         setActiveTab={(tab) => navigate(tab as AppRoute)}
-        savedCount={savedJobIds.length}
+        savedCount={savedJobs.length}
         user={user}
         authStatus={authStatus}
         onOpenAuth={() => {}}
@@ -807,7 +808,8 @@ export const MainAppContent: React.FC = () => {
 
         {route === 'radar' && (
           <GoogleJobRadarView
-            savedJobIds={savedJobIds}
+            savedJobs={savedJobs}
+            onRefreshSaved={loadApplications}
             viewedJobIds={viewedJobIds}
             onToggleSaveJob={handleToggleSaveJob}
             appliedJobIds={appliedJobIds}

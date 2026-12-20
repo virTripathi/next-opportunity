@@ -51,7 +51,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
 
     const { container } = render(
       <GoogleJobRadarView
-        savedJobIds={[]}
+        savedJobs={[]}
         onToggleSaveJob={vi.fn()}
         onApplyJob={onApplyJob}
         onOpenJobDetail={onOpenJobDetail}
@@ -81,7 +81,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
 
     render(
       <GoogleJobRadarView
-        savedJobIds={[]}
+        savedJobs={[]}
         onToggleSaveJob={vi.fn()}
         autoTriggerSearch={true}
         onAutoTriggerConsumed={onAutoTriggerConsumed}
@@ -95,31 +95,53 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     expect(await screen.findByText(/Connector timeout/i)).toBeInTheDocument();
   });
 
-  it('uses processUserQueue instead of admin processQueue, separates local filter Enter from remote search, reports accurate summary, and paginates', async () => {
-    const makeJob = (idx: number) => ({
-      id: `score-${idx}`,
-      jobId: `job-${idx}`,
-      score: 0.85,
-      verdict: 'PRIORITIZE',
-      explanation: 'Strong match',
-      matchedSkills: ['TypeScript'],
-      missingSkills: [],
-      scoredAt: new Date().toISOString(),
-      job: {
-        id: `job-${idx}`,
-        sourceId: 'arbeitnow',
-        sourceJobId: `src-${idx}`,
-        canonicalUrl: `https://example.com/${idx}`,
-        company: idx === 1 ? 'Stripe' : 'Acme',
-        title: `Backend Engineer ${idx}`,
-        description: 'TypeScript API work',
-        location: 'Remote',
-        workMode: 'remote',
-        seniority: 'senior',
-        rawSalary: null,
-      },
-    });
+  const makeJob = (idx: number) => ({
+    id: `score-${idx}`,
+    jobId: `job-${idx}`,
+    score: 0.85,
+    verdict: 'PRIORITIZE',
+    explanation: 'Strong match',
+    matchedSkills: ['TypeScript'],
+    missingSkills: [],
+    scoredAt: new Date().toISOString(),
+    job: {
+      id: `job-${idx}`,
+      sourceId: 'arbeitnow',
+      sourceJobId: `src-${idx}`,
+      canonicalUrl: `https://example.com/${idx}`,
+      company: idx === 1 ? 'Stripe' : 'Acme',
+      title: `Backend Engineer ${idx}`,
+      description: 'TypeScript API work',
+      location: 'Remote',
+      workMode: 'remote',
+      seniority: 'senior',
+      rawSalary: null,
+    },
+  });
 
+  it('shows bookmarks outside the loaded rankings and updates after removal', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue(
+      Array.from({ length: 20 }, (_, i) => makeJob(i)) as any,
+    );
+    const saved = [makeJob(21).job, makeJob(22).job] as any;
+    const toggle = vi.fn();
+    const { rerender } = render(<GoogleJobRadarView savedJobs={saved} onToggleSaveJob={toggle} />);
+    await screen.findByText('Backend Engineer 1');
+    fireEvent.click(screen.getByText('Bookmarked (2)'));
+    expect(screen.getByText('Backend Engineer 21')).toBeInTheDocument();
+    expect(screen.getByText('Backend Engineer 22')).toBeInTheDocument();
+    expect(screen.queryByText('Load more')).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByTitle('Remove from bookmarks')[0]);
+    expect(toggle).toHaveBeenCalledWith(saved[0]);
+    rerender(<GoogleJobRadarView savedJobs={saved.slice(1)} onToggleSaveJob={toggle} />);
+    expect(screen.getByText('Bookmarked (1)')).toBeInTheDocument();
+    expect(screen.queryByText('Backend Engineer 21')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('All Ranked (20)'));
+    expect(screen.getByText('Load more')).toBeInTheDocument();
+    expect(api.getRankedJobs).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses processUserQueue instead of admin processQueue, separates local filter Enter from remote search, reports accurate summary, and paginates', async () => {
     const firstPage = Array.from({ length: 20 }, (_, i) => makeJob(i + 1));
     const secondPage = [makeJob(21)];
 
@@ -140,7 +162,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
 
     render(
       <GoogleJobRadarView
-        savedJobIds={[]}
+        savedJobs={[]}
         onToggleSaveJob={vi.fn()}
         userProfile={{
           name: 'Dev',
@@ -218,7 +240,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
       } as any,
     ]);
 
-    render(<GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />);
+    render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
 
     expect(await screen.findByText('Backend Engineer')).toBeInTheDocument();
     expect(screen.getByText('Not in United Kingdom Register')).toBeInTheDocument();
@@ -254,7 +276,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
         } as any,
       ]);
 
-    render(<GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />);
+    render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
 
     expect(screen.getByRole('status')).toHaveTextContent(/Loading ranked jobs/i);
     expect(
@@ -290,7 +312,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
 
     render(
       <GoogleJobRadarView
-        savedJobIds={[]}
+        savedJobs={[]}
         onToggleSaveJob={vi.fn()}
         autoTriggerSearch={true}
         onAutoTriggerConsumed={vi.fn()}
@@ -318,7 +340,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     });
     vi.mocked(api.processUserQueue).mockRejectedValueOnce(new Error('Gemini quota exceeded'));
 
-    render(<GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />);
+    render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: /auto-match profile/i }));
 
