@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as crypto from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
@@ -796,6 +796,77 @@ describe('DocumentsService', () => {
 
         expect(res).toEqual(mockExtractionResult);
         expect(userMock.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('rolls back freeCvExtractionUsedAt claim when extraction throws LlmQuotaExceededError (429)', async () => {
+        const { RequestContext } = await import('../common/context/request-context');
+        const { LlmQuotaExceededError } =
+          await import('../ranking/harness/llm-quota-exceeded.error');
+
+        const userMock = {
+          findUnique: jest.fn().mockResolvedValue({ freeCvExtractionUsedAt: null }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        };
+        const prismaWithUser = {
+          ...mockPrisma,
+          user: userMock,
+        };
+        mockPrisma.userDocument.findUnique.mockResolvedValue({
+          id: 'doc-1',
+          userId: 'user-1',
+          title: 'Resume.pdf',
+          extractedText: 'TypeScript Engineer',
+        });
+        mockProfileService.getProfile.mockResolvedValue(mockProfile);
+        mockPreferencesService.findOrCreateForUser.mockResolvedValue(mockPreferences);
+
+        const configGemini = {
+          get: jest.fn((key: string) => {
+            if (key === 'RANKING_PROVIDER') return 'gemini';
+            if (key === 'GEMINI_API_KEY') return 'server-gemini-key';
+            return mockConfig.get(key);
+          }),
+        };
+        const geminiModule = await Test.createTestingModule({
+          providers: [
+            DocumentsService,
+            StorageProviderRegistry,
+            GoogleDriveStorageProvider,
+            LocalStorageProvider,
+            { provide: PrismaService, useValue: prismaWithUser },
+            { provide: ConfigService, useValue: configGemini },
+            { provide: DocumentIntelligenceService, useValue: mockDocIntelligence },
+            { provide: ProfileService, useValue: mockProfileService },
+            { provide: PreferencesService, useValue: mockPreferencesService },
+          ],
+        }).compile();
+        const geminiService = geminiModule.get<DocumentsService>(DocumentsService);
+
+        mockDocIntelligence.extractAndReconcile.mockRejectedValueOnce(
+          new LlmQuotaExceededError(
+            'Quota exceeded',
+            'gemini',
+            'gemini-2.0-flash',
+            new Date(),
+            60000,
+          ),
+        );
+
+        await RequestContext.run({ traceId: 't-quota', source: 'http' }, async () => {
+          await geminiService.extractDocument('user-1', 'doc-1').then(
+            () => fail('Expected HttpException'),
+            (err: unknown) => {
+              expect(err).toBeInstanceOf(HttpException);
+              expect((err as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+            },
+          );
+        });
+
+        expect(userMock.updateMany).toHaveBeenCalledTimes(2);
+        expect(userMock.updateMany).toHaveBeenLastCalledWith({
+          where: { id: 'user-1', freeCvExtractionUsedAt: expect.any(Date) },
+          data: { freeCvExtractionUsedAt: null },
+        });
       });
     });
   });

@@ -115,7 +115,7 @@ export class CustomLlmHarness implements LlmHarness {
       const cleanError = this.formatLlmError(strategy.displayName, msg, invocation.apiKey);
       this.logger.error(`<-- [${strategy.displayName}] Request failed: ${cleanError}`);
 
-      if (invocation.isByok && isAuthRejectionError(err)) {
+      if (invocation.isByok && isAuthRejectionError(err, invocation.provider)) {
         throw new ByokKeyInvalidException(strategy.displayName, cleanError);
       }
 
@@ -143,10 +143,8 @@ export class CustomLlmHarness implements LlmHarness {
       const serverOllamaUrl = this.configService.get('OLLAMA_BASE_URL', { infer: true });
       const effectiveBaseUrl =
         byok.provider === 'ollama' ? byok.baseUrl || serverOllamaUrl : undefined;
-      // Only allow private-network Ollama targets in single-user community edition or when matching server-configured OLLAMA_BASE_URL
-      const allowPrivateNetwork =
-        byok.provider === 'ollama' &&
-        (appEdition !== 'pro' || !byok.baseUrl || byok.baseUrl === serverOllamaUrl);
+      // Only allow private-network Ollama BYOK targets in single-user Community Edition
+      const allowPrivateNetwork = byok.provider === 'ollama' && appEdition !== 'pro';
 
       return {
         provider: byok.provider,
@@ -187,43 +185,13 @@ export class CustomLlmHarness implements LlmHarness {
   }
 
   /**
-   * Parses JSON string and validates against the schema.
+   * Parses JSON string (stripping fences/conversational preambles and repairing minor escape issues)
+   * and validates against the schema.
    */
   private parseAndValidate<T>(rawText: string, request: LlmCompletionRequest<T>): T {
     let parsed: unknown;
     try {
-      const sanitizedJson = rawText
-        .trim()
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/, '')
-        .replace(/```$/, '')
-        .trim();
-      try {
-        parsed = JSON.parse(sanitizedJson);
-      } catch (firstErr) {
-        try {
-          let repaired = sanitizedJson.replace(
-            /\\(u[0-9a-fA-F]{4}|["\\/bfnrt]|[\s\S])/g,
-            (match, esc: string) => {
-              if (esc.length === 1 && '"\\/bfnrt'.includes(esc)) return match;
-              if (esc.length === 5 && esc[0] === 'u') return match;
-              return `\\\\${esc}`;
-            },
-          );
-          if ((repaired.match(/"/g) || []).length % 2 !== 0) {
-            repaired += '"';
-          }
-          const openBrackets = (repaired.match(/\[/g) || []).length;
-          const closeBrackets = (repaired.match(/\]/g) || []).length;
-          for (let i = 0; i < openBrackets - closeBrackets; i++) repaired += ']';
-          const openBraces = (repaired.match(/\{/g) || []).length;
-          const closeBraces = (repaired.match(/\}/g) || []).length;
-          for (let i = 0; i < openBraces - closeBraces; i++) repaired += '}';
-          parsed = JSON.parse(repaired);
-        } catch {
-          throw firstErr;
-        }
-      }
+      parsed = this.parseJsonWithRecovery(rawText);
 
       if (
         parsed &&
@@ -314,6 +282,130 @@ export class CustomLlmHarness implements LlmHarness {
     }
 
     return validation.data;
+  }
+
+  private parseJsonWithRecovery(rawText: string): unknown {
+    const candidates = this.collectJsonCandidates(rawText);
+    let primaryErr: unknown;
+
+    for (const candidate of candidates) {
+      try {
+        return JSON.parse(candidate);
+      } catch (err) {
+        if (primaryErr === undefined) {
+          primaryErr = err;
+        }
+        try {
+          return JSON.parse(this.repairJsonSyntax(candidate));
+        } catch {
+          // Try next extracted candidate
+        }
+      }
+    }
+
+    throw primaryErr instanceof Error ? primaryErr : new Error('Invalid JSON payload');
+  }
+
+  private collectJsonCandidates(rawText: string): string[] {
+    const trimmed = rawText.trim();
+    const candidates: string[] = [];
+    const seen = new Set<string>();
+    const addCandidate = (value: string | null | undefined) => {
+      const normalized = value?.trim();
+      if (normalized && !seen.has(normalized)) {
+        seen.add(normalized);
+        candidates.push(normalized);
+      }
+    };
+
+    const strippedOuterFence = trimmed
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/, '')
+      .replace(/```$/, '')
+      .trim();
+    addCandidate(strippedOuterFence);
+
+    const embeddedFence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (embeddedFence?.[1]) {
+      addCandidate(embeddedFence[1]);
+    }
+
+    for (const container of this.extractJsonContainers(strippedOuterFence)) {
+      addCandidate(container);
+    }
+    return candidates;
+  }
+
+  private extractJsonContainers(text: string): string[] {
+    const containers: string[] = [];
+    let cursor = 0;
+
+    while (cursor < text.length && containers.length < 5) {
+      const relIdx = text.slice(cursor).search(/[{\[]/);
+      if (relIdx === -1) break;
+      const startIdx = cursor + relIdx;
+
+      const stack: string[] = [];
+      let inString = false;
+      let escaped = false;
+      let endIdx = -1;
+
+      for (let i = startIdx; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+          if (escaped) {
+            escaped = false;
+          } else if (ch === '\\') {
+            escaped = true;
+          } else if (ch === '"') {
+            inString = false;
+          }
+          continue;
+        }
+
+        if (ch === '"') {
+          inString = true;
+        } else if (ch === '{') {
+          stack.push('}');
+        } else if (ch === '[') {
+          stack.push(']');
+        } else if ((ch === '}' || ch === ']') && stack.length > 0) {
+          const expected = stack.pop();
+          if (expected === ch && stack.length === 0) {
+            endIdx = i + 1;
+            break;
+          }
+        }
+      }
+
+      if (endIdx !== -1) {
+        containers.push(text.slice(startIdx, endIdx));
+        cursor = endIdx;
+      } else {
+        containers.push(text.slice(startIdx));
+        break;
+      }
+    }
+
+    return containers;
+  }
+
+  private repairJsonSyntax(text: string): string {
+    let repaired = text.replace(/\\(u[0-9a-fA-F]{4}|["\\/bfnrt]|[\s\S])/g, (match, esc: string) => {
+      if (esc.length === 1 && '"\\/bfnrt'.includes(esc)) return match;
+      if (esc.length === 5 && esc[0] === 'u') return match;
+      return `\\\\${esc}`;
+    });
+    if ((repaired.match(/"/g) || []).length % 2 !== 0) {
+      repaired += '"';
+    }
+    const openBrackets = (repaired.match(/\[/g) || []).length;
+    const closeBrackets = (repaired.match(/\]/g) || []).length;
+    for (let i = 0; i < openBrackets - closeBrackets; i++) repaired += ']';
+    const openBraces = (repaired.match(/\{/g) || []).length;
+    const closeBraces = (repaired.match(/\}/g) || []).length;
+    for (let i = 0; i < openBraces - closeBraces; i++) repaired += '}';
+    return repaired;
   }
 
   private sanitize(text: string, secret?: string): string {

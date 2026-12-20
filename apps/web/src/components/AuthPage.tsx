@@ -23,14 +23,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   initialMode = 'login',
   registrationAllowed,
   hasAdmin = true,
-  edition,
+  edition: _edition,
   deferStatusFetch = false,
   initialError,
 }) => {
   const [canRegister, setCanRegister] = useState<boolean>(registrationAllowed ?? true);
-  const [resolvedEdition, setResolvedEdition] = useState<'community' | 'pro'>(
-    edition ?? 'community',
-  );
   const [mode, setMode] = useState<'login' | 'signup'>(() => {
     if (registrationAllowed === false) return 'login';
     if (!hasAdmin) return 'signup';
@@ -50,9 +47,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   }, [initialError]);
 
   useEffect(() => {
-    if (edition) {
-      setResolvedEdition(edition);
-    }
     if (registrationAllowed !== undefined) {
       setCanRegister(registrationAllowed);
       if (!registrationAllowed) {
@@ -64,7 +58,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       api
         .getAuthStatus()
         .then((status) => {
-          setResolvedEdition(status.edition);
           setCanRegister(status.registrationAllowed);
           if (!status.registrationAllowed) {
             setMode('login');
@@ -74,10 +67,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         })
         .catch(() => {});
     }
-  }, [registrationAllowed, hasAdmin, edition, deferStatusFetch]);
-
-  // Keep resolvedEdition referenced cleanly if future edition-specific controls are added
-  void resolvedEdition;
+  }, [registrationAllowed, hasAdmin, deferStatusFetch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -137,8 +137,12 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           setStatusMessage('Scoring listings against your profile...');
           try {
             await api.processUserQueue();
-          } catch (queueErr) {
-            console.warn('Queue process warning:', queueErr);
+          } catch (queueErr: unknown) {
+            setErrorMessage(
+              queueErr instanceof Error
+                ? queueErr.message
+                : 'Queue scoring failed. Please retry or check your AI key.',
+            );
           }
         }
 

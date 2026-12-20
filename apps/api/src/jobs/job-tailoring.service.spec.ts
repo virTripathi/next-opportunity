@@ -1,8 +1,13 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { RequestContext } from '../common/context/request-context';
+import { ByokKeyRequiredException } from '../common/errors';
+import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
 import {
   JobTailoringService,
   normalizeSingleParagraphPitch,
@@ -214,5 +219,59 @@ describe('JobTailoringService', () => {
     await expect(service.getExportPayload('job-1', 'user-1', 'cover_letter')).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('surfaces HTTP 428 / 429 / 503 cleanly from generatePitch instead of throwing raw LLM errors', async () => {
+    prisma.job.findUnique.mockResolvedValue({
+      id: 'job-1',
+      title: 'Role',
+      company: 'Co',
+      description: 'Desc',
+      ownerUserId: 'user-1',
+    });
+    prisma.userProfile.findUnique.mockResolvedValue({
+      id: 'user-1',
+      name: 'Ada',
+      skills: '[]',
+      targetTitles: '[]',
+      user: { documents: [], experiences: [] },
+    });
+
+    await RequestContext.run({ traceId: 'pitch-no-key', source: 'http' }, async () => {
+      await expect(service.generatePitch('job-1', 'user-1')).rejects.toBeInstanceOf(
+        ByokKeyRequiredException,
+      );
+    });
+
+    llmHarness.generateStructured.mockRejectedValueOnce(
+      new LlmQuotaExceededError('Quota exceeded', 'gemini', 'gemini-2.5-flash', new Date(), 1000),
+    );
+    await RequestContext.run(
+      {
+        traceId: 'pitch-quota',
+        source: 'http',
+        byokCredentials: { provider: 'gemini', apiKey: 'AIzaTest123456' },
+      },
+      () =>
+        service.generatePitch('job-1', 'user-1').then(
+          () => fail('Expected HttpException'),
+          (err: unknown) => {
+            expect(err).toBeInstanceOf(HttpException);
+            expect((err as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+          },
+        ),
+    );
+
+    llmHarness.generateStructured.mockRejectedValueOnce(new Error('Upstream timeout'));
+    await expect(
+      RequestContext.run(
+        {
+          traceId: 'pitch-503',
+          source: 'http',
+          byokCredentials: { provider: 'gemini', apiKey: 'AIzaTest123456' },
+        },
+        () => service.generatePitch('job-1', 'user-1'),
+      ),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

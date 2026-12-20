@@ -1,5 +1,6 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
 import { AutofillAiService } from './autofill-ai.service';
 import { AutofillRepository } from './autofill.repository';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
@@ -207,5 +208,48 @@ describe('AutofillAiService', () => {
         reason: 'Grounded in Acme Cloud experience and notes',
       },
     ]);
+  });
+
+  it('maps LlmQuotaExceededError to 429 and raw provider errors to 503 in suggestFields', async () => {
+    mockRepository.findUserAggregate.mockResolvedValue(baseUser);
+    const generateStructured = jest
+      .fn()
+      .mockRejectedValueOnce(
+        new LlmQuotaExceededError('Quota exceeded', 'gemini', 'gemini-2.5-flash', new Date(), 1000),
+      )
+      .mockRejectedValueOnce(new Error('Upstream 502 Bad Gateway'));
+
+    const harness: LlmHarness = {
+      providerName: 'gemini',
+      modelName: 'gemini-2.5-flash',
+      generateStructured,
+    };
+    const configService = {
+      get: jest.fn().mockReturnValue('gemini'),
+    } as unknown as ConfigService<any, true>;
+
+    const service = new AutofillAiService(mockRepository, configService, harness);
+    const input = {
+      fields: [
+        {
+          fieldKey: 'f1',
+          label: 'Why this role?',
+          controlKind: 'textarea' as const,
+          required: true,
+        },
+      ],
+    };
+
+    await service.suggestFields('user-1', input).then(
+      () => fail('Expected HttpException'),
+      (err: unknown) => {
+        expect(err).toBeInstanceOf(HttpException);
+        expect((err as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+      },
+    );
+
+    await expect(service.suggestFields('user-1', input)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });

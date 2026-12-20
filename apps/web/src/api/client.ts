@@ -230,7 +230,7 @@ class ApiClient {
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
       const unlockedByok = byokVaultStore.getUnlockedCredentials();
-      if (unlockedByok && !endpoint.startsWith('/auth/')) {
+      if (unlockedByok && !headers[BYOK_HEADER_NAME] && !endpoint.startsWith('/auth/')) {
         headers[BYOK_HEADER_NAME] = encodeByokHeader(unlockedByok);
       }
     }

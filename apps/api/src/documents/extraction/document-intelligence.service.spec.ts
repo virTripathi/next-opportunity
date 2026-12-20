@@ -4,6 +4,7 @@ import { DocumentIntelligenceService } from './document-intelligence.service';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { ReconciliationService } from './reconciliation.service';
+import { LlmQuotaExceededError } from '../../ranking/harness/llm-quota-exceeded.error';
 import { RawExtractedData } from '@nextop/shared-types';
 
 describe('DocumentIntelligenceService', () => {
@@ -114,5 +115,13 @@ describe('DocumentIntelligenceService', () => {
     expect(extractionResult.documentTitle).toBe('Senior_Resume.pdf');
     expect(extractionResult.diff.skillsExisting).toContain('TypeScript');
     expect(extractionResult.diff.skillsToAdd.map((s) => s.name)).toContain('Go');
+  });
+
+  it('rethrows LlmQuotaExceededError instead of silently falling back to Tier 1 heuristics', async () => {
+    mockLlm.extract.mockRejectedValueOnce(
+      new LlmQuotaExceededError('Quota exceeded', 'gemini', 'gemini-2.0-flash', new Date(), 60000),
+    );
+
+    await expect(service.extract('CV text...')).rejects.toBeInstanceOf(LlmQuotaExceededError);
   });
 });

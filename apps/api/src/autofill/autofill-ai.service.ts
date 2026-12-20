@@ -3,8 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { AiSuggestedFieldResult, AiSuggestResponse } from '@nextop/shared-types';
 import { AppConfig } from '../config/configuration';
-import { RequestContext } from '../common/context/request-context';
-import { ByokKeyRequiredException } from '../common/errors';
+import {
+  invokeLlmWithHttpErrors,
+  resolveActiveLlmProviderOrThrow,
+} from '../common/llm/llm-error.util';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { AutofillRepository } from './autofill.repository';
 import { sanitizeCvTextForLlm } from './autofill-normalizer.util';
@@ -38,23 +40,16 @@ export class AutofillAiService {
   ) {}
 
   async suggestFields(userId: string, input: AiSuggestInput): Promise<AiSuggestResponse> {
-    const byok = RequestContext.getByokCredentials();
-    const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
     if (!this.harness) {
       throw new ServiceUnavailableException(
         'AI autofill suggestions require an AI provider to be configured.',
       );
     }
-    if (!byok) {
-      if (RequestContext.getSource() === 'http') {
-        throw new ByokKeyRequiredException();
-      }
-      if (provider === 'baseline') {
-        throw new ServiceUnavailableException(
-          'AI autofill suggestions require Gemini or Ollama to be configured (RANKING_PROVIDER is currently "baseline").',
-        );
-      }
-    }
+    const activeProvider = resolveActiveLlmProviderOrThrow(
+      this.harness,
+      this.configService,
+      'AI autofill suggestions',
+    );
 
     const user = await this.repository.findUserAggregate(userId);
     if (!user) {
@@ -147,13 +142,19 @@ Return a JSON object with a "suggestions" array matching the requested fieldKeys
       required: ['suggestions'],
     };
 
-    const result = await this.harness.generateStructured({
-      systemPrompt,
-      userPrompt,
-      schema: LlmSuggestionResultSchema,
-      responseSchema,
-      temperature: 0.2,
-    });
+    const result = await invokeLlmWithHttpErrors(
+      this.logger,
+      activeProvider,
+      'AI autofill suggestion generation',
+      () =>
+        this.harness!.generateStructured({
+          systemPrompt,
+          userPrompt,
+          schema: LlmSuggestionResultSchema,
+          responseSchema,
+          temperature: 0.2,
+        }),
+    );
 
     const allowedKeys = new Set(safeFields.map((f) => f.fieldKey));
     const seen = new Set<string>();

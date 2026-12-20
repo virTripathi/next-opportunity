@@ -1159,4 +1159,38 @@ describe('Extension security, manifest hygiene & extractors', () => {
       root.unmount();
     });
   });
+
+  it('attaches runtime.lastError-safe callback to PROFILE_PAGE_UPDATED sendMessage', async () => {
+    const sendCalls: Array<{ msg: any; cb: unknown }> = [];
+    (globalThis as any).chrome = {
+      runtime: {
+        id: 'ext-1',
+        lastError: null,
+        sendMessage: vi.fn((msg: any, cb?: unknown) => {
+          sendCalls.push({ msg, cb });
+        }),
+        onMessage: { addListener: vi.fn() },
+      },
+    };
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      value: { href: 'https://www.linkedin.com/in/ada-lovelace' },
+      configurable: true,
+    });
+    document.body.innerHTML = '<main><h1>Ada Lovelace</h1></main>';
+
+    try {
+      const { notifyJobIfChanged } = await import('../content/index');
+      notifyJobIfChanged();
+
+      const profileCall = sendCalls.find((c) => c.msg?.type === 'PROFILE_PAGE_UPDATED');
+      expect(profileCall).toBeDefined();
+      expect(typeof profileCall?.cb).toBe('function');
+    } finally {
+      Object.defineProperty(window, 'location', {
+        value: originalLocation,
+        configurable: true,
+      });
+    }
+  });
 });

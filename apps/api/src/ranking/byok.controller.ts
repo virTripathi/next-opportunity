@@ -1,11 +1,4 @@
-import {
-  Controller,
-  HttpCode,
-  HttpException,
-  HttpStatus,
-  Post,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Controller, HttpCode, HttpStatus, Logger, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
@@ -18,12 +11,14 @@ import {
 import { RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import { RequestContext } from '../common/context/request-context';
 import { ByokKeyRequiredException } from '../common/errors';
+import { invokeLlmWithHttpErrors } from '../common/llm/llm-error.util';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
 } from '../common/swagger/api-response.decorator';
+import { HttpClientService } from '../common/http/http-client.service';
+import { verifyGeminiModel } from './harness/llm-provider-strategies';
 import { LlmHarness } from './harness/llm-harness.interface';
-import { LlmQuotaExceededError } from './harness/llm-quota-exceeded.error';
 
 export class ByokVerifyResponseDto implements ByokVerifyResponse {
   @ApiProperty({ example: true })
@@ -45,7 +40,12 @@ const VerifyPingSchema = z.object({
 @RequireStrictJwt()
 @Controller('ai')
 export class ByokController {
-  constructor(private readonly llmHarness: LlmHarness) {}
+  private readonly logger = new Logger(ByokController.name);
+
+  constructor(
+    private readonly llmHarness: LlmHarness,
+    private readonly http: HttpClientService,
+  ) {}
 
   @Post('verify-key')
   @HttpCode(HttpStatus.OK)
@@ -58,7 +58,7 @@ export class ByokController {
   @ApiOperation({
     summary: 'Verify browser BYOK API key and model',
     description:
-      'Executes a minimal structured ping against the selected AI provider using per-request browser credentials without storing the key.',
+      'Checks Gemini model metadata or runs a structured ping for other providers using per-request browser credentials without storing the key.',
   })
   @ApiStandardResponse({
     status: HttpStatus.OK,
@@ -83,13 +83,15 @@ export class ByokController {
 
     const resolvedModel = byok.model || DEFAULT_BYOK_MODELS[byok.provider];
 
-    try {
+    await invokeLlmWithHttpErrors(this.logger, byok.provider, 'BYOK key verification', async () => {
+      if (byok.provider === 'gemini')
+        return verifyGeminiModel(this.http, byok.apiKey, resolvedModel);
       await this.llmHarness.generateStructured({
-        systemPrompt: 'Respond strictly with valid JSON: {"ok": true}.',
+        systemPrompt: 'Output strictly one raw JSON object {"ok": true} with no prose or markdown.',
         userPrompt: 'Verify API key.',
         schema: VerifyPingSchema,
         temperature: 0,
-        maxTokens: 16,
+        maxTokens: 512,
         responseSchema: {
           type: 'OBJECT',
           properties: {
@@ -98,16 +100,7 @@ export class ByokController {
           required: ['ok'],
         },
       });
-    } catch (err: unknown) {
-      if (err instanceof HttpException) {
-        throw err;
-      }
-      if (err instanceof LlmQuotaExceededError) {
-        throw new HttpException(err.message, HttpStatus.TOO_MANY_REQUESTS);
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      throw new ServiceUnavailableException(message);
-    }
+    });
 
     return {
       valid: true,

@@ -23,6 +23,13 @@ let lastProfileSig: string | null = null;
 let lastSubmitCaptureAt = 0;
 let changeDebounceTimer: any = null;
 
+function sendMessageSafe(message: Record<string, unknown>): void {
+  if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) return;
+  chrome.runtime.sendMessage(message, () => {
+    void chrome.runtime.lastError;
+  });
+}
+
 function dispatchFormSubmitCapture(formEl?: HTMLFormElement | null): void {
   if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) return;
   if (!hasScannedAutofillControls()) return;
@@ -41,21 +48,16 @@ function dispatchFormSubmitCapture(formEl?: HTMLFormElement | null): void {
   lastSubmitCaptureAt = now;
   const pageDet = window === window.top ? detectJobPage(document, window.location.href) : null;
 
-  chrome.runtime.sendMessage(
-    {
-      type: 'FORM_SUBMISSION_CAPTURED',
-      payload: {
-        answers,
-        jobUrl: window.location.href,
-        jobTitle: pageDet?.job?.title || document.title || undefined,
-        company: pageDet?.job?.company || undefined,
-        capturedAt: now,
-      },
+  sendMessageSafe({
+    type: 'FORM_SUBMISSION_CAPTURED',
+    payload: {
+      answers,
+      jobUrl: window.location.href,
+      jobTitle: pageDet?.job?.title || document.title || undefined,
+      company: pageDet?.job?.company || undefined,
+      capturedAt: now,
     },
-    () => {
-      void chrome.runtime.lastError;
-    },
-  );
+  });
 }
 
 export function computeJobSignature(result: ReturnType<typeof detectJobPage>): string {
@@ -88,16 +90,11 @@ export function notifyJobIfChanged(): void {
 
       if (newSig !== lastJobSig) {
         lastJobSig = newSig;
-        chrome.runtime.sendMessage(
-          {
-            type: 'JOB_PAGE_UPDATED',
-            data: result,
-            url: currentUrl,
-          },
-          () => {
-            void chrome.runtime.lastError;
-          },
-        );
+        sendMessageSafe({
+          type: 'JOB_PAGE_UPDATED',
+          data: result,
+          url: currentUrl,
+        });
       }
     }
 
@@ -107,16 +104,11 @@ export function notifyJobIfChanged(): void {
     if (gateSig !== lastGateSig) {
       lastGateSig = gateSig;
       if (gate.isJobApplicationForm || gate.isAuthWall) {
-        chrome.runtime.sendMessage(
-          {
-            type: 'REGISTER_FORM_FRAME',
-            url: currentUrl,
-            gate,
-          },
-          () => {
-            void chrome.runtime.lastError;
-          },
-        );
+        sendMessageSafe({
+          type: 'REGISTER_FORM_FRAME',
+          url: currentUrl,
+          gate,
+        });
       }
     }
 
@@ -126,7 +118,7 @@ export function notifyJobIfChanged(): void {
       const newProfileSig = computeProfileSignature(profileResult);
       if (newProfileSig !== lastProfileSig) {
         lastProfileSig = newProfileSig;
-        chrome.runtime.sendMessage({
+        sendMessageSafe({
           type: 'PROFILE_PAGE_UPDATED',
           data: profileResult,
           url: currentUrl,
@@ -285,14 +277,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   scheduleJobCheck(400);
 
   attachSendClickObserver(document, (observed) => {
-    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) {
-      chrome.runtime.sendMessage({
-        type: 'OUTREACH_SEND_OBSERVED',
-        kind: observed.kind,
-        profile: observed.profile,
-        url: window.location.href,
-      });
-    }
+    sendMessageSafe({
+      type: 'OUTREACH_SEND_OBSERVED',
+      kind: observed.kind,
+      profile: observed.profile,
+      url: window.location.href,
+    });
   });
   window.addEventListener('popstate', () => scheduleJobCheck(150), { passive: true });
   window.addEventListener('hashchange', () => scheduleJobCheck(150), { passive: true });

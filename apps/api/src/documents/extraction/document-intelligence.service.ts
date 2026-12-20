@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { RequestContext } from '../../common/context/request-context';
 import { ByokKeyInvalidException } from '../../common/errors';
+import { LlmQuotaExceededError } from '../../ranking/harness/llm-quota-exceeded.error';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { CandidateContext, ReconciliationService } from './reconciliation.service';
@@ -103,7 +104,7 @@ export class DocumentIntelligenceService {
         modelUsed: this.llmExtractor.modelName,
       };
     } catch (err: unknown) {
-      if (err instanceof ByokKeyInvalidException) {
+      if (err instanceof ByokKeyInvalidException || err instanceof LlmQuotaExceededError) {
         throw err;
       }
       const msg = err instanceof Error ? err.message : String(err);

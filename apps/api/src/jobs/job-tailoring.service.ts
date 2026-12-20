@@ -178,19 +178,22 @@ export class JobTailoringService {
         .filter((n): n is string => Boolean(n)),
     };
 
-    const result = await this.llmHarness.generateStructured({
-      systemPrompt: buildTailoringSystemPrompt(),
-      userPrompt: buildTailoringUserPrompt(
-        {
-          title: job.title,
-          company: job.company,
-          descriptionSnippet: job.description,
-        },
-        candidateContext,
-      ),
-      schema: TailoredPitchSchema,
-      temperature: 0.3,
-    });
+    const provider = resolveActiveLlmProvider(this.llmHarness, this.configService);
+    const result = await invokeJobLlm(this.logger, provider, 'Pitch generation', () =>
+      this.llmHarness.generateStructured({
+        systemPrompt: buildTailoringSystemPrompt(),
+        userPrompt: buildTailoringUserPrompt(
+          {
+            title: job.title,
+            company: job.company,
+            descriptionSnippet: job.description,
+          },
+          candidateContext,
+        ),
+        schema: TailoredPitchSchema,
+        temperature: 0.3,
+      }),
+    );
 
     return {
       jobId,

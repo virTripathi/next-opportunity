@@ -1,5 +1,12 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { NotFoundError } from '../common/errors';
+import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
 import { SearchController } from './search.controller';
 
 describe('SearchController', () => {
@@ -131,5 +138,29 @@ describe('SearchController', () => {
     );
     await expect(controller.getJobs('user-1', '0', '0')).rejects.toThrow(BadRequestException);
     await expect(controller.getJobs('user-1', '20', '-1')).rejects.toThrow(BadRequestException);
+  });
+
+  it('maps LlmQuotaExceededError to 429 and upstream provider errors to 503 in rerankJob', async () => {
+    mockRankingWorker.rerankJob.mockRejectedValueOnce(
+      new LlmQuotaExceededError(
+        'Daily quota exhausted',
+        'gemini',
+        'gemini-2.5-flash',
+        new Date(),
+        60000,
+      ),
+    );
+    await controller.rerankJob('job-1', 'user-1').then(
+      () => fail('Expected HttpException'),
+      (err: unknown) => {
+        expect(err).toBeInstanceOf(HttpException);
+        expect((err as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+      },
+    );
+
+    mockRankingWorker.rerankJob.mockRejectedValueOnce(new Error('Provider connection refused'));
+    await expect(controller.rerankJob('job-1', 'user-1')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });

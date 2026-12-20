@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
@@ -49,6 +50,33 @@ describe('CustomLlmHarness', () => {
   });
 
   describe('Gemini integration', () => {
+    it('logs only diagnostic fields for a Gemini response with no output', async () => {
+      const warn = jest.spyOn(Logger, 'warn').mockImplementation(() => {});
+      global.fetch = jest.fn().mockResolvedValue(
+        Response.json({
+          candidates: [
+            {
+              finishReason: 'MAX_TOKENS',
+              content: { parts: [{ thought: true, text: 'private thought' }] },
+            },
+          ],
+          usageMetadata: { totalTokenCount: 16 },
+          promptFeedback: { blockReason: 'SAFETY' },
+        }),
+      );
+      await expect(
+        harness.generateStructured({
+          systemPrompt: 'test',
+          userPrompt: 'test',
+          schema: testSchema,
+        }),
+      ).rejects.toThrow('did not contain text');
+      expect(warn).toHaveBeenCalledWith(
+        JSON.stringify({ finishReason: 'MAX_TOKENS', blockReason: 'SAFETY', totalTokenCount: 16 }),
+        'Gemini',
+      );
+    });
+
     it('should correctly format request with x-goog-api-key header (not URL query) and parse structured JSON from Gemini', async () => {
       let interceptedUrl = '';
       let interceptedHeaders: HeadersInit | undefined;
@@ -97,6 +125,62 @@ describe('CustomLlmHarness', () => {
       expect(result).toEqual({
         score: 0.88,
         explanation: 'Strong skill alignment.',
+      });
+    });
+
+    it('ignores Gemini thought:true parts and parses prose/fence-wrapped JSON responses', async () => {
+      global.fetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: 'Here is the verification plan...', thought: true },
+                    { text: '{"score": 0.92, "explanation": "Non-thought part used"}' },
+                  ],
+                },
+              },
+            ],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: 'Here is the JSON output requested:\n```json\n{"score": 0.84, "explanation": "Extracted cleanly"}\n```',
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        });
+
+      const first = await harness.generateStructured({
+        systemPrompt: 'Sys',
+        userPrompt: 'User',
+        schema: testSchema,
+      });
+      expect(first).toEqual({
+        score: 0.92,
+        explanation: 'Non-thought part used',
+      });
+
+      const second = await harness.generateStructured({
+        systemPrompt: 'Sys',
+        userPrompt: 'User',
+        schema: testSchema,
+      });
+      expect(second).toEqual({
+        score: 0.84,
+        explanation: 'Extracted cleanly',
       });
     });
 
@@ -496,31 +580,33 @@ describe('CustomLlmHarness', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('blocks private/loopback BYOK ollama baseUrl when APP_EDITION is pro', async () => {
+    it('blocks private/loopback BYOK ollama baseUrl (including server default or omitted) when APP_EDITION is pro', async () => {
       mockConfig.APP_EDITION = 'pro';
       global.fetch = jest.fn();
 
-      await RequestContext.run(
-        {
-          traceId: 'byok-pro-ssrf-1',
-          source: 'http',
-          userId: 'user-1',
-          byokCredentials: {
-            provider: 'ollama',
-            apiKey: '',
-            baseUrl: 'http://127.0.0.1:3000',
+      for (const baseUrl of ['http://127.0.0.1:3000', 'http://127.0.0.1:11434', undefined]) {
+        await RequestContext.run(
+          {
+            traceId: `byok-pro-ssrf-${baseUrl ?? 'default'}`,
+            source: 'http',
+            userId: 'user-1',
+            byokCredentials: {
+              provider: 'ollama',
+              apiKey: '',
+              ...(baseUrl ? { baseUrl } : {}),
+            },
           },
-        },
-        async () => {
-          await expect(
-            harness.generateStructured({
-              systemPrompt: 'Sys',
-              userPrompt: 'User',
-              schema: testSchema,
-            }),
-          ).rejects.toThrow(/blocked|private-network|internal-host/i);
-        },
-      );
+          async () => {
+            await expect(
+              harness.generateStructured({
+                systemPrompt: 'Sys',
+                userPrompt: 'User',
+                schema: testSchema,
+              }),
+            ).rejects.toThrow(/blocked|private-network|internal-host/i);
+          },
+        );
+      }
 
       expect(global.fetch).not.toHaveBeenCalled();
     });

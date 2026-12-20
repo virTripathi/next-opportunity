@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } fro
 import { SearchService } from './search.service';
 import { JobsService } from '../jobs/jobs.service';
 import { NotFoundError } from '../common/errors';
+import { invokeLlmWithHttpErrors } from '../common/llm/llm-error.util';
 import {
   parseBoundedFloatParam,
   parseBoundedIntParam,
@@ -277,7 +278,9 @@ export class SearchController {
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
   async rerankJob(@Param('id') id: string, @CurrentUser('id') userId: string) {
-    const reranked = await this.rankingWorkerService.rerankJob(id, userId);
+    const reranked = await invokeLlmWithHttpErrors(this.logger, 'ranking', 'Job reranking', () =>
+      this.rankingWorkerService.rerankJob(id, userId),
+    );
     if (!reranked) {
       throw new NotFoundException(`Job with ID ${id} not found`);
     }

@@ -1,3 +1,5 @@
+import { HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { ByokKeyInvalidException } from '../../common/errors';
 import type { ByokProvider } from '@nextop/shared-types';
 import { HttpClientError, HttpClientService } from '../../common/http/http-client.service';
 import { LlmCompletionRequest } from './llm-harness.interface';
@@ -38,6 +40,39 @@ export function normalizeJsonSchema(schema: Record<string, unknown>): Record<str
   return clone;
 }
 
+const GEMINI_ROOT = 'https://generativelanguage.googleapis.com';
+
+export async function verifyGeminiModel(
+  http: HttpClientService,
+  apiKey: string,
+  model: string,
+): Promise<void> {
+  try {
+    const { data } = await http.get<{ name?: string; supportedGenerationMethods?: string[] }>(
+      `${GEMINI_ROOT}/v1beta/models/${encodeURIComponent(model)}`,
+      { serviceName: 'Gemini', headers: { 'x-goog-api-key': apiKey }, maxRetries: 0 },
+    );
+    if (!data?.name || !data.supportedGenerationMethods?.includes('generateContent')) {
+      throw new Error('Gemini model metadata did not confirm generateContent support.');
+    }
+  } catch (err) {
+    if (!(err instanceof HttpClientError)) throw err;
+    let detail = err.message;
+    if (err.responseBody) {
+      try {
+        detail = JSON.parse(err.responseBody).error?.message || detail;
+      } catch {
+        // Keep the original HTTP error for non-JSON responses.
+      }
+    }
+    detail = detail.split(apiKey).join('[REDACTED]');
+    if (isAuthRejectionError(err, 'gemini')) throw new ByokKeyInvalidException('Gemini', detail);
+    if (err.status === 429) throw new HttpException(detail, HttpStatus.TOO_MANY_REQUESTS);
+    if (err.status === 404 || err.status === 400) throw new HttpException(detail, err.status);
+    throw new Error(detail);
+  }
+}
+
 const GEMINI_STRATEGY: LlmProviderStrategy = {
   provider: 'gemini',
   displayName: 'Gemini',
@@ -45,7 +80,7 @@ const GEMINI_STRATEGY: LlmProviderStrategy = {
     if (!apiKey) {
       throw new Error('GEMINI_API_KEY is not configured');
     }
-    const root = (baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
+    const root = (baseUrl || GEMINI_ROOT).replace(/\/+$/, '');
     const endpoint = `${root}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const payload = {
@@ -76,7 +111,17 @@ const GEMINI_STRATEGY: LlmProviderStrategy = {
     };
 
     const res = await httpClient.post<{
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      promptFeedback?: { blockReason?: string };
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        thoughtsTokenCount?: number;
+        totalTokenCount?: number;
+      };
+      candidates?: Array<{
+        finishReason?: string;
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
     }>(endpoint, payload, {
       serviceName: 'Gemini',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -86,8 +131,24 @@ const GEMINI_STRATEGY: LlmProviderStrategy = {
       maxDelayMs: 10000,
     });
 
-    const rawText = res.data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parts = res.data.candidates?.[0]?.content?.parts ?? [];
+    const rawText = parts
+      .filter((part) => part.thought !== true && typeof part.text === 'string' && part.text.trim())
+      .map((part) => part.text as string)
+      .join('');
     if (!rawText) {
+      const usage = res.data.usageMetadata;
+      Logger.warn(
+        JSON.stringify({
+          finishReason: res.data.candidates?.[0]?.finishReason,
+          blockReason: res.data.promptFeedback?.blockReason,
+          promptTokenCount: usage?.promptTokenCount,
+          candidatesTokenCount: usage?.candidatesTokenCount,
+          thoughtsTokenCount: usage?.thoughtsTokenCount,
+          totalTokenCount: usage?.totalTokenCount,
+        }),
+        'Gemini',
+      );
       throw new Error('Gemini API response did not contain text content in candidates');
     }
     return rawText;
@@ -324,8 +385,13 @@ export const LLM_PROVIDER_STRATEGIES: Record<ByokProvider, LlmProviderStrategy> 
   ollama: OLLAMA_STRATEGY,
 };
 
-export function isAuthRejectionError(err: unknown): boolean {
+export function isAuthRejectionError(err: unknown, provider?: ByokProvider): boolean {
   if (err instanceof HttpClientError) {
+    if (provider === 'gemini' && err.status === 400) {
+      return /API_KEY_INVALID|API key not valid|invalid API key/i.test(
+        err.responseBody || err.message,
+      );
+    }
     return err.status === 401 || err.status === 403;
   }
   if (err instanceof Error) {

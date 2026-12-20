@@ -17,6 +17,7 @@ import {
 import { AppConfig } from '../config/configuration';
 import { RequestContext } from '../common/context/request-context';
 import { ByokKeyRequiredException } from '../common/errors';
+import { invokeLlmWithHttpErrors } from '../common/llm/llm-error.util';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
@@ -233,15 +234,16 @@ export class DocumentsService {
    * without BYOK fail fast with 428 BYOK_KEY_REQUIRED instead of falling back to heuristics.
    */
   private async runWithCvExtractionAccess<T>(userId: string, fn: () => Promise<T>): Promise<T> {
-    if (RequestContext.getByokCredentials()) {
-      return fn();
+    const byok = RequestContext.getByokCredentials();
+    if (byok) {
+      return invokeLlmWithHttpErrors(this.logger, byok.provider, 'Resume extraction', fn);
     }
 
     if (
       typeof this.prisma.user?.findUnique !== 'function' ||
       typeof this.prisma.user?.updateMany !== 'function'
     ) {
-      return fn();
+      return invokeLlmWithHttpErrors(this.logger, 'server', 'Resume extraction', fn);
     }
 
     const existing = await this.prisma.user.findUnique({
@@ -255,9 +257,11 @@ export class DocumentsService {
       );
     }
 
+    const serverLlmConfigured = this.isServerLlmConfigured();
+    const claimedAt = new Date();
     const claim = await this.prisma.user.updateMany({
       where: { id: userId, freeCvExtractionUsedAt: null },
-      data: { freeCvExtractionUsedAt: new Date() },
+      data: { freeCvExtractionUsedAt: claimedAt },
     });
     if (claim.count === 0) {
       throw new ByokKeyRequiredException(
@@ -265,19 +269,41 @@ export class DocumentsService {
       );
     }
 
+    const releaseClaim = async () => {
+      await this.prisma.user
+        .updateMany({
+          where: { id: userId, freeCvExtractionUsedAt: claimedAt },
+          data: { freeCvExtractionUsedAt: null },
+        })
+        .catch((rollbackErr) => {
+          this.logger.warn(`Failed to release free CV extraction claim: ${rollbackErr}`);
+        });
+    };
+
     const baseStore = RequestContext.getStore() ?? {
       traceId: RequestContext.generateTraceId('doc'),
       source: 'http' as const,
       userId,
     };
 
-    return RequestContext.run(
-      {
-        ...baseStore,
-        allowServerLlmFallback: this.isServerLlmConfigured(),
-      },
-      fn,
-    );
+    try {
+      return await invokeLlmWithHttpErrors(
+        this.logger,
+        serverLlmConfigured ? 'server' : 'heuristic',
+        'Resume extraction',
+        () =>
+          RequestContext.run(
+            {
+              ...baseStore,
+              allowServerLlmFallback: serverLlmConfigured,
+            },
+            fn,
+          ),
+      );
+    } catch (err) {
+      await releaseClaim();
+      throw err;
+    }
   }
 
   private async syncCvTextToAutofill(userId: string, text: string, throwOnError = false) {

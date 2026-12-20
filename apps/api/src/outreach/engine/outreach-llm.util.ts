@@ -1,7 +1,8 @@
-import { HttpException, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { RequestContext } from '../../common/context/request-context';
+import { invokeLlmWithHttpErrors } from '../../common/llm/llm-error.util';
 import { LlmHarness } from '../../ranking/harness/llm-harness.interface';
 
 /**
@@ -24,8 +25,8 @@ export function resolveOutreachLlmProvider(
 }
 
 /**
- * Translates raw LLM harness / HTTP / schema validation failures into explicit 503
- * ServiceUnavailableException without swallowing errors or fabricating fallback outputs.
+ * Translates raw LLM harness / HTTP / schema validation failures into explicit HTTP exceptions
+ * (429 / 503) without swallowing errors or fabricating fallback outputs.
  */
 export async function invokeOutreachStructuredLlm<T>(
   logger: Logger,
@@ -33,14 +34,5 @@ export async function invokeOutreachStructuredLlm<T>(
   operation: string,
   invoke: () => Promise<T>,
 ): Promise<T> {
-  try {
-    return await invoke();
-  } catch (err) {
-    if (err instanceof HttpException) {
-      throw err;
-    }
-    const detail = err instanceof Error ? err.message : String(err);
-    logger.warn(`${operation} failed with provider "${provider}": ${detail}`);
-    throw new ServiceUnavailableException(`${operation} failed (${provider}): ${detail}`);
-  }
+  return invokeLlmWithHttpErrors(logger, provider, operation, invoke);
 }

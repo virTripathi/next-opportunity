@@ -1,3 +1,5 @@
+import { BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
+import { byokVaultStore } from '../crypto/byok-vault.store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../api/client';
 
@@ -7,6 +9,27 @@ describe('ApiClient security & single-flight session refresh', () => {
     api.setToken(null);
     api.setRefreshToken(null);
     vi.restoreAllMocks();
+  });
+
+  it('verifies the submitted key even when another key is unlocked', async () => {
+    api.setToken('jwt');
+    vi.spyOn(byokVaultStore, 'getUnlockedCredentials').mockReturnValue({
+      provider: 'gemini',
+      apiKey: 'old-key',
+    });
+    const credentials = { provider: 'gemini', apiKey: 'submitted-key' } as const;
+    const request = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          data: { valid: true, provider: 'gemini', model: 'gemini-2.5-flash' },
+        }),
+      );
+    await api.verifyByokKey(credentials);
+    expect(request.mock.calls[0][1]?.headers).toMatchObject({
+      [BYOK_HEADER_NAME]: encodeByokHeader(credentials),
+    });
   });
 
   it('never writes accessToken or refreshToken to localStorage', () => {

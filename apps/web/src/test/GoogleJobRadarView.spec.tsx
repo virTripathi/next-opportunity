@@ -304,4 +304,25 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     expect(await screen.findByText(/Add an AI key in Profile → Connections/i)).toBeInTheDocument();
     sessionStorage.clear();
   });
+
+  it('surfaces processUserQueue failures in role="alert" instead of swallowing them', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.triggerSearchRun).mockResolvedValue({
+      searchRunId: 'run-qfail',
+      status: 'completed',
+      totalDiscovered: 2,
+      totalNew: 2,
+      totalDuplicate: 0,
+      totalFailed: 0,
+      sourceResults: [],
+    });
+    vi.mocked(api.processUserQueue).mockRejectedValueOnce(new Error('Gemini quota exceeded'));
+
+    render(<GoogleJobRadarView savedJobIds={[]} onToggleSaveJob={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /auto-match profile/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Gemini quota exceeded/i);
+  });
 });
