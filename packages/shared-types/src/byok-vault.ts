@@ -1,6 +1,8 @@
 import {
   ByokCredentials,
   ByokCredentialsSchema,
+  DeviceByokCipherRecord,
+  DeviceByokCipherRecordSchema,
   EncryptedByokVault,
   EncryptedByokVaultSchema,
 } from './byok';
@@ -8,6 +10,11 @@ import {
 export const DEFAULT_BYOK_KDF_ITERATIONS = 600_000;
 
 interface SubtleCryptoLike {
+  generateKey(
+    algorithm: { name: string; length: number },
+    extractable: boolean,
+    keyUsages: string[],
+  ): Promise<unknown>;
   importKey(
     format: 'raw',
     keyData: Uint8Array,
@@ -150,6 +157,71 @@ export async function decryptByokVault(
     decryptedBuffer = await getCrypto().subtle!.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
   } catch {
     throw new Error('Incorrect vault passphrase or corrupted key vault');
+  }
+
+  const decoded = new TextDecoder().decode(new Uint8Array(decryptedBuffer));
+  return ByokCredentialsSchema.parse(JSON.parse(decoded));
+}
+
+/**
+ * Generates a non-extractable AES-256-GCM CryptoKey for device-bound browser vaults.
+ */
+export async function generateDeviceAesKey(): Promise<unknown> {
+  return getCrypto().subtle!.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
+
+/**
+ * Encrypts BYOK credentials using a device-bound non-extractable WebCrypto CryptoKey.
+ */
+export async function encryptByokWithDeviceKey(
+  credentials: ByokCredentials,
+  deviceKey: unknown,
+): Promise<DeviceByokCipherRecord> {
+  const validated = ByokCredentialsSchema.parse(credentials);
+  const cryptoObj = getCrypto();
+  const iv = cryptoObj.getRandomValues(new Uint8Array(12));
+  const plaintext = new TextEncoder().encode(JSON.stringify(validated));
+  const encryptedBuffer = await cryptoObj.subtle!.encrypt(
+    { name: 'AES-GCM', iv },
+    deviceKey,
+    plaintext,
+  );
+
+  return {
+    version: 2,
+    mode: 'device',
+    algorithm: 'AES-GCM',
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(encryptedBuffer)),
+    providerHint: validated.provider,
+    modelHint: validated.model,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Decrypts a device-bound BYOK vault record strictly into memory using its CryptoKey handle.
+ */
+export async function decryptByokWithDeviceKey(
+  recordInput: DeviceByokCipherRecord,
+  deviceKey: unknown,
+): Promise<ByokCredentials> {
+  const record = DeviceByokCipherRecordSchema.parse(recordInput);
+  const iv = base64ToBytes(record.iv);
+  const ciphertext = base64ToBytes(record.ciphertext);
+
+  let decryptedBuffer: ArrayBuffer;
+  try {
+    decryptedBuffer = await getCrypto().subtle!.decrypt(
+      { name: 'AES-GCM', iv },
+      deviceKey,
+      ciphertext,
+    );
+  } catch {
+    throw new Error('Failed to decrypt device-bound API key vault');
   }
 
   const decoded = new TextDecoder().decode(new Uint8Array(decryptedBuffer));

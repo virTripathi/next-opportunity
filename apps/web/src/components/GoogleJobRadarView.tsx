@@ -22,6 +22,8 @@ import { Button } from './ui/button';
 import { FeasibilityBadge } from './job-detail/FeasibilityBadge';
 import { cleanTypography } from '../utils/typography';
 import { formatScoreLabel, getScoreTier, SCORE_HIGH_THRESHOLD } from '../utils/score';
+import { byokVaultStore } from '../crypto/byok-vault.store';
+import { BYOK_SKIPPED_STORAGE_KEY } from './UserSetupJourney';
 
 interface GoogleJobRadarViewProps {
   savedJobIds: string[];
@@ -60,6 +62,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [byokNotice, setByokNotice] = useState<string | null>(null);
   const didAutoTriggerRef = useRef(false);
 
   // Fetch already ranked jobs on mount
@@ -102,41 +105,61 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   }, [isLoadingMore, jobs.length]);
 
   // Trigger Provider Search & User-Scoped Ranking
-  const handleTriggerSearch = useCallback(async (clearFilter = false) => {
-    if (clearFilter) {
-      setSearchQuery('');
-    }
-    setIsSearching(true);
-    setErrorMessage(null);
-    setStatusMessage('Fetching job listings...');
+  const handleTriggerSearch = useCallback(
+    async (clearFilter = false, options?: { skipQueueIfNoByok?: boolean }) => {
+      if (clearFilter) {
+        setSearchQuery('');
+      }
+      setIsSearching(true);
+      setErrorMessage(null);
+      setByokNotice(null);
+      setStatusMessage('Fetching job listings...');
 
-    try {
-      const summary = await api.triggerSearchRun();
-      setSearchSummary(summary);
-
-      setStatusMessage('Scoring listings against your profile...');
       try {
-        await api.processUserQueue();
-      } catch (queueErr) {
-        console.warn('Queue process warning:', queueErr);
-      }
+        const summary = await api.triggerSearchRun();
+        setSearchSummary(summary);
 
-      setStatusMessage('Loading ranked opportunities...');
-      const freshRanked = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
-      if (freshRanked && Array.isArray(freshRanked)) {
-        setJobs(freshRanked);
-        setHasMore(freshRanked.length === PAGE_SIZE);
-      }
+        let shouldProcessQueue = true;
+        if (options?.skipQueueIfNoByok && !byokVaultStore.isUnlocked()) {
+          const readiness =
+            typeof api.getOnboardingReadiness === 'function'
+              ? await api.getOnboardingReadiness().catch(() => null)
+              : null;
+          if (!readiness?.serverFallbackRanking) {
+            shouldProcessQueue = false;
+            setByokNotice(
+              'Jobs fetched. Add an AI key in Profile → Connections to run AI match scoring on queued roles.',
+            );
+          }
+        }
 
-      setStatusMessage(null);
-    } catch (err: any) {
-      console.error('Job Search Error:', err);
-      setStatusMessage(null);
-      setErrorMessage(err?.message || 'Job search failed. Please try again.');
-    } finally {
-      setIsSearching(false);
-    }
-  }, []);
+        if (shouldProcessQueue) {
+          setStatusMessage('Scoring listings against your profile...');
+          try {
+            await api.processUserQueue();
+          } catch (queueErr) {
+            console.warn('Queue process warning:', queueErr);
+          }
+        }
+
+        setStatusMessage('Loading ranked opportunities...');
+        const freshRanked = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
+        if (freshRanked && Array.isArray(freshRanked)) {
+          setJobs(freshRanked);
+          setHasMore(freshRanked.length === PAGE_SIZE);
+        }
+
+        setStatusMessage(null);
+      } catch (err: any) {
+        console.error('Job Search Error:', err);
+        setStatusMessage(null);
+        setErrorMessage(err?.message || 'Job search failed. Please try again.');
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     fetchRankedJobs();
@@ -146,7 +169,16 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     if (autoTriggerSearch && !didAutoTriggerRef.current) {
       didAutoTriggerRef.current = true;
       onAutoTriggerConsumed?.();
-      handleTriggerSearch();
+      let skippedOnboardingByok = false;
+      try {
+        skippedOnboardingByok = sessionStorage.getItem(BYOK_SKIPPED_STORAGE_KEY) === 'true';
+        if (skippedOnboardingByok) {
+          sessionStorage.removeItem(BYOK_SKIPPED_STORAGE_KEY);
+        }
+      } catch {
+        skippedOnboardingByok = false;
+      }
+      void handleTriggerSearch(false, { skipQueueIfNoByok: skippedOnboardingByok });
     }
   }, [autoTriggerSearch, onAutoTriggerConsumed, handleTriggerSearch]);
 
@@ -325,6 +357,25 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
         </div>
 
         {/* Error Notice */}
+        {byokNotice && (
+          <div
+            role="status"
+            style={{
+              maxWidth: 620,
+              margin: '16px auto 0',
+              padding: '10px 14px',
+              borderRadius: 8,
+              backgroundColor: 'var(--bg-card)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-main)',
+              fontSize: '0.84rem',
+              textAlign: 'left',
+            }}
+          >
+            {byokNotice}
+          </div>
+        )}
+
         {errorMessage && (
           <div
             role="alert"

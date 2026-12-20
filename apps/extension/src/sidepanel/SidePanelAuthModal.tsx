@@ -93,12 +93,12 @@ export const SidePanelAuthModal: React.FC<SidePanelAuthModalProps> = ({
         {safeWebBaseUrl && (
           <div style={{ textAlign: 'center', marginTop: 2 }}>
             <a
-              href={safeWebBaseUrl}
+              href={`${safeWebBaseUrl}/?connect_extension=1`}
               target="_blank"
               rel="noreferrer"
               style={{ fontSize: '11px', color: 'var(--accent-text)', textDecoration: 'none' }}
             >
-              Open web app to create an account
+              Connect or create account via Web App ↗
             </a>
           </div>
         )}

@@ -156,6 +156,17 @@ describe('DocumentsController', () => {
 
       expect(mockDocumentsService.extractDocument).toHaveBeenCalledWith('user-1', 'doc-1', true);
     });
+
+    it('should pass syncAutofill=true when syncAutofill query parameter is "true"', async () => {
+      await controller.extractDocument('doc-1', 'user-1', undefined, 'true');
+
+      expect(mockDocumentsService.extractDocument).toHaveBeenCalledWith(
+        'user-1',
+        'doc-1',
+        false,
+        true,
+      );
+    });
   });
 
   describe('applyExtraction', () => {

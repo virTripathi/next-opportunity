@@ -881,4 +881,282 @@ describe('Extension security, manifest hygiene & extractors', () => {
       root.unmount();
     });
   });
+
+  it('renders 3-step extension Setup Checklist in idle state when signed out or missing profile', async () => {
+    const { MissedJobFeedbackSection } = await import('../sidepanel/MissedJobFeedbackSection');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const onRequireSignIn = vi.fn();
+    const onOpenByokModal = vi.fn();
+
+    await act(async () => {
+      root.render(
+        React.createElement(MissedJobFeedbackSection, {
+          user: null,
+          readiness: null,
+          byokStatus: { unlocked: false, hasVault: false },
+          safeWebBaseUrl: 'http://localhost:5173',
+          feedbackEnabled: false,
+          showMissedJobNote: false,
+          setShowMissedJobNote: vi.fn(),
+          missedJobNote: '',
+          setMissedJobNote: vi.fn(),
+          includeDomForMissed: false,
+          setIncludeDomForMissed: vi.fn(),
+          isReportingMissed: false,
+          onReportMissedJob: vi.fn(),
+          onRequireSignIn,
+          onOpenByokModal,
+        }),
+      );
+    });
+
+    expect(container.textContent).toContain('Setup Checklist');
+    expect(container.textContent).toContain('1. Connect account');
+    expect(container.textContent).toContain('2. Profile & resume');
+    expect(container.textContent).toContain('3. AI key (optional)');
+
+    const webLink = container.querySelector(
+      'a[href="http://localhost:5173/?connect_extension=1"]',
+    ) as HTMLAnchorElement;
+    expect(webLink).toBeTruthy();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it('verifies key and saves device-bound BYOK from SidePanelByokModal with provider console link and recommended model', async () => {
+    const { SidePanelByokModal } = await import('../sidepanel/SidePanelByokModal');
+    const calls: any[] = [];
+    (globalThis as any).chrome = {
+      runtime: {
+        sendMessage: vi.fn((msg: any, cb?: any) => {
+          calls.push(msg);
+          if (msg.type === 'BYOK_GET_STATUS') {
+            cb?.({ success: true, data: { hasVault: false, unlocked: false } });
+          } else if (msg.type === 'BYOK_VERIFY_KEY') {
+            cb?.({
+              success: true,
+              data: { valid: true, provider: 'gemini', model: 'gemini-2.5-flash' },
+            });
+          } else if (msg.type === 'BYOK_SAVE_DEVICE_AND_UNLOCK') {
+            cb?.({
+              success: true,
+              data: {
+                hasVault: true,
+                unlocked: true,
+                mode: 'device',
+                provider: 'gemini',
+                model: 'gemini-2.5-flash',
+              },
+            });
+          }
+        }),
+      },
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onUnlocked = vi.fn();
+
+    await act(async () => {
+      root.render(
+        React.createElement(SidePanelByokModal, {
+          onUnlocked,
+          onCancel: vi.fn(),
+        }),
+      );
+    });
+
+    const consoleLink = container.querySelector(
+      'a[href="https://aistudio.google.com/app/apikey"]',
+    ) as HTMLAnchorElement;
+    expect(consoleLink).toBeTruthy();
+    expect(container.textContent).toContain('Gemini 2.5 Flash (Recommended)');
+
+    const keyInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(keyInput, 'AIzaSidePanelValid123456');
+      keyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const form = container.querySelector('form')!;
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(calls.some((c) => c.type === 'BYOK_VERIFY_KEY')).toBe(true);
+    expect(calls.some((c) => c.type === 'BYOK_SAVE_DEVICE_AND_UNLOCK')).toBe(true);
+    expect(onUnlocked).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it('does not trigger a BYOK_GET_STATUS/GET_READINESS_STATUS loop when SidePanel opens SidePanelByokModal', async () => {
+    let byokStatusCalls = 0;
+    let readinessCalls = 0;
+
+    (globalThis as any).chrome = {
+      tabs: {
+        query: vi.fn((_q: any, cb?: any) => {
+          cb?.([]);
+          return Promise.resolve([]);
+        }),
+        onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      runtime: {
+        lastError: null,
+        sendMessage: vi.fn((msg: any, cb?: any) => {
+          if (msg.type === 'BYOK_GET_STATUS') {
+            byokStatusCalls += 1;
+            cb?.({ success: true, data: { hasVault: false, unlocked: false } });
+          } else if (msg.type === 'GET_READINESS_STATUS') {
+            readinessCalls += 1;
+            cb?.({
+              success: true,
+              data: {
+                authenticated: true,
+                user: { id: 'u1', email: 'u1@example.com' },
+                readiness: null,
+                byok: { hasVault: false, unlocked: false },
+              },
+            });
+          } else {
+            cb?.({ success: true, data: { enabled: false } });
+          }
+        }),
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      storage: {
+        local: {
+          get: vi.fn((_k: any, cb?: any) => {
+            const val = {
+              accessToken: 'jwt-1',
+              refreshToken: 'ref-1',
+              userId: 'u1',
+              userEmail: 'u1@example.com',
+            };
+            cb?.(val);
+            return Promise.resolve(val);
+          }),
+          set: vi.fn(),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(React.createElement(SidePanel));
+      });
+
+      const keyBtn = container.querySelector(
+        'button[aria-label="Browser AI Key"]',
+      ) as HTMLButtonElement;
+      expect(keyBtn).toBeTruthy();
+
+      byokStatusCalls = 0;
+      readinessCalls = 0;
+
+      await act(async () => {
+        keyBtn.click();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+
+      expect(byokStatusCalls).toBeLessThanOrEqual(2);
+      expect(readinessCalls).toBeLessThanOrEqual(1);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+  });
+
+  it('retries BYOK_VERIFY_KEY once when MV3 message channel closes transiently', async () => {
+    const { SidePanelByokModal } = await import('../sidepanel/SidePanelByokModal');
+    let verifyAttempts = 0;
+    const runtimeObj: any = {
+      lastError: null,
+      sendMessage: vi.fn((msg: any, cb?: any) => {
+        if (msg.type === 'BYOK_GET_STATUS') {
+          runtimeObj.lastError = null;
+          cb?.({ success: true, data: { hasVault: false, unlocked: false } });
+        } else if (msg.type === 'BYOK_VERIFY_KEY') {
+          verifyAttempts += 1;
+          if (verifyAttempts === 1) {
+            runtimeObj.lastError = {
+              message:
+                'A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received',
+            };
+            cb?.(undefined);
+            runtimeObj.lastError = null;
+            return;
+          }
+          runtimeObj.lastError = null;
+          cb?.({
+            success: true,
+            data: { valid: true, provider: 'gemini', model: 'gemini-2.5-flash' },
+          });
+        } else if (msg.type === 'BYOK_SAVE_DEVICE_AND_UNLOCK') {
+          runtimeObj.lastError = null;
+          cb?.({
+            success: true,
+            data: {
+              hasVault: true,
+              unlocked: true,
+              mode: 'device',
+              provider: 'gemini',
+              model: 'gemini-2.5-flash',
+            },
+          });
+        }
+      }),
+    };
+    (globalThis as any).chrome = { runtime: runtimeObj };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onUnlocked = vi.fn();
+
+    await act(async () => {
+      root.render(React.createElement(SidePanelByokModal, { onUnlocked, onCancel: vi.fn() }));
+    });
+
+    const keyInput = container.querySelector('input[type="password"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(keyInput, 'AIzaRetryValid123456');
+      keyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const form = container.querySelector('form')!;
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+    });
+
+    expect(verifyAttempts).toBe(2);
+    expect(onUnlocked).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });

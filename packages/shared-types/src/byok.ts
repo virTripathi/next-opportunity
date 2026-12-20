@@ -5,11 +5,76 @@ export const BYOK_PROVIDERS = ['gemini', 'openai', 'anthropic', 'ollama'] as con
 export const ByokProviderSchema = z.enum(BYOK_PROVIDERS);
 export type ByokProvider = z.infer<typeof ByokProviderSchema>;
 
+export const ByokVaultModeSchema = z.enum(['device', 'passphrase']);
+export type ByokVaultMode = z.infer<typeof ByokVaultModeSchema>;
+
+export interface ByokModelOption {
+  id: string;
+  label: string;
+  recommended?: boolean;
+}
+
+export interface ByokProviderInfo {
+  provider: ByokProvider;
+  label: string;
+  keyConsoleUrl: string;
+  guideVideoUrl?: string;
+  requiresApiKey: boolean;
+  models: readonly ByokModelOption[];
+}
+
 export const DEFAULT_BYOK_MODELS: Record<ByokProvider, string> = {
   gemini: 'gemini-2.5-flash',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-haiku-latest',
   ollama: 'llama3.2',
+};
+
+export const BYOK_PROVIDER_CATALOG: Record<ByokProvider, ByokProviderInfo> = {
+  gemini: {
+    provider: 'gemini',
+    label: 'Google Gemini',
+    keyConsoleUrl: 'https://aistudio.google.com/app/apikey',
+    guideVideoUrl: undefined,
+    requiresApiKey: true,
+    models: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', recommended: true },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+    ],
+  },
+  openai: {
+    provider: 'openai',
+    label: 'OpenAI',
+    keyConsoleUrl: 'https://platform.openai.com/api-keys',
+    guideVideoUrl: undefined,
+    requiresApiKey: true,
+    models: [
+      { id: 'gpt-4o-mini', label: 'GPT-4o mini', recommended: true },
+      { id: 'gpt-4o', label: 'GPT-4o' },
+    ],
+  },
+  anthropic: {
+    provider: 'anthropic',
+    label: 'Anthropic',
+    keyConsoleUrl: 'https://console.anthropic.com/settings/keys',
+    guideVideoUrl: undefined,
+    requiresApiKey: true,
+    models: [
+      { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku', recommended: true },
+      { id: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet' },
+    ],
+  },
+  ollama: {
+    provider: 'ollama',
+    label: 'Ollama (Local)',
+    keyConsoleUrl: 'https://ollama.com/download',
+    guideVideoUrl: undefined,
+    requiresApiKey: false,
+    models: [
+      { id: 'llama3.2', label: 'Llama 3.2', recommended: true },
+      { id: 'qwen2.5:14b', label: 'Qwen 2.5 14B' },
+    ],
+  },
 };
 
 export const BYOK_HEADER_NAME = 'x-byok-credentials' as const;
@@ -66,6 +131,27 @@ export const EncryptedByokVaultSchema = z.object({
 });
 
 export type EncryptedByokVault = z.infer<typeof EncryptedByokVaultSchema>;
+
+export const DeviceByokCipherRecordSchema = z.object({
+  version: z.literal(2),
+  mode: z.literal('device'),
+  algorithm: z.literal('AES-GCM'),
+  iv: z.string().min(1),
+  ciphertext: z.string().min(1),
+  providerHint: ByokProviderSchema.optional(),
+  modelHint: z.string().max(120).optional(),
+  updatedAt: z.string().datetime(),
+});
+
+export type DeviceByokCipherRecord = z.infer<typeof DeviceByokCipherRecordSchema>;
+
+export const ByokVerifyResponseSchema = z.object({
+  valid: z.boolean(),
+  provider: ByokProviderSchema,
+  model: z.string().min(1),
+});
+
+export type ByokVerifyResponse = z.infer<typeof ByokVerifyResponseSchema>;
 
 export const BackgroundQuotaStatusSchema = z.object({
   dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

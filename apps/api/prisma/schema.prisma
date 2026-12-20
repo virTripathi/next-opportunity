@@ -25,11 +25,12 @@ model User {
   emailVerified Boolean @default(false)
 
   // Security & Audit
-  failedLoginCount  Int       @default(0)
-  lockedUntil       DateTime?
-  lastLoginAt       DateTime?
-  lastLoginIp       String?
-  passwordChangedAt DateTime  @default(now())
+  failedLoginCount       Int       @default(0)
+  lockedUntil            DateTime?
+  lastLoginAt            DateTime?
+  lastLoginIp            String?
+  passwordChangedAt      DateTime  @default(now())
+  freeCvExtractionUsedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -9,6 +9,7 @@ import { ProfileConnectionsTab } from './profile/ProfileConnectionsTab';
 interface ProfileViewProps {
   userProfile?: CandidateProfile | null;
   initialTab?: ProfileTab;
+  allowOllama?: boolean;
   onRefreshProfile?: () => void;
   onNavigateOutreach?: () => void;
   onTabChange?: (tab: ProfileTab) => void;
@@ -27,6 +28,7 @@ const PROFILE_TABS: { id: ProfileTab; label: string }[] = [
 export const ProfileView: React.FC<ProfileViewProps> = ({
   userProfile,
   initialTab = 'resume',
+  allowOllama = true,
   onRefreshProfile,
   onNavigateOutreach,
   onTabChange,
@@ -200,7 +202,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
         {activeTab === 'autofill' && <AutofillProfileSection onDirtyChange={handleDirtyChange} />}
         {activeTab === 'connections' && (
-          <ProfileConnectionsTab onNavigateOutreach={onNavigateOutreach} />
+          <ProfileConnectionsTab
+            onNavigateOutreach={onNavigateOutreach}
+            allowOllama={allowOllama}
+          />
         )}
       </div>
     </div>

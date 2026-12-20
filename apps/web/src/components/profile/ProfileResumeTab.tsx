@@ -1,11 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Upload, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
-import type { CandidateProfile, CandidateSkill, Seniority, WorkMode } from '@nextop/shared-types';
+import { FileText, Upload, CheckCircle2, AlertCircle, Trash2, Sparkles } from 'lucide-react';
+import type {
+  CandidateProfile,
+  CandidateSkill,
+  DocumentExtractionResult,
+  OnboardingReadiness,
+  Seniority,
+  WorkMode,
+} from '@nextop/shared-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { ConfirmButton } from '../ui/confirm-button';
 import { api } from '../../api/client';
+import { byokVaultStore } from '../../crypto/byok-vault.store';
 import { useResumeIngestion } from '../../hooks/useResumeIngestion';
 import { SkillsChipsEditor } from './SkillsChipsEditor';
 import { TargetRolesEditor } from './TargetRolesEditor';
@@ -34,12 +42,16 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
   onRefreshProfile,
   onDirtyChange,
 }) => {
-  const { isWorking, statusMessage, parseResume, saveCandidateSetup } = useResumeIngestion();
+  const { isWorking, statusMessage, parseResume, storeResumeOnly, saveCandidateSetup } =
+    useResumeIngestion();
 
   const [skills, setSkills] = useState<CandidateSkill[]>(userProfile?.skills || []);
   const [targetTitles, setTargetTitles] = useState<string[]>(userProfile?.targetTitles || []);
   const [headline, setHeadline] = useState<string>(userProfile?.headline || '');
   const [bio, setBio] = useState<string>(userProfile?.bio || '');
+  const [readiness, setReadiness] = useState<OnboardingReadiness | null>(null);
+  const [isByokUnlocked, setIsByokUnlocked] = useState<boolean>(byokVaultStore.isUnlocked());
+  const [extractingDocId, setExtractingDocId] = useState<string | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
     serializeResumeDraft(
       userProfile?.skills || [],
@@ -69,6 +81,24 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
     onDirtyChange?.(dirty);
   }, [skills, targetTitles, headline, bio, savedSnapshot, onDirtyChange]);
 
+  const refreshReadiness = () => {
+    if (typeof api.getOnboardingReadiness === 'function') {
+      void api
+        .getOnboardingReadiness()
+        .then(setReadiness)
+        .catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    setIsByokUnlocked(byokVaultStore.isUnlocked());
+    const unsub = byokVaultStore.subscribe(() => {
+      setIsByokUnlocked(byokVaultStore.isUnlocked());
+    });
+    refreshReadiness();
+    return unsub;
+  }, []);
+
   const docs = userProfile?.documents ?? [];
   const doc =
     docs.find((d) => d.type === 'cv' && d.isPrimary) ??
@@ -81,59 +111,92 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const applyAndSaveExtraction = async (
+    documentId: string | null,
+    extraction: DocumentExtractionResult,
+    successToast: string,
+  ) => {
+    const nextSkills: CandidateSkill[] =
+      extraction.skills && extraction.skills.length > 0
+        ? extraction.skills.map((s) => ({
+            name: s.name,
+            ...(s.years !== undefined ? { years: s.years } : {}),
+            category: s.category as CandidateSkill['category'],
+          }))
+        : skills;
+
+    const nextTitles =
+      extraction.targetTitles && extraction.targetTitles.length > 0
+        ? extraction.targetTitles
+        : targetTitles;
+
+    const nextHeadline = extraction.headline || headline;
+    const nextBio = extraction.bioSummary || bio;
+    const nextWorkModes = (extraction.inferredWorkModes as WorkMode[] | undefined)?.length
+      ? (extraction.inferredWorkModes as WorkMode[])
+      : (userProfile?.targetWorkModes as WorkMode[]) || ['remote'];
+    const nextSeniority = (extraction.inferredSeniority as Seniority[] | undefined)?.length
+      ? (extraction.inferredSeniority as Seniority[])
+      : (userProfile?.targetSeniority as Seniority[]) || ['senior'];
+
+    setSkills(nextSkills);
+    setTargetTitles(nextTitles);
+    setHeadline(nextHeadline);
+    setBio(nextBio);
+
+    await saveCandidateSetup({
+      name: userProfile?.name || 'Candidate',
+      headline: nextHeadline,
+      bio: nextBio,
+      targetCompensation: userProfile?.targetCompensation || undefined,
+      skills: nextSkills,
+      targetTitles: nextTitles,
+      targetWorkModes: nextWorkModes,
+      targetSeniority: nextSeniority,
+      documentId,
+    });
+
+    setSavedSnapshot(serializeResumeDraft(nextSkills, nextTitles, nextHeadline, nextBio));
+    showToast(successToast);
+    refreshReadiness();
+    onRefreshProfile?.();
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setErrorMsg(null);
     try {
+      const canRunExtraction =
+        isByokUnlocked || (readiness ? readiness.freeCvExtractionAvailable : true);
+
+      if (!canRunExtraction) {
+        await storeResumeOnly(file, file.name);
+        showToast(
+          `Stored ${file.name}. Add an AI key in Connections to extract skills from this resume.`,
+        );
+        onRefreshProfile?.();
+        return;
+      }
+
       const { documentId, extraction } = await parseResume({ file, title: file.name });
-
-      const nextSkills: CandidateSkill[] =
-        extraction.skills && extraction.skills.length > 0
-          ? extraction.skills.map((s) => ({
-              name: s.name,
-              ...(s.years !== undefined ? { years: s.years } : {}),
-              category: s.category as CandidateSkill['category'],
-            }))
-          : skills;
-
-      const nextTitles =
-        extraction.targetTitles && extraction.targetTitles.length > 0
-          ? extraction.targetTitles
-          : targetTitles;
-
-      const nextHeadline = extraction.headline || headline;
-      const nextBio = extraction.bioSummary || bio;
-      const nextWorkModes = (extraction.inferredWorkModes as WorkMode[] | undefined)?.length
-        ? (extraction.inferredWorkModes as WorkMode[])
-        : (userProfile?.targetWorkModes as WorkMode[]) || ['remote'];
-      const nextSeniority = (extraction.inferredSeniority as Seniority[] | undefined)?.length
-        ? (extraction.inferredSeniority as Seniority[])
-        : (userProfile?.targetSeniority as Seniority[]) || ['senior'];
-
-      setSkills(nextSkills);
-      setTargetTitles(nextTitles);
-      setHeadline(nextHeadline);
-      setBio(nextBio);
-
-      await saveCandidateSetup({
-        name: userProfile?.name || 'Candidate',
-        headline: nextHeadline,
-        bio: nextBio,
-        targetCompensation: userProfile?.targetCompensation || undefined,
-        skills: nextSkills,
-        targetTitles: nextTitles,
-        targetWorkModes: nextWorkModes,
-        targetSeniority: nextSeniority,
-        documentId,
-      });
-
-      setSavedSnapshot(serializeResumeDraft(nextSkills, nextTitles, nextHeadline, nextBio));
-      showToast(`Uploaded and synced ${file.name}`);
-      onRefreshProfile?.();
+      await applyAndSaveExtraction(documentId, extraction, `Uploaded and synced ${file.name}`);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to process resume.');
+    }
+  };
+
+  const handleExtractStoredDocument = async (documentId: string, displayName: string) => {
+    setErrorMsg(null);
+    setExtractingDocId(documentId);
+    try {
+      const extraction = await api.extractDocument(documentId, { syncAutofill: true });
+      await applyAndSaveExtraction(documentId, extraction, `Extracted and synced ${displayName}`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to extract resume.');
+    } finally {
+      setExtractingDocId(null);
     }
   };
 
@@ -349,6 +412,19 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {item.type === 'cv' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Extract ${displayName} with AI`}
+                        disabled={extractingDocId === item.id || isWorking}
+                        onClick={() => handleExtractStoredDocument(item.id, displayName)}
+                      >
+                        <Sparkles size={13} />
+                        {extractingDocId === item.id ? 'Extracting...' : 'Extract'}
+                      </Button>
+                    )}
                     {!item.isPrimary && (
                       <Button
                         type="button"

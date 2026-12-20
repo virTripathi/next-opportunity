@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FolderOpen, Link2, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
+import { byokVaultStore } from '../crypto/byok-vault.store';
 import {
   connectExtensionWithCode,
   detectExtensionVariant,
@@ -8,6 +9,7 @@ import {
   type ExtensionMeta,
   PINNED_EXTENSION_ID,
   pingExtension,
+  syncExtensionByok,
 } from '../utils/extension-bridge';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
@@ -43,6 +45,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
   const [checkingInstall, setCheckingInstall] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectedEmail, setConnectedEmail] = useState<string | null>(null);
+  const [byokSynced, setByokSynced] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
 
   const metaLoading = !metaState || metaState.variant !== variant;
@@ -121,9 +124,17 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
   const handleConnectExtension = async () => {
     setConnecting(true);
     setConnectError(null);
+    setByokSynced(false);
     try {
       const { code } = await api.createExtensionHandoffCode();
       const connectedUser = await connectExtensionWithCode(code);
+      if (user?.id) {
+        const syncPayload = await byokVaultStore.exportForExtension(user.id).catch(() => null);
+        if (syncPayload) {
+          await syncExtensionByok(syncPayload).catch(() => undefined);
+          setByokSynced(true);
+        }
+      }
       setConnectedEmail(connectedUser.email);
       setInstalledVersion((prev) => prev || meta?.version || 'installed');
     } catch (err) {
@@ -351,7 +362,10 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
               }}
             >
               <CheckCircle2 size={15} />
-              <span>Extension connected as {connectedEmail}.</span>
+              <span>
+                Extension connected as {connectedEmail}
+                {byokSynced ? ' (AI key synced).' : '.'}
+              </span>
             </div>
           )}
 

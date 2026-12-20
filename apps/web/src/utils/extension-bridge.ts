@@ -1,3 +1,5 @@
+import type { ExtensionByokStatusSummary, ExtensionByokSyncPayload } from '@nextop/shared-types';
+
 export const PINNED_EXTENSION_ID = 'bdkbkphbladciffajpifhehagajcglpi';
 
 export type ExtensionBuildVariant = 'local' | 'cloud';
@@ -103,6 +105,19 @@ export async function connectExtensionWithCode(
   );
   if (!res.ok || !res.data?.email) {
     throw new Error(res.error || 'Unable to connect the installed Chrome extension.');
+  }
+  return res.data;
+}
+
+export async function syncExtensionByok(
+  payload: ExtensionByokSyncPayload,
+): Promise<ExtensionByokStatusSummary> {
+  const res = await sendToExtension<ExtensionByokStatusSummary>(
+    { type: 'SYNC_EXTENSION_BYOK', payload },
+    5000,
+  );
+  if (!res.ok || !res.data) {
+    throw new Error(res.error || 'Unable to sync AI key to the Chrome extension.');
   }
   return res.data;
 }

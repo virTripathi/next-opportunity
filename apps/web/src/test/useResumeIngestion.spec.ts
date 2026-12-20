@@ -39,8 +39,10 @@ describe('useResumeIngestion', () => {
       parsed = await result.current.parseResume({ file });
     });
 
-    expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Resume.pdf', 'google_drive');
-    expect(api.extractDocument).toHaveBeenCalledWith('doc-1');
+    expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Resume.pdf', 'google_drive', {
+      skipAutoSync: true,
+    });
+    expect(api.extractDocument).toHaveBeenCalledWith('doc-1', { syncAutofill: true });
     expect(parsed).toEqual({
       documentId: 'doc-1',
       extraction: expect.objectContaining({
@@ -65,7 +67,9 @@ describe('useResumeIngestion', () => {
       await result.current.parseResume({ file });
     });
 
-    expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Local.pdf', 'local');
+    expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Local.pdf', 'local', {
+      skipAutoSync: true,
+    });
   });
 
   it('surfaces real API errors without swallowing them', async () => {

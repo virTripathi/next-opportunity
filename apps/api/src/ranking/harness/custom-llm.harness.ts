@@ -158,7 +158,8 @@ export class CustomLlmHarness implements LlmHarness {
       };
     }
 
-    if (RequestContext.getSource() === 'http') {
+    const store = RequestContext.getStore();
+    if (store?.source === 'http' && !store?.allowServerLlmFallback) {
       throw new ByokKeyRequiredException();
     }
 

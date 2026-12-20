@@ -1,7 +1,12 @@
 // Service worker for nextop Browser Companion (Manifest V3)
-import type {
-  ExtensionJobDetectionResult,
-  ExtensionProfileDetectionResult,
+import {
+  BYOK_HEADER_NAME,
+  encodeByokHeader,
+  type ByokVerifyResponse,
+  type ExtensionJobDetectionResult,
+  type ExtensionProfileDetectionResult,
+  type ExtensionReadinessStatus,
+  type OnboardingReadiness,
 } from '@nextop/shared-types';
 import { getWebBaseUrl } from '../utils/config';
 import {
@@ -9,9 +14,17 @@ import {
   getExtensionByokStatus,
   lockExtensionByokVault,
   saveAndUnlockExtensionByok,
+  saveDeviceBoundExtensionByok,
+  syncExtensionByokFromWeb,
   unlockExtensionByok,
 } from './byok-vault.service';
-import { exchangeExtensionCode, ExtensionApiError, logoutSession } from './auth-session.service';
+import {
+  authorizedExtensionFetch,
+  exchangeExtensionCode,
+  ExtensionApiError,
+  logoutSession,
+  readLocalAuthStorage,
+} from './auth-session.service';
 import {
   clearCachedAutofillBundle,
   handleCaptureFormSubmission,
@@ -78,9 +91,12 @@ const UI_PRIVILEGED_MESSAGES = new Set([
   'GET_FEEDBACK_CONFIG',
   'BYOK_GET_STATUS',
   'BYOK_SAVE_AND_UNLOCK',
+  'BYOK_SAVE_DEVICE_AND_UNLOCK',
+  'BYOK_VERIFY_KEY',
   'BYOK_UNLOCK',
   'BYOK_LOCK',
   'BYOK_DELETE',
+  'GET_READINESS_STATUS',
   'LOGOUT',
 ]);
 
@@ -91,9 +107,12 @@ if (typeof chrome !== 'undefined' && chrome.sidePanel && chrome.sidePanel.setPan
 }
 
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onInstalled) {
-  chrome.runtime.onInstalled.addListener(async () => {
+  chrome.runtime.onInstalled.addListener(async (details) => {
     if (chrome.storage?.local?.remove) {
       await chrome.storage.local.remove(['apiUrl', 'extensionApiKey']);
+    }
+    if (details?.reason === 'install' && chrome.storage?.local?.set) {
+      await chrome.storage.local.set({ extensionFirstRunPending: true });
     }
   });
 }
@@ -114,7 +133,22 @@ if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onUpdated) {
 }
 
 function formatErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object' && 'issues' in err && Array.isArray((err as any).issues)) {
+    const firstMsg = (err as { issues: Array<{ message?: string }> }).issues
+      .map((i) => i.message)
+      .filter(Boolean)
+      .join('; ');
+    if (firstMsg) return firstMsg;
+  }
   return err instanceof Error && err.message ? err.message : String(err || fallback);
+}
+
+function reply(sendResponse: (response?: any) => void, payload: unknown): void {
+  try {
+    sendResponse(payload);
+  } catch {
+    // Ignore errors when sender port closed before response
+  }
 }
 
 function getErrorCode(err: unknown): string | undefined {
@@ -201,6 +235,79 @@ export function handleRuntimeMessage(
         sendResponse({
           success: false,
           error: formatErrorMessage(err, 'Failed to encrypt API key'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'BYOK_SAVE_DEVICE_AND_UNLOCK') {
+    saveDeviceBoundExtensionByok(request.credentials)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to store encrypted API key'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'BYOK_VERIFY_KEY') {
+    Promise.resolve()
+      .then(() =>
+        authorizedExtensionFetch<ByokVerifyResponse>(
+          '/ai/verify-key',
+          {
+            method: 'POST',
+            headers: {
+              [BYOK_HEADER_NAME]: encodeByokHeader(request.credentials),
+            },
+          },
+          { requireAuth: true },
+        ),
+      )
+      .then((res) => reply(sendResponse, { success: true, data: res }))
+      .catch((err) =>
+        reply(sendResponse, {
+          success: false,
+          error: formatErrorMessage(err, 'API key verification failed'),
+          errorCode: getErrorCode(err),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'GET_READINESS_STATUS') {
+    (async (): Promise<ExtensionReadinessStatus> => {
+      const [localRes, byok] = await Promise.all([
+        readLocalAuthStorage(),
+        getExtensionByokStatus(),
+      ]);
+      const hasAuth = Boolean(localRes.accessToken?.trim() || localRes.refreshToken?.trim());
+      const storedUser =
+        hasAuth && localRes.userId && localRes.userEmail
+          ? { id: localRes.userId, email: localRes.userEmail }
+          : null;
+      let readiness: OnboardingReadiness | null = null;
+      if (hasAuth) {
+        readiness = await authorizedExtensionFetch<OnboardingReadiness>(
+          '/profile/readiness',
+          { method: 'GET' },
+          { requireAuth: true },
+        ).catch(() => null);
+      }
+      return {
+        authenticated: Boolean(hasAuth && storedUser),
+        user: storedUser,
+        readiness,
+        byok,
+      };
+    })()
+      .then((res) => reply(sendResponse, { success: true, data: res }))
+      .catch((err) =>
+        reply(sendResponse, {
+          success: false,
+          error: formatErrorMessage(err, 'Failed to load onboarding readiness'),
         }),
       );
     return true;
@@ -568,17 +675,17 @@ export function handleRuntimeMessage(
     const tabId = _sender.tab!.id!;
     if (request.profile) {
       handleObservedSend(tabId, request.kind, request.profile)
-        .then((res) => sendResponse({ success: true, data: res }))
+        .then((res) => reply(sendResponse, { success: true, data: res }))
         .catch((err) =>
-          sendResponse({
+          reply(sendResponse, {
             success: false,
             error: formatErrorMessage(err, 'Failed to record send observation'),
           }),
         );
-    } else {
-      sendResponse({ success: false, error: 'Missing profile context' });
+      return true;
     }
-    return true;
+    reply(sendResponse, { success: false, error: 'Missing profile context' });
+    return false;
   }
 
   if (request.type === 'CHECK_JOB_STATUS') {
@@ -716,6 +823,18 @@ export function handleExternalRuntimeMessage(
         sendResponse({
           success: false,
           error: formatErrorMessage(err, 'Failed to connect extension'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'SYNC_EXTENSION_BYOK') {
+    syncExtensionByokFromWeb(request.payload)
+      .then((status) => sendResponse({ success: true, data: status }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to sync AI key to extension'),
         }),
       );
     return true;

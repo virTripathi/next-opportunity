@@ -1,16 +1,38 @@
 import {
   decryptByokVault,
+  decryptByokWithDeviceKey,
+  DeviceByokCipherRecordSchema,
   encryptByokVault,
+  encryptByokWithDeviceKey,
   EncryptedByokVaultSchema,
+  generateDeviceAesKey,
   type ByokCredentials,
+  type ByokVaultMode,
+  type DeviceByokCipherRecord,
   type EncryptedByokVault,
+  type ExtensionByokSyncPayload,
 } from '@nextop/shared-types';
 
 const DB_NAME = 'nextop_byok_vault_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'vaults';
 
+export interface DeviceBoundVaultEntry {
+  version: 2;
+  mode: 'device';
+  algorithm: 'AES-GCM';
+  iv: string;
+  ciphertext: string;
+  cryptoKey: unknown;
+  providerHint?: DeviceByokCipherRecord['providerHint'];
+  modelHint?: string;
+  updatedAt: string;
+}
+
+export type StoredVaultRecord = EncryptedByokVault | DeviceBoundVaultEntry;
+
 export interface ByokVaultMeta {
+  mode: ByokVaultMode;
   providerHint?: EncryptedByokVault['providerHint'];
   modelHint?: string;
   updatedAt: string;
@@ -18,10 +40,19 @@ export interface ByokVaultMeta {
 
 type VaultListener = () => void;
 
+function isDeviceVaultEntry(raw: unknown): raw is DeviceBoundVaultEntry {
+  if (!raw || typeof raw !== 'object') return false;
+  const candidate = raw as Record<string, unknown>;
+  if (candidate.mode !== 'device' || candidate.version !== 2 || !candidate.cryptoKey) {
+    return false;
+  }
+  return DeviceByokCipherRecordSchema.safeParse(candidate).success;
+}
+
 class WebByokVaultStore {
   private activeUserId: string | null = null;
   private unlockedCredentials: ByokCredentials | null = null;
-  private readonly memoryFallback = new Map<string, EncryptedByokVault>();
+  private readonly memoryFallback = new Map<string, StoredVaultRecord>();
   private readonly listeners = new Set<VaultListener>();
 
   private getStorageKey(userId?: string | null): string {
@@ -81,7 +112,7 @@ class WebByokVaultStore {
     });
   }
 
-  private async readVault(userId?: string | null): Promise<EncryptedByokVault | null> {
+  private async readVault(userId?: string | null): Promise<StoredVaultRecord | null> {
     const key = this.getStorageKey(userId);
     const db = await this.openDatabase();
     if (!db) {
@@ -98,6 +129,10 @@ class WebByokVaultStore {
           resolve(null);
           return;
         }
+        if (isDeviceVaultEntry(req.result)) {
+          resolve(req.result);
+          return;
+        }
         const parsed = EncryptedByokVaultSchema.safeParse(req.result);
         resolve(parsed.success ? parsed.data : null);
       };
@@ -108,7 +143,7 @@ class WebByokVaultStore {
     });
   }
 
-  private async writeVault(vault: EncryptedByokVault, userId?: string | null): Promise<void> {
+  private async writeVault(vault: StoredVaultRecord, userId?: string | null): Promise<void> {
     const key = this.getStorageKey(userId);
     const db = await this.openDatabase();
     if (!db) {
@@ -162,11 +197,63 @@ class WebByokVaultStore {
   async getVaultMeta(userId?: string | null): Promise<ByokVaultMeta | null> {
     const vault = await this.readVault(userId);
     if (!vault) return null;
+    if (isDeviceVaultEntry(vault)) {
+      return {
+        mode: 'device',
+        providerHint: vault.providerHint,
+        modelHint: vault.modelHint,
+        updatedAt: vault.updatedAt,
+      };
+    }
     return {
+      mode: 'passphrase',
       providerHint: vault.providerHint,
       modelHint: vault.modelHint,
       updatedAt: vault.updatedAt,
     };
+  }
+
+  /**
+   * Encrypts credentials using a browser-bound non-extractable WebCrypto CryptoKey (zero passphrase).
+   */
+  async saveDeviceBoundAndUnlock(
+    credentials: ByokCredentials,
+    userId?: string | null,
+  ): Promise<void> {
+    const normalized: ByokCredentials = {
+      ...credentials,
+      model: credentials.model?.trim() || undefined,
+      baseUrl: credentials.baseUrl?.trim() || undefined,
+    };
+    const deviceKey = await generateDeviceAesKey();
+    const cipherRecord = await encryptByokWithDeviceKey(normalized, deviceKey);
+    const entry: DeviceBoundVaultEntry = {
+      ...cipherRecord,
+      cryptoKey: deviceKey,
+    };
+    await this.writeVault(entry, userId);
+    this.unlockedCredentials = normalized;
+    this.notify();
+  }
+
+  /**
+   * Auto-unlocks device-bound vaults on session restore/page refresh without prompting for a passphrase.
+   */
+  async hydrateAutoUnlock(userId?: string | null): Promise<boolean> {
+    if (this.unlockedCredentials) {
+      return true;
+    }
+    const vault = await this.readVault(userId);
+    if (!vault || !isDeviceVaultEntry(vault)) {
+      return false;
+    }
+    try {
+      this.unlockedCredentials = await decryptByokWithDeviceKey(vault, vault.cryptoKey);
+      this.notify();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async saveAndUnlock(
@@ -174,13 +261,14 @@ class WebByokVaultStore {
     passphrase: string,
     userId?: string | null,
   ): Promise<void> {
-    const encrypted = await encryptByokVault(credentials, passphrase);
-    await this.writeVault(encrypted, userId);
-    this.unlockedCredentials = {
+    const normalized: ByokCredentials = {
       ...credentials,
       model: credentials.model?.trim() || undefined,
       baseUrl: credentials.baseUrl?.trim() || undefined,
     };
+    const encrypted = await encryptByokVault(normalized, passphrase);
+    await this.writeVault(encrypted, userId);
+    this.unlockedCredentials = normalized;
     this.notify();
   }
 
@@ -189,10 +277,27 @@ class WebByokVaultStore {
     if (!vault) {
       throw new Error('No encrypted API key found in this browser.');
     }
+    if (isDeviceVaultEntry(vault)) {
+      const decrypted = await decryptByokWithDeviceKey(vault, vault.cryptoKey);
+      this.unlockedCredentials = decrypted;
+      this.notify();
+      return decrypted;
+    }
     const decrypted = await decryptByokVault(vault, passphrase);
     this.unlockedCredentials = decrypted;
     this.notify();
     return decrypted;
+  }
+
+  async exportForExtension(userId?: string | null): Promise<ExtensionByokSyncPayload | null> {
+    const vault = await this.readVault(userId);
+    if (!vault) return null;
+    if (isDeviceVaultEntry(vault)) {
+      const creds =
+        this.unlockedCredentials ?? (await decryptByokWithDeviceKey(vault, vault.cryptoKey));
+      return { mode: 'device', credentials: creds };
+    }
+    return { mode: 'passphrase', vault };
   }
 
   async removeVault(userId?: string | null): Promise<void> {

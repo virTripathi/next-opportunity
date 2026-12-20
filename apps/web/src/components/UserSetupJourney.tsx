@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   UploadCloud,
@@ -7,16 +7,29 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
+  KeyRound,
+  Link2,
+  ExternalLink,
 } from 'lucide-react';
-import type {
-  CandidateProfile,
-  CandidateSkill,
-  DocumentExtractionResult,
-  LocationOption,
-  WorkMode,
-  Seniority,
+import {
+  BYOK_PROVIDER_CATALOG,
+  type ByokCredentials,
+  type CandidateProfile,
+  type CandidateSkill,
+  type DocumentExtractionResult,
+  type ExtractedExperience,
+  type LocationOption,
+  type OnboardingReadiness,
+  type WorkMode,
+  type Seniority,
 } from '@nextop/shared-types';
 import { api } from '../api/client';
+import { byokVaultStore } from '../crypto/byok-vault.store';
+import {
+  connectExtensionWithCode,
+  pingExtension,
+  syncExtensionByok,
+} from '../utils/extension-bridge';
 import { BrandMark } from './BrandMark';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -27,10 +40,14 @@ import { WorkCriteriaFields } from './profile/WorkCriteriaFields';
 import { MinimumCompensationField } from './profile/MinimumCompensationField';
 import { AuthorizedCountrySelect } from './profile/AuthorizedCountrySelect';
 import { LocationSearchPicker } from './profile/LocationSearchPicker';
+import { ByokCredentialsForm } from './profile/ByokCredentialsForm';
+
+export const BYOK_SKIPPED_STORAGE_KEY = 'no_byok_skipped_onboarding';
 
 interface UserSetupJourneyProps {
   user: { id: string; email: string; name?: string; role?: string };
   initialProfile?: CandidateProfile | null;
+  allowOllama?: boolean;
   onComplete: () => void;
   onSkip?: () => void;
   onLogout?: () => void;
@@ -38,25 +55,39 @@ interface UserSetupJourneyProps {
 
 /**
  * Minimal, distraction-free onboarding flow:
- * 1) Upload/paste resume or switch to manual core criteria.
- * 2) Confirm target roles, skills, work mode, and seniority before running first job match.
+ * 1) Upload/paste resume (using included 1st-CV server scan if no BYOK key yet) or enter criteria manually.
+ * 2) Confirm extracted roles, skills, work mode, and seniority.
+ * 3) Optionally connect a personal AI provider key and Chrome extension before entering Radar.
  */
 export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
   user,
   initialProfile,
+  allowOllama = true,
   onComplete,
   onSkip,
   onLogout,
 }) => {
   const { isWorking, statusMessage, parseResume, saveCandidateSetup } = useResumeIngestion();
 
-  const [step, setStep] = useState<'ingest' | 'verify'>('ingest');
+  const [step, setStep] = useState<'ingest' | 'verify' | 'connect-ai'>('ingest');
   const [entryMode, setEntryMode] = useState<'upload' | 'manual'>('upload');
 
   const [file, setFile] = useState<File | null>(null);
   const [textCV, setTextCV] = useState('');
   const [uploadedDocumentId, setUploadedDocumentId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [readiness, setReadiness] = useState<OnboardingReadiness | null>(null);
+  const [isByokUnlocked, setIsByokUnlocked] = useState<boolean>(byokVaultStore.isUnlocked());
+  const [unlockedCreds, setUnlockedCreds] = useState<ByokCredentials | null>(
+    byokVaultStore.getUnlockedCredentials(),
+  );
+  const [showInlineByokInIngest, setShowInlineByokInIngest] = useState(false);
+
+  const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
+  const [connectingExtension, setConnectingExtension] = useState(false);
+  const [extensionConnectedEmail, setExtensionConnectedEmail] = useState<string | null>(null);
+  const [extensionError, setExtensionError] = useState<string | null>(null);
 
   const [name, setName] = useState(initialProfile?.name || user.name || '');
   const [headline, setHeadline] = useState(initialProfile?.headline || '');
@@ -78,9 +109,42 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
   const [preferredLocations, setPreferredLocations] = useState<LocationOption[]>(
     initialProfile?.preferredLocations || [],
   );
-  const [extractedExperiences, setExtractedExperiences] = useState<any[]>([]);
+  const [extractedExperiences, setExtractedExperiences] = useState<ExtractedExperience[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setIsByokUnlocked(byokVaultStore.isUnlocked());
+    setUnlockedCreds(byokVaultStore.getUnlockedCredentials());
+    const unsub = byokVaultStore.subscribe(() => {
+      setIsByokUnlocked(byokVaultStore.isUnlocked());
+      setUnlockedCreds(byokVaultStore.getUnlockedCredentials());
+    });
+
+    if (typeof api.getOnboardingReadiness === 'function') {
+      void api
+        .getOnboardingReadiness()
+        .then(setReadiness)
+        .catch(() => {});
+    }
+
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (step !== 'connect-ai') return;
+    let cancelled = false;
+    void pingExtension()
+      .then((res) => {
+        if (!cancelled) {
+          setExtensionVersion(res.installed ? res.version || 'installed' : null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [step]);
 
   const applyExtractionPreview = (extraction: DocumentExtractionResult) => {
     if (extraction.headline) setHeadline(extraction.headline);
@@ -124,9 +188,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
             );
           }
         })
-        .catch(() => {
-          // Non-blocking prefill lookup; user can always pick manually
-        });
+        .catch(() => {});
     }
   };
 
@@ -153,28 +215,79 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
     }
   };
 
-  const handleSaveAndFinish = async () => {
+  const persistCandidateSetup = async () => {
+    await saveCandidateSetup({
+      name: name.trim() || user.name || 'Candidate',
+      headline,
+      bio,
+      targetCompensation: minimumCompensation,
+      skills,
+      targetTitles,
+      targetWorkModes,
+      targetSeniority,
+      authorizedCountries,
+      preferredLocations,
+      experiences: extractedExperiences,
+      documentId: uploadedDocumentId,
+    });
+    localStorage.setItem(`no_onboarding_completed_${user.id}`, 'true');
+  };
+
+  const handleSaveCriteriaAndNext = async () => {
     setErrorMessage(null);
     try {
-      await saveCandidateSetup({
-        name: name.trim() || user.name || 'Candidate',
-        headline,
-        bio,
-        targetCompensation: minimumCompensation,
-        skills,
-        targetTitles,
-        targetWorkModes,
-        targetSeniority,
-        authorizedCountries,
-        preferredLocations,
-        documentId: uploadedDocumentId,
-      });
-      localStorage.setItem(`no_onboarding_completed_${user.id}`, 'true');
-      onComplete();
+      await persistCandidateSetup();
+      setStep('connect-ai');
     } catch (err: any) {
       setErrorMessage(err?.message || 'Failed to save profile.');
     }
   };
+
+  const handleSaveManualAndNext = async () => {
+    setErrorMessage(null);
+    try {
+      await persistCandidateSetup();
+      setStep('connect-ai');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to save profile.');
+    }
+  };
+
+  const handleFinishSetup = (skippedAi: boolean) => {
+    try {
+      if (skippedAi && !byokVaultStore.isUnlocked()) {
+        sessionStorage.setItem(BYOK_SKIPPED_STORAGE_KEY, 'true');
+      } else {
+        sessionStorage.removeItem(BYOK_SKIPPED_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+    onComplete();
+  };
+
+  const handleConnectExtension = async () => {
+    setConnectingExtension(true);
+    setExtensionError(null);
+    try {
+      const { code } = await api.createExtensionHandoffCode();
+      const connectedUser = await connectExtensionWithCode(code);
+      const syncPayload = await byokVaultStore.exportForExtension(user.id).catch(() => null);
+      if (syncPayload) {
+        await syncExtensionByok(syncPayload).catch(() => undefined);
+      }
+      setExtensionConnectedEmail(connectedUser.email);
+    } catch (err) {
+      setExtensionError(
+        err instanceof Error ? err.message : 'Unable to connect the installed Chrome extension.',
+      );
+    } finally {
+      setConnectingExtension(false);
+    }
+  };
+
+  const freeExtractionExhausted =
+    readiness !== null && !readiness.freeCvExtractionAvailable && !isByokUnlocked;
 
   return (
     <main style={{ maxWidth: 680, margin: '0 auto', padding: '32px 20px 80px' }}>
@@ -276,6 +389,57 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
           {entryMode === 'upload' ? (
             <div>
+              {freeExtractionExhausted && (
+                <div
+                  style={{
+                    marginBottom: 16,
+                    padding: '12px 14px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-subtle)',
+                    backgroundColor: 'var(--bg-card-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ color: 'var(--text-main)' }}>
+                      Your included first resume scan was already used. Add an AI key to extract
+                      skills from another resume, or enter criteria manually.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setShowInlineByokInIngest((prev) => !prev)}
+                    >
+                      <KeyRound size={14} />
+                      <span>{showInlineByokInIngest ? 'Hide AI Key' : 'Add AI Key'}</span>
+                    </Button>
+                  </div>
+                  {showInlineByokInIngest && (
+                    <ByokCredentialsForm
+                      allowOllama={allowOllama}
+                      submitLabel="Verify & Save Key"
+                      onSaved={() => {
+                        setShowInlineByokInIngest(false);
+                        setErrorMessage(null);
+                      }}
+                      onCancel={() => setShowInlineByokInIngest(false)}
+                    />
+                  )}
+                </div>
+              )}
+
               <div
                 role="button"
                 tabIndex={0}
@@ -526,7 +690,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
 
                 <Button
                   type="button"
-                  onClick={handleSaveAndFinish}
+                  onClick={handleSaveManualAndNext}
                   disabled={isWorking || (skills.length === 0 && targetTitles.length === 0)}
                 >
                   {isWorking ? (
@@ -536,7 +700,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                     </>
                   ) : (
                     <>
-                      Find Matching Jobs
+                      Save & Continue
                       <ArrowRight size={15} />
                     </>
                   )}
@@ -699,7 +863,7 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
             >
               <Button
                 type="button"
-                onClick={handleSaveAndFinish}
+                onClick={handleSaveCriteriaAndNext}
                 disabled={isWorking || (skills.length === 0 && targetTitles.length === 0)}
               >
                 {isWorking ? (
@@ -710,12 +874,188 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
                 ) : (
                   <>
                     <CheckCircle2 size={15} />
-                    Find Matching Jobs
+                    Save & Continue
                     <ArrowRight size={15} />
                   </>
                 )}
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {step === 'connect-ai' && (
+        <div
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            borderRadius: 'var(--vira-radius, 12px)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-card)',
+            padding: '32px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 22,
+          }}
+        >
+          <div>
+            <h1 style={{ fontSize: '1.45rem', fontWeight: 700, color: 'var(--text-main)' }}>
+              Connect your AI key (optional)
+            </h1>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4 }}>
+              Add an API key for live job fit ranking, tailored cover letters, and extension AI
+              analysis. Your key stays encrypted in your browser.
+            </p>
+          </div>
+
+          {isByokUnlocked && unlockedCreds ? (
+            <div
+              role="status"
+              style={{
+                padding: '12px 14px',
+                borderRadius: 8,
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                border: '1px solid rgba(16, 185, 129, 0.25)',
+                color: 'var(--status-green-text)',
+                fontSize: '0.86rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <CheckCircle2 size={16} />
+              <span>
+                Connected {BYOK_PROVIDER_CATALOG[unlockedCreds.provider].label}
+                {unlockedCreds.model ? ` (${unlockedCreds.model})` : ''}.
+              </span>
+            </div>
+          ) : (
+            <ByokCredentialsForm
+              allowOllama={allowOllama}
+              submitLabel="Verify & Save Key"
+              onSaved={() => {}}
+            />
+          )}
+
+          <div
+            style={{
+              padding: '14px 16px',
+              borderRadius: 10,
+              border: '1px solid var(--border-subtle)',
+              backgroundColor: 'var(--bg-card-subtle)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                  Chrome Extension
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: 2 }}>
+                  {extensionConnectedEmail
+                    ? `Connected as ${extensionConnectedEmail}.`
+                    : extensionVersion
+                      ? `Extension detected (v${extensionVersion}). Sync your session in one click.`
+                      : 'Analyze job pages and autofill applications directly from your browser.'}
+                </div>
+              </div>
+
+              {extensionConnectedEmail ? (
+                <span
+                  style={{
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: 'var(--status-green-text)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <CheckCircle2 size={14} /> Connected
+                </span>
+              ) : extensionVersion ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleConnectExtension}
+                  disabled={connectingExtension}
+                >
+                  <Link2 size={14} />
+                  <span>{connectingExtension ? 'Connecting...' : 'Connect Extension'}</span>
+                </Button>
+              ) : (
+                <a
+                  href="/extension"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: 'var(--accent-primary)',
+                    textDecoration: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <span>Install Extension</span>
+                  <ExternalLink size={13} />
+                </a>
+              )}
+            </div>
+
+            {extensionError && (
+              <div style={{ fontSize: '0.8rem', color: 'var(--status-red-text)' }}>
+                {extensionError}
+              </div>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12,
+              paddingTop: 12,
+              borderTop: '1px solid var(--border-subtle)',
+            }}
+          >
+            {!isByokUnlocked ? (
+              <button
+                type="button"
+                onClick={() => handleFinishSetup(true)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-dim)',
+                  cursor: 'pointer',
+                  fontSize: '0.84rem',
+                  fontWeight: 500,
+                  textDecoration: 'underline',
+                }}
+              >
+                Skip for now &amp; find matching jobs
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <Button type="button" onClick={() => handleFinishSetup(!isByokUnlocked)}>
+              <span>Find Matching Jobs</span>
+              <ArrowRight size={15} />
+            </Button>
           </div>
         </div>
       )}

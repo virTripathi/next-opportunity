@@ -25,6 +25,7 @@ import {
   getScoreTier,
   type ExtensionJobDetectionResult,
   type ExtensionProfileDetectionResult,
+  type ExtensionReadinessStatus,
 } from '@nextop/shared-types';
 import { isSafeHttpUrl } from '@nextop/shared-types/url';
 import { TabSessionState } from '../background';
@@ -72,6 +73,7 @@ export const SidePanel: React.FC = () => {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [showByokModal, setShowByokModal] = useState(false);
   const [byokStatus, setByokStatus] = useState<ExtensionByokStatus | null>(null);
+  const [readinessStatus, setReadinessStatus] = useState<ExtensionReadinessStatus | null>(null);
   const pendingRetryIngestRef = React.useRef<boolean | null>(null);
 
   // Mode UI
@@ -383,14 +385,36 @@ export const SidePanel: React.FC = () => {
   const checkFeedbackConfig = useCallback(() => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
       chrome.runtime.sendMessage({ type: 'GET_FEEDBACK_CONFIG' }, (res) => {
+        void chrome.runtime?.lastError;
         setFeedbackEnabled(Boolean(res?.data?.enabled));
       });
     }
   }, []);
 
+  const refreshReadinessAndByok = useCallback(() => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+    chrome.runtime.sendMessage({ type: 'BYOK_GET_STATUS' }, (res) => {
+      void chrome.runtime?.lastError;
+      if (res?.success && res.data && typeof res.data.unlocked === 'boolean') {
+        setByokStatus(res.data);
+      }
+    });
+    chrome.runtime.sendMessage({ type: 'GET_READINESS_STATUS' }, (res) => {
+      void chrome.runtime?.lastError;
+      if (res?.success && res.data && typeof res.data.authenticated === 'boolean') {
+        setReadinessStatus(res.data);
+      }
+    });
+  }, []);
+
+  const handleByokStatusChange = useCallback((next: ExtensionByokStatus) => {
+    setByokStatus(next);
+  }, []);
+
   // Load active tab and session on mount
   useEffect(() => {
     checkFeedbackConfig();
+    refreshReadinessAndByok();
 
     // 1. Load authenticated session from persistent local storage
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -538,7 +562,7 @@ export const SidePanel: React.FC = () => {
         chrome.storage.onChanged.removeListener(storageListener);
       };
     }
-  }, [scanPage, checkFeedbackConfig]);
+  }, [scanPage, checkFeedbackConfig, refreshReadinessAndByok]);
 
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -578,6 +602,7 @@ export const SidePanel: React.FC = () => {
       setShowAuthModal(false);
       setLoginPassword('');
       showToast(`Signed in as ${newUser.email}`);
+      refreshReadinessAndByok();
 
       if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
         await new Promise<void>((resolve) => {
@@ -637,6 +662,8 @@ export const SidePanel: React.FC = () => {
   const handleLogout = async () => {
     setUser(null);
     setConnectedWebUrl(null);
+    setByokStatus((prev) => (prev ? { ...prev, unlocked: false } : null));
+    setReadinessStatus(null);
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
       await new Promise<void>((resolve) => {
         chrome.runtime.sendMessage({ type: 'LOGOUT' }, () => resolve());
@@ -988,10 +1015,11 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
           />
         ) : showByokModal ? (
           <SidePanelByokModal
-            onStatusChange={setByokStatus}
+            onStatusChange={handleByokStatusChange}
             onUnlocked={() => {
               setShowByokModal(false);
               showToast('Browser AI key unlocked.');
+              refreshReadinessAndByok();
               const retryForce = pendingRetryIngestRef.current;
               pendingRetryIngestRef.current = null;
               if (retryForce !== null) {
@@ -1294,9 +1322,20 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       <div className="card">
                         <button
                           className="btn-primary"
-                          onClick={() =>
-                            !isQuotaExceeded && triggerIngest(Boolean(saveResult?.job))
-                          }
+                          onClick={() => {
+                            if (!user) {
+                              setShowAuthModal(true);
+                              return;
+                            }
+                            if (!byokStatus?.unlocked && byokStatus !== null) {
+                              pendingRetryIngestRef.current = Boolean(saveResult?.job);
+                              setShowByokModal(true);
+                              return;
+                            }
+                            if (!isQuotaExceeded) {
+                              triggerIngest(Boolean(saveResult?.job));
+                            }
+                          }}
                           disabled={isRanking || isQuotaExceeded}
                           style={
                             isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined
@@ -1307,9 +1346,15 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                             ? 'Evaluating Job Match...'
                             : isQuotaExceeded
                               ? 'Daily AI Quota Reached'
-                              : errorMessage
-                                ? 'Retry Match Evaluation'
-                                : 'Analyze Job Match'}
+                              : !user
+                                ? 'Sign In to Analyze Match'
+                                : byokStatus && !byokStatus.unlocked
+                                  ? byokStatus.hasVault
+                                    ? 'Unlock AI Key to Analyze'
+                                    : 'Add AI Key to Analyze'
+                                  : errorMessage
+                                    ? 'Retry Match Evaluation'
+                                    : 'Analyze Job Match'}
                         </button>
                         {isQuotaExceeded && (
                           <p
@@ -1341,6 +1386,9 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                   />
                 ) : (
                   <MissedJobFeedbackSection
+                    user={user}
+                    readiness={readinessStatus?.readiness ?? null}
+                    byokStatus={byokStatus}
                     safeWebBaseUrl={safeWebBaseUrl}
                     feedbackEnabled={feedbackEnabled}
                     showMissedJobNote={showMissedJobNote}
@@ -1351,6 +1399,8 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                     setIncludeDomForMissed={setIncludeDomForMissed}
                     isReportingMissed={isReportingMissed}
                     onReportMissedJob={handleReportMissedJob}
+                    onRequireSignIn={() => setShowAuthModal(true)}
+                    onOpenByokModal={() => setShowByokModal(true)}
                   />
                 )}
               </>

@@ -166,4 +166,63 @@ describe('ExtensionDownloadView', () => {
     expect(api.createExtensionHandoffCode).toHaveBeenCalledTimes(1);
     expect(connectSpy).toHaveBeenCalledWith('f'.repeat(64));
   });
+
+  it('syncs active BYOK vault alongside auth handoff when connecting extension', async () => {
+    const { byokVaultStore } = await import('../crypto/byok-vault.store');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          variant: 'local',
+          version: '1.0.0',
+          extensionId: 'bdkbkphbladciffajpifhehagajcglpi',
+          apiOrigin: 'http://localhost:3000',
+          sizeBytes: 131072,
+          builtAt: '2026-12-07T10:00:00.000Z',
+        }),
+      }),
+    );
+
+    vi.spyOn(extensionBridge, 'pingExtension').mockResolvedValue({
+      installed: true,
+      version: '1.0.0',
+    });
+    vi.mocked(api.createExtensionHandoffCode).mockResolvedValue({
+      code: 'e'.repeat(64),
+      expiresAt: '2026-12-07T11:00:00.000Z',
+    });
+    vi.spyOn(extensionBridge, 'connectExtensionWithCode').mockResolvedValue({
+      id: 'u1',
+      email: 'candidate@example.com',
+    });
+    vi.spyOn(byokVaultStore, 'exportForExtension').mockResolvedValue({
+      mode: 'device',
+      credentials: { provider: 'gemini', apiKey: 'AIzaSyncKey', model: 'gemini-2.5-flash' },
+    });
+    const syncSpy = vi.spyOn(extensionBridge, 'syncExtensionByok').mockResolvedValue({
+      unlocked: true,
+      hasVault: true,
+      mode: 'device',
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+    });
+
+    render(
+      <ExtensionDownloadView
+        user={{ id: 'u1', email: 'candidate@example.com' }}
+        onRequestSignIn={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Connect Extension/i }));
+
+    expect(
+      await screen.findByText(/Extension connected as candidate@example\.com \(AI key synced\)\./i),
+    ).toBeInTheDocument();
+    expect(syncSpy).toHaveBeenCalledWith({
+      mode: 'device',
+      credentials: { provider: 'gemini', apiKey: 'AIzaSyncKey', model: 'gemini-2.5-flash' },
+    });
+  });
 });

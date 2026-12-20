@@ -15,6 +15,15 @@ vi.mock('../api/client', () => ({
     applyExtraction: vi.fn(),
     setPrimaryDocument: vi.fn(),
     deleteDocument: vi.fn(),
+    getOnboardingReadiness: vi.fn().mockResolvedValue({
+      hasProfileCriteria: true,
+      hasCvDocument: true,
+      skillsCount: 1,
+      targetTitlesCount: 1,
+      freeCvExtractionAvailable: true,
+      serverLlmConfigured: true,
+      serverFallbackRanking: false,
+    }),
     createExperience: vi.fn(),
     deleteExperience: vi.fn(),
     getPreferences: vi.fn(),
@@ -105,8 +114,10 @@ describe('ProfileView (Centralized Profile Hub)', () => {
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Resume_2026.pdf', 'google_drive');
-      expect(api.extractDocument).toHaveBeenCalledWith('doc-1');
+      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Resume_2026.pdf', 'google_drive', {
+        skipAutoSync: true,
+      });
+      expect(api.extractDocument).toHaveBeenCalledWith('doc-1', { syncAutofill: true });
       expect(api.updateProfile).toHaveBeenCalledWith(
         expect.objectContaining({
           headline: 'Staff Backend Engineer',
@@ -141,8 +152,43 @@ describe('ProfileView (Centralized Profile Hub)', () => {
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Local.pdf', 'local');
+      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Local.pdf', 'local', {
+        skipAutoSync: true,
+      });
     });
+  });
+
+  it('stores subsequent CVs without running extraction when freeCvExtractionAvailable is false and BYOK is absent', async () => {
+    vi.mocked(api.getOnboardingReadiness).mockResolvedValueOnce({
+      hasProfileCriteria: true,
+      hasCvDocument: true,
+      skillsCount: 1,
+      targetTitlesCount: 1,
+      freeCvExtractionAvailable: false,
+      serverLlmConfigured: true,
+      serverFallbackRanking: false,
+    });
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
+    vi.mocked(api.uploadDocument).mockResolvedValue({ id: 'doc-2' });
+
+    const { container } = render(<ProfileView userProfile={sampleProfile} />);
+
+    // Wait for readiness check to settle
+    await waitFor(() => {
+      expect(api.getOnboardingReadiness).toHaveBeenCalled();
+    });
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-1.4'], 'Tailored_CV_2.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(api.uploadDocument).toHaveBeenCalledWith(file, 'Tailored_CV_2.pdf', 'local', {
+        skipAutoSync: true,
+      });
+    });
+    expect(api.extractDocument).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Stored Tailored_CV_2\.pdf/i)).toBeInTheDocument();
   });
 
   it('centralizes preferences, tucks ranking weights into a collapsed disclosure, and omits unpersisted searchStatus or duplicate Saved grid', async () => {

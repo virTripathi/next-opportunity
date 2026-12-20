@@ -20,6 +20,7 @@ import { HardFilterService } from './funnel/hard-filter.service';
 import { LocalCoarseMatcher } from './funnel/local-coarse-matcher.service';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
 import { FeasibilityScorerService } from './funnel/feasibility-scorer.service';
+import { ByokController } from './byok.controller';
 
 /**
  * RankingModule.
@@ -33,6 +34,7 @@ import { FeasibilityScorerService } from './funnel/feasibility-scorer.service';
  */
 @Module({
   imports: [JobsModule, PreferencesModule, StorageModule, LocationsModule, SponsorsModule],
+  controllers: [ByokController],
   providers: [
     HardFilterService,
     LocalCoarseMatcher,

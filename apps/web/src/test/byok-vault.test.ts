@@ -125,4 +125,40 @@ describe('BYOK WebCrypto Vault & ApiClient integration', () => {
     expect(result.pitchMarkdown).toBe('Unlocked pitch');
     expect(attempt).toBe(2);
   });
+
+  it('supports zero-passphrase device-bound WebCrypto storage with auto-unlock across session reloads', async () => {
+    await byokVaultStore.saveDeviceBoundAndUnlock({
+      provider: 'gemini',
+      apiKey: 'AIzaDeviceBoundKey123456',
+      model: 'gemini-2.5-flash',
+    });
+
+    expect(byokVaultStore.isUnlocked()).toBe(true);
+    const meta = await byokVaultStore.getVaultMeta();
+    expect(meta?.mode).toBe('device');
+    expect(meta?.providerHint).toBe('gemini');
+
+    // Simulate reload / memory lock and auto-hydrate without passphrase
+    byokVaultStore.lockVault();
+    expect(byokVaultStore.isUnlocked()).toBe(false);
+
+    const hydrated = await byokVaultStore.hydrateAutoUnlock();
+    expect(hydrated).toBe(true);
+    expect(byokVaultStore.isUnlocked()).toBe(true);
+    expect(byokVaultStore.getUnlockedCredentials()).toEqual({
+      provider: 'gemini',
+      apiKey: 'AIzaDeviceBoundKey123456',
+      model: 'gemini-2.5-flash',
+    });
+
+    const exported = await byokVaultStore.exportForExtension();
+    expect(exported).toEqual({
+      mode: 'device',
+      credentials: {
+        provider: 'gemini',
+        apiKey: 'AIzaDeviceBoundKey123456',
+        model: 'gemini-2.5-flash',
+      },
+    });
+  });
 });

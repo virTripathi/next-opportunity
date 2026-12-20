@@ -5,6 +5,8 @@
 import { MissedJobDomSnapshot } from './switch';
 import { JobReportData } from './jobs';
 import type { JobFeasibilityAssessment } from './locations';
+import type { ByokCredentials, ByokProvider, ByokVaultMode, EncryptedByokVault } from './byok';
+import type { OnboardingReadiness } from './profile';
 
 export type ExtractorSource = 'json-ld' | 'adapter' | 'heuristic' | 'manual';
 
@@ -89,4 +91,29 @@ export interface JobFeedbackPayload {
   feedback: string;
   pageMarkdown: string;
   domSnapshot?: MissedJobDomSnapshot | string;
+}
+
+export type ExtensionByokSyncPayload =
+  | {
+      mode: 'device';
+      credentials: ByokCredentials;
+    }
+  | {
+      mode: 'passphrase';
+      vault: EncryptedByokVault;
+    };
+
+export interface ExtensionByokStatusSummary {
+  unlocked: boolean;
+  hasVault: boolean;
+  mode?: ByokVaultMode;
+  provider?: ByokProvider;
+  model?: string;
+}
+
+export interface ExtensionReadinessStatus {
+  authenticated: boolean;
+  user: { id: string; email: string } | null;
+  readiness: OnboardingReadiness | null;
+  byok: ExtensionByokStatusSummary;
 }

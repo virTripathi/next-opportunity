@@ -6,6 +6,8 @@ import type {
   ApplicationAnswerItem,
   AuthStatusResponse,
   AutofillProfileBundle,
+  ByokCredentials,
+  ByokVerifyResponse,
   ExtensionHandoffCodeResponse,
   CandidateAutofillProfileData,
   CandidateCertificationItem,
@@ -16,6 +18,7 @@ import type {
   CountryOption,
   DocumentExtractionResult,
   LocationOption,
+  OnboardingReadiness,
   UserDocument,
   RankedJobRecord,
   SearchPreferences,
@@ -491,13 +494,21 @@ class ApiClient {
     });
   }
 
-  async uploadDocument(file: File, title: string, storageProvider: string = 'local'): Promise<any> {
+  async uploadDocument(
+    file: File,
+    title: string,
+    storageProvider: string = 'local',
+    options?: { skipAutoSync?: boolean },
+  ): Promise<any> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('title', title);
     formData.append('storageProvider', storageProvider);
     formData.append('type', 'cv');
     formData.append('isPrimary', 'true');
+    if (options?.skipAutoSync) {
+      formData.append('skipAutoSync', 'true');
+    }
     return this.request<any>('/documents/upload', {
       method: 'POST',
       body: formData,
@@ -520,13 +531,38 @@ class ApiClient {
     });
   }
 
-  async extractDocument(documentId: string): Promise<DocumentExtractionResult> {
+  async extractDocument(
+    documentId: string,
+    options?: { autoApply?: boolean; syncAutofill?: boolean },
+  ): Promise<DocumentExtractionResult> {
+    const params = new URLSearchParams();
+    if (options?.autoApply) params.set('autoApply', 'true');
+    if (options?.syncAutofill) params.set('syncAutofill', 'true');
+    const qs = params.toString() ? `?${params.toString()}` : '';
     return this.request<DocumentExtractionResult>(
-      `/documents/${encodeURIComponent(documentId)}/extract`,
+      `/documents/${encodeURIComponent(documentId)}/extract${qs}`,
       {
         method: 'POST',
       },
     );
+  }
+
+  async verifyByokKey(credentials: ByokCredentials): Promise<ByokVerifyResponse> {
+    return this.request<ByokVerifyResponse>(
+      '/ai/verify-key',
+      {
+        method: 'POST',
+        headers: {
+          [BYOK_HEADER_NAME]: encodeByokHeader(credentials),
+        },
+      },
+      true,
+      false,
+    );
+  }
+
+  async getOnboardingReadiness(): Promise<OnboardingReadiness> {
+    return this.request<OnboardingReadiness>('/profile/readiness');
   }
 
   async applyExtraction(

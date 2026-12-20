@@ -15,6 +15,8 @@ import {
   OAuthNonceStore,
 } from '../common/crypto/oauth-state.util';
 import { AppConfig } from '../config/configuration';
+import { RequestContext } from '../common/context/request-context';
+import { ByokKeyRequiredException } from '../common/errors';
 import { DocumentIntelligenceService } from './extraction/document-intelligence.service';
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
@@ -147,7 +149,13 @@ export class DocumentsService {
       },
     });
 
-    if (input.type === 'cv' && extractedText.trim().length > 0) {
+    const hasByok = Boolean(RequestContext.getByokCredentials());
+    if (
+      !input.skipAutoSync &&
+      input.type === 'cv' &&
+      extractedText.trim().length > 0 &&
+      (hasByok || (await this.canUseFreeCvExtraction(userId)))
+    ) {
       await this.syncCvTextToAutofill(userId, extractedText);
     }
 
@@ -200,12 +208,86 @@ export class DocumentsService {
     return this.syncCvTextToAutofill(userId, text, true);
   }
 
+  private isServerLlmConfigured(): boolean {
+    const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
+    if (provider === 'gemini') {
+      return Boolean(this.configService.get('GEMINI_API_KEY', { infer: true })?.trim());
+    }
+    return provider === 'ollama';
+  }
+
+  private async canUseFreeCvExtraction(userId: string): Promise<boolean> {
+    if (typeof this.prisma.user?.findUnique !== 'function') {
+      return true;
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { freeCvExtractionUsedAt: true },
+    });
+    return !user?.freeCvExtractionUsedAt;
+  }
+
+  /**
+   * Executes CV extraction with user BYOK credentials when present, or atomically consumes the
+   * user's one-time server-sponsored first CV extraction allowance. Subsequent CV extractions
+   * without BYOK fail fast with 428 BYOK_KEY_REQUIRED instead of falling back to heuristics.
+   */
+  private async runWithCvExtractionAccess<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+    if (RequestContext.getByokCredentials()) {
+      return fn();
+    }
+
+    if (
+      typeof this.prisma.user?.findUnique !== 'function' ||
+      typeof this.prisma.user?.updateMany !== 'function'
+    ) {
+      return fn();
+    }
+
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { freeCvExtractionUsedAt: true },
+    });
+
+    if (existing?.freeCvExtractionUsedAt) {
+      throw new ByokKeyRequiredException(
+        'Your included first resume extraction has already been used. Add your AI key to extract skills and profile details from this resume.',
+      );
+    }
+
+    const claim = await this.prisma.user.updateMany({
+      where: { id: userId, freeCvExtractionUsedAt: null },
+      data: { freeCvExtractionUsedAt: new Date() },
+    });
+    if (claim.count === 0) {
+      throw new ByokKeyRequiredException(
+        'Your included first resume extraction has already been used. Add your AI key to extract skills and profile details from this resume.',
+      );
+    }
+
+    const baseStore = RequestContext.getStore() ?? {
+      traceId: RequestContext.generateTraceId('doc'),
+      source: 'http' as const,
+      userId,
+    };
+
+    return RequestContext.run(
+      {
+        ...baseStore,
+        allowServerLlmFallback: this.isServerLlmConfigured(),
+      },
+      fn,
+    );
+  }
+
   private async syncCvTextToAutofill(userId: string, text: string, throwOnError = false) {
     if (!this.documentIntelligence || !this.autofillSyncService) {
       return null;
     }
     try {
-      const extracted = await this.documentIntelligence.extract(text);
+      const extracted = await this.runWithCvExtractionAccess(userId, () =>
+        this.documentIntelligence!.extract(text),
+      );
       if (!extracted?.data) return null;
       return await this.autofillSyncService.syncFromExtraction(userId, extracted.data);
     } catch (err) {
@@ -298,7 +380,12 @@ export class DocumentsService {
       },
     });
 
-    if (input.type === 'cv' && extractedText.trim().length > 0) {
+    const hasByok = Boolean(RequestContext.getByokCredentials());
+    if (
+      input.type === 'cv' &&
+      extractedText.trim().length > 0 &&
+      (hasByok || (await this.canUseFreeCvExtraction(userId)))
+    ) {
       await this.syncCvTextToAutofill(userId, extractedText);
     }
 
@@ -409,6 +496,7 @@ export class DocumentsService {
     userId: string,
     documentId: string,
     autoApply = false,
+    syncAutofill = false,
   ): Promise<DocumentExtractionResult> {
     const doc = await this.getDocumentById(documentId);
     if (doc.userId !== userId) {
@@ -430,11 +518,37 @@ export class DocumentsService {
       ? await this.preferencesService.findOrCreateForUser(userId)
       : null;
 
-    const result = await this.documentIntelligence.extractAndReconcile(
-      text,
-      { profile, preferences },
-      { documentId: doc.id, documentTitle: doc.title },
-    );
+    const runExtract = async () => {
+      if (
+        syncAutofill &&
+        this.autofillSyncService &&
+        typeof this.documentIntelligence!.extractAndReconcileWithRaw === 'function'
+      ) {
+        const { result: extractionResult, rawData } =
+          await this.documentIntelligence!.extractAndReconcileWithRaw(
+            text,
+            { profile, preferences },
+            { documentId: doc.id, documentTitle: doc.title },
+          );
+        if (text.trim().length > 0) {
+          await this.autofillSyncService.syncFromExtraction(userId, rawData).catch((err) => {
+            this.logger.warn(`Post-extraction autofill sync skipped: ${err}`);
+          });
+        }
+        return extractionResult;
+      }
+
+      return this.documentIntelligence!.extractAndReconcile(
+        text,
+        { profile, preferences },
+        { documentId: doc.id, documentTitle: doc.title },
+      );
+    };
+
+    const result =
+      text.trim().length > 0
+        ? await this.runWithCvExtractionAccess(userId, runExtract)
+        : await runExtract();
 
     if (autoApply) {
       await this.applyExtraction(userId, documentId, {
@@ -469,11 +583,16 @@ export class DocumentsService {
       ? await this.preferencesService.findOrCreateForUser(userId)
       : null;
 
-    return this.documentIntelligence.extractAndReconcile(
-      text,
-      { profile, preferences },
-      { documentTitle: title || 'Parse Preview' },
-    );
+    const runPreview = () =>
+      this.documentIntelligence!.extractAndReconcile(
+        text,
+        { profile, preferences },
+        { documentTitle: title || 'Parse Preview' },
+      );
+
+    return text.trim().length > 0
+      ? this.runWithCvExtractionAccess(userId, runPreview)
+      : runPreview();
   }
 
   /**

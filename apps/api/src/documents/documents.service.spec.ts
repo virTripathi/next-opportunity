@@ -620,5 +620,183 @@ describe('DocumentsService', () => {
         );
       });
     });
+
+    describe('first CV free extraction allowance and storage-only subsequent CVs', () => {
+      it('claims freeCvExtractionUsedAt on first CV extraction without BYOK and enables server fallback', async () => {
+        const { RequestContext } = await import('../common/context/request-context');
+        const { ByokKeyRequiredException } = await import('../common/errors');
+
+        const userMock = {
+          findUnique: jest.fn().mockResolvedValue({ freeCvExtractionUsedAt: null }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        };
+        const prismaWithUser = {
+          ...mockPrisma,
+          user: userMock,
+        };
+        const configGemini = {
+          get: jest.fn((key: string) => {
+            if (key === 'RANKING_PROVIDER') return 'gemini';
+            if (key === 'GEMINI_API_KEY') return 'server-gemini-key';
+            return mockConfig.get(key);
+          }),
+        };
+
+        const gatedModule = await Test.createTestingModule({
+          providers: [
+            DocumentsService,
+            StorageProviderRegistry,
+            GoogleDriveStorageProvider,
+            LocalStorageProvider,
+            { provide: PrismaService, useValue: prismaWithUser },
+            { provide: ConfigService, useValue: configGemini },
+            { provide: DocumentIntelligenceService, useValue: mockDocIntelligence },
+            { provide: ProfileService, useValue: mockProfileService },
+            { provide: PreferencesService, useValue: mockPreferencesService },
+          ],
+        }).compile();
+
+        const gatedService = gatedModule.get<DocumentsService>(DocumentsService);
+        mockPrisma.userDocument.findUnique.mockResolvedValue({
+          id: 'doc-1',
+          userId: 'user-1',
+          title: 'FirstCV.pdf',
+          extractedText: 'Senior TypeScript Engineer',
+        });
+        mockProfileService.getProfile.mockResolvedValue(mockProfile as any);
+        mockPreferencesService.findOrCreateForUser.mockResolvedValue(mockPreferences);
+
+        let observedFallback = false;
+        mockDocIntelligence.extractAndReconcile.mockImplementationOnce(async () => {
+          observedFallback = Boolean(RequestContext.getStore()?.allowServerLlmFallback);
+          return mockExtractionResult;
+        });
+
+        await RequestContext.run({ traceId: 't-first', source: 'http' }, () =>
+          gatedService.extractDocument('user-1', 'doc-1'),
+        );
+
+        expect(userMock.updateMany).toHaveBeenCalledWith({
+          where: { id: 'user-1', freeCvExtractionUsedAt: null },
+          data: { freeCvExtractionUsedAt: expect.any(Date) },
+        });
+        expect(observedFallback).toBe(true);
+
+        // Second extraction without BYOK must fail fast with 428 ByokKeyRequiredException
+        userMock.findUnique.mockResolvedValue({ freeCvExtractionUsedAt: new Date() });
+        await RequestContext.run({ traceId: 't-second', source: 'http' }, async () => {
+          await expect(gatedService.extractDocument('user-1', 'doc-1')).rejects.toBeInstanceOf(
+            ByokKeyRequiredException,
+          );
+        });
+      });
+
+      it('stores subsequent CVs on upload without running heuristics or LLM when BYOK is absent', async () => {
+        const userMock = {
+          findUnique: jest.fn().mockResolvedValue({ freeCvExtractionUsedAt: new Date() }),
+          updateMany: jest.fn(),
+        };
+        const prismaWithUser = {
+          ...mockPrisma,
+          user: userMock,
+        };
+        const gatedModule = await Test.createTestingModule({
+          providers: [
+            DocumentsService,
+            StorageProviderRegistry,
+            GoogleDriveStorageProvider,
+            LocalStorageProvider,
+            { provide: PrismaService, useValue: prismaWithUser },
+            { provide: ConfigService, useValue: mockConfig },
+            { provide: DocumentIntelligenceService, useValue: mockDocIntelligence },
+            { provide: ProfileService, useValue: mockProfileService },
+            { provide: PreferencesService, useValue: mockPreferencesService },
+          ],
+        }).compile();
+
+        const gatedService = gatedModule.get<DocumentsService>(DocumentsService);
+        const gatedLocal = gatedModule.get<LocalStorageProvider>(LocalStorageProvider);
+        jest.spyOn(gatedLocal, 'upload').mockResolvedValue({
+          storageProvider: 'local',
+          storageKey: '456_cv2.pdf',
+          fileName: 'cv2.pdf',
+          mimeType: 'application/pdf',
+          fileSize: 512,
+          fileHash: 'sha256-hash-2',
+          webViewUrl: 'file:///path/to/cv2.pdf',
+        });
+        jest.spyOn(gatedLocal, 'extractText').mockResolvedValue('Second CV text');
+        mockPrisma.userDocument.create.mockResolvedValue({
+          id: 'doc-2',
+          userId: 'user-1',
+          type: 'cv',
+          title: 'Second CV',
+          isPrimary: false,
+          storageProvider: 'local',
+          storageKey: '456_cv2.pdf',
+          fileName: 'cv2.pdf',
+          mimeType: 'application/pdf',
+          extractedText: 'Second CV text',
+        });
+
+        const stored = await gatedService.uploadDocument(
+          'user-1',
+          { type: 'cv', title: 'Second CV', isPrimary: false, storageProvider: 'local' },
+          { name: 'cv2.pdf', buffer: Buffer.from('%PDF-1.4\nSecond'), mimeType: 'application/pdf' },
+        );
+
+        expect(stored.id).toBe('doc-2');
+        expect(mockDocIntelligence.extract).not.toHaveBeenCalled();
+        expect(mockDocIntelligence.extractAndReconcile).not.toHaveBeenCalled();
+      });
+
+      it('allows unlimited CV extractions when BYOK credentials are present without consuming freeCvExtractionUsedAt', async () => {
+        const { RequestContext } = await import('../common/context/request-context');
+        const userMock = {
+          findUnique: jest.fn().mockResolvedValue({ freeCvExtractionUsedAt: new Date() }),
+          updateMany: jest.fn(),
+        };
+        const prismaWithUser = {
+          ...mockPrisma,
+          user: userMock,
+        };
+        const gatedModule = await Test.createTestingModule({
+          providers: [
+            DocumentsService,
+            StorageProviderRegistry,
+            GoogleDriveStorageProvider,
+            LocalStorageProvider,
+            { provide: PrismaService, useValue: prismaWithUser },
+            { provide: ConfigService, useValue: mockConfig },
+            { provide: DocumentIntelligenceService, useValue: mockDocIntelligence },
+            { provide: ProfileService, useValue: mockProfileService },
+            { provide: PreferencesService, useValue: mockPreferencesService },
+          ],
+        }).compile();
+
+        const gatedService = gatedModule.get<DocumentsService>(DocumentsService);
+        mockPrisma.userDocument.findUnique.mockResolvedValue({
+          id: 'doc-2',
+          userId: 'user-1',
+          title: 'SecondCV.pdf',
+          extractedText: 'Staff Engineer',
+        });
+        mockProfileService.getProfile.mockResolvedValue(mockProfile as any);
+        mockPreferencesService.findOrCreateForUser.mockResolvedValue(mockPreferences);
+        mockDocIntelligence.extractAndReconcile.mockResolvedValueOnce(mockExtractionResult);
+
+        const res = await RequestContext.run(
+          {
+            traceId: 't-byok',
+            source: 'http',
+            byokCredentials: { provider: 'openai', apiKey: 'sk-user-key' },
+          },
+          () => gatedService.extractDocument('user-1', 'doc-2'),
+        );
+
+        expect(res).toEqual(mockExtractionResult);
+        expect(userMock.updateMany).not.toHaveBeenCalled();
+      });
+    });
   });
 });

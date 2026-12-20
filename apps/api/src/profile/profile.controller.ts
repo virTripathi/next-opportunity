@@ -22,6 +22,7 @@ import {
   CreateExperienceDto,
   CreateExperienceSchema,
   ExperienceResponseDto,
+  OnboardingReadinessDto,
   ProfileResponseDto,
   UpdateExperienceDto,
   UpdateExperienceSchema,
@@ -56,6 +57,22 @@ export class ProfileController {
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   async getProfile(@CurrentUser('id') userId: string) {
     return this.profileService.getProfile(userId);
+  }
+
+  @Get('readiness')
+  @ApiOperation({
+    summary: 'Get onboarding and AI capability readiness',
+    description:
+      'Returns whether profile criteria, CV document, and free first-CV extraction allowance are ready, plus server AI mode metadata.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Readiness summary',
+    type: OnboardingReadinessDto,
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async getReadiness(@CurrentUser('id') userId: string) {
+    return this.profileService.getReadiness(userId);
   }
 
   @Put()

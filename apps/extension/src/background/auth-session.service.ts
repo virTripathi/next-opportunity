@@ -1,7 +1,7 @@
 import { BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
 import { DEFAULT_EXTENSION_KEY, getApiBaseUrl } from '../utils/config';
 import { getUnlockedExtensionByok, lockExtensionByokVault } from './byok-vault.service';
-import { clearAllSessionState } from './tab-state.store';
+import { clearAllSessionState, storageGet, storageRemove, storageSet } from './tab-state.store';
 
 export class ExtensionApiError extends Error {
   constructor(
@@ -58,25 +58,15 @@ async function fetchWithTimeout(
   }
 }
 
-async function readLocalAuthStorage(): Promise<StoredAuthTokens> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) {
+export async function readLocalAuthStorage(): Promise<StoredAuthTokens> {
+  if (typeof chrome === 'undefined' || typeof chrome.storage?.local?.get !== 'function') {
     return {};
   }
   const keys = ['accessToken', 'refreshToken', 'userId', 'userEmail'];
-  return new Promise((resolve) => {
-    try {
-      const maybePromise = (chrome.storage.local.get as any)(keys, (res: StoredAuthTokens) => {
-        resolve((res || {}) as StoredAuthTokens);
-      });
-      if (maybePromise && typeof maybePromise.then === 'function') {
-        maybePromise
-          .then((res: StoredAuthTokens) => resolve((res || {}) as StoredAuthTokens))
-          .catch(() => resolve({}));
-      }
-    } catch {
-      resolve({});
-    }
-  });
+  return (await storageGet(
+    chrome.storage.local as chrome.storage.StorageArea,
+    keys,
+  )) as StoredAuthTokens;
 }
 
 export async function hasStoredAuthToken(): Promise<boolean> {
@@ -85,21 +75,16 @@ export async function hasStoredAuthToken(): Promise<boolean> {
 }
 
 export async function clearAuthSession(): Promise<void> {
-  if (typeof chrome !== 'undefined' && chrome.storage?.local?.remove) {
-    await new Promise<void>((resolve) => {
-      chrome.storage.local.remove(
-        [
-          'accessToken',
-          'refreshToken',
-          'userId',
-          'userEmail',
-          'connectedWebUrl',
-          'apiUrl',
-          'extensionApiKey',
-        ],
-        () => resolve(),
-      );
-    });
+  if (typeof chrome !== 'undefined' && typeof chrome.storage?.local?.remove === 'function') {
+    await storageRemove(chrome.storage.local as chrome.storage.StorageArea, [
+      'accessToken',
+      'refreshToken',
+      'userId',
+      'userEmail',
+      'connectedWebUrl',
+      'apiUrl',
+      'extensionApiKey',
+    ]);
   }
   await Promise.all([clearAllSessionState(), lockExtensionByokVault()]);
 }
@@ -121,9 +106,11 @@ export async function getExtensionHeaders(
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  const byokCreds = await getUnlockedExtensionByok().catch(() => null);
-  if (byokCreds && token && !headers[BYOK_HEADER_NAME]) {
-    headers[BYOK_HEADER_NAME] = encodeByokHeader(byokCreds);
+  if (token && !headers[BYOK_HEADER_NAME]) {
+    const byokCreds = await getUnlockedExtensionByok().catch(() => null);
+    if (byokCreds) {
+      headers[BYOK_HEADER_NAME] = encodeByokHeader(byokCreds);
+    }
   }
   return headers;
 }
@@ -247,12 +234,16 @@ export async function exchangeExtensionCode(
   }
 
   const apiUrl = getApiBaseUrl();
-  const res = await fetch(`${apiUrl}/auth/extension-exchange`, {
-    method: 'POST',
-    credentials: 'omit',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: trimmed }),
-  });
+  const res = await fetchWithTimeout(
+    `${apiUrl}/auth/extension-exchange`,
+    {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: trimmed }),
+    },
+    AUTH_REFRESH_TIMEOUT_MS,
+  );
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -278,19 +269,13 @@ export async function exchangeExtensionCode(
   }
 
   await clearAllSessionState();
-  if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
-    await new Promise<void>((resolve) => {
-      const items = {
-        accessToken: payload.accessToken,
-        ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
-        userId: payload.user.id,
-        userEmail: payload.user.email,
-        ...(safeConnectedOrigin ? { connectedWebUrl: safeConnectedOrigin } : {}),
-      };
-      const maybePromise = (chrome.storage.local.set as any)(items, () => resolve());
-      if (maybePromise && typeof maybePromise.then === 'function') {
-        maybePromise.then(() => resolve()).catch(() => resolve());
-      }
+  if (typeof chrome !== 'undefined' && typeof chrome.storage?.local?.set === 'function') {
+    await storageSet(chrome.storage.local as chrome.storage.StorageArea, {
+      accessToken: payload.accessToken,
+      ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
+      userId: payload.user.id,
+      userEmail: payload.user.email,
+      ...(safeConnectedOrigin ? { connectedWebUrl: safeConnectedOrigin } : {}),
     });
   }
 

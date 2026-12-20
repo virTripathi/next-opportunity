@@ -12,6 +12,11 @@ import { AuthPage } from './components/AuthPage';
 import { ByokUnlockModal } from './components/ByokUnlockModal';
 import { byokVaultStore } from './crypto/byok-vault.store';
 import {
+  connectExtensionWithCode,
+  pingExtension,
+  syncExtensionByok,
+} from './utils/extension-bridge';
+import {
   isSafeHttpUrl,
   type AuthStatusResponse,
   type CandidateProfile,
@@ -26,6 +31,7 @@ interface PendingApplyConfirmation {
 }
 
 const PENDING_APPLY_STORAGE_KEY = 'no_pending_apply_confirm';
+const CONNECT_EXTENSION_INTENT_KEY = 'no_connect_extension_intent';
 
 function hasSessionHintCookie(): boolean {
   if (typeof document === 'undefined') return false;
@@ -66,6 +72,7 @@ export const MainAppContent: React.FC = () => {
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState<string | null>(null);
   const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [extensionHandoffMessage, setExtensionHandoffMessage] = useState<string | null>(null);
   const [showPublicAuth, setShowPublicAuth] = useState<boolean>(false);
   const [byokPromptOpen, setByokPromptOpen] = useState<boolean>(false);
   const byokResolverRef = useRef<((unlocked: boolean) => void) | null>(null);
@@ -121,6 +128,9 @@ export const MainAppContent: React.FC = () => {
     };
 
     byokVaultStore.setActiveUserId(user?.id ?? null);
+    if (user?.id) {
+      void byokVaultStore.hydrateAutoUnlock(user.id);
+    }
     api.setOnUnauthorized(handleUnauthorized);
     if (typeof api.setOnByokRequired === 'function') {
       api.setOnByokRequired(
@@ -213,6 +223,60 @@ export const MainAppContent: React.FC = () => {
       }
     };
   }, [user]);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('connect_extension') === '1') {
+        sessionStorage.setItem(CONNECT_EXTENSION_INTENT_KEY, '1');
+        params.delete('connect_extension');
+        const nextQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    } catch {
+      // Ignore storage or history restrictions
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user || !api.getToken() || route === 'setup' || isCheckingProfile) {
+      return;
+    }
+    let hasIntent = false;
+    try {
+      hasIntent = sessionStorage.getItem(CONNECT_EXTENSION_INTENT_KEY) === '1';
+      if (hasIntent) {
+        sessionStorage.removeItem(CONNECT_EXTENSION_INTENT_KEY);
+      }
+    } catch {
+      hasIntent = false;
+    }
+    if (!hasIntent) return;
+
+    void (async () => {
+      try {
+        const status = await pingExtension();
+        if (!status.installed) {
+          navigate('extension');
+          return;
+        }
+        const { code } = await api.createExtensionHandoffCode();
+        const connected = await connectExtensionWithCode(code);
+        const syncPayload = await byokVaultStore.exportForExtension(user.id).catch(() => null);
+        if (syncPayload) {
+          await syncExtensionByok(syncPayload).catch(() => undefined);
+        }
+        setExtensionHandoffMessage(
+          `Chrome extension connected as ${connected.email}. You can switch back to your job tab.`,
+        );
+      } catch (err) {
+        setActionError(
+          err instanceof Error ? err.message : 'Could not complete Chrome extension handoff.',
+        );
+      }
+    })();
+  }, [user, route, isCheckingProfile, navigate]);
 
   const loadApplications = useCallback(async () => {
     try {
@@ -528,6 +592,7 @@ export const MainAppContent: React.FC = () => {
         <UserSetupJourney
           user={user}
           initialProfile={userProfile}
+          allowOllama={authStatus?.edition !== 'pro'}
           onComplete={handleOnboardingComplete}
           onSkip={handleOnboardingSkip}
           onLogout={handleLogout}
@@ -630,6 +695,41 @@ export const MainAppContent: React.FC = () => {
                 Not now
               </button>
             </div>
+          </div>
+        )}
+
+        {extensionHandoffMessage && (
+          <div
+            role="status"
+            style={{
+              maxWidth: 1100,
+              margin: '12px auto 0',
+              padding: '10px 14px',
+              borderRadius: 8,
+              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
+              color: 'var(--status-green-text)',
+              fontSize: '0.85rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <span>{extensionHandoffMessage}</span>
+            <button
+              type="button"
+              onClick={() => setExtensionHandoffMessage(null)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
@@ -746,6 +846,7 @@ export const MainAppContent: React.FC = () => {
           <ProfileView
             userProfile={userProfile}
             initialTab={profileTab}
+            allowOllama={authStatus?.edition !== 'pro'}
             onRefreshProfile={() => checkAndLoadUserProfile(user)}
             onNavigateOutreach={() => navigate('outreach')}
             onTabChange={(tab) => navigate(`/profile?tab=${tab}`)}
@@ -755,6 +856,7 @@ export const MainAppContent: React.FC = () => {
 
       <ByokUnlockModal
         open={byokPromptOpen}
+        allowOllama={authStatus?.edition !== 'pro'}
         onUnlocked={() => {
           setByokPromptOpen(false);
           const resolve = byokResolverRef.current;

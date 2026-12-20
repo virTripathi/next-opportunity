@@ -1,30 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Lock, Trash2, Unlock, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { BYOK_PROVIDERS, DEFAULT_BYOK_MODELS, type ByokProvider } from '@nextop/shared-types';
+import {
+  BYOK_PROVIDER_CATALOG,
+  DEFAULT_BYOK_MODELS,
+  type ByokCredentials,
+} from '@nextop/shared-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { ConfirmButton } from '../ui/confirm-button';
 import { Input } from '../ui/input';
 import { byokVaultStore, type ByokVaultMeta } from '../../crypto/byok-vault.store';
+import { ByokCredentialsForm } from './ByokCredentialsForm';
 
-const PROVIDER_LABELS: Record<ByokProvider, string> = {
-  gemini: 'Google Gemini',
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  ollama: 'Ollama (Local)',
-};
+interface ByokSettingsCardProps {
+  allowOllama?: boolean;
+}
 
-export const ByokSettingsCard: React.FC = () => {
+export const ByokSettingsCard: React.FC<ByokSettingsCardProps> = ({ allowOllama = true }) => {
   const [vaultMeta, setVaultMeta] = useState<ByokVaultMeta | null>(null);
   const [isUnlocked, setIsUnlocked] = useState<boolean>(byokVaultStore.isUnlocked());
   const [isEditing, setIsEditing] = useState<boolean>(false);
-
-  const [provider, setProvider] = useState<ByokProvider>('gemini');
-  const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState(DEFAULT_BYOK_MODELS.gemini);
-  const [baseUrl, setBaseUrl] = useState('');
-  const [passphrase, setPassphrase] = useState('');
   const [unlockPassphrase, setUnlockPassphrase] = useState('');
 
   const [busy, setBusy] = useState(false);
@@ -44,39 +40,11 @@ export const ByokSettingsCard: React.FC = () => {
     });
   }, []);
 
-  const handleProviderChange = (next: ByokProvider) => {
-    setProvider(next);
-    setModel(DEFAULT_BYOK_MODELS[next]);
-    if (next !== 'ollama') {
-      setBaseUrl('');
-    }
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaved = async (_credentials: ByokCredentials) => {
+    setIsEditing(false);
     setError(null);
-    setStatus(null);
-    setBusy(true);
-    try {
-      await byokVaultStore.saveAndUnlock(
-        {
-          provider,
-          apiKey: apiKey.trim(),
-          model: model.trim() || undefined,
-          baseUrl: baseUrl.trim() || undefined,
-        },
-        passphrase,
-      );
-      setApiKey('');
-      setPassphrase('');
-      setIsEditing(false);
-      setStatus('Encrypted key saved in browser storage and unlocked for this session.');
-      await refreshState();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to encrypt API key.');
-    } finally {
-      setBusy(false);
-    }
+    setStatus('Encrypted key verified, saved locally in this browser, and unlocked.');
+    await refreshState();
   };
 
   const handleUnlock = async (e: React.FormEvent) => {
@@ -91,6 +59,23 @@ export const ByokSettingsCard: React.FC = () => {
       await refreshState();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Incorrect passphrase.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAutoUnlock = async () => {
+    setError(null);
+    setStatus(null);
+    setBusy(true);
+    try {
+      const ok = await byokVaultStore.hydrateAutoUnlock();
+      if (!ok) {
+        setError('Could not unlock saved device key. Please re-enter your API key.');
+      } else {
+        setStatus('API key unlocked for this session.');
+      }
+      await refreshState();
     } finally {
       setBusy(false);
     }
@@ -120,6 +105,8 @@ export const ByokSettingsCard: React.FC = () => {
 
   const activeCreds = byokVaultStore.getUnlockedCredentials();
   const showForm = !vaultMeta || isEditing;
+  const vaultModeLabel =
+    vaultMeta?.mode === 'passphrase' ? 'Passphrase-locked' : 'Device-encrypted (auto-unlock)';
 
   return (
     <Card>
@@ -139,8 +126,8 @@ export const ByokSettingsCard: React.FC = () => {
               <span>Browser AI Key (BYOK)</span>
             </CardTitle>
             <CardDescription>
-              Encrypted in your browser using PBKDF2 + AES-256-GCM and sent only with your
-              authenticated requests. Never stored on the server.
+              Encrypted locally in your browser with WebCrypto and sent only with your authenticated
+              requests. Never stored on the server.
             </CardDescription>
           </div>
           <Badge variant={isUnlocked ? 'green' : vaultMeta ? 'outline' : 'subtle'}>
@@ -206,10 +193,11 @@ export const ByokSettingsCard: React.FC = () => {
           >
             <div>
               <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                {PROVIDER_LABELS[activeCreds.provider]}
+                {BYOK_PROVIDER_CATALOG[activeCreds.provider].label}
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: 2 }}>
-                Model: {activeCreds.model || DEFAULT_BYOK_MODELS[activeCreds.provider]}
+                Model: {activeCreds.model || DEFAULT_BYOK_MODELS[activeCreds.provider]} ·{' '}
+                {vaultModeLabel}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -238,8 +226,7 @@ export const ByokSettingsCard: React.FC = () => {
         )}
 
         {vaultMeta && !showForm && !isUnlocked && (
-          <form
-            onSubmit={handleUnlock}
+          <div
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -253,165 +240,97 @@ export const ByokSettingsCard: React.FC = () => {
             <div style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
               Saved provider:{' '}
               <strong>
-                {vaultMeta.providerHint ? PROVIDER_LABELS[vaultMeta.providerHint] : 'Configured'}
+                {vaultMeta.providerHint
+                  ? BYOK_PROVIDER_CATALOG[vaultMeta.providerHint].label
+                  : 'Configured'}
               </strong>
-              {vaultMeta.modelHint ? ` (${vaultMeta.modelHint})` : ''}
+              {vaultMeta.modelHint ? ` (${vaultMeta.modelHint})` : ''} · {vaultModeLabel}
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Input
-                type="password"
-                value={unlockPassphrase}
-                onChange={(e) => setUnlockPassphrase(e.target.value)}
-                placeholder="Enter vault passphrase to unlock"
-                aria-label="Vault passphrase"
-                style={{ flex: 1, minWidth: 220 }}
-                required
-              />
-              <Button type="submit" size="sm" disabled={busy}>
-                <Unlock size={13} /> {busy ? 'Unlocking...' : 'Unlock'}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setIsEditing(true)}
+            {vaultMeta.mode === 'device' ? (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Button type="button" size="sm" disabled={busy} onClick={handleAutoUnlock}>
+                  <Unlock size={13} /> {busy ? 'Unlocking...' : 'Unlock Key'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsEditing(true)}
+                >
+                  Replace
+                </Button>
+                <ConfirmButton
+                  variant="button"
+                  triggerLabel="Remove saved API key"
+                  confirmLabel="Confirm Delete"
+                  disabled={busy}
+                  onConfirm={handleRemove}
+                >
+                  <Trash2 size={13} /> Remove
+                </ConfirmButton>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleUnlock}
+                style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
               >
-                Replace
-              </Button>
-              <ConfirmButton
-                variant="button"
-                triggerLabel="Remove saved API key"
-                confirmLabel="Confirm Delete"
-                disabled={busy}
-                onConfirm={handleRemove}
-              >
-                <Trash2 size={13} /> Remove
-              </ConfirmButton>
-            </div>
-          </form>
+                <Input
+                  type="password"
+                  value={unlockPassphrase}
+                  onChange={(e) => setUnlockPassphrase(e.target.value)}
+                  placeholder="Enter vault passphrase to unlock"
+                  aria-label="Vault passphrase"
+                  style={{ flex: 1, minWidth: 220 }}
+                  required
+                />
+                <Button type="submit" size="sm" disabled={busy}>
+                  <Unlock size={13} /> {busy ? 'Unlocking...' : 'Unlock'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsEditing(true)}
+                >
+                  Replace
+                </Button>
+                <ConfirmButton
+                  variant="button"
+                  triggerLabel="Remove saved API key"
+                  confirmLabel="Confirm Delete"
+                  disabled={busy}
+                  onConfirm={handleRemove}
+                >
+                  <Trash2 size={13} /> Remove
+                </ConfirmButton>
+              </form>
+            )}
+          </div>
         )}
 
         {showForm && (
-          <form
-            onSubmit={handleSave}
+          <div
             style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
               padding: 14,
               borderRadius: 8,
               border: '1px solid var(--border-subtle)',
               backgroundColor: 'var(--bg-card-subtle)',
             }}
           >
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                gap: 10,
-              }}
-            >
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem' }}
-              >
-                <span style={{ fontWeight: 600 }}>Provider</span>
-                <select
-                  value={provider}
-                  onChange={(e) => handleProviderChange(e.target.value as ByokProvider)}
-                  aria-label="AI Provider"
-                  style={{
-                    height: 36,
-                    borderRadius: 6,
-                    border: '1px solid var(--border-subtle)',
-                    backgroundColor: 'var(--bg-card)',
-                    color: 'var(--text-main)',
-                    padding: '0 10px',
-                    fontSize: '0.85rem',
-                  }}
-                >
-                  {BYOK_PROVIDERS.map((p) => (
-                    <option key={p} value={p}>
-                      {PROVIDER_LABELS[p]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem' }}
-              >
-                <span style={{ fontWeight: 600 }}>Model</span>
-                <Input
-                  type="text"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder={DEFAULT_BYOK_MODELS[provider]}
-                  aria-label="Model"
-                />
-              </label>
-            </div>
-
-            {provider !== 'ollama' ? (
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem' }}
-              >
-                <span style={{ fontWeight: 600 }}>API Key</span>
-                <Input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="Paste your provider API key"
-                  aria-label="API Key"
-                  required
-                />
-              </label>
-            ) : (
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem' }}
-              >
-                <span style={{ fontWeight: 600 }}>Ollama Base URL (optional)</span>
-                <Input
-                  type="url"
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:11434"
-                  aria-label="Ollama Base URL"
-                />
-              </label>
-            )}
-
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem' }}>
-              <span style={{ fontWeight: 600 }}>Local Encryption Passphrase</span>
-              <Input
-                type="password"
-                value={passphrase}
-                onChange={(e) => setPassphrase(e.target.value)}
-                placeholder="Min 4 characters to encrypt key in browser"
-                aria-label="Local Encryption Passphrase"
-                minLength={4}
-                required
-              />
-            </label>
-
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              {vaultMeta && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setIsEditing(false);
-                    setError(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-              )}
-              <Button type="submit" size="sm" disabled={busy}>
-                {busy ? 'Encrypting...' : 'Encrypt & Unlock'}
-              </Button>
-            </div>
-          </form>
+            <ByokCredentialsForm
+              allowOllama={allowOllama}
+              submitLabel="Verify & Save Key"
+              onSaved={handleSaved}
+              onCancel={
+                vaultMeta
+                  ? () => {
+                      setIsEditing(false);
+                      setError(null);
+                    }
+                  : undefined
+              }
+            />
+          </div>
         )}
       </CardContent>
     </Card>

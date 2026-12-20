@@ -571,6 +571,28 @@ describe('Background Session State Store', () => {
         expect(isAsync).toBe(false);
       });
       expect(roguePortResp).toEqual({ success: false, error: 'Unauthorized web origin' });
+
+      const syncByokResp = await new Promise<any>((resolve) => {
+        const isAsync = handleExternalRuntimeMessage(
+          {
+            type: 'SYNC_EXTENSION_BYOK',
+            payload: {
+              mode: 'device',
+              credentials: {
+                provider: 'gemini',
+                apiKey: 'AIzaBridgeSynced12345',
+                model: 'gemini-2.5-flash',
+              },
+            },
+          },
+          { origin: 'http://localhost:5173' } as chrome.runtime.MessageSender,
+          resolve,
+        );
+        expect(isAsync).toBe(true);
+      });
+      expect(syncByokResp?.success).toBe(true);
+      expect(syncByokResp?.data?.unlocked).toBe(true);
+      expect(syncByokResp?.data?.provider).toBe('gemini');
     } finally {
       globalThis.fetch = origFetch;
     }
@@ -787,5 +809,21 @@ describe('Background Session State Store', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('returns async error response instead of throwing synchronously when BYOK_VERIFY_KEY credentials are invalid', async () => {
+    const resp = await new Promise<any>((resolve) => {
+      const isAsync = handleRuntimeMessage(
+        {
+          type: 'BYOK_VERIFY_KEY',
+          credentials: { provider: 'gemini', apiKey: '' },
+        },
+        {},
+        resolve,
+      );
+      expect(isAsync).toBe(true);
+    });
+    expect(resp.success).toBe(false);
+    expect(resp.error).toMatch(/API key is required/i);
   });
 });

@@ -2502,6 +2502,111 @@
         ]
       }
     },
+    "/ai/verify-key": {
+      "post": {
+        "description": "Executes a minimal structured ping against the selected AI provider using per-request browser credentials without storing the key.",
+        "operationId": "ByokController_verifyKey",
+        "parameters": [
+          {
+            "name": "x-byok-credentials",
+            "in": "header",
+            "description": "Base64-encoded BYOK credentials JSON to validate",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "BYOK credentials verified successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ByokVerifyResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Provider rejected the API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 422
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BYOK_KEY_INVALID"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "BYOK credentials header missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 428
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BYOK_KEY_REQUIRED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Verify browser BYOK API key and model",
+        "tags": [
+          "AI"
+        ]
+      }
+    },
     "/locations/countries": {
       "get": {
         "description": "Returns countries from the location directory for authorized-country selection.",
@@ -4012,6 +4117,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "syncAutofill",
+            "required": false,
+            "in": "query",
+            "description": "Also merge extracted contact, education, and experience fields into autofill profile",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4110,6 +4224,32 @@
                         "error": {
                           "type": "string",
                           "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "BYOK API key required after included first CV extraction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 428
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "BYOK_KEY_REQUIRED"
                         }
                       }
                     }
@@ -4701,6 +4841,75 @@
           }
         ],
         "summary": "Upsert candidate profile",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/profile/readiness": {
+      "get": {
+        "description": "Returns whether profile criteria, CV document, and free first-CV extraction allowance are ready, plus server AI mode metadata.",
+        "operationId": "ProfileController_getReadiness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Readiness summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/OnboardingReadinessDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get onboarding and AI capability readiness",
         "tags": [
           "Profile"
         ]
@@ -7560,6 +7769,34 @@
           "cached"
         ]
       },
+      "ByokVerifyResponseDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "example": true
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "openai",
+              "anthropic",
+              "ollama"
+            ],
+            "example": "gemini"
+          },
+          "model": {
+            "type": "string",
+            "example": "gemini-2.5-flash"
+          }
+        },
+        "required": [
+          "valid",
+          "provider",
+          "model"
+        ]
+      },
       "CountryOptionDto": {
         "type": "object",
         "properties": {
@@ -7802,6 +8039,12 @@
               "local"
             ],
             "description": "Target storage provider"
+          },
+          "skipAutoSync": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "Skip automatic post-upload autofill extraction pass"
           }
         },
         "required": [
@@ -8618,6 +8861,48 @@
           "excludedKeywords",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "OnboardingReadinessDto": {
+        "type": "object",
+        "properties": {
+          "hasProfileCriteria": {
+            "type": "boolean",
+            "example": true
+          },
+          "hasCvDocument": {
+            "type": "boolean",
+            "example": true
+          },
+          "skillsCount": {
+            "type": "number",
+            "example": 8
+          },
+          "targetTitlesCount": {
+            "type": "number",
+            "example": 2
+          },
+          "freeCvExtractionAvailable": {
+            "type": "boolean",
+            "example": true
+          },
+          "serverLlmConfigured": {
+            "type": "boolean",
+            "example": true
+          },
+          "serverFallbackRanking": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "hasProfileCriteria",
+          "hasCvDocument",
+          "skillsCount",
+          "targetTitlesCount",
+          "freeCvExtractionAvailable",
+          "serverLlmConfigured",
+          "serverFallbackRanking"
         ]
       },
       "UpsertProfileDto": {

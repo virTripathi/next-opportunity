@@ -11,6 +11,7 @@ export const UploadDocumentSchema = z.object({
   targetRole: z.string().optional(),
   isPrimary: z.boolean().default(false),
   storageProvider: z.enum(['google_drive', 'local']).optional(),
+  skipAutoSync: z.boolean().optional(),
 });
 
 export type UploadDocumentDto = z.infer<typeof UploadDocumentSchema>;
@@ -53,6 +54,13 @@ export class UploadDocumentFileDto {
     description: 'Target storage provider',
   })
   storageProvider?: 'google_drive' | 'local';
+
+  @ApiPropertyOptional({
+    example: false,
+    default: false,
+    description: 'Skip automatic post-upload autofill extraction pass',
+  })
+  skipAutoSync?: boolean;
 }
 
 export const LinkDriveDocumentSchema = z.object({

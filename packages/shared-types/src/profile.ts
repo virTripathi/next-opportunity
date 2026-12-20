@@ -60,3 +60,13 @@ export interface CandidateProfile<TDate = Date | string> {
   createdAt?: TDate;
   updatedAt?: TDate;
 }
+
+export interface OnboardingReadiness {
+  hasProfileCriteria: boolean;
+  hasCvDocument: boolean;
+  skillsCount: number;
+  targetTitlesCount: number;
+  freeCvExtractionAvailable: boolean;
+  serverLlmConfigured: boolean;
+  serverFallbackRanking: boolean;
+}

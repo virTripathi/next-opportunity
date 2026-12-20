@@ -96,7 +96,10 @@ describe('Location Pickers, Onboarding Locations, and Sponsorship Badges', () =>
       await screen.findByRole('option', { name: /Bengaluru, Karnataka, India/i }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Find Matching Jobs/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save & Continue/i }));
+
+    expect(await screen.findByText(/Connect your AI key \(optional\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Find Matching Jobs$/i }));
 
     await waitFor(() => {
       expect(api.updateProfile).toHaveBeenCalledWith(

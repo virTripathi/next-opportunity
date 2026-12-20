@@ -38,7 +38,7 @@ describe('AutofillModule (e2e)', () => {
 
     const u1 = await prisma.user.upsert({
       where: { email: 'autofill-u1@example.com' },
-      update: {},
+      update: { freeCvExtractionUsedAt: null },
       create: {
         email: 'autofill-u1@example.com',
         role: 'user',
@@ -47,7 +47,7 @@ describe('AutofillModule (e2e)', () => {
     });
     const u2 = await prisma.user.upsert({
       where: { email: 'autofill-u2@example.com' },
-      update: {},
+      update: { freeCvExtractionUsedAt: null },
       create: {
         email: 'autofill-u2@example.com',
         role: 'user',
@@ -174,17 +174,69 @@ describe('AutofillModule (e2e)', () => {
       .set('Authorization', `Bearer ${user2Token}`)
       .expect(403);
 
-    // Manual sync endpoint works cleanly
+    // Subsequent extraction without BYOK fails fast with 428 BYOK_KEY_REQUIRED
     await request(app.getHttpServer())
       .post('/autofill/sync-from-cv')
       .set('Authorization', `Bearer ${user1Token}`)
       .send({ documentId: docId })
+      .expect(428);
+
+    // Readiness reflects consumed free first-CV extraction
+    const readinessRes = await request(app.getHttpServer())
+      .get('/profile/readiness')
+      .set('Authorization', `Bearer ${user1Token}`)
+      .expect(200);
+    expect(readinessRes.body.data.freeCvExtractionAvailable).toBe(false);
+
+    // Second CV upload without BYOK still stores the file cleanly without running extraction
+    const secondUploadRes = await request(app.getHttpServer())
+      .post('/documents/upload')
+      .set('Authorization', `Bearer ${user1Token}`)
+      .field('title', 'Second Stored CV')
+      .field('type', 'cv')
+      .field('isPrimary', 'false')
+      .field('storageProvider', 'local')
+      .attach('file', Buffer.from('Austin, Texas | Notice Period: 14 days'), {
+        filename: 'second_cv.txt',
+        contentType: 'text/plain',
+      })
+      .expect(201);
+    const secondDocId = secondUploadRes.body.data.id;
+
+    // User 2 uploads with skipAutoSync=true, then triggers manual sync-from-cv as 1st free extraction
+    const u2UploadRes = await request(app.getHttpServer())
+      .post('/documents/upload')
+      .set('Authorization', `Bearer ${user2Token}`)
+      .field('title', 'Deferred Sync CV')
+      .field('type', 'cv')
+      .field('isPrimary', 'true')
+      .field('storageProvider', 'local')
+      .field('skipAutoSync', 'true')
+      .attach('file', Buffer.from('Berlin, Germany | +49 170 1234567'), {
+        filename: 'u2_cv.txt',
+        contentType: 'text/plain',
+      })
+      .expect(201);
+    const u2DocId = u2UploadRes.body.data.id;
+
+    await request(app.getHttpServer())
+      .post('/autofill/sync-from-cv')
+      .set('Authorization', `Bearer ${user2Token}`)
+      .send({ documentId: u2DocId })
       .expect(200);
 
-    // Cleanup uploaded document
+    // Cleanup uploaded documents
     await request(app.getHttpServer())
       .delete(`/documents/${docId}?deleteFromStorage=true`)
       .set('Authorization', `Bearer ${user1Token}`)
+      .expect(204);
+    await request(app.getHttpServer())
+      .delete(`/documents/${secondDocId}?deleteFromStorage=true`)
+      .set('Authorization', `Bearer ${user1Token}`)
+      .expect(204);
+    await request(app.getHttpServer())
+      .delete(`/documents/${u2DocId}?deleteFromStorage=true`)
+      .set('Authorization', `Bearer ${user2Token}`)
       .expect(204);
   });
 

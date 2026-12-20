@@ -145,19 +145,24 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () =>
   });
 }
 
-function storageGet(
+const STORAGE_OP_TIMEOUT_MS = 2500;
+
+export function storageGet(
   storage: chrome.storage.StorageArea,
   keys: string | string[] | null,
 ): Promise<Record<string, any>> {
   return new Promise((resolve) => {
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = (res?: Record<string, any>) => {
       if (!settled) {
         settled = true;
+        if (timer !== undefined) clearTimeout(timer);
         void (typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined);
         resolve(res && typeof res === 'object' ? res : {});
       }
     };
+    timer = setTimeout(() => done({}), STORAGE_OP_TIMEOUT_MS);
     try {
       const maybePromise = (storage.get as any)(keys, done);
       if (maybePromise && typeof maybePromise.then === 'function') {
@@ -169,19 +174,22 @@ function storageGet(
   });
 }
 
-function storageSet(
+export function storageSet(
   storage: chrome.storage.StorageArea,
   items: Record<string, unknown>,
 ): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
       if (!settled) {
         settled = true;
+        if (timer !== undefined) clearTimeout(timer);
         void (typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined);
         resolve();
       }
     };
+    timer = setTimeout(done, STORAGE_OP_TIMEOUT_MS);
     try {
       const maybePromise = (storage.set as any)(items, done);
       if (maybePromise && typeof maybePromise.then === 'function') {
@@ -198,19 +206,22 @@ function storageSet(
   });
 }
 
-function storageRemove(
+export function storageRemove(
   storage: chrome.storage.StorageArea,
   keys: string | string[],
 ): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
       if (!settled) {
         settled = true;
+        if (timer !== undefined) clearTimeout(timer);
         void (typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined);
         resolve();
       }
     };
+    timer = setTimeout(done, STORAGE_OP_TIMEOUT_MS);
     try {
       const maybePromise = (storage.remove as any)(keys, done);
       if (maybePromise && typeof maybePromise.then === 'function') {

@@ -6,6 +6,20 @@ import { api } from '../api/client';
 vi.mock('../api/client', () => ({
   api: {
     getStorageAccounts: vi.fn().mockResolvedValue([]),
+    getOnboardingReadiness: vi.fn().mockResolvedValue({
+      hasProfileCriteria: false,
+      hasCvDocument: false,
+      skillsCount: 0,
+      targetTitlesCount: 0,
+      freeCvExtractionAvailable: true,
+      serverLlmConfigured: true,
+      serverFallbackRanking: false,
+    }),
+    verifyByokKey: vi.fn().mockResolvedValue({
+      valid: true,
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+    }),
     uploadDocument: vi.fn(),
     extractDocument: vi.fn(),
     parsePreview: vi.fn(),
@@ -26,6 +40,7 @@ describe('UserSetupJourney Component (Minimal Onboarding)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('renders resume dropzone without Drive OAuth interruption or 4-step chrome', () => {
@@ -65,7 +80,16 @@ describe('UserSetupJourney Component (Minimal Onboarding)', () => {
     expect(screen.getByLabelText(/Minimum Expected Compensation/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Compensation currency/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Find Matching Jobs/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save & Continue/i }));
+
+    expect(await screen.findByText(/Connect your AI key \(optional\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Get Google Gemini API key/i })).toHaveAttribute(
+      'href',
+      'https://aistudio.google.com/app/apikey',
+    );
+    expect(screen.getByRole('option', { name: /Gemini 2\.5 Flash \(Recommended\)/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Skip for now & find matching jobs/i }));
 
     await waitFor(() => {
       expect(api.updateProfile).toHaveBeenCalledWith(
@@ -78,6 +102,7 @@ describe('UserSetupJourney Component (Minimal Onboarding)', () => {
           skills: ['TypeScript'],
         }),
       );
+      expect(sessionStorage.getItem('no_byok_skipped_onboarding')).toBe('true');
       expect(onComplete).toHaveBeenCalledTimes(1);
     });
   });

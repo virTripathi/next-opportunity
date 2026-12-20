@@ -224,6 +224,9 @@ export class DocumentsController {
       targetRole: body.targetRole,
       isPrimary: body.isPrimary === 'true' || body.isPrimary === true,
       storageProvider: body.storageProvider,
+      ...(body.skipAutoSync !== undefined
+        ? { skipAutoSync: body.skipAutoSync === 'true' || body.skipAutoSync === true }
+        : {}),
     });
     return this.documentsService.uploadDocument(userId, parsed, {
       name: file.originalname,
@@ -547,6 +550,13 @@ export class DocumentsController {
     type: Boolean,
     description: 'Automatically merge new skills and preferences if true',
   })
+  @ApiQuery({
+    name: 'syncAutofill',
+    required: false,
+    type: Boolean,
+    description:
+      'Also merge extracted contact, education, and experience fields into autofill profile',
+  })
   @ApiStandardResponse({
     status: HttpStatus.OK,
     description: 'Document extraction and profile diff completed',
@@ -555,12 +565,21 @@ export class DocumentsController {
   @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
   @ApiStandardErrorResponse(HttpStatus.FORBIDDEN, 'Access denied', 'FORBIDDEN')
   @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Document not found', 'NOT_FOUND')
+  @ApiStandardErrorResponse(
+    HttpStatus.PRECONDITION_REQUIRED,
+    'BYOK API key required after included first CV extraction',
+    'BYOK_KEY_REQUIRED',
+  )
   async extractDocument(
     @Param('id') id: string,
     @CurrentUser('id') userId: string,
     @Query('autoApply') autoApply?: string,
+    @Query('syncAutofill') syncAutofill?: string,
   ) {
     const shouldAutoApply = autoApply === 'true';
+    if (syncAutofill === 'true') {
+      return this.documentsService.extractDocument(userId, id, shouldAutoApply, true);
+    }
     return this.documentsService.extractDocument(userId, id, shouldAutoApply);
   }
 

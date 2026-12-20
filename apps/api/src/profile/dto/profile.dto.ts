@@ -7,6 +7,7 @@ import type {
   CandidateSkill,
   EmploymentType,
   LocationOption,
+  OnboardingReadiness,
   Seniority,
   WorkMode,
 } from '@nextop/shared-types';
@@ -452,4 +453,27 @@ export class ProfileResponseDto implements CandidateProfile<Date | string> {
 
   @ApiProperty({ example: '2026-10-24T18:00:00.000Z' })
   updatedAt!: Date;
+}
+
+export class OnboardingReadinessDto implements OnboardingReadiness {
+  @ApiProperty({ example: true })
+  hasProfileCriteria!: boolean;
+
+  @ApiProperty({ example: true })
+  hasCvDocument!: boolean;
+
+  @ApiProperty({ example: 8 })
+  skillsCount!: number;
+
+  @ApiProperty({ example: 2 })
+  targetTitlesCount!: number;
+
+  @ApiProperty({ example: true })
+  freeCvExtractionAvailable!: boolean;
+
+  @ApiProperty({ example: true })
+  serverLlmConfigured!: boolean;
+
+  @ApiProperty({ example: false })
+  serverFallbackRanking!: boolean;
 }

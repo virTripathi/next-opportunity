@@ -274,4 +274,34 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     expect(screen.queryByText('Technology Company')).not.toBeInTheDocument();
     expect(screen.queryByText('Senior Software Engineer')).not.toBeInTheDocument();
   });
+
+  it('skips auto processUserQueue after onboarding when user explicitly skipped BYOK', async () => {
+    sessionStorage.setItem('no_byok_skipped_onboarding', 'true');
+    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.triggerSearchRun).mockResolvedValue({
+      searchRunId: 'run-skip',
+      status: 'completed',
+      totalDiscovered: 5,
+      totalNew: 5,
+      totalDuplicate: 0,
+      totalFailed: 0,
+      sourceResults: [],
+    });
+
+    render(
+      <GoogleJobRadarView
+        savedJobIds={[]}
+        onToggleSaveJob={vi.fn()}
+        autoTriggerSearch={true}
+        onAutoTriggerConsumed={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(api.triggerSearchRun).toHaveBeenCalledTimes(1);
+    });
+    expect(api.processUserQueue).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Add an AI key in Profile → Connections/i)).toBeInTheDocument();
+    sessionStorage.clear();
+  });
 });

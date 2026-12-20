@@ -9,6 +9,7 @@ import { ByokSettingsCard } from './ByokSettingsCard';
 
 interface ProfileConnectionsTabProps {
   onNavigateOutreach?: () => void;
+  allowOllama?: boolean;
 }
 
 /**
@@ -16,6 +17,7 @@ interface ProfileConnectionsTabProps {
  */
 export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
   onNavigateOutreach,
+  allowOllama = true,
 }) => {
   const [storageAccounts, setStorageAccounts] = useState<any[]>([]);
   const [gmailState, setGmailState] = useState<{ connected: boolean; email: string | null }>({
@@ -242,7 +244,7 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
         </CardContent>
       </Card>
 
-      <ByokSettingsCard />
+      <ByokSettingsCard allowOllama={allowOllama} />
     </div>
   );
 };

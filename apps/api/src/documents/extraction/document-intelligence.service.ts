@@ -45,12 +45,14 @@ export class DocumentIntelligenceService {
     // 1. Tier 1: Local heuristic extraction
     const heuristicData = this.heuristicExtractor.extract(text);
 
-    // 2. Check LLM provider availability (HTTP uses BYOK if unlocked; background uses server config)
+    // 2. Check LLM provider availability (HTTP uses BYOK, or explicitly scoped first-CV server allowance)
     const byok = RequestContext.getByokCredentials();
+    const allowServerLlm = Boolean(RequestContext.getStore()?.allowServerLlmFallback);
     const provider = this.configService.get('RANKING_PROVIDER', { infer: true });
+    const serverProviderAvailable = provider === 'gemini' || provider === 'ollama';
     const isLlmAvailable =
       Boolean(byok) ||
-      (RequestContext.getSource() !== 'http' && (provider === 'gemini' || provider === 'ollama'));
+      (serverProviderAvailable && (allowServerLlm || RequestContext.getSource() !== 'http'));
 
     if (!isLlmAvailable) {
       this.logger.debug('LLM provider not active; using Tier 1 heuristic extractor.');
@@ -117,6 +119,26 @@ export class DocumentIntelligenceService {
   }
 
   /**
+   * Full extraction & diff pipeline returning both the reconciled result and raw extraction data
+   * so callers can synchronize autofill in the same single pass without double LLM calls.
+   */
+  async extractAndReconcileWithRaw(
+    text: string,
+    context: CandidateContext,
+    metadata?: { documentId?: string; documentTitle?: string },
+  ): Promise<{ result: DocumentExtractionResult; rawData: RawExtractedData }> {
+    const { data, modelUsed } = await this.extract(text, metadata);
+    const diff = this.reconciliationService.computeDiff(data, context);
+
+    const result = this.reconciliationService.buildResult(data, diff, {
+      documentId: metadata?.documentId,
+      documentTitle: metadata?.documentTitle,
+      modelUsed,
+    });
+    return { result, rawData: data };
+  }
+
+  /**
    * Full extraction & diff pipeline:
    * Extracts entities and computes diff against candidate's profile and preferences.
    */
@@ -125,13 +147,7 @@ export class DocumentIntelligenceService {
     context: CandidateContext,
     metadata?: { documentId?: string; documentTitle?: string },
   ): Promise<DocumentExtractionResult> {
-    const { data, modelUsed } = await this.extract(text, metadata);
-    const diff = this.reconciliationService.computeDiff(data, context);
-
-    return this.reconciliationService.buildResult(data, diff, {
-      documentId: metadata?.documentId,
-      documentTitle: metadata?.documentTitle,
-      modelUsed,
-    });
+    const { result } = await this.extractAndReconcileWithRaw(text, context, metadata);
+    return result;
   }
 }

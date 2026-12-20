@@ -1,5 +1,12 @@
 import { Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
-import type { CandidateProfile, CandidateExperience, UserDocument } from '@nextop/shared-types';
+import { ConfigService } from '@nestjs/config';
+import type {
+  CandidateProfile,
+  CandidateExperience,
+  OnboardingReadiness,
+  UserDocument,
+} from '@nextop/shared-types';
+import { AppConfig } from '../config/configuration';
 import { PrismaService } from '../storage/prisma.service';
 import { PreferencesService } from '../preferences/preferences.service';
 import { CreateExperienceDto, UpdateExperienceDto, UpsertProfileDto } from './dto/profile.dto';
@@ -9,7 +16,51 @@ export class ProfileService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly preferencesService?: PreferencesService,
+    @Optional() private readonly configService?: ConfigService<AppConfig, true>,
   ) {}
+
+  /**
+   * Computes onboarding and AI capability readiness for the authenticated candidate.
+   */
+  async getReadiness(userId: string): Promise<OnboardingReadiness> {
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user ID is required');
+    }
+
+    const [user, profile, cvCount] = await Promise.all([
+      typeof this.prisma.user?.findUnique === 'function'
+        ? this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { freeCvExtractionUsedAt: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.userProfile.findUnique({
+        where: { id: userId },
+        select: { skills: true, targetTitles: true },
+      }),
+      typeof this.prisma.userDocument?.count === 'function'
+        ? this.prisma.userDocument.count({ where: { userId, type: 'cv' } })
+        : Promise.resolve(0),
+    ]);
+
+    const skills = this.safeParseJson<unknown[]>(profile?.skills ?? '[]', []);
+    const titles = this.safeParseJson<unknown[]>(profile?.targetTitles ?? '[]', []);
+
+    const provider = this.configService?.get('RANKING_PROVIDER', { infer: true }) ?? 'baseline';
+    const geminiApiKey = this.configService?.get('GEMINI_API_KEY', { infer: true });
+    const serverLlmConfigured =
+      (provider === 'gemini' && Boolean(geminiApiKey?.trim())) || provider === 'ollama';
+
+    return {
+      hasProfileCriteria: skills.length > 0 || titles.length > 0,
+      hasCvDocument: cvCount > 0,
+      skillsCount: skills.length,
+      targetTitlesCount: titles.length,
+      freeCvExtractionAvailable: !user?.freeCvExtractionUsedAt,
+      serverLlmConfigured,
+      serverFallbackRanking: provider === 'baseline',
+    };
+  }
 
   /**
    * Retrieves profile by ID or returns the default candidate profile.

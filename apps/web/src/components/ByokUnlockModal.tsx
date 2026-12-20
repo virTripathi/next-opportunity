@@ -1,28 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyRound, Lock, X } from 'lucide-react';
-import { BYOK_PROVIDERS, DEFAULT_BYOK_MODELS, type ByokProvider } from '@nextop/shared-types';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { byokVaultStore } from '../crypto/byok-vault.store';
+import { ByokCredentialsForm } from './profile/ByokCredentialsForm';
 
 interface ByokUnlockModalProps {
   open: boolean;
+  allowOllama?: boolean;
   onUnlocked: () => void;
   onCancel: () => void;
 }
 
-const PROVIDER_LABELS: Record<ByokProvider, string> = {
-  gemini: 'Google Gemini',
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  ollama: 'Ollama (Local)',
-};
-
-export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlocked, onCancel }) => {
-  const [hasVault, setHasVault] = useState<boolean>(false);
-  const [provider, setProvider] = useState<ByokProvider>('gemini');
-  const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState(DEFAULT_BYOK_MODELS.gemini);
+export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({
+  open,
+  allowOllama = true,
+  onUnlocked,
+  onCancel,
+}) => {
+  const [hasPassphraseVault, setHasPassphraseVault] = useState<boolean>(false);
   const [passphrase, setPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,11 +38,21 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     setError(null);
     setPassphrase('');
-    setApiKey('');
-    void byokVaultStore
-      .hasSavedVault()
-      .then(setHasVault)
-      .catch(() => setHasVault(false));
+
+    let cancelled = false;
+    void (async () => {
+      const autoUnlocked = await byokVaultStore.hydrateAutoUnlock().catch(() => false);
+      if (cancelled) return;
+      if (autoUnlocked) {
+        onUnlocked();
+        return;
+      }
+      const hasVault = await byokVaultStore.hasSavedVault().catch(() => false);
+      if (cancelled) return;
+      const meta = await byokVaultStore.getVaultMeta().catch(() => null);
+      if (cancelled) return;
+      setHasPassphraseVault(hasVault && meta?.mode !== 'device');
+    })();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -74,8 +80,11 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, onCancel]);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, onCancel, onUnlocked]);
 
   if (!open) return null;
 
@@ -89,29 +98,6 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
       onUnlocked();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Incorrect passphrase.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCreateVault = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await byokVaultStore.saveAndUnlock(
-        {
-          provider,
-          apiKey: apiKey.trim(),
-          model: model.trim() || undefined,
-        },
-        passphrase,
-      );
-      setPassphrase('');
-      setApiKey('');
-      onUnlocked();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to save encrypted API key.');
     } finally {
       setBusy(false);
     }
@@ -137,7 +123,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
         ref={dialogRef}
         style={{
           width: '100%',
-          maxWidth: 440,
+          maxWidth: 460,
           backgroundColor: 'var(--bg-card)',
           border: '1px solid var(--border-subtle)',
           borderRadius: 12,
@@ -164,8 +150,8 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
               gap: 8,
             }}
           >
-            {hasVault ? <Lock size={16} /> : <KeyRound size={16} />}
-            <span>{hasVault ? 'Unlock Browser API Key' : 'Configure Browser API Key'}</span>
+            {hasPassphraseVault ? <Lock size={16} /> : <KeyRound size={16} />}
+            <span>{hasPassphraseVault ? 'Unlock Browser API Key' : 'Connect AI Provider Key'}</span>
           </h2>
           <button
             type="button"
@@ -184,7 +170,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
         </div>
 
         <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--text-dim)' }}>
-          {hasVault
+          {hasPassphraseVault
             ? 'Enter your passphrase to unlock your locally encrypted API key for live AI actions.'
             : 'Add your AI provider key. It is encrypted locally in your browser and never stored on the server.'}
         </p>
@@ -206,7 +192,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
           </div>
         )}
 
-        {hasVault ? (
+        {hasPassphraseVault ? (
           <form
             onSubmit={handleUnlockExisting}
             style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
@@ -230,7 +216,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
             >
               <button
                 type="button"
-                onClick={() => setHasVault(false)}
+                onClick={() => setHasPassphraseVault(false)}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -253,69 +239,12 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({ open, onUnlock
             </div>
           </form>
         ) : (
-          <form
-            onSubmit={handleCreateVault}
-            style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-          >
-            <select
-              value={provider}
-              onChange={(e) => {
-                const next = e.target.value as ByokProvider;
-                setProvider(next);
-                setModel(DEFAULT_BYOK_MODELS[next]);
-              }}
-              aria-label="AI Provider"
-              style={{
-                height: 36,
-                borderRadius: 6,
-                border: '1px solid var(--border-subtle)',
-                backgroundColor: 'var(--bg-card)',
-                color: 'var(--text-main)',
-                padding: '0 10px',
-                fontSize: '0.85rem',
-              }}
-            >
-              {BYOK_PROVIDERS.map((p) => (
-                <option key={p} value={p}>
-                  {PROVIDER_LABELS[p]}
-                </option>
-              ))}
-            </select>
-            <Input
-              type="text"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder={DEFAULT_BYOK_MODELS[provider]}
-              aria-label="Model"
-            />
-            {provider !== 'ollama' && (
-              <Input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="Provider API key"
-                aria-label="Provider API key"
-                required
-              />
-            )}
-            <Input
-              type="password"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="Passphrase to encrypt key (min 4 chars)"
-              aria-label="Encryption passphrase"
-              minLength={4}
-              required
-            />
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
-              <Button type="button" variant="outline" size="sm" onClick={onCancel}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={busy}>
-                {busy ? 'Encrypting...' : 'Encrypt & Continue'}
-              </Button>
-            </div>
-          </form>
+          <ByokCredentialsForm
+            allowOllama={allowOllama}
+            submitLabel="Verify & Continue"
+            onSaved={() => onUnlocked()}
+            onCancel={onCancel}
+          />
         )}
       </div>
     </div>

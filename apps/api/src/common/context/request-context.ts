@@ -8,6 +8,7 @@ export interface RequestStore {
   userId?: string;
   backgroundDomain?: 'ranking' | 'outreach';
   byokCredentials?: ByokCredentials;
+  allowServerLlmFallback?: boolean;
   metadata?: Record<string, unknown>;
 }
 

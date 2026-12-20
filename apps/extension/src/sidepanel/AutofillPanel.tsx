@@ -527,6 +527,46 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
           <span className="af-pill af-pill-blocked">{blockedCount} Manual/Legal</span>
         </div>
 
+        {needsInputCount > 0 &&
+          webBaseUrl &&
+          isSafeHttpUrl(`${webBaseUrl}/profile?tab=autofill`) && (
+            <a
+              href={`${webBaseUrl}/profile?tab=autofill`}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                fontSize: '11px',
+                color: 'var(--accent-text)',
+                textDecoration: 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <ExternalLink size={11} /> Complete saved autofill profile in Web
+            </a>
+          )}
+
+        {needsInputCount > 0 &&
+          webBaseUrl &&
+          isSafeHttpUrl(`${webBaseUrl}/profile?tab=autofill`) && (
+            <a
+              href={`${webBaseUrl}/profile?tab=autofill`}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                fontSize: '11px',
+                color: 'var(--accent-text)',
+                textDecoration: 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <ExternalLink size={11} /> Complete saved autofill profile in Web
+            </a>
+          )}
+
         <div className="btn-group-row">
           <button
             className="btn-primary"

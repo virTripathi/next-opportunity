@@ -277,4 +277,48 @@ describe('ProfileService', () => {
       );
     });
   });
+
+  describe('getReadiness', () => {
+    it('computes profile, CV, and freeCvExtractionAvailable flags accurately', async () => {
+      const prismaWithDocs = {
+        ...mockPrisma,
+        userDocument: { count: jest.fn().mockResolvedValue(1) },
+      };
+      const moduleWithConfig = await Test.createTestingModule({
+        providers: [
+          ProfileService,
+          { provide: PrismaService, useValue: prismaWithDocs },
+          {
+            provide: (await import('@nestjs/config')).ConfigService,
+            useValue: {
+              get: jest.fn((key: string) => {
+                if (key === 'RANKING_PROVIDER') return 'gemini';
+                if (key === 'GEMINI_API_KEY') return 'server-key';
+                return undefined;
+              }),
+            },
+          },
+        ],
+      }).compile();
+
+      const readinessService = moduleWithConfig.get<ProfileService>(ProfileService);
+      mockPrisma.user.findUnique.mockResolvedValue({ freeCvExtractionUsedAt: null });
+      mockPrisma.userProfile.findUnique.mockResolvedValue({
+        skills: JSON.stringify([{ name: 'TypeScript' }, { name: 'NestJS' }]),
+        targetTitles: JSON.stringify(['Backend Engineer']),
+      });
+
+      const readiness = await readinessService.getReadiness('user-1');
+
+      expect(readiness).toEqual({
+        hasProfileCriteria: true,
+        hasCvDocument: true,
+        skillsCount: 2,
+        targetTitlesCount: 1,
+        freeCvExtractionAvailable: true,
+        serverLlmConfigured: true,
+        serverFallbackRanking: false,
+      });
+    });
+  });
 });
