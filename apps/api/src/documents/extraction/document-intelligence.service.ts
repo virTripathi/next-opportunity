@@ -1,8 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { RequestContext } from '../../common/context/request-context';
-import { ByokKeyInvalidException } from '../../common/errors';
 import { LlmQuotaExceededError } from '../../ranking/harness/llm-quota-exceeded.error';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
@@ -66,7 +65,10 @@ export class DocumentIntelligenceService {
     // 3. Tier 2: LLM Structured Extractor
     try {
       this.logger.debug(`Invoking Tier 2 LLM extractor (${this.llmExtractor.modelName})...`);
-      const llmData = await this.llmExtractor.extract(text, heuristicData);
+      let modelUsed = this.llmExtractor.modelName;
+      const llmData = await this.llmExtractor.extract(text, heuristicData, (provider, model) => {
+        modelUsed = provider + '-' + model;
+      });
 
       // Merge any heuristic skills missed by LLM if needed
       const mergedSkills = [...llmData.skills];
@@ -101,10 +103,16 @@ export class DocumentIntelligenceService {
               ? llmData.languages
               : heuristicData.languages,
         },
-        modelUsed: this.llmExtractor.modelName,
+        modelUsed,
       };
     } catch (err: unknown) {
-      if (err instanceof ByokKeyInvalidException || err instanceof LlmQuotaExceededError) {
+      if (
+        err instanceof HttpException ||
+        err instanceof LlmQuotaExceededError ||
+        (this.configService.get('OPENAI_FALLBACK_ENABLED', { infer: true }) &&
+          !byok &&
+          provider === 'gemini')
+      ) {
         throw err;
       }
       const msg = err instanceof Error ? err.message : String(err);

@@ -141,7 +141,9 @@ export class HttpClientService {
     }
 
     // 4. Pre-flight log
-    const bodyLog = this.formatBodyForLog(options.body);
+    const bodyLog = ['Gemini', 'OpenAI'].includes(options.serviceName ?? '')
+      ? ''
+      : this.formatBodyForLog(options.body);
     this.logger.log(`--> ${serviceName}${method} ${redactedUrl}${bodyLog}`);
 
     const startOverallMs = Date.now();

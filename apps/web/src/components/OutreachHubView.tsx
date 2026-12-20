@@ -37,6 +37,7 @@ const STATUS_BADGE_MAP: Record<
 };
 
 export const OutreachHubView: React.FC = () => {
+  const [savingConsent, setSavingConsent] = useState(false);
   const [queue, setQueue] = useState<OutreachQueueResponse | null>(null);
   const [appliedApps, setAppliedApps] = useState<JobApplicationRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -70,6 +71,19 @@ export const OutreachHubView: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const saveConsent = async (allowed: boolean) => {
+    setSavingConsent(true);
+    setErrorMsg(null);
+    try {
+      const result = await api.setOutreachOpenAiConsent(allowed);
+      setQueue((current) => current && { ...current, outreachOpenAiAllowed: result.allowed });
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSavingConsent(false);
+    }
+  };
 
   const handleConnectGmail = async () => {
     setErrorMsg(null);
@@ -267,7 +281,7 @@ export const OutreachHubView: React.FC = () => {
                   </Badge>
                 ) : (
                   <Badge variant="subtle" style={{ marginLeft: 6 }}>
-                    Not Connected
+                    {queue?.gmailEmail ? 'Reconnect required' : 'Not Connected'}
                   </Badge>
                 )}
               </div>
@@ -299,8 +313,13 @@ export const OutreachHubView: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            {queue?.gmailConnected ? (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {queue?.gmailEmail && (
+              <Button variant="default" size="sm" onClick={handleConnectGmail}>
+                <Mail size={14} /> Reconnect Gmail
+              </Button>
+            )}
+            {queue?.gmailEmail ? (
               <Button variant="secondary" size="sm" onClick={handleDisconnectGmail}>
                 <Unlink size={14} /> Disconnect Gmail
               </Button>
@@ -311,6 +330,26 @@ export const OutreachHubView: React.FC = () => {
             )}
           </div>
         </div>
+        {typeof queue?.outreachOpenAiAllowed === 'boolean' && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'baseline',
+              gap: 8,
+              marginTop: 14,
+              fontSize: '0.85rem',
+            }}
+          >
+            <input
+              type="checkbox"
+              disabled={savingConsent}
+              checked={queue.outreachOpenAiAllowed}
+              onChange={(event) => void saveConsent(event.currentTarget.checked)}
+            />
+            Allow Nextop to send email excerpts, contact and profile details to OpenAI for
+            application tracking and outreach drafts when Gemini is unavailable.
+          </label>
+        )}
       </Card>
 
       {/* Needs Review Exception Inbox */}

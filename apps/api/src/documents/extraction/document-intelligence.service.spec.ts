@@ -72,10 +72,21 @@ describe('DocumentIntelligenceService', () => {
     const result = await service.extract('CV text...');
 
     expect(mockHeuristic.extract).toHaveBeenCalledWith('CV text...');
-    expect(mockLlm.extract).toHaveBeenCalledWith('CV text...', heuristicData);
+    expect(mockLlm.extract).toHaveBeenCalledWith('CV text...', heuristicData, expect.any(Function));
     expect(result.modelUsed).toBe('gemini-gemini-2.0-flash');
     expect(result.data.skills.map((s) => s.name)).toEqual(['TypeScript', 'Go']);
     expect(result.data.headline).toBe('Staff Backend Engineer | Distributed Systems');
+  });
+
+  it('reports OpenAI when it extracted the CV and propagates a failed sponsored operation', async () => {
+    mockConfig.OPENAI_FALLBACK_ENABLED = true;
+    mockLlm.extract.mockImplementationOnce(async (_text, _seed, report) => {
+      report?.('openai', 'gpt-6-luna');
+      return llmData;
+    });
+    expect((await service.extract('CV')).modelUsed).toBe('openai-gpt-6-luna');
+    mockLlm.extract.mockRejectedValueOnce(new Error('Both providers unavailable'));
+    await expect(service.extract('CV')).rejects.toThrow('Both providers unavailable');
   });
 
   it('should gracefully fall back to Tier 1 heuristic when LLM extraction fails', async () => {

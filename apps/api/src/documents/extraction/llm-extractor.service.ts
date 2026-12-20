@@ -16,7 +16,11 @@ export class LlmExtractorService {
   /**
    * Invokes the LLM (Gemini or Ollama) to produce structured candidate profile data.
    */
-  async extract(text: string, heuristicSeed?: RawExtractedData): Promise<RawExtractedData> {
+  async extract(
+    text: string,
+    heuristicSeed?: RawExtractedData,
+    onProvider?: (provider: string, model: string) => void,
+  ): Promise<RawExtractedData> {
     const systemPrompt = `You are an expert technical recruiter and document intelligence parser.
 Analyze the candidate's resume/CV text and extract structured information into strict JSON.
 
@@ -176,6 +180,8 @@ Extract the structured candidate data now in valid JSON format.`;
     };
 
     const raw = await this.harness.generateStructured<Record<string, unknown>>({
+      purpose: 'cv',
+      onProvider,
       systemPrompt,
       userPrompt,
       schema: z.record(z.unknown()),

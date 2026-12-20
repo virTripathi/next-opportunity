@@ -99,6 +99,7 @@ export class ApplicationEmailParser {
       'Application email parsing',
       () =>
         this.llmHarness!.generateStructured({
+          purpose: 'outreach',
           systemPrompt,
           userPrompt,
           schema: ApplicationEmailSchema,

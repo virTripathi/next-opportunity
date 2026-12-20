@@ -48,7 +48,9 @@ export class LoggingInterceptor implements NestInterceptor {
     const targetUrl = DataRedactor.redactUrl(originalUrl || url || '/');
     const startMs = Date.now();
 
-    const payloadLog = this.formatPayload(req);
+    const payloadLog = req.path?.startsWith('/internal/mail-events/')
+      ? ''
+      : this.formatPayload(req);
     this.logger.log(`--> [${method} ${targetUrl}] received${payloadLog}`);
 
     return next.handle().pipe(

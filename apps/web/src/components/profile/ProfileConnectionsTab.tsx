@@ -224,7 +224,11 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Gmail</span>
                   <Badge variant={gmailState.connected ? 'green' : 'subtle'}>
-                    {gmailState.connected ? 'Connected' : 'Not connected'}
+                    {gmailState.connected
+                      ? 'Connected'
+                      : gmailState.email
+                        ? 'Reconnect required'
+                        : 'Not connected'}
                   </Badge>
                 </div>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', margin: '2px 0 0' }}>

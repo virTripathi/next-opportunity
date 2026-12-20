@@ -14,6 +14,15 @@ describe('Configuration', () => {
     RANKING_PROVIDER: 'baseline',
   };
 
+  it('keeps integrations off by default and fails closed without credentials', () => {
+    const result = AppConfigSchema.parse(validEnv);
+    expect(result.OPENAI_FALLBACK_ENABLED).toBe(false);
+    expect(result.GMAIL_TEST_REMINDERS_ENABLED).toBe(false);
+    for (const key of ['OPENAI_FALLBACK_ENABLED', 'GMAIL_TEST_REMINDERS_ENABLED']) {
+      expect(AppConfigSchema.safeParse({ ...validEnv, [key]: 'true' }).success).toBe(false);
+      expect(AppConfigSchema.safeParse({ ...validEnv, [key]: 'false' }).success).toBe(true);
+    }
+  });
   describe('AppConfigSchema', () => {
     it('should parse valid environment variables', () => {
       const result = AppConfigSchema.safeParse(validEnv);
@@ -154,7 +163,7 @@ describe('Configuration', () => {
       });
       expect(result.success).toBe(true);
       if (result.success) {
-        expect(result.data.GEMINI_MODEL).toBe('gemini-2.0-flash');
+        expect(result.data.GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
       }
     });
 

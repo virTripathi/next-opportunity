@@ -1,3 +1,4 @@
+import { completionSource } from '../ranking/harness/llm-harness.interface';
 import {
   BadRequestException,
   Injectable,
@@ -181,6 +182,7 @@ export class JobTailoringService {
     const provider = resolveActiveLlmProvider(this.llmHarness, this.configService);
     const result = await invokeJobLlm(this.logger, provider, 'Pitch generation', () =>
       this.llmHarness.generateStructured({
+        purpose: 'tailoring',
         systemPrompt: buildTailoringSystemPrompt(),
         userPrompt: buildTailoringUserPrompt(
           {
@@ -229,8 +231,11 @@ export class JobTailoringService {
     const candidate = await this.loadFullCandidateGrounding(userId);
     this.assertCandidateHasMaterial(candidate);
 
+    const { source, onProvider } = completionSource(this.llmHarness);
     const parsed = await invokeJobLlm(this.logger, provider, 'Cover letter generation', () =>
       this.llmHarness.generateStructured({
+        purpose: 'tailoring',
+        onProvider,
         systemPrompt: buildCoverLetterSystemPrompt(),
         userPrompt: buildTailoringContextPayload(job, candidate),
         schema: CoverLetterLlmSchema,
@@ -270,14 +275,14 @@ export class JobTailoringService {
         language: 'en',
         contentJson: payloadJson,
         contentMarkdown,
-        provider: this.llmHarness.providerName,
-        model: this.llmHarness.modelName,
+        provider: source.provider,
+        model: source.model,
       },
       update: {
         contentJson: payloadJson,
         contentMarkdown,
-        provider: this.llmHarness.providerName,
-        model: this.llmHarness.modelName,
+        provider: source.provider,
+        model: source.model,
       },
     });
 
@@ -311,8 +316,11 @@ export class JobTailoringService {
     const candidate = await this.loadFullCandidateGrounding(userId);
     this.assertCandidateHasMaterial(candidate);
 
+    const { source, onProvider } = completionSource(this.llmHarness);
     const parsed = await invokeJobLlm(this.logger, provider, 'Tailored resume generation', () =>
       this.llmHarness.generateStructured({
+        purpose: 'tailoring',
+        onProvider,
         systemPrompt: buildTailoredResumeSystemPrompt(),
         userPrompt: buildTailoringContextPayload(job, candidate),
         schema: TailoredResumeLlmSchema,
@@ -345,14 +353,14 @@ export class JobTailoringService {
         language: 'en',
         contentJson: payloadJson,
         contentMarkdown,
-        provider: this.llmHarness.providerName,
-        model: this.llmHarness.modelName,
+        provider: source.provider,
+        model: source.model,
       },
       update: {
         contentJson: payloadJson,
         contentMarkdown,
-        provider: this.llmHarness.providerName,
-        model: this.llmHarness.modelName,
+        provider: source.provider,
+        model: source.model,
       },
     });
 

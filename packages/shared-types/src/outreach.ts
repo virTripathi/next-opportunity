@@ -96,6 +96,7 @@ export interface GmailSyncStateRecord<TDate = Date | string> {
 }
 
 export interface OutreachQueueResponse<TDate = Date | string> {
+  outreachOpenAiAllowed?: boolean;
   gmailConnected: boolean;
   gmailEmail: string | null;
   syncState: GmailSyncStateRecord<TDate> | null;

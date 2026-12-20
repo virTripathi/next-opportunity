@@ -23,6 +23,7 @@ model User {
   role          String  @default("user") // "user" | "admin"
   isActive      Boolean @default(true)
   emailVerified Boolean @default(false)
+  outreachOpenAiConsentAt DateTime?
 
   // Security & Audit
   failedLoginCount       Int       @default(0)
@@ -161,6 +162,10 @@ model UserStorageAccount {
   // AES-256-GCM encrypted JSON payload
   // For Google: { accessToken, refreshToken, tokenExpiry, scope, appFolderId }
   credentialsEncrypted String
+  gmailAuthorizedAt DateTime?
+  gmailAuthorizationExpiresAt DateTime?
+  gmailReconnectRequired Boolean @default(false)
+  reminders GmailReminder[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -823,3 +828,33 @@ model UserDailyAiQuota {
 }
 
 
+
+model GmailReminder {
+  id String @id @default(uuid())
+  accountId String
+  account UserStorageAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  authorizedAt DateTime
+  dueAt DateTime
+  state String @default("pending")
+  attempts Int @default(0)
+  provider String?
+  messageId String?
+  acceptedAt DateTime?
+  deliveredAt DateTime?
+  lastError String?
+  updatedAt DateTime @updatedAt
+
+  @@unique([accountId, authorizedAt])
+  @@index([state, dueAt])
+}
+
+model OpenAiFallbackUsage {
+  day String @id
+  attempts Int @default(0)
+}
+
+model MailSuppression {
+  address String @id
+  reason String
+  createdAt DateTime @default(now())
+}

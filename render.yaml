@@ -19,7 +19,7 @@ services:
       - key: RANKING_PROVIDER
         value: gemini
       - key: GEMINI_MODEL
-        value: gemini-2.0-flash
+        value: gemini-3.5-flash-lite
       - key: LLM_HARNESS
         value: custom
       - key: QUEUE_DRIVER

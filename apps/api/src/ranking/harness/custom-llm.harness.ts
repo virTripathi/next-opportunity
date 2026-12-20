@@ -1,4 +1,5 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { OpenAiFallbackService } from './openai-fallback.service';
+import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DEFAULT_BYOK_MODELS, type ByokProvider } from '@nextop/shared-types';
 import { AppConfig } from '../../config/configuration';
@@ -41,6 +42,7 @@ export class CustomLlmHarness implements LlmHarness {
     private readonly configService: ConfigService<AppConfig, true>,
     @Optional() httpClient?: HttpClientService,
     @Optional() private readonly backgroundQuota?: BackgroundQuotaService,
+    @Optional() private readonly fallback?: OpenAiFallbackService,
   ) {
     this.httpClient = httpClient ?? new HttpClientService();
   }
@@ -99,6 +101,37 @@ export class CustomLlmHarness implements LlmHarness {
     const timeoutMs = Number(this.configService.get('LLM_TIMEOUT_MS', { infer: true }) ?? 120000);
     const maxRetries = Number(this.configService.get('RANKING_MAX_RETRIES', { infer: true }) ?? 3);
 
+    if (
+      request.purpose &&
+      !invocation.isByok &&
+      invocation.provider === 'gemini' &&
+      this.configService.get('OPENAI_FALLBACK_ENABLED', { infer: true }) &&
+      ((request.purpose !== 'outreach' && RequestContext.getBackgroundDomain() !== 'outreach') ||
+        (await this.fallback?.canProcessOutreach(RequestContext.getUserId())))
+    ) {
+      if (!this.fallback) throw new ServiceUnavailableException('OpenAI fallback service missing');
+      try {
+        const result = await this.fallback.invoke(this.httpClient, {
+          request,
+          model: invocation.model,
+          apiKey: invocation.apiKey,
+          timeoutMs,
+          maxRetries: 0,
+        });
+        const parsed = this.parseAndValidate(result.text, request);
+        request.onProvider?.(result.provider, result.model);
+        return parsed;
+      } catch (error) {
+        if (error instanceof LlmQuotaExceededError) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        throw new ServiceUnavailableException(
+          this.sanitize(
+            this.sanitize(message, invocation.apiKey),
+            this.configService.get('OPENAI_API_KEY', { infer: true }),
+          ),
+        );
+      }
+    }
     let responseText: string;
     try {
       responseText = await strategy.invoke(this.httpClient, {

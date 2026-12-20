@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   Body,
   Controller,
@@ -35,6 +36,12 @@ export class OutreachController {
     private readonly outreachJobsService: OutreachJobsService,
     private readonly gmailOAuthService: GmailOAuthService,
   ) {}
+
+  @Patch('openai-consent')
+  setOpenAiConsent(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    const { allowed } = z.object({ allowed: z.boolean() }).strict().parse(body);
+    return this.outreachService.setOpenAiConsent(userId, allowed);
+  }
 
   @Get('queue')
   @ApiOperation({

@@ -1,3 +1,4 @@
+import { completionSource } from '../ranking/harness/llm-harness.interface';
 import * as crypto from 'node:crypto';
 import {
   BadRequestException,
@@ -109,8 +110,11 @@ export class JobTranslationService {
       '</untrusted_job_posting>',
     ].join('\n');
 
+    const { source, onProvider } = completionSource(this.llmHarness);
     const result = await invokeJobLlm(this.logger, provider, 'Role translation', () =>
       this.llmHarness.generateStructured({
+        purpose: 'translation',
+        onProvider,
         systemPrompt,
         userPrompt,
         schema: TranslationResultSchema,
@@ -128,15 +132,15 @@ export class JobTranslationService {
         sourceHash,
         detectedLang: result.detectedLanguage,
         translatedText: result.translatedDescription,
-        provider: this.llmHarness.providerName,
-        model: this.llmHarness.modelName,
+        provider: source.provider,
+        model: source.model,
       },
       update: {
         sourceHash,
         detectedLang: result.detectedLanguage,
         translatedText: result.translatedDescription,
-        provider: this.llmHarness.providerName,
-        model: this.llmHarness.modelName,
+        provider: source.provider,
+        model: source.model,
       },
     });
 

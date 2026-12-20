@@ -59,7 +59,12 @@ export class ModelRanker implements RankingProvider {
     const userPrompt = buildRankingUserPrompt(cleanJob, preferences, candidateContext, detResult);
 
     try {
+      let rankingVersion = this.harness.providerName + '-' + this.harness.modelName;
       const payload = await this.harness.generateStructured({
+        purpose: 'ranking',
+        onProvider: (provider, model) => {
+          rankingVersion = provider + '-' + model;
+        },
         systemPrompt,
         userPrompt,
         schema: ModelRankingPayloadSchema,
@@ -100,7 +105,7 @@ export class ModelRanker implements RankingProvider {
         breakdown: detResult.breakdown,
         feasibility: candidateContext?.feasibility ?? null,
         reportData: finalScore >= 0.6 ? (payload.reportData ?? null) : null,
-        rankingVersion: `${this.harness.providerName}-${this.harness.modelName}`,
+        rankingVersion,
       };
     } catch (err: unknown) {
       if (err instanceof LlmQuotaExceededError || err instanceof HttpException) {

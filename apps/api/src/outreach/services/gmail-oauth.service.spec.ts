@@ -99,4 +99,53 @@ describe('GmailOAuthService', () => {
       where: { userId: 'user-1', provider: 'google_gmail' },
     });
   });
+
+  it('schedules exactly six days after fresh consent and cancels older reminders', async () => {
+    const tx = {
+      userStorageAccount: {
+        updateMany: jest.fn(),
+        upsert: jest.fn().mockResolvedValue({ id: 'account' }),
+      },
+      gmailReminder: { updateMany: jest.fn(), create: jest.fn() },
+    };
+    const db: any = { $transaction: jest.fn((fn) => fn(tx)) };
+    const config: any = {
+      get: (k: string) => (k === 'GMAIL_TEST_REMINDERS_ENABLED' ? true : configMock.get(k)),
+    };
+    const oauth = new GmailOAuthService(config, db, httpClientMock);
+    const grant = {
+      access_token: 'access',
+      refresh_token: 'refresh',
+      expires_in: 3600,
+      scope: 'https://www.googleapis.com/auth/gmail.readonly',
+    };
+    httpClientMock.post.mockResolvedValue({ data: grant });
+    httpClientMock.get.mockResolvedValue({
+      data: { email: 'tester@example.org', verified_email: true },
+    });
+    await oauth.handleCallback('user', 'code');
+    const { authorizedAt, dueAt } = tx.gmailReminder.create.mock.calls[0][0].data;
+    expect(dueAt.getTime() - authorizedAt.getTime()).toBe(6 * 86400000);
+    expect(
+      tx.userStorageAccount.upsert.mock.calls[0][0].update.gmailAuthorizationExpiresAt.getTime() -
+        authorizedAt.getTime(),
+    ).toBe(7 * 86400000);
+    expect(tx.gmailReminder.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { state: 'cancelled' } }),
+    );
+    httpClientMock.post.mockResolvedValue({ data: { ...grant, refresh_token: undefined } });
+    await expect(oauth.handleCallback('user', 'code')).rejects.toThrow('offline Gmail');
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires reconnection for expired grants without losing the account identity', async () => {
+    prismaMock.userStorageAccount.findFirst.mockResolvedValue({
+      accountIdentifier: 'tester@example.org',
+      gmailAuthorizationExpiresAt: new Date(Date.now() - 1),
+    });
+    expect(await service.getConnectionStatus('user')).toEqual({
+      connected: false,
+      email: 'tester@example.org',
+    });
+  });
 });

@@ -140,6 +140,7 @@ export class OutreachDraftGenerator {
         'Outreach connect/X draft generation',
         () =>
           this.llmHarness!.generateStructured({
+            purpose: 'outreach',
             systemPrompt,
             userPrompt,
             schema: ConnectAndXSchema,
@@ -201,6 +202,7 @@ export class OutreachDraftGenerator {
         'Outreach referral draft generation',
         () =>
           this.llmHarness!.generateStructured({
+            purpose: 'outreach',
             systemPrompt,
             userPrompt,
             schema: ReferralSchema,

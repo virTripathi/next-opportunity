@@ -843,6 +843,13 @@ class ApiClient {
   }
 
   // Two-Job Outreach Pipeline
+  async setOutreachOpenAiConsent(allowed: boolean): Promise<{ allowed: boolean }> {
+    return this.request<{ allowed: boolean }>('/outreach/openai-consent', {
+      method: 'PATCH',
+      body: JSON.stringify({ allowed }),
+    });
+  }
+
   async getOutreachQueue(): Promise<OutreachQueueResponse> {
     return this.request<OutreachQueueResponse>('/outreach/queue');
   }

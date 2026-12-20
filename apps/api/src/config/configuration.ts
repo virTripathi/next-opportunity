@@ -37,6 +37,17 @@ export const AppConfigSchema = z
     REFRESH_TOKEN_EXPIRATION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
 
     // CORS & Frontend origin
+    GMAIL_TEST_REMINDERS_ENABLED: BooleanEnvSchema(false),
+    GMAIL_REMINDER_CRON_SECRET: z.string().trim().optional(),
+    EMAIL_FROM: z.string().trim().optional(),
+    RESEND_WEBHOOK_SECRET: z.string().trim().optional(),
+    BREVO_WEBHOOK_SECRET: z.string().trim().optional(),
+    RESEND_API_KEY: z.string().trim().optional(),
+    BREVO_API_KEY: z.string().trim().optional(),
+    OPENAI_FALLBACK_ENABLED: BooleanEnvSchema(false),
+    OPENAI_API_KEY: z.string().trim().optional(),
+    OPENAI_FALLBACK_MODEL: z.string().trim().default('gpt-6-luna'),
+    OPENAI_FALLBACK_DAILY_LIMIT: z.coerce.number().int().positive().default(50),
     FRONTEND_URL: z.string().optional(),
     CORS_ORIGINS: z
       .string()
@@ -114,7 +125,7 @@ export const AppConfigSchema = z
 
     // Gemini
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().default('gemini-2.0-flash'),
+    GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
 
     // Ollama (local)
     OLLAMA_BASE_URL: z.string().default('http://127.0.0.1:11434'),
@@ -178,6 +189,46 @@ export const AppConfigSchema = z
     ),
   })
   .superRefine((data, ctx) => {
+    const requireSetting = (key: keyof typeof data, valid: unknown) => {
+      if (!valid)
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: key + ' is missing or invalid for the enabled integration',
+        });
+    };
+    if (data.GMAIL_TEST_REMINDERS_ENABLED) {
+      requireSetting(
+        'RESEND_WEBHOOK_SECRET',
+        /^whsec_[A-Za-z0-9+/]{22,}={0,2}$/.test(data.RESEND_WEBHOOK_SECRET ?? ''),
+      );
+      requireSetting(
+        'BREVO_WEBHOOK_SECRET',
+        (data.BREVO_WEBHOOK_SECRET?.length ?? 0) >= 32 &&
+          data.BREVO_WEBHOOK_SECRET !== data.GMAIL_REMINDER_CRON_SECRET,
+      );
+      requireSetting('RESEND_API_KEY', data.RESEND_API_KEY);
+      requireSetting('BREVO_API_KEY', data.BREVO_API_KEY);
+      requireSetting('EMAIL_FROM', z.string().email().safeParse(data.EMAIL_FROM).success);
+      requireSetting(
+        'GMAIL_REMINDER_CRON_SECRET',
+        (data.GMAIL_REMINDER_CRON_SECRET?.length ?? 0) >= 32,
+      );
+      const origin = data.FRONTEND_URL;
+      requireSetting(
+        'FRONTEND_URL',
+        origin &&
+          URL.canParse(origin) &&
+          new URL(origin).origin === origin &&
+          (origin.startsWith('https://') ||
+            (data.NODE_ENV !== 'production' && origin.startsWith('http://'))),
+      );
+    }
+    if (data.OPENAI_FALLBACK_ENABLED) {
+      requireSetting('RANKING_PROVIDER', data.RANKING_PROVIDER === 'gemini');
+      requireSetting('OPENAI_API_KEY', data.OPENAI_API_KEY);
+      requireSetting('OPENAI_FALLBACK_MODEL', /^gpt-[a-z0-9.-]+$/.test(data.OPENAI_FALLBACK_MODEL));
+    }
     if (data.RANKING_PROVIDER === 'gemini' && !data.GEMINI_API_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

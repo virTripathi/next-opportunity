@@ -1,3 +1,4 @@
+import { OpenAiFallbackService } from './harness/openai-fallback.service';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/configuration';
@@ -41,10 +42,11 @@ import { ByokController } from './byok.controller';
     DeterministicScorerService,
     FeasibilityScorerService,
     BaselineRanker,
+    OpenAiFallbackService,
     CustomLlmHarness,
     {
       provide: LlmHarness,
-      useClass: CustomLlmHarness,
+      useExisting: CustomLlmHarness,
     },
     ModelRanker,
     RankingService,

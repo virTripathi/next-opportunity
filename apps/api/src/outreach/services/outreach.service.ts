@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AppConfig } from '../../config/configuration';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   BindOutreachTargetRequest,
   ConnectionDegree,
@@ -76,10 +78,23 @@ export class OutreachService {
     private readonly draftGenerator: OutreachDraftGenerator,
     private readonly gmailOAuth: GmailOAuthService,
     private readonly networkConnections: NetworkConnectionsService,
+    @Optional() private readonly config?: ConfigService<AppConfig, true>,
   ) {}
 
+  async setOpenAiConsent(userId: string, allowed: boolean) {
+    if (allowed && !this.config?.get('OPENAI_FALLBACK_ENABLED', { infer: true })) {
+      throw new BadRequestException('OpenAI fallback is disabled.');
+    }
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { outreachOpenAiConsentAt: allowed ? new Date() : null },
+      select: { outreachOpenAiConsentAt: true },
+    });
+    return { allowed: Boolean(user.outreachOpenAiConsentAt) };
+  }
+
   async getQueue(userId: string): Promise<OutreachQueueResponse> {
-    const [gmailStatus, syncState, campaigns, targets, connections] = await Promise.all([
+    const [gmailStatus, syncState, campaigns, targets, connections, consent] = await Promise.all([
       this.gmailOAuth.getConnectionStatus(userId),
       this.prisma.gmailSyncState.findUnique({ where: { userId } }),
       this.prisma.outreachCampaign.findMany({
@@ -99,6 +114,12 @@ export class OutreachService {
         orderBy: { updatedAt: 'desc' },
       }),
       this.networkConnections.listForUser(userId),
+      this.config?.get('OPENAI_FALLBACK_ENABLED', { infer: true })
+        ? this.prisma.user.findUniqueOrThrow({
+            where: { id: userId },
+            select: { outreachOpenAiConsentAt: true },
+          })
+        : undefined,
     ]);
 
     const mappedCampaigns = campaigns
@@ -114,6 +135,7 @@ export class OutreachService {
     const mappedTargets = targets.map((t) => this.toTargetRecord(t));
 
     return {
+      outreachOpenAiAllowed: consent ? Boolean(consent.outreachOpenAiConsentAt) : undefined,
       gmailConnected: gmailStatus.connected,
       gmailEmail: gmailStatus.email,
       syncState: syncState

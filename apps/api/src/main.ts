@@ -22,6 +22,15 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
+  app.use(
+    '/internal/mail-events/resend',
+    json({
+      limit: '256kb',
+      verify(req, _res, body) {
+        Object.assign(req, { rawBody: body });
+      },
+    }),
+  );
   app.use(json({ limit: '10mb' }));
   app.use(urlencoded({ extended: true, limit: '10mb' }));
 

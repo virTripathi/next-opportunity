@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { PrismaService } from '../../storage/prisma.service';
-import { HttpClientService } from '../../common/http/http-client.service';
+import { HttpClientError, HttpClientService } from '../../common/http/http-client.service';
 import { EncryptionUtil } from '../../common/crypto/encryption';
 import { buildEncryptedOAuthState } from '../../common/crypto/oauth-state.util';
 
@@ -101,6 +101,7 @@ export class GmailOAuthService {
     const tokenRes = await this.httpClient.post<{
       access_token: string;
       refresh_token?: string;
+      refresh_token_expires_in?: number;
       expires_in: number;
       scope?: string;
     }>(
@@ -118,47 +119,34 @@ export class GmailOAuthService {
       },
     );
 
-    let email = 'connected-gmail@gmail.com';
-    try {
-      const userRes = await this.httpClient.get<{ email?: string }>(
-        'https://www.googleapis.com/oauth2/v2/userinfo',
-        {
-          serviceName: 'Google-UserInfo',
-          headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
-        },
+    const grant = tokenRes.data;
+    if (
+      !grant.refresh_token ||
+      !grant.scope?.split(' ').includes('https://www.googleapis.com/auth/gmail.readonly')
+    ) {
+      throw new BadRequestException(
+        'Google did not grant offline Gmail read access. Reconnect Gmail and approve access.',
       );
-      if (userRes.data?.email) {
-        email = userRes.data.email;
-      }
-    } catch {
-      // Non-fatal if email alias lookup fails
     }
-
-    const existing = await this.prisma.userStorageAccount.findUnique({
-      where: {
-        userId_provider_accountIdentifier: {
-          userId,
-          provider: GMAIL_PROVIDER,
-          accountIdentifier: email,
-        },
+    const authorizedAt = new Date();
+    const testing = this.configService.get('GMAIL_TEST_REMINDERS_ENABLED', { infer: true });
+    const lifetime = grant.refresh_token_expires_in ?? (testing ? 7 * 86400 : undefined);
+    const expiresAt = lifetime ? new Date(authorizedAt.getTime() + lifetime * 1000) : null;
+    const userRes = await this.httpClient.get<{ email?: string; verified_email?: boolean }>(
+      'https://www.googleapis.com/oauth2/v2/userinfo',
+      {
+        serviceName: 'Google-UserInfo',
+        headers: { Authorization: `Bearer ${grant.access_token}` },
       },
-    });
-
-    let preservedRefreshToken: string | undefined;
-    if (!tokenRes.data.refresh_token && existing) {
-      try {
-        const prev = JSON.parse(
-          EncryptionUtil.decrypt(existing.credentialsEncrypted, this.encryptionKey),
-        ) as GmailOAuthCredentials;
-        preservedRefreshToken = prev.refreshToken;
-      } catch {
-        // Ignore corrupt prior creds
-      }
+    );
+    const email = userRes.data.email;
+    if (!email || userRes.data.verified_email !== true) {
+      throw new BadRequestException('Google did not return a verified Gmail address.');
     }
 
     const credentials: GmailOAuthCredentials = {
       accessToken: tokenRes.data.access_token,
-      refreshToken: tokenRes.data.refresh_token ?? preservedRefreshToken,
+      refreshToken: grant.refresh_token,
       tokenExpiry: new Date(Date.now() + tokenRes.data.expires_in * 1000).toISOString(),
       scope: tokenRes.data.scope,
       email,
@@ -166,31 +154,39 @@ export class GmailOAuthService {
 
     const encrypted = EncryptionUtil.encrypt(JSON.stringify(credentials), this.encryptionKey);
 
-    await this.prisma.userStorageAccount.updateMany({
-      where: { userId, provider: GMAIL_PROVIDER },
-      data: { isDefault: false },
-    });
-
-    await this.prisma.userStorageAccount.upsert({
-      where: {
-        userId_provider_accountIdentifier: {
-          userId,
-          provider: GMAIL_PROVIDER,
-          accountIdentifier: email,
-        },
+    await this.prisma.$transaction(
+      async (tx) => {
+        const where = { userId, provider: GMAIL_PROVIDER };
+        await tx.userStorageAccount.updateMany({ where, data: { isDefault: false } });
+        await tx.gmailReminder.updateMany({
+          where: { account: where, state: 'pending' },
+          data: { state: 'cancelled' },
+        });
+        const identity = { ...where, accountIdentifier: email };
+        const data = {
+          isDefault: true,
+          credentialsEncrypted: encrypted,
+          gmailAuthorizedAt: authorizedAt,
+          gmailAuthorizationExpiresAt: expiresAt,
+          gmailReconnectRequired: false,
+        };
+        const account = await tx.userStorageAccount.upsert({
+          where: { userId_provider_accountIdentifier: identity },
+          create: { ...identity, ...data },
+          update: data,
+        });
+        if (testing && expiresAt) {
+          await tx.gmailReminder.create({
+            data: {
+              accountId: account.id,
+              authorizedAt,
+              dueAt: new Date(expiresAt.getTime() - 86400000),
+            },
+          });
+        }
       },
-      create: {
-        userId,
-        provider: GMAIL_PROVIDER,
-        accountIdentifier: email,
-        isDefault: true,
-        credentialsEncrypted: encrypted,
-      },
-      update: {
-        isDefault: true,
-        credentialsEncrypted: encrypted,
-      },
-    });
+      { isolationLevel: 'Serializable' },
+    );
 
     return { email };
   }
@@ -198,11 +194,20 @@ export class GmailOAuthService {
   async getConnectionStatus(userId: string): Promise<{ connected: boolean; email: string | null }> {
     const account = await this.prisma.userStorageAccount.findFirst({
       where: { userId, provider: GMAIL_PROVIDER, isDefault: true },
-      select: { accountIdentifier: true },
+      select: {
+        accountIdentifier: true,
+        gmailReconnectRequired: true,
+        gmailAuthorizationExpiresAt: true,
+      },
     });
 
     return {
-      connected: Boolean(account),
+      connected: Boolean(
+        account &&
+        !account.gmailReconnectRequired &&
+        (!account.gmailAuthorizationExpiresAt ||
+          account.gmailAuthorizationExpiresAt.getTime() > Date.now()),
+      ),
       email: account?.accountIdentifier ?? null,
     };
   }
@@ -218,6 +223,13 @@ export class GmailOAuthService {
       );
     }
 
+    if (
+      account.gmailReconnectRequired ||
+      (account.gmailAuthorizationExpiresAt &&
+        account.gmailAuthorizationExpiresAt.getTime() <= Date.now())
+    ) {
+      throw new BadRequestException('Gmail authorization expired. Reconnect Gmail in Outreach.');
+    }
     const creds = JSON.parse(
       EncryptionUtil.decrypt(account.credentialsEncrypted, this.encryptionKey),
     ) as GmailOAuthCredentials;
@@ -235,7 +247,26 @@ export class GmailOAuthService {
       );
     }
 
-    const refreshed = await this.refreshAccessToken(creds.refreshToken);
+    const current = {
+      id: account.id,
+      gmailAuthorizedAt: account.gmailAuthorizedAt,
+      isDefault: true,
+    };
+    const refreshed = await this.refreshAccessToken(creds.refreshToken).catch(
+      async (error: unknown) => {
+        if (
+          error instanceof HttpClientError &&
+          error.status === 400 &&
+          /invalid_grant/.test(error.responseBody ?? error.message)
+        ) {
+          await this.prisma.userStorageAccount.updateMany({
+            where: current,
+            data: { gmailReconnectRequired: true },
+          });
+        }
+        throw error;
+      },
+    );
     const updatedCreds: GmailOAuthCredentials = {
       ...creds,
       accessToken: refreshed.access_token,
@@ -243,11 +274,13 @@ export class GmailOAuthService {
     };
     const encrypted = EncryptionUtil.encrypt(JSON.stringify(updatedCreds), this.encryptionKey);
 
-    await this.prisma.userStorageAccount.update({
-      where: { id: account.id },
+    const refreshedAccount = await this.prisma.userStorageAccount.updateMany({
+      where: current,
       data: { credentialsEncrypted: encrypted },
     });
 
+    if (!refreshedAccount.count)
+      throw new BadRequestException('Gmail connection changed during refresh.');
     this.logger.log(`Refreshed Gmail OAuth access token for account ${account.id}`);
     return updatedCreds.accessToken;
   }

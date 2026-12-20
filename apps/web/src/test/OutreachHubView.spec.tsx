@@ -6,6 +6,7 @@ import { api } from '../api/client';
 vi.mock('../api/client', () => ({
   api: {
     getOutreachQueue: vi.fn(),
+    setOutreachOpenAiConsent: vi.fn(),
     getApplications: vi.fn(),
     runMorningOutreach: vi.fn(),
     runEveningOutreach: vi.fn(),
@@ -138,6 +139,7 @@ describe('OutreachHubView', () => {
     render(<OutreachHubView />);
 
     await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Reconnect Gmail' })).toBeTruthy();
       expect(screen.getByText(/Connected \(alex@gmail\.com\)/)).toBeTruthy();
       expect(screen.getByText('Manish Sharma')).toBeTruthy();
     });
@@ -164,6 +166,32 @@ describe('OutreachHubView', () => {
       expect(screen.getByText('Gmail OAuth expired')).toBeTruthy();
     });
     expect(screen.getByRole('button', { name: /refresh outreach/i })).toBeInTheDocument();
+  });
+
+  it('defaults outreach fallback to off and shows only confirmed changes', async () => {
+    (api.getOutreachQueue as any).mockResolvedValue({
+      outreachOpenAiAllowed: false,
+      gmailConnected: true,
+      gmailEmail: 'alex@example.org',
+      morningCampaigns: [],
+      readyForReferral: [],
+      needsReview: [],
+      targets: [],
+      connections: [],
+    });
+    (api.getApplications as any).mockResolvedValue([]);
+    vi.mocked(api.setOutreachOpenAiConsent)
+      .mockResolvedValueOnce({ allowed: true })
+      .mockRejectedValueOnce(new Error('Could not save consent'));
+    render(<OutreachHubView />);
+    const checkbox = await screen.findByRole('checkbox', { name: /Allow Nextop to send/i });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(checkbox).toBeChecked());
+    expect(api.setOutreachOpenAiConsent).toHaveBeenCalledWith(true);
+    fireEvent.click(checkbox);
+    expect(await screen.findByText('Could not save consent')).toBeInTheDocument();
+    expect(checkbox).toBeChecked();
   });
 
   it('hides stale Gmail sync errors when Gmail is disconnected', async () => {

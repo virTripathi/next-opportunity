@@ -164,14 +164,27 @@ const OPENAI_STRATEGY: LlmProviderStrategy = {
     }
     const root = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const endpoint = `${root}/chat/completions`;
+    const shape = request.responseSchema
+      ? '\nUse this JSON shape: ' + JSON.stringify(normalizeJsonSchema(request.responseSchema))
+      : '';
 
     const payload = {
       model,
-      temperature: request.temperature ?? 0.2,
-      ...(request.maxTokens ? { max_tokens: request.maxTokens } : {}),
+      ...(model === 'gpt-6-luna'
+        ? {
+            reasoning_effort: 'none',
+            ...(request.maxTokens ? { max_completion_tokens: request.maxTokens } : {}),
+          }
+        : {
+            temperature: request.temperature ?? 0.2,
+            ...(request.maxTokens ? { max_tokens: request.maxTokens } : {}),
+          }),
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: `${request.systemPrompt}\nRespond strictly with valid JSON.` },
+        {
+          role: 'system',
+          content: `${request.systemPrompt}\nRespond strictly with valid JSON.${shape}`,
+        },
         { role: 'user', content: request.userPrompt },
       ],
     };

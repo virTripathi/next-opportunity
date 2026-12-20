@@ -1,3 +1,4 @@
+import { completionSource } from '../ranking/harness/llm-harness.interface';
 import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
@@ -142,12 +143,15 @@ Return a JSON object with a "suggestions" array matching the requested fieldKeys
       required: ['suggestions'],
     };
 
+    const { source, onProvider } = completionSource(this.harness);
     const result = await invokeLlmWithHttpErrors(
       this.logger,
       activeProvider,
       'AI autofill suggestion generation',
       () =>
         this.harness!.generateStructured({
+          purpose: 'autofill',
+          onProvider,
           systemPrompt,
           userPrompt,
           schema: LlmSuggestionResultSchema,
@@ -183,8 +187,8 @@ Return a JSON object with a "suggestions" array matching the requested fieldKeys
 
     return {
       suggestions: normalized,
-      provider: this.harness.providerName,
-      model: this.harness.modelName,
+      provider: source.provider,
+      model: source.model,
     };
   }
 

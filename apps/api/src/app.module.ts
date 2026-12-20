@@ -1,3 +1,4 @@
+import { MailModule } from './mail/mail.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { configuration } from './config/configuration';
@@ -53,6 +54,7 @@ import { ByokInterceptor } from './common/interceptors/byok.interceptor';
     DocumentsModule,
     AutofillModule,
     OutreachModule,
+    MailModule,
     LocationsModule,
     SponsorsModule,
   ],
