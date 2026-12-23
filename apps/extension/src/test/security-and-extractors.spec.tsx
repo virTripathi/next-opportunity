@@ -86,6 +86,49 @@ describe('Extension security, manifest hygiene & extractors', () => {
     vi.useRealTimers();
   });
 
+  it('closes an open login form when verification connects the web session', async () => {
+    const onChanged = vi.fn();
+    const get = vi.fn((_keys: unknown, callback: (data: object) => void) => callback({}));
+    const sendMessage = vi.fn();
+    (globalThis as any).chrome = {
+      runtime: { sendMessage },
+      tabs: {
+        query: vi.fn(),
+        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+        onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      storage: { local: { get }, onChanged: { addListener: onChanged, removeListener: vi.fn() } },
+    };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(React.createElement(SidePanel)));
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[title="Sign In"]')!.click(),
+    );
+    expect(container.querySelector('input[type="password"]')).toBeTruthy();
+    const session = {
+      accessToken: 'verified',
+      userEmail: 'beta@example.com',
+      userId: 'beta',
+      connectedWebUrl: 'https://example.com',
+    };
+    get.mockImplementation((_keys, cb) => cb(session));
+    sendMessage.mockClear();
+    await act(async () => {
+      onChanged.mock.calls.at(-1)![0](
+        { connectedWebUrl: { newValue: session.connectedWebUrl } },
+        'local',
+      );
+    });
+    expect(container.querySelector('input[type="password"]')).toBeNull();
+    expect(container.querySelector('button[title="Sign Out"]')).toBeTruthy();
+    expect(sendMessage).toHaveBeenCalledWith(
+      { type: 'GET_READINESS_STATUS' },
+      expect.any(Function),
+    );
+    await act(async () => root.unmount());
+  });
+
   it('sends LOGOUT to background service worker from SidePanel header Sign Out button', async () => {
     const sentMessages: any[] = [];
 

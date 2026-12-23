@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import type { AuthStatusResponse, AuthUser } from '@nextop/shared-types';
 import { api } from '../api/client';
+import { completeRegistration, getBinding, saveRegistration } from '../utils/registration-binding';
 import { PublicBrand } from './LandingPage';
 import { signupLabel } from './signupLabel';
 
@@ -46,15 +47,6 @@ function PasswordField({
       </div>
     </div>
   );
-}
-
-const bindingKey = 'nextop-verification';
-function getBinding() {
-  const stored = localStorage.getItem(bindingKey);
-  if (!stored) return;
-  const [expires, value] = stored.split(':');
-  if (Number(expires) > Date.now()) return value;
-  localStorage.removeItem(bindingKey);
 }
 
 export function AuthPage({ mode, status, onSuccess, onBack, initialError }: AuthPageProps) {
@@ -102,14 +94,14 @@ export function AuthPage({ mode, status, onSuccess, onBack, initialError }: Auth
       if (email) {
         if (!binding) throw new Error('Start registration again to request a new link.');
         await api.resendVerification(email, binding);
-        localStorage.setItem(bindingKey, Date.now() + 1800000 + ':' + binding);
+        saveRegistration(binding);
         setCooldown(60);
         setResent(true);
         return;
       }
       if (verify) {
         const result = await api.verifyEmail({ token, binding, password: password || undefined });
-        localStorage.removeItem(bindingKey);
+        completeRegistration(binding);
         window.history.replaceState(null, '', '/verify-email');
         onSuccess(result.user);
         return;
@@ -132,7 +124,7 @@ export function AuthPage({ mode, status, onSuccess, onBack, initialError }: Auth
         password,
       });
       if ('verificationRequired' in result) {
-        localStorage.setItem(bindingKey, Date.now() + 1800000 + ':' + result.binding);
+        saveRegistration(result.binding);
         setBinding(result.binding);
         setEmail(address);
         setCooldown(60);

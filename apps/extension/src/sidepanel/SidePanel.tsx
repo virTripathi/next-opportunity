@@ -520,6 +520,12 @@ export const SidePanel: React.FC = () => {
               (res) => {
                 if ((res.accessToken || res.refreshToken) && res.userEmail && res.userId) {
                   setUser({ id: res.userId, email: res.userEmail });
+                  if (changes.connectedWebUrl?.newValue) {
+                    setShowAuthModal(false);
+                    setLoginError(null);
+                    setLoginPassword('');
+                    refreshReadinessAndByok();
+                  }
                 } else {
                   setUser(null);
                 }

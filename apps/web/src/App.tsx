@@ -24,6 +24,7 @@ import {
   type JobRecord,
 } from '@nextop/shared-types';
 import { api } from './api/client';
+import { CONNECT_EXTENSION_INTENT_KEY } from './utils/registration-binding';
 import { useRouter, loginDestination, type AppRoute } from './router/router';
 
 interface PendingApplyConfirmation {
@@ -33,7 +34,6 @@ interface PendingApplyConfirmation {
 }
 
 const PENDING_APPLY_STORAGE_KEY = 'no_pending_apply_confirm';
-const CONNECT_EXTENSION_INTENT_KEY = 'no_connect_extension_intent';
 
 function hasSessionHintCookie(): boolean {
   if (typeof document === 'undefined') return false;
@@ -262,7 +262,7 @@ export const MainAppContent: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!user || !api.getToken() || route === 'setup' || isCheckingProfile) {
+    if (!user || !api.getToken() || isCheckingProfile) {
       return;
     }
     let hasIntent = false;

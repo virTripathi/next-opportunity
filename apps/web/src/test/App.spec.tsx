@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, fireEvent, within } from '@testing-library/react';
+import { render, screen, act, fireEvent, within, waitFor } from '@testing-library/react';
 import App from '../App';
 import { api } from '../api/client';
 
@@ -52,6 +52,8 @@ vi.mock('../api/client', () => ({
         compensation: 0.05,
       },
     }),
+    register: vi.fn(),
+    verifyEmail: vi.fn(),
     getToken: vi.fn().mockReturnValue(null),
     setOnUnauthorized: vi.fn(),
     refreshTokens: vi.fn().mockResolvedValue({ accessToken: 'valid-token-123' }),
@@ -71,6 +73,68 @@ describe('App Component & Centralized Navigation', () => {
     vi.clearAllMocks();
     vi.mocked(api.getToken).mockReturnValue(null);
     vi.mocked(api.refreshTokens).mockRejectedValue(new Error('No session cookie'));
+  });
+
+  it('connects once after an extension signup is verified in a fresh tab', async () => {
+    const binding = 'b'.repeat(64);
+    const user = { id: 'beta', role: 'user', email: 'beta@example.com' };
+    const sendMessage = vi.fn(
+      (_id: string, message: { type: string }, callback: (res: unknown) => void) => {
+        callback({
+          success: true,
+          data: message.type === 'PING_EXTENSION' ? { installed: true } : user,
+        });
+      },
+    );
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    try {
+      vi.mocked(api.getAuthStatus).mockResolvedValueOnce({
+        edition: 'pro',
+        hostedBeta: true,
+        hasAdmin: true,
+        userCount: 1,
+        registrationAllowed: true,
+      });
+      vi.mocked(api.register).mockResolvedValueOnce({ verificationRequired: true, binding });
+      window.history.replaceState(null, '', '/register?connect_extension=1');
+      const original = render(<App />);
+      await screen.findByText('Verify email');
+      for (const [label, value] of [
+        ['Full name', 'Beta Tester'],
+        ['Email address', user.email],
+        ['Password', 'unique long phrase'],
+        ['Confirm password', 'unique long phrase'],
+      ]) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      }
+      fireEvent.click(screen.getByText('Verify email'));
+      expect(await screen.findByText('Check your inbox')).toBeVisible();
+      expect(sessionStorage.getItem('no_connect_extension_intent')).toBeNull();
+      original.unmount();
+      sessionStorage.clear();
+      const token = 'a'.repeat(64);
+      window.history.replaceState(null, '', '/verify-email#' + token);
+      vi.mocked(api.verifyEmail).mockImplementationOnce(async () => {
+        vi.mocked(api.getToken).mockReturnValue('verified');
+        return { accessToken: 'verified', user };
+      });
+      render(<App />);
+      expect(api.createExtensionHandoffCode).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByText('Confirm registration'));
+      await waitFor(() =>
+        expect(sendMessage).toHaveBeenCalledWith(
+          expect.any(String),
+          { type: 'CONNECT_EXTENSION_WITH_CODE', code: 'c'.repeat(64) },
+          expect.any(Function),
+        ),
+      );
+      expect(api.verifyEmail).toHaveBeenCalledWith(expect.objectContaining({ token, binding }));
+      expect(api.createExtensionHandoffCode).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem('nextop-verification')).toBeNull();
+      expect(sessionStorage.getItem('no_connect_extension_intent')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('renders the Nextop landing page when unauthenticated', async () => {
