@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AuthPage } from '../components/AuthPage';
+import { ThemeProvider } from '../theme/ThemeContext';
 import { LandingPage } from '../components/LandingPage';
 import { api } from '../api/client';
 
@@ -21,8 +22,33 @@ beforeEach(() => {
 });
 
 describe('Public pages', () => {
+  it('follows the device and persists a manual choice across visits', () => {
+    const device = vi
+      .spyOn(window, 'matchMedia')
+      .mockReturnValue({ ...window.matchMedia('(prefers-color-scheme: dark)'), matches: true });
+    try {
+      const show = () =>
+        render(<LandingPage status={status} error="" />, { wrapper: ThemeProvider });
+      const first = show();
+      expect(localStorage.getItem('theme')).toBeNull();
+      expect(screen.getByAltText(/Jobs workspace/)).toHaveAttribute(
+        'src',
+        '/preview/jobs-dark.png',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
+      expect(localStorage.getItem('theme')).toBe('light');
+      first.unmount();
+      show();
+      expect(screen.getByAltText(/Jobs workspace/)).toHaveAttribute('src', '/preview/jobs.png');
+      expect(screen.getByRole('button', { name: 'Switch to dark mode' })).toBeVisible();
+    } finally {
+      device.mockRestore();
+    }
+  });
   it('links the hero to registration only when open', () => {
-    const { rerender } = render(<LandingPage status={status} error="" />);
+    const { rerender } = render(<LandingPage status={status} error="" />, {
+      wrapper: ThemeProvider,
+    });
     expect(screen.getAllByRole('link', { name: 'Join Our Beta' })[0]).toHaveAttribute(
       'href',
       '/register',

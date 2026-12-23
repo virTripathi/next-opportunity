@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useTheme } from '../theme/ThemeContext';
+import { ArrowRight, Moon, Sun } from 'lucide-react';
 import type { AuthStatusResponse } from '@nextop/shared-types';
 import { BrandMark } from './BrandMark';
 import { signupLabel } from './signupLabel';
@@ -31,30 +32,30 @@ function RouteLines() {
       fill="none"
       strokeWidth="6"
     >
-      <g stroke="#594de5">
+      <g stroke="var(--accent-primary)">
         <path d="M-10 174H126 Q142 174 158 190 L290 322 Q306 338 306 360 V407 Q306 426 325 445 L520 640" />
         <path d="M1450 336H1238 Q1218 336 1200 354 L1080 474 Q1064 490 1040 490 H870 Q850 490 850 510 V630" />
-        <g fill="white">
+        <g fill="var(--bg-card)">
           <circle cx="126" cy="174" r="10" />
           <circle cx="306" cy="390" r="10" />
           <circle cx="1238" cy="336" r="10" />
           <circle cx="951" cy="490" r="10" />
         </g>
       </g>
-      <g stroke="#0c9287">
+      <g stroke="var(--accent-secondary)">
         <path d="M-10 365H102 Q120 365 138 383 L233 478 Q250 495 272 495 H492 Q514 495 530 511 L645 626" />
         <path d="M1450 125H1340 Q1320 125 1300 145 L1164 281 Q1148 297 1148 320 V455 Q1148 473 1166 491 L1300 625" />
-        <g fill="white">
+        <g fill="var(--bg-card)">
           <circle cx="92" cy="365" r="10" />
           <circle cx="1337" cy="125" r="10" />
           <circle cx="1148" cy="321" r="10" />
         </g>
       </g>
-      <g stroke="#202248" fill="white" strokeWidth="5">
+      <g stroke="var(--ink)" fill="var(--bg-card)" strokeWidth="5">
         <circle cx="375" cy="495" r="15" />
         <circle cx="1148" cy="406" r="15" />
       </g>
-      <g fill="#202248">
+      <g fill="var(--ink)">
         <circle cx="375" cy="495" r="6" />
         <circle cx="1148" cy="406" r="6" />
       </g>
@@ -69,6 +70,10 @@ export function LandingPage({
   status: AuthStatusResponse | null;
   error: string;
 }) {
+  const { theme, toggleTheme } = useTheme();
+  const dark = theme === 'dark';
+  const toggleLabel = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  const preview = (name: string) => '/preview/' + name + (dark ? '-dark' : '') + '.png';
   const cta = status?.registrationAllowed && (
     <a className="public-action" href="/register">
       {signupLabel(status)}
@@ -79,6 +84,15 @@ export function LandingPage({
     <div className="public-site">
       <header>
         <PublicBrand />
+        <button
+          type="button"
+          className="public-theme"
+          onClick={toggleTheme}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+        >
+          {dark ? <Sun size={20} aria-hidden /> : <Moon size={20} aria-hidden />}
+        </button>
         <a className="public-login" href="/login">
           Log in
         </a>
@@ -108,7 +122,7 @@ export function LandingPage({
           <img
             width="1278"
             height="350"
-            src="/preview/jobs.png"
+            src={preview('jobs')}
             alt="Jobs workspace with profile matching, bookmarks and remote filters"
           />
           <h2>Find roles that fit</h2>
@@ -125,7 +139,7 @@ export function LandingPage({
             loading="lazy"
             width="840"
             height="174"
-            src="/preview/tracker.png"
+            src={preview('tracker')}
             alt="Application tracker with saved, applied and interviewing stages"
           />
         </section>
@@ -141,7 +155,7 @@ export function LandingPage({
             loading="lazy"
             width="386"
             height="59"
-            src="/preview/autofill.png"
+            src={preview('autofill')}
             alt="Activate Autofill control in the browser extension"
           />
         </section>
