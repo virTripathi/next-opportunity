@@ -12,15 +12,33 @@ import type {
 } from '@nextop/shared-types';
 
 export const RegisterDtoSchema = z.object({
-  email: z.string().email('Invalid email address').max(255).toLowerCase().trim(),
-  password: z
+  email: z.string().trim().email('Invalid email address').max(255).toLowerCase(),
+  password: z.string().refine((value) => {
+    const length = Array.from(value).length;
+    return length >= 15 && length <= 128 && new Set(value).size > 1;
+  }, 'Use 15–128 characters and avoid repeated characters.'),
+  name: z
     .string()
-    .min(8, 'Password must be at least 8 characters long')
-    .max(128, 'Password must not exceed 128 characters')
-    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-    .regex(/[0-9]/, 'Password must contain at least one digit'),
-  name: z.string().min(1, 'Name is required').max(100).trim(),
+    .trim()
+    .min(1, 'Name is required')
+    .max(100)
+    .regex(/^[^\r\n]+$/),
 });
+
+export const VerificationSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/, 'Invalid verification link.'),
+  binding: z.string().max(64).optional(),
+  password: z.string().max(256).optional(),
+});
+
+export class VerificationPendingDto {
+  @ApiProperty({ example: true })
+  verificationRequired!: true;
+  @ApiProperty({
+    description: 'Short-lived browser binding. A link from the email is also required.',
+  })
+  binding!: string;
+}
 
 export class RegisterDto implements RegisterRequest {
   @ApiProperty({
@@ -31,9 +49,9 @@ export class RegisterDto implements RegisterRequest {
   email!: string;
 
   @ApiProperty({
-    example: 'StrongPass123!',
-    description: 'Password (min 8 chars, at least 1 uppercase letter and 1 digit)',
-    minLength: 8,
+    example: 'long and unique passphrase',
+    description: 'Password (15–128 characters)',
+    minLength: 15,
     maxLength: 128,
   })
   password!: string;
@@ -59,7 +77,7 @@ export class LoginDto implements LoginRequest {
   email!: string;
 
   @ApiProperty({
-    example: 'StrongPass123!',
+    example: 'long and unique passphrase',
     description: 'User password',
   })
   password!: string;
@@ -119,6 +137,8 @@ export class AuthMessageDto {
 }
 
 export class AuthStatusDto implements AuthStatusResponse {
+  @ApiPropertyOptional()
+  hostedBeta?: boolean;
   @ApiProperty({
     example: 'community',
     enum: ['community', 'pro'],

@@ -8,6 +8,7 @@ import { ApplicationTrackerView } from './components/ApplicationTrackerView';
 import { OutreachHubView } from './components/OutreachHubView';
 import { JobDetailView } from './components/JobDetailView';
 import { ExtensionDownloadView } from './components/ExtensionDownloadView';
+import { LandingPage } from './components/LandingPage';
 import { AuthPage } from './components/AuthPage';
 import { ByokUnlockModal } from './components/ByokUnlockModal';
 import { byokVaultStore } from './crypto/byok-vault.store';
@@ -23,7 +24,7 @@ import {
   type JobRecord,
 } from '@nextop/shared-types';
 import { api } from './api/client';
-import { useRouter, type AppRoute } from './router/router';
+import { useRouter, loginDestination, type AppRoute } from './router/router';
 
 interface PendingApplyConfirmation {
   jobId: string;
@@ -45,7 +46,8 @@ function clearSessionHintCookie(): void {
 }
 
 export const MainAppContent: React.FC = () => {
-  const { route, profileTab, jobId, jobOrigin, navigate, navigateToJob } = useRouter();
+  const { path, search, route, profileTab, jobId, jobOrigin, navigate, navigateToJob } =
+    useRouter();
   const [savedJobs, setSavedJobs] = useState<JobRecord[]>([]);
   const [viewedJobIds, setViewedJobIds] = useState<string[]>([]);
   const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
@@ -80,11 +82,30 @@ export const MainAppContent: React.FC = () => {
   const lastFetchedAuthRef = React.useRef(false);
   const attemptedCookieRefreshRef = React.useRef(false);
 
+  const [statusError, setStatusError] = useState('');
+  const publicPath = path.replace(/\/$/, '') || '/';
+  const isAuthPage = ['/login', '/register', '/verify-email', '/auth'].includes(publicPath);
+  useEffect(() => {
+    if (
+      isHydratingSession ||
+      user ||
+      (hasSessionHintCookie() && !attemptedCookieRefreshRef.current)
+    )
+      return;
+    if (!isAuthPage && publicPath !== '/' && route !== 'extension') {
+      window.history.replaceState(null, '', '/login?next=' + encodeURIComponent(path + search));
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, [user, isHydratingSession, path, search, publicPath, route, isAuthPage]);
+
   const fetchAuthStatus = () => {
     api
       .getAuthStatus()
-      .then((status) => setAuthStatus(status))
-      .catch((err) => console.warn('Could not fetch registration status', err));
+      .then((status) => {
+        setAuthStatus(status);
+        setStatusError('');
+      })
+      .catch((err) => setStatusError(err.message));
   };
 
   const checkAndLoadUserProfile = async (currentUser: any) => {
@@ -125,7 +146,7 @@ export const MainAppContent: React.FC = () => {
       clearSessionHintCookie();
       setSessionExpiredMsg('Authentication credentials expired. Please sign in again.');
       fetchAuthStatus();
-      navigate('radar');
+      navigate('/login');
     };
 
     byokVaultStore.setActiveUserId(user?.id ?? null);
@@ -444,6 +465,9 @@ export const MainAppContent: React.FC = () => {
     setSessionExpiredMsg(null);
     setShowPublicAuth(false);
     localStorage.setItem('no_user', JSON.stringify(loggedUser));
+    if (isAuthPage) {
+      navigate(loginDestination(search));
+    }
     setUser(loggedUser);
     fetchAuthStatus();
   };
@@ -541,19 +565,20 @@ export const MainAppContent: React.FC = () => {
       );
     }
 
+    if (publicPath === '/' && !sessionExpiredMsg) {
+      return <LandingPage status={authStatus} error={statusError} />;
+    }
+    const mode =
+      publicPath === '/register' ? 'signup' : publicPath === '/verify-email' ? 'verify' : 'login';
     return (
-      <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-page)' }}>
-        <AuthPage
-          initialMode={authStatus && !authStatus.hasAdmin ? 'signup' : 'login'}
-          registrationAllowed={authStatus?.registrationAllowed}
-          hasAdmin={authStatus?.hasAdmin}
-          edition={authStatus?.edition}
-          deferStatusFetch={true}
-          initialError={sessionExpiredMsg || undefined}
-          onBack={showPublicAuth ? () => setShowPublicAuth(false) : undefined}
-          onSuccess={handleLoginSuccess}
-        />
-      </div>
+      <AuthPage
+        key={mode}
+        mode={mode}
+        status={authStatus}
+        initialError={sessionExpiredMsg || statusError}
+        onBack={showPublicAuth ? () => setShowPublicAuth(false) : undefined}
+        onSuccess={handleLoginSuccess}
+      />
     );
   }
 

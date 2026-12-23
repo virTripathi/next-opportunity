@@ -211,8 +211,35 @@ describe('Background Session State Store', () => {
         expect(isAsync).toBe(true);
       });
       expect(statusResp).toEqual({ success: false, error: 'Failed to fetch' });
+
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ message: 'Lookup unavailable' }), { status: 503 }),
+        );
+      const failed = await new Promise((resolve) => {
+        handleRuntimeMessage({ type: 'CHECK_JOB_STATUS', tabId: 7, job: jobPayload }, {}, resolve);
+      });
+      expect(failed).toEqual({ success: false, error: 'Lookup unavailable' });
     } finally {
       globalThis.fetch = origFetch;
+    }
+  });
+
+  it('distinguishes a disabled feedback feature from a failed request', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('{"data":{"enabled":false}}'))
+      .mockResolvedValueOnce(new Response('Unavailable', { status: 503 }));
+    const config = () =>
+      new Promise((resolve) => {
+        handleRuntimeMessage({ type: 'GET_FEEDBACK_CONFIG' }, {}, resolve);
+      });
+    try {
+      expect(await config()).toEqual({ success: true, data: { enabled: false } });
+      expect(await config()).toEqual({ success: false, error: expect.stringContaining('503') });
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 

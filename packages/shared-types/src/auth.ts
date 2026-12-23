@@ -17,6 +17,17 @@ export interface RegisterRequest {
   name?: string;
 }
 
+export interface VerificationPending {
+  verificationRequired: true;
+  binding: string;
+}
+
+export interface VerifyEmailRequest {
+  token: string;
+  binding?: string;
+  password?: string;
+}
+
 export interface LoginRequest {
   email: string;
   password?: string;
@@ -41,6 +52,7 @@ export interface AuthSession {
 
 export interface AuthStatusResponse {
   edition: 'community' | 'pro';
+  hostedBeta?: boolean;
   registrationAllowed: boolean;
   hasAdmin: boolean;
   userCount: number;

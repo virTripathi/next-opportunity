@@ -91,6 +91,14 @@ export function getProfileTabFromLocation(pathname: string, search: string = '')
   return 'resume';
 }
 
+export function loginDestination(search: string): string {
+  const target = new URLSearchParams(search).get('next');
+  if (!target || !target.startsWith('/') || target.startsWith('//') || target.includes('\\'))
+    return '/radar';
+  const path = normalizePath(target.split(/[?#]/)[0]);
+  return Object.hasOwn(PATH_TO_ROUTE, path) || getJobIdFromPath(path) ? target : '/radar';
+}
+
 export function navigateTo(target: AppRoute | string): void {
   const targetPath = (ROUTE_PATHS as Record<string, string>)[target] || target;
   if (typeof window !== 'undefined') {

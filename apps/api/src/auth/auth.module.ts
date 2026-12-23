@@ -1,3 +1,5 @@
+import { MailModule } from '../mail/mail.module';
+import { BetaRegistrationService } from './beta-registration.service';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
@@ -17,6 +19,7 @@ import { CsrfOriginGuard } from './guards/csrf-origin.guard';
 @Module({
   imports: [
     StorageModule,
+    MailModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -31,6 +34,7 @@ import { CsrfOriginGuard } from './guards/csrf-origin.guard';
   ],
   controllers: [AuthController],
   providers: [
+    BetaRegistrationService,
     AuthService,
     JwtStrategy,
     JwtAuthGuard,

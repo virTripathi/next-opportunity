@@ -55,10 +55,6 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
     if (driveConnected === 'true') {
       window.history.replaceState({}, document.title, '/profile?tab=connections');
       setStatusMessage('Google Drive connected.');
-      api
-        .getStorageAccounts()
-        .then(setStorageAccounts)
-        .catch(() => {});
     }
   }, []);
 
@@ -68,11 +64,10 @@ export const ProfileConnectionsTab: React.FC<ProfileConnectionsTabProps> = ({
     setStatusMessage(null);
     try {
       await api.disconnectStorageAccount('google_drive');
-      const accounts = await api.getStorageAccounts().catch(() => []);
-      setStorageAccounts(accounts);
+      setStorageAccounts((accounts) => accounts.filter((a) => a.provider !== 'google_drive'));
       setStatusMessage('Google Drive disconnected.');
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to disconnect Google Drive.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : String(err));
     } finally {
       setIsDisconnectingDrive(false);
     }

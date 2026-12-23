@@ -464,7 +464,7 @@ export function handleRuntimeMessage(
               await handleCheckStatus(tabId, job);
             } catch (lookupErr) {
               console.warn(
-                '[nextop] Background job lookup skipped (API unreachable):',
+                '[nextop] Background job lookup failed:',
                 formatErrorMessage(lookupErr, 'Network error'),
               );
             }
@@ -740,7 +740,12 @@ export function handleRuntimeMessage(
   if (request.type === 'GET_FEEDBACK_CONFIG') {
     handleGetFeedbackConfig()
       .then((res) => sendResponse({ success: true, data: res }))
-      .catch(() => sendResponse({ success: true, data: { enabled: false } }));
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to load feedback configuration'),
+        }),
+      );
     return true;
   }
 

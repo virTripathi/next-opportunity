@@ -858,3 +858,24 @@ model MailSuppression {
   reason String
   createdAt DateTime @default(now())
 }
+
+model PendingRegistration {
+  email String @id
+  name String
+  passwordHash String
+  tokenHash String @unique
+  bindingHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model RegistrationAttempt {
+  id String @id @default(uuid())
+  scope String
+  createdAt DateTime @default(now())
+
+  @@index([scope, createdAt])
+  @@index([createdAt])
+}

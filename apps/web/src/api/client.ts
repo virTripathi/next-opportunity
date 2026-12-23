@@ -25,6 +25,10 @@ import type {
   RankingWeights,
   SearchRunSummary,
   AuthUser,
+  RegisterRequest,
+  TokenResponse,
+  VerificationPending,
+  VerifyEmailRequest,
   ApplyExtractionRequest,
   ApplyExtractionResponse,
   JobApplicationRecord,
@@ -269,6 +273,8 @@ class ApiClient {
       data: null,
     };
 
+    if (res.status === 401 && endpoint === '/auth/login')
+      throw new ApiClientError(data.message, 401);
     // Handle 401 Unauthorized
     if (res.status === 401) {
       const refreshed = await this.handleUnauthorizedResponse(endpoint, allowRefreshRetry);
@@ -359,21 +365,35 @@ class ApiClient {
     return this.request<AuthStatusResponse>('/auth/status');
   }
 
-  async register(payload: {
-    email: string;
-    password?: string;
-    name?: string;
-  }): Promise<{ user: AuthUser; accessToken: string; refreshToken?: string }> {
-    const res = await this.request<{ user: AuthUser; accessToken: string; refreshToken?: string }>(
-      '/auth/register',
-      {
+  async register(payload: RegisterRequest) {
+    const result = await this.request<TokenResponse | VerificationPending>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if ('verificationRequired' in result) return result;
+    return this.acceptSession(result);
+  }
+
+  async verifyEmail(payload: VerifyEmailRequest) {
+    return this.acceptSession(
+      await this.request<TokenResponse>('/auth/verify-email', {
         method: 'POST',
         body: JSON.stringify(payload),
-      },
+      }),
     );
-    if (res.accessToken) this.setToken(res.accessToken);
-    if (res.refreshToken) this.setRefreshToken(res.refreshToken);
-    return res;
+  }
+
+  resendVerification(email: string, binding: string) {
+    return this.request<{ message: string }>('/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify({ email, binding }),
+    });
+  }
+
+  private acceptSession(result: TokenResponse) {
+    this.setToken(result.accessToken);
+    this.setRefreshToken(result.refreshToken ?? null);
+    return result;
   }
 
   async login(payload: {

@@ -1,3 +1,4 @@
+import { BetaRegistrationService } from './beta-registration.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../storage/prisma.service';
@@ -8,6 +9,7 @@ import * as argon2 from 'argon2';
 
 describe('AuthService', () => {
   let service: AuthService;
+  const beta = { enabled: false, hasAdmin: jest.fn() };
   let prisma: {
     $transaction: jest.Mock;
     user: {
@@ -37,6 +39,7 @@ describe('AuthService', () => {
   };
 
   beforeEach(async () => {
+    beta.enabled = false;
     prisma = {
       $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
       user: {
@@ -74,6 +77,7 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        { provide: BetaRegistrationService, useValue: beta },
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwtService },
         {
@@ -87,6 +91,24 @@ describe('AuthService', () => {
   });
 
   describe('getRegistrationStatus', () => {
+    it('blocks initial admin creation on hosted Pro even when the database is empty', async () => {
+      beta.enabled = true;
+      beta.hasAdmin.mockResolvedValue(false);
+      configService.get.mockReturnValue('pro');
+      expect(await service.getRegistrationStatus()).toMatchObject({
+        hostedBeta: true,
+        registrationAllowed: false,
+        hasAdmin: false,
+      });
+      await expect(
+        service.register({
+          name: 'Owner',
+          email: 'owner@example.test',
+          password: 'a long test phrase',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
     it('should return registrationAllowed=true in community edition when userCount is 0', async () => {
       configService.get.mockImplementation((key: string) =>
         key === 'APP_EDITION' ? 'community' : 30,

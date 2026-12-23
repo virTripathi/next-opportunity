@@ -124,15 +124,17 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
         let shouldProcessQueue = true;
         if (options?.skipQueueIfNoByok && !byokVaultStore.isUnlocked()) {
-          const readiness =
-            typeof api.getOnboardingReadiness === 'function'
-              ? await api.getOnboardingReadiness().catch(() => null)
-              : null;
-          if (!readiness?.serverFallbackRanking) {
+          try {
+            const readiness = await api.getOnboardingReadiness();
+            shouldProcessQueue = readiness.serverFallbackRanking;
+            if (!shouldProcessQueue) {
+              setByokNotice(
+                'Jobs fetched. Add an AI key in Profile → Connections to run AI match scoring on queued roles.',
+              );
+            }
+          } catch (err) {
             shouldProcessQueue = false;
-            setByokNotice(
-              'Jobs fetched. Add an AI key in Profile → Connections to run AI match scoring on queued roles.',
-            );
+            setErrorMessage(err instanceof Error ? err.message : String(err));
           }
         }
 

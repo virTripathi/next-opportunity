@@ -103,25 +103,14 @@ export async function handleCheckStatus(
   if (job.company) params.set('company', job.company);
   if (job.title) params.set('title', job.title);
 
-  let payload: any;
-  try {
-    payload = await authorizedExtensionFetch<any>(
-      `/jobs/lookup?${params.toString()}`,
-      {},
-      { requireAuth: true },
-    );
-  } catch (err) {
-    // Re-throw network/connectivity errors for callers that observe offline lookup failures
-    if (err instanceof TypeError) {
-      throw err;
-    }
-    await setTabState(tabId, {
-      status: 'detected',
-      saveResult: null,
-      isFromDb: false,
-      error: null,
-    });
-    return { exists: false };
+  const payload = await authorizedExtensionFetch<{
+    exists: boolean;
+    job: Omit<ExtensionIngestResponse['job'], 'isNew'> | null;
+    latestScore: ExtensionIngestResponse['ranking'] | null;
+    rankingPausedUntil?: string | null;
+  }>(`/jobs/lookup?${params.toString()}`, {}, { requireAuth: true });
+  if (typeof payload?.exists !== 'boolean' || (payload.exists && !payload.job)) {
+    throw new Error('Invalid job lookup response');
   }
 
   const quotaResetAt = payload?.rankingPausedUntil || null;
@@ -130,7 +119,7 @@ export async function handleCheckStatus(
     await chrome.storage.local.set({ rankingQuotaResetAt: quotaResetAt });
   }
 
-  if (payload?.exists && payload?.latestScore) {
+  if (payload.exists && payload.job && payload.latestScore) {
     const isFallbackScore =
       payload.latestScore.rankingVersion?.includes('fallback') ||
       payload.latestScore.explanation?.startsWith('[Fallback:');
@@ -138,7 +127,7 @@ export async function handleCheckStatus(
     if (!isFallbackScore) {
       const saveResult: ExtensionIngestResponse = {
         success: true,
-        job: payload.job,
+        job: { ...payload.job, isNew: false },
         ranking: payload.latestScore,
         message: 'Job retrieved from database (already ranked)',
         quotaExceeded: isQuota,
@@ -203,16 +192,13 @@ export async function handleSubmitFeedback(payload: {
 }
 
 export async function handleGetFeedbackConfig(): Promise<{ enabled: boolean }> {
-  try {
-    const res = await fetch(`${getApiBaseUrl()}/jobs/feedback-config`, {
-      credentials: 'omit',
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return { enabled: Boolean(data?.data?.enabled ?? data?.enabled) };
-    }
-    return { enabled: false };
-  } catch {
-    return { enabled: false };
+  const res = await fetch(`${getApiBaseUrl()}/jobs/feedback-config`, { credentials: 'omit' });
+  const body = await res.text();
+  if (!res.ok) {
+    throw new Error(`Feedback configuration failed (HTTP ${res.status}): ${body}`);
   }
+  const data = JSON.parse(body);
+  const enabled = data?.data?.enabled ?? data?.enabled;
+  if (typeof enabled !== 'boolean') throw new Error('Invalid feedback configuration response');
+  return { enabled };
 }

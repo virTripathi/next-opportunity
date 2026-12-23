@@ -14,6 +14,14 @@ services:
         value: ""
       - key: APP_EDITION
         value: pro
+      - key: HOSTED_BETA
+        value: "true"
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
       - key: EXTENSION_ALLOWED_IDS
         value: bdkbkphbladciffajpifhehagajcglpi
       - key: RANKING_PROVIDER

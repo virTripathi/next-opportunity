@@ -28,6 +28,8 @@ import {
   RefreshTokenDtoSchema,
   RegisterDto,
   RegisterDtoSchema,
+  VerificationSchema,
+  VerificationPendingDto,
 } from './dto/auth.dto';
 import { Public, RequireStrictJwt } from './decorators/auth.decorators';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -111,40 +113,80 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // OWASP A07: 5 attempts per min
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({
-    summary: 'Register a new user',
-    description:
-      'Creates a new candidate account, sets HttpOnly session cookies, and returns the authentication payload.',
-  })
+  @ApiOperation({ summary: 'Request verification for hosted Pro or create a self-hosted account' })
   @ApiBody({ type: RegisterDto })
   @ApiStandardResponse({
-    status: HttpStatus.CREATED,
-    description: 'Account registered and authenticated successfully',
+    status: 201,
+    description: 'Self-hosted account created',
     type: AuthResponseDto,
   })
-  @ApiStandardErrorResponse(
-    HttpStatus.BAD_REQUEST,
-    'Validation error (invalid email or weak password)',
-    'BAD_REQUEST',
-  )
-  @ApiStandardErrorResponse(HttpStatus.CONFLICT, 'Email address already in use', 'CONFLICT')
-  @ApiStandardErrorResponse(
-    HttpStatus.TOO_MANY_REQUESTS,
-    'Rate limit exceeded (5 requests/min)',
-    'TOO_MANY_REQUESTS',
-  )
+  @ApiStandardResponse({
+    status: 202,
+    description: 'Verification email accepted',
+    type: VerificationPendingDto,
+  })
   async register(
     @Body() body: RegisterDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const validated = RegisterDtoSchema.parse(body);
-    const meta = { ip: req.ip, userAgent: req.headers['user-agent'] };
-    const result = await this.authService.register(validated, meta);
+    const result = await this.authService.beginRegistration(RegisterDtoSchema.parse(body), {
+      ip: req.ip ?? 'unknown',
+      userAgent: req.headers['user-agent'],
+    });
+    if ('verificationRequired' in result) res.status(202);
+    else this.setAuthCookies(res, result.accessToken, result.refreshToken);
+    return result;
+  }
 
-    // Set HttpOnly access and refresh cookies plus non-HttpOnly session presence hint
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('resend-verification')
+  @HttpCode(202)
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'binding'],
+      properties: { email: { type: 'string', format: 'email' }, binding: { type: 'string' } },
+    },
+  })
+  async resend(@Body() body: unknown, @Req() req: Request) {
+    const { email, binding } = RegisterDtoSchema.pick({ email: true })
+      .extend({ binding: VerificationSchema.shape.binding.unwrap().length(64) })
+      .parse(body);
+    await this.authService.resendVerification(email, binding, req.ip ?? 'unknown');
+    return { message: 'Email accepted for delivery.' };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('verify-email')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['token'],
+      properties: {
+        token: { type: 'string' },
+        binding: { type: 'string' },
+        password: { type: 'string' },
+      },
+    },
+  })
+  @ApiStandardResponse({
+    status: 201,
+    description: 'Verified account created',
+    type: AuthResponseDto,
+  })
+  async verify(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.verifyEmail(VerificationSchema.parse(body), {
+      ip: req.ip ?? 'unknown',
+      userAgent: req.headers['user-agent'],
+    });
     this.setAuthCookies(res, result.accessToken, result.refreshToken);
-
     return result;
   }
 

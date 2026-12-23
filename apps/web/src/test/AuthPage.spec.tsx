@@ -1,104 +1,81 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AuthPage } from '../components/AuthPage';
+import { LandingPage } from '../components/LandingPage';
 import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
-  api: {
-    getAuthStatus: vi.fn(),
-    login: vi.fn(),
-    register: vi.fn(),
-  },
+  api: { login: vi.fn(), register: vi.fn(), verifyEmail: vi.fn() },
 }));
+const status = {
+  edition: 'pro' as const,
+  registrationAllowed: true,
+  hostedBeta: true,
+  hasAdmin: true,
+  userCount: 1,
+};
+const success = vi.fn();
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+});
 
-describe('AuthPage edition copy & minimalist layout', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe('Public pages', () => {
+  it('links the hero to registration only when open', () => {
+    const { rerender } = render(<LandingPage status={status} error="" />);
+    expect(screen.getAllByRole('link', { name: 'Join Our Beta' })[0]).toHaveAttribute(
+      'href',
+      '/register',
+    );
+    rerender(<LandingPage status={{ ...status, registrationAllowed: false }} error="" />);
+    expect(screen.queryByText('Join Our Beta')).toBeNull();
   });
-
-  it('omits promotional slogans and renders clean sign-in controls in pro edition', async () => {
-    vi.mocked(api.getAuthStatus).mockResolvedValue({
-      edition: 'pro',
-      registrationAllowed: true,
-      hasAdmin: true,
-      userCount: 5,
-    });
-
-    render(<AuthPage onSuccess={vi.fn()} />);
-
-    const loginButtons = await screen.findAllByRole('button', { name: /log in/i });
-    expect(loginButtons.length).toBeGreaterThan(0);
-    expect(
-      screen.queryByText(/Local-first zero-leakage job discovery platform/i),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/stored strictly on your local machine/i)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/Email address/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Show password/i })).toBeInTheDocument();
+  it('keeps login separate and reports authentication failures', async () => {
+    vi.mocked(api.login).mockRejectedValueOnce(new Error('Invalid email or password'));
+    render(<AuthPage status={status} mode="login" onSuccess={success} />);
+    expect(screen.queryByLabelText('Confirm password')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Join Our Beta' })).toHaveAttribute(
+      'href',
+      '/register',
+    );
+    fireEvent.submit(screen.getByLabelText('Password').closest('form')!);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password');
   });
-
-  it('omits promotional slogans and decorative AI icons in community edition too', async () => {
-    vi.mocked(api.getAuthStatus).mockResolvedValue({
-      edition: 'community',
-      registrationAllowed: false,
-      hasAdmin: true,
-      userCount: 1,
+  it('checks matching passwords and waits for email confirmation', async () => {
+    vi.mocked(api.register).mockResolvedValueOnce({
+      verificationRequired: true,
+      binding: 'secret',
     });
-
-    const { container } = render(<AuthPage onSuccess={vi.fn()} />);
-
-    expect(await screen.findByRole('heading', { level: 1, name: /Sign in/i })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toBeInTheDocument();
-    const toggleBtn = screen.getByRole('button', { name: /Show password/i });
-    expect(parseInt(toggleBtn.style.width || '0', 10)).toBeGreaterThanOrEqual(32);
-    expect(parseInt(toggleBtn.style.height || '0', 10)).toBeGreaterThanOrEqual(32);
-    expect(
-      screen.queryByText(/Local-first zero-leakage job discovery platform/i),
-    ).not.toBeInTheDocument();
-    expect(container.querySelector('.lucide-sparkles')).toBeNull();
+    render(<AuthPage status={status} mode="signup" onSuccess={success} />);
+    const enter = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    enter('Full name', 'Beta Tester');
+    enter('Email address', 'beta@example.com');
+    enter('Password', 'unique long phrase');
+    enter('Confirm password', 'different phrase');
+    fireEvent.click(screen.getByText('Verify email'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Passwords do not match');
+    expect(api.register).not.toHaveBeenCalled();
+    enter('Confirm password', 'unique long phrase');
+    fireEvent.click(screen.getByText('Verify email'));
+    expect(await screen.findByText('Check your inbox')).toBeVisible();
+    expect(success).not.toHaveBeenCalled();
+    expect(screen.getByText(/Resend verification/)).toBeDisabled();
   });
-
-  it('switches heading and CTA from admin setup to Sign in when toggling to Log In and marks errors as role="alert"', async () => {
-    vi.mocked(api.getAuthStatus).mockResolvedValue({
-      edition: 'community',
-      registrationAllowed: true,
-      hasAdmin: false,
-      userCount: 0,
-    });
-    vi.mocked(api.login).mockRejectedValueOnce(new Error('Invalid credentials'));
-
+  it('does not consume an email link on navigation', () => {
+    window.history.replaceState(null, '', '/verify-email#' + 'a'.repeat(64));
+    render(<AuthPage status={status} mode="verify" onSuccess={success} />);
+    expect(screen.getByLabelText('Registration password')).toBeVisible();
+    expect(api.verifyEmail).not.toHaveBeenCalled();
+  });
+  it('preserves first-run administrator setup', () => {
     render(
       <AuthPage
-        initialMode="signup"
-        registrationAllowed={true}
-        hasAdmin={false}
-        deferStatusFetch={true}
-        onSuccess={vi.fn()}
+        mode="signup"
+        status={{ edition: 'community', registrationAllowed: true, userCount: 0, hasAdmin: false }}
+        onSuccess={success}
       />,
     );
-
-    expect(
-      screen.getByRole('heading', { level: 1, name: /Administrator setup/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Complete Admin Setup/i })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Log In$/i }));
-
-    expect(screen.getByRole('heading', { level: 1, name: /^Sign in$/i })).toBeInTheDocument();
-    const loginButtons = screen.getAllByRole('button', { name: /^Log In$/i });
-    expect(loginButtons.some((btn) => btn.getAttribute('type') === 'submit')).toBe(true);
-    expect(screen.queryByRole('button', { name: /Complete Admin Setup/i })).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/Email address/i), {
-      target: { value: 'a@b.com' },
-    });
-    fireEvent.change(screen.getByLabelText(/^Password$/i), {
-      target: { value: 'wrong-pass' },
-    });
-    const submitBtn = loginButtons.find((btn) => btn.getAttribute('type') === 'submit')!;
-    fireEvent.submit(submitBtn.closest('form')!);
-
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/Invalid email or password/i);
+    expect(screen.getByText('Complete Admin Setup')).toBeVisible();
   });
 });

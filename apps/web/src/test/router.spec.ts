@@ -1,3 +1,4 @@
+import { loginDestination } from '../router/router';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   getRouteFromPath,
@@ -66,5 +67,14 @@ describe('Router & Path Resolution', () => {
 
     navigateTo('radar');
     expect(window.location.pathname).toBe('/radar');
+  });
+});
+
+describe('login destination', () => {
+  it('keeps private routes and rejects outside destinations', () => {
+    expect(loginDestination('?next=%2Ftracker%3Fstage%3Dsaved')).toBe('/tracker?stage=saved');
+    expect(loginDestination('?next=%2Fjobs%2F123')).toBe('/jobs/123');
+    expect(loginDestination('?next=%2F%2Fexample.org')).toBe('/radar');
+    expect(loginDestination('?next=https://example.org')).toBe('/radar');
   });
 });

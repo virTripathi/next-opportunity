@@ -18,7 +18,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({
   onUnlocked,
   onCancel,
 }) => {
-  const [hasPassphraseVault, setHasPassphraseVault] = useState<boolean>(false);
+  const [hasPassphraseVault, setHasPassphraseVault] = useState<boolean | null>(null);
   const [passphrase, setPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,21 +38,26 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     setError(null);
     setPassphrase('');
+    setHasPassphraseVault(null);
 
     let cancelled = false;
     void (async () => {
-      const autoUnlocked = await byokVaultStore.hydrateAutoUnlock().catch(() => false);
+      const autoUnlocked = await byokVaultStore.hydrateAutoUnlock();
       if (cancelled) return;
       if (autoUnlocked) {
         onUnlocked();
         return;
       }
-      const hasVault = await byokVaultStore.hasSavedVault().catch(() => false);
+      const meta = await byokVaultStore.getVaultMeta();
       if (cancelled) return;
-      const meta = await byokVaultStore.getVaultMeta().catch(() => null);
-      if (cancelled) return;
-      setHasPassphraseVault(hasVault && meta?.mode !== 'device');
-    })();
+      if (meta?.mode === 'device') {
+        setError('Could not unlock the saved device key.');
+        return;
+      }
+      setHasPassphraseVault(meta?.mode === 'passphrase');
+    })().catch((err: unknown) => {
+      if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+    });
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -151,7 +156,13 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({
             }}
           >
             {hasPassphraseVault ? <Lock size={16} /> : <KeyRound size={16} />}
-            <span>{hasPassphraseVault ? 'Unlock Browser API Key' : 'Connect AI Provider Key'}</span>
+            <span>
+              {hasPassphraseVault === null
+                ? 'Browser API Key'
+                : hasPassphraseVault
+                  ? 'Unlock Browser API Key'
+                  : 'Connect AI Provider Key'}
+            </span>
           </h2>
           <button
             type="button"
@@ -169,11 +180,13 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({
           </button>
         </div>
 
-        <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--text-dim)' }}>
-          {hasPassphraseVault
-            ? 'Enter your passphrase to unlock your locally encrypted API key for live AI actions.'
-            : 'Add your AI provider key. It is encrypted locally in your browser and never stored on the server.'}
-        </p>
+        {hasPassphraseVault !== null && (
+          <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--text-dim)' }}>
+            {hasPassphraseVault
+              ? 'Enter your passphrase to unlock your locally encrypted API key for live AI actions.'
+              : 'Add your AI provider key. It is encrypted locally in your browser and never stored on the server.'}
+          </p>
+        )}
 
         {error && (
           <div
@@ -192,7 +205,7 @@ export const ByokUnlockModal: React.FC<ByokUnlockModalProps> = ({
           </div>
         )}
 
-        {hasPassphraseVault ? (
+        {hasPassphraseVault === null ? null : hasPassphraseVault ? (
           <form
             onSubmit={handleUnlockExisting}
             style={{ display: 'flex', flexDirection: 'column', gap: 12 }}

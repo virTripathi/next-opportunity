@@ -1,429 +1,264 @@
-import React, { useState, useEffect } from 'react';
-import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import type { AuthStatusResponse, AuthUser } from '@nextop/shared-types';
 import { api } from '../api/client';
-import { navigateTo } from '../router/router';
-import { BrandMark } from './BrandMark';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
+import { PublicBrand } from './LandingPage';
+import { signupLabel } from './signupLabel';
 
 interface AuthPageProps {
-  onSuccess: (user: any) => void;
+  onSuccess: (user: AuthUser) => void;
   onBack?: () => void;
-  initialMode?: 'login' | 'signup';
-  registrationAllowed?: boolean;
-  hasAdmin?: boolean;
-  edition?: 'community' | 'pro';
-  deferStatusFetch?: boolean;
+  mode: 'login' | 'signup' | 'verify';
+  status: AuthStatusResponse | null;
   initialError?: string;
 }
 
-export const AuthPage: React.FC<AuthPageProps> = ({
-  onSuccess,
-  onBack,
-  initialMode = 'login',
-  registrationAllowed,
-  hasAdmin = true,
-  edition: _edition,
-  deferStatusFetch = false,
-  initialError,
-}) => {
-  const [canRegister, setCanRegister] = useState<boolean>(registrationAllowed ?? true);
-  const [mode, setMode] = useState<'login' | 'signup'>(() => {
-    if (registrationAllowed === false) return 'login';
-    if (!hasAdmin) return 'signup';
-    return initialMode;
-  });
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(initialError || null);
-
-  useEffect(() => {
-    if (initialError) {
-      setErrorMsg(initialError);
-    }
-  }, [initialError]);
-
-  useEffect(() => {
-    if (registrationAllowed !== undefined) {
-      setCanRegister(registrationAllowed);
-      if (!registrationAllowed) {
-        setMode('login');
-      } else if (!hasAdmin) {
-        setMode('signup');
-      }
-    } else if (!deferStatusFetch) {
-      api
-        .getAuthStatus()
-        .then((status) => {
-          setCanRegister(status.registrationAllowed);
-          if (!status.registrationAllowed) {
-            setMode('login');
-          } else if (!status.hasAdmin) {
-            setMode('signup');
-          }
-        })
-        .catch(() => {});
-    }
-  }, [registrationAllowed, hasAdmin, deferStatusFetch]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email) {
-      setErrorMsg('Please enter your email address');
-      return;
-    }
-    if (!password) {
-      setErrorMsg('Please enter your password');
-      return;
-    }
-
-    setIsLoading(true);
-    setErrorMsg(null);
-
-    try {
-      if (mode === 'signup') {
-        const res = await api.register({
-          email,
-          password,
-          name: name.trim() || email.split('@')[0],
-        });
-        onSuccess(res.user);
-      } else {
-        const res = await api.login({ email, password });
-        onSuccess(res.user);
-      }
-    } catch (err: any) {
-      if (
-        err.message?.includes('single user') ||
-        err.message?.includes('Registration is disabled')
-      ) {
-        setMode('login');
-        setCanRegister(false);
-        setErrorMsg(
-          'Community Edition is locked for a single user. Please log in with the administrator account.',
-        );
-      } else if (
-        err.message?.includes('already exists') ||
-        err.message?.includes('already registered')
-      ) {
-        setMode('login');
-        setErrorMsg('An account with this email already exists. Please log in.');
-      } else if (
-        err.message?.includes('Invalid credentials') ||
-        err.message?.includes('not found')
-      ) {
-        setErrorMsg('Invalid email or password.');
-      } else {
-        setErrorMsg(err.message || 'Authentication request failed. Please try again.');
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+function PasswordField({
+  label,
+  login = false,
+  confirm = false,
+}: {
+  label: string;
+  login?: boolean;
+  confirm?: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  const id = confirm ? 'confirm' : 'password';
   return (
-    <main
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '32px 16px',
-        backgroundColor: 'var(--bg-page)',
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 420,
-          width: '100%',
-          backgroundColor: 'var(--bg-card, #ffffff)',
-          borderRadius: 'var(--vira-radius, 0.75rem)',
-          border: '1px solid var(--border-subtle, #e2e8f0)',
-          boxShadow: 'var(--shadow-card, 0 1px 3px rgba(15, 23, 42, 0.05))',
-          padding: '32px',
-          position: 'relative',
-        }}
-      >
-        {/* Back Link */}
-        {onBack && (
-          <button
-            onClick={onBack}
-            style={{
-              position: 'absolute',
-              top: 24,
-              left: 24,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-dim, #64748b)',
-              cursor: 'pointer',
-              fontSize: '0.82rem',
-              fontWeight: 500,
-            }}
-          >
-            <ArrowLeft size={16} /> Back
-          </button>
-        )}
-
-        {/* Wordmark & Heading */}
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ marginBottom: 2 }}>
-            <BrandMark size={24} wordmarkSize="1.05rem" centered />
-          </div>
-
-          <h1
-            style={{
-              fontSize: '1.5rem',
-              fontWeight: 700,
-              color: 'var(--text-main, #0f172a)',
-              marginTop: 8,
-              letterSpacing: '-0.02em',
-            }}
-          >
-            {!hasAdmin && mode === 'signup'
-              ? 'Administrator setup'
-              : mode === 'signup'
-                ? 'Create account'
-                : 'Sign in'}
-          </h1>
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-dim, #475569)', marginTop: 4 }}>
-            {!hasAdmin && mode === 'signup'
-              ? 'Create the initial administrator account'
-              : mode === 'signup'
-                ? 'Enter your details to get started'
-                : 'Enter your account credentials'}
-          </p>
-        </div>
-
-        {/* Mode Switcher Tabs (Only displayed when registration is available) */}
-        {canRegister && (
-          <div
-            style={{
-              display: 'flex',
-              backgroundColor: 'var(--bg-card-subtle, #f1f5f9)',
-              borderRadius: 'var(--vira-radius-sm, 8px)',
-              padding: 3,
-              marginBottom: 20,
-              border: '1px solid var(--border-subtle, #e2e8f0)',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setErrorMsg(null);
-              }}
-              style={{
-                flex: 1,
-                padding: '7px 14px',
-                border: 'none',
-                borderRadius: 6,
-                fontSize: '0.84rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                backgroundColor: mode === 'login' ? 'var(--bg-card, #ffffff)' : 'transparent',
-                color: mode === 'login' ? 'var(--text-main, #0f172a)' : 'var(--text-dim, #64748b)',
-                boxShadow: mode === 'login' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              Log In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setErrorMsg(null);
-              }}
-              style={{
-                flex: 1,
-                padding: '7px 14px',
-                border: 'none',
-                borderRadius: 6,
-                fontSize: '0.84rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                backgroundColor: mode === 'signup' ? 'var(--bg-card, #ffffff)' : 'transparent',
-                color: mode === 'signup' ? 'var(--text-main, #0f172a)' : 'var(--text-dim, #64748b)',
-                boxShadow: mode === 'signup' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              Create Account
-            </button>
-          </div>
-        )}
-
-        {/* Error Notice */}
-        {errorMsg && (
-          <div
-            role="alert"
-            style={{
-              padding: '10px 14px',
-              borderRadius: 'var(--vira-radius-sm, 10px)',
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              color: 'var(--status-red-text, #b91c1c)',
-              fontSize: '0.8rem',
-              marginBottom: 16,
-              lineHeight: 1.4,
-            }}
-          >
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Form Inputs */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {mode === 'signup' && (
-            <div>
-              <label
-                htmlFor="auth-full-name"
-                style={{
-                  fontSize: '0.76rem',
-                  fontWeight: 600,
-                  color: 'var(--text-dim)',
-                  marginBottom: 4,
-                  display: 'block',
-                }}
-              >
-                Full Name
-              </label>
-              <Input
-                id="auth-full-name"
-                name="name"
-                type="text"
-                autoComplete="name"
-                placeholder="Full name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </div>
-          )}
-
-          <div>
-            <label
-              htmlFor="auth-email"
-              style={{
-                fontSize: '0.76rem',
-                fontWeight: 600,
-                color: 'var(--text-dim)',
-                marginBottom: 4,
-                display: 'block',
-              }}
-            >
-              Email address
-            </label>
-            <Input
-              id="auth-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="name@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoFocus
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="auth-password"
-              style={{
-                fontSize: '0.76rem',
-                fontWeight: 600,
-                color: 'var(--text-dim)',
-                marginBottom: 4,
-                display: 'block',
-              }}
-            >
-              {mode === 'signup' ? 'Create Password' : 'Password'}
-            </label>
-            <div style={{ position: 'relative' }}>
-              <Input
-                id="auth-password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                style={{ paddingRight: 44 }}
-              />
-              <button
-                type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword(!showPassword)}
-                style={{
-                  position: 'absolute',
-                  right: 4,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 36,
-                  height: 36,
-                  borderRadius: 6,
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-dim)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-          </div>
-
-          <Button
-            type="submit"
-            disabled={isLoading}
-            style={{
-              width: '100%',
-              padding: '0.75rem',
-              fontSize: '0.95rem',
-              borderRadius: 'var(--vira-radius-sm, 8px)',
-              marginTop: 4,
-            }}
-          >
-            {isLoading
-              ? 'Processing...'
-              : !hasAdmin && mode === 'signup'
-                ? 'Complete Admin Setup'
-                : mode === 'signup'
-                  ? 'Sign Up'
-                  : 'Log In'}
-          </Button>
-        </form>
-
-        <div style={{ marginTop: 18, textAlign: 'center' }}>
-          <a
-            href="/extension"
-            onClick={(e) => {
-              e.preventDefault();
-              onBack?.();
-              navigateTo('extension');
-            }}
-            style={{
-              fontSize: '0.82rem',
-              color: 'var(--accent-text, #4338ca)',
-              textDecoration: 'none',
-              fontWeight: 500,
-            }}
-          >
-            Download Chrome Extension
-          </a>
-        </div>
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <div className="password-entry">
+        <input
+          id={id}
+          name={id}
+          type={visible ? 'text' : 'password'}
+          autoComplete={login ? 'current-password' : 'new-password'}
+          required
+          aria-describedby={!login && !confirm ? 'password-help' : undefined}
+        />
+        <button
+          type="button"
+          aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
+          onClick={() => setVisible(!visible)}
+        >
+          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
       </div>
+    </div>
+  );
+}
+
+const bindingKey = 'nextop-verification';
+function getBinding() {
+  const stored = localStorage.getItem(bindingKey);
+  if (!stored) return;
+  const [expires, value] = stored.split(':');
+  if (Number(expires) > Date.now()) return value;
+  localStorage.removeItem(bindingKey);
+}
+
+export function AuthPage({ mode, status, onSuccess, onBack, initialError }: AuthPageProps) {
+  const signup = mode === 'signup';
+  const verify = mode === 'verify';
+  const [token] = useState(() => window.location.hash.slice(1));
+  const [binding, setBinding] = useState(() => (verify ? getBinding() : undefined));
+  const [error, setError] = useState('');
+  const [email, setEmail] = useState('');
+  const [mismatch, setMismatch] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [resent, setResent] = useState(false);
+  const allowed = status?.registrationAllowed;
+  const title = email
+    ? 'Check your inbox'
+    : verify
+      ? 'Verify your email'
+      : !signup
+        ? 'Sign in'
+        : !status
+          ? 'Registration'
+          : allowed
+            ? signupLabel(status)
+            : 'Registration closed';
+
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setResent(false);
+    const fields = new FormData(event.currentTarget);
+    const password = String(fields.get('password') ?? '');
+    const address = String(fields.get('email') ?? '')
+      .trim()
+      .toLowerCase();
+    try {
+      if (email) {
+        if (!binding) throw new Error('Start registration again to request a new link.');
+        await api.resendVerification(email, binding);
+        localStorage.setItem(bindingKey, Date.now() + 1800000 + ':' + binding);
+        setCooldown(60);
+        setResent(true);
+        return;
+      }
+      if (verify) {
+        const result = await api.verifyEmail({ token, binding, password: password || undefined });
+        localStorage.removeItem(bindingKey);
+        window.history.replaceState(null, '', '/verify-email');
+        onSuccess(result.user);
+        return;
+      }
+      if (!signup) {
+        onSuccess((await api.login({ email: address, password })).user);
+        return;
+      }
+      if (!allowed) return;
+      if (
+        Array.from(password).length < 15 ||
+        Array.from(password).length > 128 ||
+        new Set(password).size === 1
+      )
+        throw new Error('Use 15–128 characters and avoid repeated characters.');
+      if (password !== fields.get('confirm')) throw new Error('Passwords do not match.');
+      const result = await api.register({
+        name: String(fields.get('name')).trim(),
+        email: address,
+        password,
+      });
+      if ('verificationRequired' in result) {
+        localStorage.setItem(bindingKey, Date.now() + 1800000 + ':' + result.binding);
+        setBinding(result.binding);
+        setEmail(address);
+        setCooldown(60);
+      } else onSuccess(result.user);
+    } catch (err) {
+      if (verify) setBinding(undefined);
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="public-site auth-shell">
+      <PublicBrand />
+      <section>
+        <h1>{title}</h1>
+        <form
+          onSubmit={submit}
+          onInput={(event) => {
+            if (!signup || email) return;
+            const data = new FormData(event.currentTarget);
+            setMismatch(
+              Boolean(data.get('confirm')) && data.get('confirm') !== data.get('password'),
+            );
+            setError('');
+          }}
+        >
+          {email ? (
+            <>
+              <p>
+                Check <strong>{email}</strong> for the next step. Verification links expire after 30
+                minutes.
+              </p>
+              {resent && <p role="status">New email accepted for delivery.</p>}
+              <button className="public-action" disabled={busy || cooldown > 0}>
+                Resend verification email{cooldown > 0 ? ' (' + cooldown + 's)' : ''}
+              </button>
+              <a href="/register">Change email address</a>
+            </>
+          ) : verify ? (
+            <>
+              {token ? (
+                <>
+                  {!binding && <PasswordField login label="Registration password" />}
+                  <button className="public-action" disabled={busy}>
+                    {busy ? 'Verifying…' : 'Confirm registration'}
+                  </button>
+                </>
+              ) : (
+                <p role="alert">Open the verification link from your email.</p>
+              )}
+              <a href="/register">Start registration again</a>
+            </>
+          ) : signup && !allowed ? (
+            <p>
+              {status
+                ? 'New registrations are unavailable.'
+                : !initialError && 'Checking registration…'}
+            </p>
+          ) : (
+            <>
+              {signup && (
+                <div>
+                  <label htmlFor="name">Full name</label>
+                  <input id="name" name="name" autoComplete="name" required maxLength={100} />
+                </div>
+              )}
+              <div>
+                <label htmlFor="email">Email address</label>
+                <input
+                  id="email"
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  required
+                  maxLength={255}
+                />
+              </div>
+              <PasswordField label="Password" login={!signup} />
+              {signup && (
+                <>
+                  <small id="password-help">
+                    Use 15–128 characters. A unique passphrase works well.
+                  </small>
+                  <PasswordField label="Confirm password" confirm />
+                </>
+              )}
+              <button className="public-action" disabled={busy}>
+                {busy
+                  ? 'Please wait…'
+                  : !signup
+                    ? 'Log in'
+                    : status?.hostedBeta
+                      ? 'Verify email'
+                      : status?.hasAdmin
+                        ? 'Create account'
+                        : 'Complete Admin Setup'}
+              </button>
+            </>
+          )}
+          {mismatch && !error && <p role="alert">Passwords do not match.</p>}
+          {(error || initialError) && <p role="alert">{error || initialError}</p>}
+        </form>
+        {signup || verify ? (
+          <p>
+            Already registered? <a href="/login">Log in</a>
+          </p>
+        ) : status && allowed ? (
+          <p>
+            New to Nextop? <a href="/register">{signupLabel(status)}</a>
+          </p>
+        ) : null}
+        <a
+          href="/extension"
+          onClick={
+            onBack
+              ? (event) => {
+                  event.preventDefault();
+                  onBack();
+                }
+              : undefined
+          }
+        >
+          Download Chrome Extension
+        </a>
+      </section>
     </main>
   );
-};
+}

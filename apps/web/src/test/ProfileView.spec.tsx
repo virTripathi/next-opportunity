@@ -260,11 +260,9 @@ describe('ProfileView (Centralized Profile Hub)', () => {
   });
 
   it('disconnects Google Drive via api.disconnectStorageAccount when Disconnect is clicked', async () => {
-    vi.mocked(api.getStorageAccounts)
-      .mockResolvedValueOnce([
-        { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },
-      ])
-      .mockResolvedValueOnce([]);
+    vi.mocked(api.getStorageAccounts).mockResolvedValueOnce([
+      { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },
+    ]);
     vi.mocked(api.disconnectStorageAccount).mockResolvedValue({} as any);
 
     render(<ProfileView userProfile={sampleProfile} initialTab="connections" />);

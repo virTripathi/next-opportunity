@@ -5,6 +5,15 @@ import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: {
+    getOnboardingReadiness: vi.fn().mockResolvedValue({
+      hasProfileCriteria: false,
+      hasCvDocument: false,
+      skillsCount: 0,
+      targetTitlesCount: 0,
+      freeCvExtractionAvailable: true,
+      serverLlmConfigured: true,
+      serverFallbackRanking: false,
+    }),
     getAuthStatus: vi.fn().mockResolvedValue({
       edition: 'community',
       registrationAllowed: false,
@@ -64,10 +73,10 @@ describe('App Component & Centralized Navigation', () => {
     vi.mocked(api.refreshTokens).mockRejectedValue(new Error('No session cookie'));
   });
 
-  it('renders clean sign-in screen without promotional copy when unauthenticated', async () => {
+  it('renders the Nextop landing page when unauthenticated', async () => {
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nextop' })).toBeInTheDocument();
     expect(
       screen.queryByText(/Local-first zero-leakage job discovery platform/i),
     ).not.toBeInTheDocument();
@@ -183,7 +192,7 @@ describe('App Component & Centralized Navigation', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: /Sign in/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nextop' })).toBeInTheDocument();
     expect(api.refreshTokens).not.toHaveBeenCalled();
   });
 

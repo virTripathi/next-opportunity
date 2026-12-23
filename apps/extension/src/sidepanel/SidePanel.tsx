@@ -153,10 +153,10 @@ export const SidePanel: React.FC = () => {
     }
   }, [tabState]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 2500);
-  };
+  }, []);
 
   // Sync tab state from background service worker or storage
   const syncTabState = useCallback(async (tabId: number) => {
@@ -295,7 +295,9 @@ export const SidePanel: React.FC = () => {
                   tabId,
                   job: detection.job,
                 },
-                () => {
+                (res) => {
+                  const error = chrome.runtime.lastError?.message || res?.error;
+                  if (error) showToast(error);
                   syncTabState(tabId);
                 },
               );
@@ -379,17 +381,25 @@ export const SidePanel: React.FC = () => {
         }
       });
     },
-    [syncTabState, scanAutofill],
+    [syncTabState, scanAutofill, showToast],
   );
 
   const checkFeedbackConfig = useCallback(() => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
       chrome.runtime.sendMessage({ type: 'GET_FEEDBACK_CONFIG' }, (res) => {
-        void chrome.runtime?.lastError;
-        setFeedbackEnabled(Boolean(res?.data?.enabled));
+        const error = chrome.runtime.lastError?.message || res?.error;
+        if (error) {
+          showToast(error);
+          return;
+        }
+        if (typeof res?.data?.enabled !== 'boolean') {
+          showToast('Invalid feedback configuration response');
+          return;
+        }
+        setFeedbackEnabled(res.data.enabled);
       });
     }
-  }, []);
+  }, [showToast]);
 
   const refreshReadinessAndByok = useCallback(() => {
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;

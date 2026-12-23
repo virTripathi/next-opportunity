@@ -82,12 +82,10 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
   }, [skills, targetTitles, headline, bio, savedSnapshot, onDirtyChange]);
 
   const refreshReadiness = () => {
-    if (typeof api.getOnboardingReadiness === 'function') {
-      void api
-        .getOnboardingReadiness()
-        .then(setReadiness)
-        .catch(() => {});
-    }
+    void api
+      .getOnboardingReadiness()
+      .then(setReadiness)
+      .catch((err: unknown) => setErrorMsg(err instanceof Error ? err.message : String(err)));
   };
 
   useEffect(() => {

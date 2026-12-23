@@ -111,3 +111,29 @@ pnpm package:extension -- --target=all
 2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder (the folder containing `manifest.json`).
 4. Sign in on the website and click **Connect Extension** on `/extension` (or sign in directly inside the **nextop** side panel).
+
+### Hosted Pro beta registration
+
+Deploy the web and API changes together. Apply migrations with Node 24 and
+`pnpm --filter @nextop/api db:migrate:deploy` before opening signups.
+The Render blueprint sets `APP_EDITION=pro` and `HOSTED_BETA=true`. Existing
+services must set those values explicitly. Leave `HOSTED_BETA=false` on
+self-hosted installations to retain their existing registration policy.
+
+An active administrator must already exist. For a new database, complete the
+initial admin setup on an isolated, non-public instance with beta disabled.
+Enable hosted beta before exposing the service. Public beta users always
+receive the user role.
+
+Set `FRONTEND_URL` to the exact HTTPS web origin without a trailing slash.
+Configure `EMAIL_FROM` as a verified sender on Resend and Brevo and supply
+`RESEND_API_KEY` and `BREVO_API_KEY` through the deployment secret store.
+Allow outbound HTTPS to both providers and api.pwnedpasswords.com. The breach
+check sends a five-character hash prefix and fails closed on service errors.
+Disable email link rewriting that strips URL fragments.
+
+Smoke-test with an inbox you control. Expect HTTP 202 without session cookies,
+a link to /verify-email, then a user session only after explicit confirmation.
+Links expire in 30 minutes. Resends have a 60-second cooldown and replace
+the previous link. Limits apply across replicas (three messages per address
+and 300 overall per rolling hour).

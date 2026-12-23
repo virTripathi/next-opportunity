@@ -8,6 +8,7 @@ import { TransactionalMailService } from './transactional-mail.service';
 @Module({
   imports: [StorageModule],
   controllers: [GmailRemindersController, MailEventsController],
+  exports: [TransactionalMailService],
   providers: [GmailRemindersService, TransactionalMailService],
 })
 export class MailModule {}

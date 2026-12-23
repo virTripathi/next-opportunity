@@ -14,6 +14,22 @@ describe('Configuration', () => {
     RANKING_PROVIDER: 'baseline',
   };
 
+  it('requires Pro and mail settings for hosted beta', () => {
+    const hosted = { ...validEnv, HOSTED_BETA: 'true', APP_EDITION: 'pro' };
+    expect(AppConfigSchema.safeParse(hosted).success).toBe(false);
+    const configured = {
+      ...hosted,
+      FRONTEND_URL: 'https://example.test',
+      EMAIL_FROM: 'auth@example.test',
+      BREVO_API_KEY: 'brevo',
+      RESEND_API_KEY: 'resend',
+    };
+    expect(AppConfigSchema.parse(configured).HOSTED_BETA).toBe(true);
+    expect(AppConfigSchema.safeParse({ ...configured, APP_EDITION: 'community' }).success).toBe(
+      false,
+    );
+  });
+
   it('keeps integrations off by default and fails closed without credentials', () => {
     const result = AppConfigSchema.parse(validEnv);
     expect(result.OPENAI_FALLBACK_ENABLED).toBe(false);

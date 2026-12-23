@@ -1,3 +1,5 @@
+import type { VerifyEmailRequest } from '@nextop/shared-types';
+import { BetaRegistrationService } from './beta-registration.service';
 import {
   BadRequestException,
   ConflictException,
@@ -27,6 +29,7 @@ export class AuthService {
   private readonly refreshExpirationDays: number;
 
   constructor(
+    private readonly beta: BetaRegistrationService,
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService<AppConfig, true>,
@@ -42,6 +45,10 @@ export class AuthService {
   async getRegistrationStatus(): Promise<AuthStatusDto> {
     const edition = this.configService.get('APP_EDITION', { infer: true });
     const userCount = await this.prisma.user.count();
+    if (this.beta.enabled) {
+      const hasAdmin = await this.beta.hasAdmin();
+      return { edition, hasAdmin, userCount, hostedBeta: true, registrationAllowed: hasAdmin };
+    }
     const isPro = edition === 'pro';
 
     return {
@@ -50,6 +57,19 @@ export class AuthService {
       hasAdmin: userCount > 0,
       userCount,
     };
+  }
+
+  beginRegistration(dto: RegisterDto, meta: { ip: string; userAgent?: string }) {
+    return this.beta.enabled ? this.beta.start(dto, meta.ip) : this.register(dto, meta);
+  }
+
+  resendVerification(email: string, binding: string, ip: string) {
+    return this.beta.resend(email, binding, ip);
+  }
+
+  async verifyEmail(input: VerifyEmailRequest, meta: { ip: string; userAgent?: string }) {
+    const user = await this.beta.confirm(input, meta.ip);
+    return this.startSession(user, meta);
   }
 
   /**
@@ -61,6 +81,7 @@ export class AuthService {
     meta?: { ip?: string; userAgent?: string },
   ): Promise<AuthResponse> {
     const edition = this.configService.get('APP_EDITION', { infer: true });
+    if (this.beta.enabled) throw new ForbiddenException('Email verification required.');
     // Argon2id hash (OWASP recommended memory-hard configuration)
     const passwordHash = await argon2.hash(dto.password, {
       type: argon2.argon2id,
@@ -112,8 +133,13 @@ export class AuthService {
           })
         : await executeRegistration(this.prisma);
 
-    this.logger.log(`New user registered: ${user.email} (${user.id})`);
+    return this.startSession(user, meta);
+  }
 
+  private async startSession(
+    user: { id: string; email: string; role: string; profile: { name: string | null } | null },
+    meta?: { ip?: string; userAgent?: string },
+  ): Promise<AuthResponse> {
     const tokens = await this.generateTokenFamily(user.id, user.email, user.role, meta);
     return {
       accessToken: tokens.accessToken,
@@ -122,7 +148,7 @@ export class AuthService {
         id: user.id,
         email: user.email,
         role: user.role,
-        name: user.profile?.name,
+        name: user.profile?.name ?? undefined,
       },
     };
   }

@@ -121,12 +121,10 @@ export const UserSetupJourney: React.FC<UserSetupJourneyProps> = ({
       setUnlockedCreds(byokVaultStore.getUnlockedCredentials());
     });
 
-    if (typeof api.getOnboardingReadiness === 'function') {
-      void api
-        .getOnboardingReadiness()
-        .then(setReadiness)
-        .catch(() => {});
-    }
+    void api
+      .getOnboardingReadiness()
+      .then(setReadiness)
+      .catch((err: unknown) => setErrorMessage(err instanceof Error ? err.message : String(err)));
 
     return unsub;
   }, []);

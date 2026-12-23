@@ -44,8 +44,20 @@ describe('Navbar ARIA menu, ByokUnlockModal focus trap, and BYOK remove confirma
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('keeps key setup hidden when the saved vault cannot be read', async () => {
+    vi.spyOn(byokVaultStore, 'getVaultMeta').mockRejectedValue(new Error('Vault unavailable'));
+    render(<ByokUnlockModal open onUnlocked={vi.fn()} onCancel={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vault unavailable');
+    expect(screen.queryByText('Verify & Continue')).not.toBeInTheDocument();
+  });
+
   it('traps Tab focus inside ByokUnlockModal, closes on Escape, and restores focus to prior element', async () => {
-    vi.spyOn(byokVaultStore, 'hasSavedVault').mockResolvedValue(true);
+    vi.spyOn(byokVaultStore, 'getVaultMeta').mockResolvedValue({
+      mode: 'passphrase',
+      providerHint: 'gemini',
+      modelHint: 'gemini-2.0-flash',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
     const onCancel = vi.fn();
 
     const opener = document.createElement('button');

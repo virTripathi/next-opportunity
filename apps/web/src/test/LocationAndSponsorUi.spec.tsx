@@ -8,6 +8,15 @@ import { LocationSearchPicker } from '../components/profile/LocationSearchPicker
 
 vi.mock('../api/client', () => ({
   api: {
+    getOnboardingReadiness: vi.fn().mockResolvedValue({
+      hasProfileCriteria: false,
+      hasCvDocument: false,
+      skillsCount: 0,
+      targetTitlesCount: 0,
+      freeCvExtractionAvailable: true,
+      serverLlmConfigured: true,
+      serverFallbackRanking: false,
+    }),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
     getCountries: vi.fn().mockResolvedValue([
       { iso2: 'IN', name: 'India', hasPublicSponsorRegister: false },

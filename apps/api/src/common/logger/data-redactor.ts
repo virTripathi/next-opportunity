@@ -19,6 +19,7 @@ export class DataRedactor {
    * Field names (case-insensitive) whose values should always be completely redacted.
    */
   private static readonly SENSITIVE_KEYS = new Set([
+    'binding',
     'password',
     'passwordhash',
     'password_hash',

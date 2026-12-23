@@ -29,6 +29,7 @@ export const AppConfigSchema = z
     LOG_FILE_PATH: z.string().default('logs/app.log.json'),
     ENCRYPTION_KEY: z.string().default('local-dev-fallback-key-32chars-min!'),
     EXTENSION_API_KEY: z.string().default('dev-extension-key-32chars-min-security!'),
+    HOSTED_BETA: BooleanEnvSchema(false),
     APP_EDITION: z.enum(['community', 'pro']).default('community'),
 
     // Authentication (JWT & Security)
@@ -207,13 +208,16 @@ export const AppConfigSchema = z
         (data.BREVO_WEBHOOK_SECRET?.length ?? 0) >= 32 &&
           data.BREVO_WEBHOOK_SECRET !== data.GMAIL_REMINDER_CRON_SECRET,
       );
-      requireSetting('RESEND_API_KEY', data.RESEND_API_KEY);
-      requireSetting('BREVO_API_KEY', data.BREVO_API_KEY);
-      requireSetting('EMAIL_FROM', z.string().email().safeParse(data.EMAIL_FROM).success);
       requireSetting(
         'GMAIL_REMINDER_CRON_SECRET',
         (data.GMAIL_REMINDER_CRON_SECRET?.length ?? 0) >= 32,
       );
+    }
+    if (data.HOSTED_BETA) requireSetting('APP_EDITION', data.APP_EDITION === 'pro');
+    if (data.GMAIL_TEST_REMINDERS_ENABLED || data.HOSTED_BETA) {
+      requireSetting('RESEND_API_KEY', data.RESEND_API_KEY);
+      requireSetting('BREVO_API_KEY', data.BREVO_API_KEY);
+      requireSetting('EMAIL_FROM', z.string().email().safeParse(data.EMAIL_FROM).success);
       const origin = data.FRONTEND_URL;
       requireSetting(
         'FRONTEND_URL',

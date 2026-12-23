@@ -8,6 +8,7 @@ vi.mock('../api/client', () => ({
     getRankedJobs: vi.fn(),
     triggerSearchRun: vi.fn(),
     processQueue: vi.fn(),
+    getOnboardingReadiness: vi.fn(),
     processUserQueue: vi.fn(),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
   },
@@ -297,35 +298,60 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     expect(screen.queryByText('Senior Software Engineer')).not.toBeInTheDocument();
   });
 
-  it('skips auto processUserQueue after onboarding when user explicitly skipped BYOK', async () => {
-    sessionStorage.setItem('no_byok_skipped_onboarding', 'true');
-    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
-    vi.mocked(api.triggerSearchRun).mockResolvedValue({
-      searchRunId: 'run-skip',
-      status: 'completed',
-      totalDiscovered: 5,
-      totalNew: 5,
-      totalDuplicate: 0,
-      totalFailed: 0,
-      sourceResults: [],
-    });
+  it.each(['unavailable', 'disabled'] as const)(
+    'skips scoring when fallback ranking is %s',
+    async (status) => {
+      if (status === 'unavailable') {
+        vi.mocked(api.getOnboardingReadiness).mockRejectedValueOnce(
+          new Error('Readiness unavailable'),
+        );
+      } else {
+        vi.mocked(api.getOnboardingReadiness).mockResolvedValueOnce({
+          hasProfileCriteria: true,
+          hasCvDocument: true,
+          skillsCount: 1,
+          targetTitlesCount: 1,
+          freeCvExtractionAvailable: false,
+          serverLlmConfigured: false,
+          serverFallbackRanking: false,
+        });
+      }
+      sessionStorage.setItem('no_byok_skipped_onboarding', 'true');
+      vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+      vi.mocked(api.triggerSearchRun).mockResolvedValue({
+        searchRunId: 'run-skip',
+        status: 'completed',
+        totalDiscovered: 5,
+        totalNew: 5,
+        totalDuplicate: 0,
+        totalFailed: 0,
+        sourceResults: [],
+      });
 
-    render(
-      <GoogleJobRadarView
-        savedJobs={[]}
-        onToggleSaveJob={vi.fn()}
-        autoTriggerSearch={true}
-        onAutoTriggerConsumed={vi.fn()}
-      />,
-    );
+      render(
+        <GoogleJobRadarView
+          savedJobs={[]}
+          onToggleSaveJob={vi.fn()}
+          autoTriggerSearch={true}
+          onAutoTriggerConsumed={vi.fn()}
+        />,
+      );
 
-    await waitFor(() => {
-      expect(api.triggerSearchRun).toHaveBeenCalledTimes(1);
-    });
-    expect(api.processUserQueue).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Add an AI key in Profile → Connections/i)).toBeInTheDocument();
-    sessionStorage.clear();
-  });
+      await waitFor(() => {
+        expect(api.triggerSearchRun).toHaveBeenCalledTimes(1);
+      });
+      if (status === 'unavailable') {
+        expect(await screen.findByText('Readiness unavailable')).toBeInTheDocument();
+        expect(screen.queryByText(/Add an AI key in Profile/i)).not.toBeInTheDocument();
+      } else {
+        expect(
+          await screen.findByText(/Add an AI key in Profile → Connections/i),
+        ).toBeInTheDocument();
+      }
+      expect(api.processUserQueue).not.toHaveBeenCalled();
+      sessionStorage.clear();
+    },
+  );
 
   it('surfaces processUserQueue failures in role="alert" instead of swallowing them', async () => {
     vi.mocked(api.getRankedJobs).mockResolvedValue([]);
