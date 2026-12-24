@@ -154,7 +154,10 @@ Extract the structured candidate data now in valid JSON format.`;
             type: 'OBJECT',
             properties: {
               language: { type: 'STRING' },
-              proficiency: { type: 'STRING' },
+              proficiency: {
+                type: 'STRING',
+                enum: ['native', 'fluent', 'professional', 'intermediate', 'basic'],
+              },
             },
             required: ['language'],
           },
@@ -215,6 +218,12 @@ Extract the structured candidate data now in valid JSON format.`;
       }
     }
 
+    if (Array.isArray(raw.languages)) {
+      for (const language of raw.languages) {
+        if (typeof language.proficiency === 'string')
+          language.proficiency = language.proficiency.trim().toLowerCase();
+      }
+    }
     return RawExtractedDataSchema.parse(raw);
   }
 }

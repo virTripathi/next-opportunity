@@ -1,3 +1,4 @@
+import { restrictLocalStorage } from '../utils/trusted-storage';
 // Service worker for nextop Browser Companion (Manifest V3)
 import {
   BYOK_HEADER_NAME,
@@ -45,7 +46,6 @@ import {
 } from './jobs-relay.service';
 import {
   handleBindTarget,
-  handleObservedSend,
   handleResolveProfile,
   handleUpdateTarget,
 } from './outreach-relay.service';
@@ -62,12 +62,18 @@ import {
 export type { TabAutofillState, TabPipelineStatus, TabSessionState } from './tab-state.store';
 export { clearTabState, getTabState, setTabState } from './tab-state.store';
 
+if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+  void restrictLocalStorage().catch(async (error) => {
+    console.error('Unable to restrict extension storage', error);
+    await chrome.storage.local.remove(['accessToken', 'refreshToken']);
+  });
+}
+
 const CONTENT_SCRIPT_MESSAGES = new Set([
   'JOB_PAGE_UPDATED',
   'PROFILE_PAGE_UPDATED',
   'REGISTER_FORM_FRAME',
   'FORM_SUBMISSION_CAPTURED',
-  'OUTREACH_SEND_OBSERVED',
 ]);
 
 const UI_PRIVILEGED_MESSAGES = new Set([
@@ -669,23 +675,6 @@ export function handleRuntimeMessage(
         }),
       );
     return true;
-  }
-
-  if (request.type === 'OUTREACH_SEND_OBSERVED') {
-    const tabId = _sender.tab!.id!;
-    if (request.profile) {
-      handleObservedSend(tabId, request.kind, request.profile)
-        .then((res) => reply(sendResponse, { success: true, data: res }))
-        .catch((err) =>
-          reply(sendResponse, {
-            success: false,
-            error: formatErrorMessage(err, 'Failed to record send observation'),
-          }),
-        );
-      return true;
-    }
-    reply(sendResponse, { success: false, error: 'Missing profile context' });
-    return false;
   }
 
   if (request.type === 'CHECK_JOB_STATUS') {

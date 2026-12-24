@@ -220,7 +220,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           <p
             style={{ fontSize: '0.88rem', color: 'var(--text-dim)', marginTop: 4, marginBottom: 0 }}
           >
-            Manage and track candidate applications across each stage of your hiring pipeline.
+            Track your applications from saved jobs to offers.
           </p>
         </div>
 
@@ -297,7 +297,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Layers size={18} style={{ color: 'var(--text-dim)' }} />
-            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Total Pursuits</span>
+            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Total applications</span>
           </div>
           <span style={{ fontSize: '1.2rem', fontWeight: 800 }}>{applications.length}</span>
         </div>
@@ -513,8 +513,26 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             <button
               key={col.id}
               type="button"
+              id={`stage-${col.id}`}
               role="tab"
+              aria-controls={`stage-panel-${col.id}`}
+              tabIndex={isSelected ? 0 : -1}
               aria-selected={isSelected}
+              onKeyDown={(event) => {
+                const index = STATUS_COLUMNS.indexOf(col);
+                const count = STATUS_COLUMNS.length;
+                const next: Record<string, number> = {
+                  ArrowRight: (index + 1) % count,
+                  ArrowLeft: (index + count - 1) % count,
+                  Home: 0,
+                  End: count - 1,
+                };
+                const stage = STATUS_COLUMNS[next[event.key]];
+                if (!stage) return;
+                event.preventDefault();
+                setActiveMobileStage(stage.id);
+                document.getElementById(`stage-${stage.id}`)?.focus();
+              }}
               onClick={() => setActiveMobileStage(col.id)}
               className={`filter-chip ${isSelected ? 'active' : ''}`}
               style={{ flexShrink: 0 }}
@@ -536,6 +554,9 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           return (
             <div
               key={col.id}
+              id={`stage-panel-${col.id}`}
+              role="tabpanel"
+              aria-labelledby={`stage-${col.id}`}
               className={`tracker-column ${isMobileActive ? 'tracker-column-active' : 'tracker-column-inactive'}`}
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={(e) => handleDragLeave(e, col.id)}

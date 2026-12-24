@@ -69,6 +69,7 @@ function main() {
   const childEnv = {
     ...process.env,
     NODE_ENV: 'test',
+    RANKING_PROVIDER: 'baseline',
     DATABASE_URL: testDbUrl,
     DIRECT_URL: testDbUrl,
     RANKING_WORKER_ENABLED: 'false',

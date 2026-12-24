@@ -178,5 +178,16 @@ describe('ApplicationTrackerView (Kanban Pipeline)', () => {
     const appliedTab = screen.getByRole('tab', { name: /Applied/i });
     fireEvent.click(appliedTab);
     expect(appliedTab).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(appliedTab, { key: 'End' });
+    const last = screen.getByRole('tab', { name: /Archived/i });
+    expect(last).toHaveFocus();
+    expect(last).toHaveAttribute('aria-selected', 'true');
+    expect(document.getElementById(last.getAttribute('aria-controls')!)).toHaveAttribute(
+      'role',
+      'tabpanel',
+    );
+    fireEvent.keyDown(last, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: /Saved/i })).toHaveFocus();
+    expect(screen.getByText('Total applications')).toBeInTheDocument();
   });
 });

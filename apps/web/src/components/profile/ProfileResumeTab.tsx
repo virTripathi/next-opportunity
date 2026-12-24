@@ -14,7 +14,7 @@ import { Button } from '../ui/button';
 import { ConfirmButton } from '../ui/confirm-button';
 import { api } from '../../api/client';
 import { byokVaultStore } from '../../crypto/byok-vault.store';
-import { useResumeIngestion } from '../../hooks/useResumeIngestion';
+import { ResumeExtractionError, useResumeIngestion } from '../../hooks/useResumeIngestion';
 import { SkillsChipsEditor } from './SkillsChipsEditor';
 import { TargetRolesEditor } from './TargetRolesEditor';
 import { ProfileExperiencesCard } from './ProfileExperiencesCard';
@@ -61,6 +61,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
     ),
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [retryDoc, setRetryDoc] = useState<ResumeExtractionError | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -163,6 +164,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setRetryDoc(null);
 
     setErrorMsg(null);
     try {
@@ -181,6 +183,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
       const { documentId, extraction } = await parseResume({ file, title: file.name });
       await applyAndSaveExtraction(documentId, extraction, `Uploaded and synced ${file.name}`);
     } catch (err: any) {
+      if (err instanceof ResumeExtractionError) setRetryDoc(err);
       setErrorMsg(err?.message || 'Failed to process resume.');
     }
   };
@@ -191,6 +194,7 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
     try {
       const extraction = await api.extractDocument(documentId, { syncAutofill: true });
       await applyAndSaveExtraction(documentId, extraction, `Extracted and synced ${displayName}`);
+      setRetryDoc(null);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to extract resume.');
     } finally {
@@ -284,6 +288,15 @@ export const ProfileResumeTab: React.FC<ProfileResumeTabProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <AlertCircle size={16} />
             <span>{errorMsg}</span>
+            {retryDoc && (
+              <button
+                type="button"
+                disabled={Boolean(extractingDocId)}
+                onClick={() => handleExtractStoredDocument(retryDoc.documentId, retryDoc.fileName)}
+              >
+                Retry extraction
+              </button>
+            )}
           </div>
           <button
             type="button"

@@ -87,6 +87,24 @@ describe('ProfileView (Centralized Profile Hub)', () => {
     } as any);
   });
 
+  it('retries extraction of the saved resume from the error message', async () => {
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
+    vi.mocked(api.uploadDocument).mockResolvedValue({ id: 'saved' });
+    vi.mocked(api.extractDocument)
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockRejectedValueOnce(new Error('Still offline'));
+    const { container } = render(
+      <ProfileView userProfile={sampleProfile} onRefreshProfile={vi.fn()} />,
+    );
+    fireEvent.change(container.querySelector('input[type=file]')!, {
+      target: { files: [new File(['resume'], 'resume.txt')] },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry extraction' }));
+    expect(await screen.findByText('Still offline')).toBeInTheDocument();
+    expect(api.uploadDocument).toHaveBeenCalledTimes(1);
+    expect(api.extractDocument).toHaveBeenLastCalledWith('saved', { syncAutofill: true });
+  });
+
   it('uploads resume to google_drive when connected, runs extraction, and never fabricates Primary_Resume.pdf', async () => {
     vi.mocked(api.getStorageAccounts).mockResolvedValue([
       { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },

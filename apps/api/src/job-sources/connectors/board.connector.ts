@@ -40,7 +40,19 @@ export class BoardConnector implements JobSourceConnector {
     if (
       !rows.length &&
       !(await this.db.jobBoard.count({
-        where: { sourceId, missing: { lt: 3 }, lastError: null, verifiedAt: { not: null } },
+        where: {
+          sourceId,
+          missing: { lt: 3 },
+          lastError: null,
+          OR: [
+            { verifiedAt: board.verifiedAt },
+            {
+              postings: { none: {} },
+              verifiedAt: { gte: new Date(Date.now() - 7 * 86400000) },
+              nextCheck: { gt: new Date() },
+            },
+          ],
+        },
       }))
     ) {
       const failure = await this.db.jobBoard.findFirst({
@@ -54,7 +66,8 @@ export class BoardConnector implements JobSourceConnector {
         sourceId,
         failure
           ? failure.id + ': ' + failure.lastError
-          : (feed?.lastError ?? this.displayName + ' has no verified boards yet'),
+          : (feed?.lastError ??
+              this.displayName + ' has no current verified boards. Check board refresh status.'),
       );
     }
     return rows.map((r) => ({ ...(r.payload as unknown as NormalizedJob), postedAt: r.postedAt }));

@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { detectJobPage } from './detector';
-import { computeJobSignature } from './index';
+import { computeJobSignature, mutationScanDelay } from './index';
+
+it('limits inactive page scans and promotes SPA navigation ahead of queued work', () => {
+  expect(mutationScanDelay(false, false, false, false)).toBe(3000);
+  expect(mutationScanDelay(false, false, true, false)).toBe(300);
+  expect(mutationScanDelay(false, true, true, false)).toBeNull();
+  expect(mutationScanDelay(true, true, false, false)).toBe(150);
+  expect(mutationScanDelay(true, false, true, true)).toBeNull();
+});
 
 describe('detectJobPage & Extractors', () => {
   it('correctly detects and extracts job data from LinkedIn SDUI search split-view', () => {

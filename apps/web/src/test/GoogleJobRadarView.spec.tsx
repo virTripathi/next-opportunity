@@ -120,6 +120,17 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     },
   });
 
+  it('prevents applying a bookmark to an application already in progress', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([makeJob(1)] as any);
+    const toggle = vi.fn();
+    render(
+      <GoogleJobRadarView appliedJobIds={['job-1']} savedJobs={[]} onToggleSaveJob={toggle} />,
+    );
+    const button = await screen.findByTitle('Already in Tracker');
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(toggle).not.toHaveBeenCalled();
+  });
   it('shows bookmarks outside the loaded rankings and updates after removal', async () => {
     vi.mocked(api.getRankedJobs).mockResolvedValue(
       Array.from({ length: 20 }, (_, i) => makeJob(i)) as any,

@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -97,22 +98,26 @@ export class JobApplicationsController {
     }
     assertJobAccessible(job, userId);
 
-    // Monotonic safeguard: viewing an already tracked/applied role never downgrades its pipeline stage.
-    if (validated.status === 'VIEWED') {
-      const existing = await this.prisma.jobApplication.findUnique({
-        where: {
-          userId_jobId: {
-            userId,
-            jobId: validated.jobId,
-          },
-        },
-        include: {
-          job: true,
-        },
+    if (validated.status === 'VIEWED' || validated.status === 'SAVED') {
+      const { jobId, status, notes } = validated;
+      return this.prisma.$transaction(async (tx) => {
+        await tx.jobApplication.createMany({
+          data: [{ userId, jobId, status, notes }],
+          skipDuplicates: true,
+        });
+        if (status === 'SAVED') {
+          const saved = await tx.jobApplication.updateMany({
+            where: { userId, jobId, status: { in: ['VIEWED', 'SAVED'] } },
+            data: { status, notes },
+          });
+          if (!saved.count)
+            throw new ConflictException('This application has progressed. Refresh the tracker.');
+        }
+        return tx.jobApplication.findUniqueOrThrow({
+          where: { userId_jobId: { userId, jobId } },
+          include: { job: true },
+        });
       });
-      if (existing) {
-        return existing;
-      }
     }
 
     return this.prisma.jobApplication.upsert({
@@ -183,6 +188,17 @@ export class JobApplicationsController {
         job: true,
       },
     });
+  }
+
+  @Delete(':id/bookmark')
+  async removeBookmark(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    const result = await this.prisma.jobApplication.updateMany({
+      where: { id, userId, status: 'SAVED' },
+      data: { status: 'VIEWED' },
+    });
+    if (!result.count)
+      throw new ConflictException('This bookmark has changed. Refresh the tracker.');
+    return { success: true };
   }
 
   @Delete(':id')

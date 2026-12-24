@@ -392,6 +392,7 @@ describe('Extension security, manifest hygiene & extractors', () => {
       },
       storage: {
         local: {
+          setAccessLevel: vi.fn().mockResolvedValue(undefined),
           get: vi.fn((_k: any, cb?: any) => {
             if (cb) cb({});
             return Promise.resolve({});
@@ -475,6 +476,9 @@ describe('Extension security, manifest hygiene & extractors', () => {
         }),
       ]),
     );
+    expect(chrome.storage.local.setAccessLevel).toHaveBeenCalledWith({
+      accessLevel: 'TRUSTED_CONTEXTS',
+    });
     expect(storageSetOrder.indexOf('storage:jwt-new')).toBeGreaterThanOrEqual(0);
     expect(storageSetOrder.indexOf('storage:jwt-new')).toBeLessThan(
       storageSetOrder.indexOf('msg:START_INGEST_AND_RANK'),

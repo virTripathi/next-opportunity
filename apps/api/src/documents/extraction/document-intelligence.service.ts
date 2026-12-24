@@ -1,8 +1,7 @@
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { RequestContext } from '../../common/context/request-context';
-import { LlmQuotaExceededError } from '../../ranking/harness/llm-quota-exceeded.error';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { CandidateContext, ReconciliationService } from './reconciliation.service';
@@ -63,68 +62,47 @@ export class DocumentIntelligenceService {
     }
 
     // 3. Tier 2: LLM Structured Extractor
-    try {
-      this.logger.debug(`Invoking Tier 2 LLM extractor (${this.llmExtractor.modelName})...`);
-      let modelUsed = this.llmExtractor.modelName;
-      const llmData = await this.llmExtractor.extract(text, heuristicData, (provider, model) => {
-        modelUsed = provider + '-' + model;
-      });
+    this.logger.debug(`Invoking Tier 2 LLM extractor (${this.llmExtractor.modelName})...`);
+    let modelUsed = this.llmExtractor.modelName;
+    const llmData = await this.llmExtractor.extract(text, heuristicData, (provider, model) => {
+      modelUsed = provider + '-' + model;
+    });
 
-      // Merge any heuristic skills missed by LLM if needed
-      const mergedSkills = [...llmData.skills];
-      const existingSkillNames = new Set(llmData.skills.map((s) => s.name.toLowerCase()));
-      for (const hSkill of heuristicData.skills) {
-        if (!existingSkillNames.has(hSkill.name.toLowerCase())) {
-          mergedSkills.push(hSkill);
-          existingSkillNames.add(hSkill.name.toLowerCase());
-        }
+    // Merge any heuristic skills missed by LLM if needed
+    const mergedSkills = [...llmData.skills];
+    const existingSkillNames = new Set(llmData.skills.map((s) => s.name.toLowerCase()));
+    for (const hSkill of heuristicData.skills) {
+      if (!existingSkillNames.has(hSkill.name.toLowerCase())) {
+        mergedSkills.push(hSkill);
+        existingSkillNames.add(hSkill.name.toLowerCase());
       }
-
-      return {
-        data: {
-          ...llmData,
-          skills: mergedSkills,
-          headline: llmData.headline || heuristicData.headline,
-          bioSummary: llmData.bioSummary || heuristicData.bioSummary,
-          autofillContact: {
-            ...heuristicData.autofillContact,
-            ...llmData.autofillContact,
-          },
-          educations:
-            llmData.educations && llmData.educations.length > 0
-              ? llmData.educations
-              : heuristicData.educations,
-          certifications:
-            llmData.certifications && llmData.certifications.length > 0
-              ? llmData.certifications
-              : heuristicData.certifications,
-          languages:
-            llmData.languages && llmData.languages.length > 0
-              ? llmData.languages
-              : heuristicData.languages,
-        },
-        modelUsed,
-      };
-    } catch (err: unknown) {
-      if (
-        err instanceof HttpException ||
-        err instanceof LlmQuotaExceededError ||
-        (this.configService.get('OPENAI_FALLBACK_ENABLED', { infer: true }) &&
-          !byok &&
-          provider === 'gemini')
-      ) {
-        throw err;
-      }
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.warn(
-        `Tier 2 LLM extraction failed (${msg}). Falling back gracefully to Tier 1 heuristic extractor.`,
-      );
-
-      return {
-        data: heuristicData,
-        modelUsed: 'heuristic-tier1-fallback',
-      };
     }
+
+    return {
+      data: {
+        ...llmData,
+        skills: mergedSkills,
+        headline: llmData.headline || heuristicData.headline,
+        bioSummary: llmData.bioSummary || heuristicData.bioSummary,
+        autofillContact: {
+          ...heuristicData.autofillContact,
+          ...llmData.autofillContact,
+        },
+        educations:
+          llmData.educations && llmData.educations.length > 0
+            ? llmData.educations
+            : heuristicData.educations,
+        certifications:
+          llmData.certifications && llmData.certifications.length > 0
+            ? llmData.certifications
+            : heuristicData.certifications,
+        languages:
+          llmData.languages && llmData.languages.length > 0
+            ? llmData.languages
+            : heuristicData.languages,
+      },
+      modelUsed,
+    };
   }
 
   /**

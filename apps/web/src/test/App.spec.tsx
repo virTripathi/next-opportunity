@@ -68,6 +68,7 @@ vi.mock('../api/client', () => ({
 describe('App Component & Centralized Navigation', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     document.cookie = 'no_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     window.history.pushState(null, '', '/');
     vi.clearAllMocks();
@@ -149,9 +150,11 @@ describe('App Component & Centralized Navigation', () => {
   it('displays session expired message when auth:unauthorized event is dispatched', async () => {
     render(<App />);
 
+    sessionStorage.setItem('no_pending_apply_confirm', 'previous account');
     act(() => {
       window.dispatchEvent(new Event('auth:unauthorized'));
     });
+    expect(sessionStorage.getItem('no_pending_apply_confirm')).toBeNull();
 
     expect(
       await screen.findByText(/Authentication credentials expired\. Please sign in again\./i),
@@ -348,7 +351,7 @@ describe('App Component & Centralized Navigation', () => {
     expect(screen.queryByRole('button', { name: /Setup Wizard/i })).not.toBeInTheDocument();
   });
 
-  it('marks clicked Apply role as VIEWED and prompts optionally upon window focus return', async () => {
+  function prepareApplyJob() {
     localStorage.setItem(
       'no_user',
       JSON.stringify({ id: 'user-1', email: 'test@example.com', name: 'Virat', role: 'admin' }),
@@ -382,12 +385,63 @@ describe('App Component & Centralized Navigation', () => {
         },
       } as any,
     ]);
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+  }
+
+  it('does not arm an application prompt for an invalid destination', async () => {
+    prepareApplyJob();
+    const rows = await api.getRankedJobs({ limit: 20, offset: 0 });
+    vi.mocked(api.getRankedJobs).mockResolvedValue([
+      { ...rows[0], job: { ...rows[0].job!, canonicalUrl: 'javascript:void(0)' } },
+    ]);
+    render(<App />);
+    await screen.findByText('Staff Backend Engineer');
+    const apply = screen.queryByRole('button', { name: /^Apply/i });
+    if (apply) fireEvent.click(apply);
+    expect(api.trackApplication).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('no_pending_apply_confirm')).toBeNull();
+  });
+
+  it('clears pending application state at logout', async () => {
+    prepareApplyJob();
+    render(<App />);
+    const nav = await screen.findByRole('navigation');
+    sessionStorage.setItem('no_pending_apply_confirm', 'old intent');
+    fireEvent.click(within(nav).getByRole('button', { name: /Virat/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Log Out/i }));
+    await waitFor(() => expect(sessionStorage.getItem('no_pending_apply_confirm')).toBeNull());
+  });
+
+  it('marks clicked Apply role as VIEWED and prompts optionally upon window focus return', async () => {
+    prepareApplyJob();
+    const click = vi.fn();
+    const tab = { opener: window, document: { createElement: () => ({ click }) } };
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockReturnValue(tab as unknown as Window)
+      .mockReturnValueOnce(null);
 
     render(<App />);
 
     const applyBtn = await screen.findByRole('button', { name: /^Apply/i });
+    sessionStorage.setItem(
+      'no_pending_apply_confirm',
+      JSON.stringify({ userId: 'other', title: 'Private title', jobId: 'other-job' }),
+    );
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(screen.queryByText(/Private title/)).toBeNull();
+    expect(sessionStorage.getItem('no_pending_apply_confirm')).toBeNull();
     fireEvent.click(applyBtn);
+    expect(screen.getByRole('link', { name: 'Open application' })).toHaveAttribute(
+      'href',
+      'https://acme.com/jobs/1',
+    );
+    expect(api.trackApplication).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('no_pending_apply_confirm')).toBeNull();
+    fireEvent.click(applyBtn);
+    expect(tab.opener).toBeNull();
+    expect(click).toHaveBeenCalledOnce();
 
     expect(api.trackApplication).toHaveBeenCalledWith(
       expect.objectContaining({ jobId: 'job-1', status: 'VIEWED' }),

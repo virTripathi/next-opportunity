@@ -13,7 +13,7 @@ import {
   type ExtensionByokStatusSummary,
   type ExtensionByokSyncPayload,
 } from '@nextop/shared-types';
-import { storageGet, storageRemove, storageSet } from './tab-state.store';
+import { storageGet, storageRemove } from './tab-state.store';
 
 const VAULT_LOCAL_KEY_PREFIX = 'byokVault_';
 const SESSION_UNLOCKED_KEY = 'byokUnlockedSession';
@@ -191,7 +191,7 @@ function localGet(keys: string[]): Promise<Record<string, any>> {
 
 function localSet(items: Record<string, any>): Promise<void> {
   if (typeof chrome !== 'undefined' && typeof chrome.storage?.local?.set === 'function') {
-    return storageSet(chrome.storage.local as chrome.storage.StorageArea, items);
+    return chrome.storage.local.set(items);
   }
   for (const [k, v] of Object.entries(items)) {
     memoryLocal.set(k, v);
@@ -220,7 +220,7 @@ function sessionGet(key: string): Promise<any> {
 
 function sessionSet(key: string, val: any): Promise<void> {
   if (typeof chrome !== 'undefined' && typeof chrome.storage?.session?.set === 'function') {
-    return storageSet(chrome.storage.session as chrome.storage.StorageArea, { [key]: val });
+    return chrome.storage.session.set({ [key]: val });
   }
   memorySession.set(key, val);
   return Promise.resolve();

@@ -116,7 +116,7 @@ export async function syncExtensionByok(
     { type: 'SYNC_EXTENSION_BYOK', payload },
     5000,
   );
-  if (!res.ok || !res.data) {
+  if (!res.ok || !res.data?.hasVault || res.data.mode !== payload.mode) {
     throw new Error(res.error || 'Unable to sync AI key to the Chrome extension.');
   }
   return res.data;

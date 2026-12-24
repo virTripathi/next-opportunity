@@ -88,6 +88,18 @@ describe('Extension BYOK encrypted vault', () => {
     expect(synced.mode).toBe('device');
   });
 
+  it('reports a rejected session write during key handoff', async () => {
+    (globalThis as any).chrome = {
+      storage: { session: { set: vi.fn().mockRejectedValue(new Error('Storage unavailable')) } },
+    };
+    await expect(
+      syncExtensionByokFromWeb({
+        mode: 'device',
+        credentials: { provider: 'openai', apiKey: 'sk-ext-key-123456', model: 'gpt-4o-mini' },
+      }),
+    ).rejects.toThrow('Storage unavailable');
+  });
+
   it('skips vault/IndexedDB lookup in getExtensionHeaders when x-byok-credentials header is already provided and bounds blocked IDB', async () => {
     vi.useFakeTimers();
     const idbOpen = vi.fn(() => {

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { api } from '../api/client';
 import type {
   CandidateSkill,
@@ -35,10 +35,21 @@ export interface SaveCandidateSetupInput {
   documentId?: string | null;
 }
 
-/**
- * Shared hook encapsulating resume upload/parse extraction and profile/preferences persistence.
- */
+export class ResumeExtractionError extends Error {
+  readonly documentId: string;
+  readonly fileName: string;
+
+  constructor(documentId: string, fileName: string, cause: unknown) {
+    super(
+      'Resume saved. Retry extraction. ' + (cause instanceof Error ? cause.message : String(cause)),
+    );
+    this.documentId = documentId;
+    this.fileName = fileName;
+  }
+}
+
 export function useResumeIngestion() {
+  const pendingUpload = useRef<{ file: File; id: string } | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
@@ -74,15 +85,23 @@ export function useResumeIngestion() {
     setIsWorking(true);
     try {
       if (file) {
-        setStatusMessage('Uploading resume...');
-        const targetProvider = await resolveTargetProvider();
-        const doc = await api.uploadDocument(file, title || file.name, targetProvider, {
-          skipAutoSync: true,
-        });
-
+        if (pendingUpload.current?.file !== file) {
+          setStatusMessage('Uploading resume...');
+          const provider = await resolveTargetProvider();
+          const doc = await api.uploadDocument(file, title || file.name, provider, {
+            skipAutoSync: true,
+          });
+          pendingUpload.current = { file, id: doc.id };
+        }
+        const documentId = pendingUpload.current.id;
         setStatusMessage('Extracting skills and roles...');
-        const extraction = await api.extractDocument(doc.id, { syncAutofill: true });
-        return { documentId: doc.id, extraction };
+        try {
+          const extraction = await api.extractDocument(documentId, { syncAutofill: true });
+          pendingUpload.current = null;
+          return { documentId, extraction };
+        } catch (error) {
+          throw new ResumeExtractionError(documentId, file.name, error);
+        }
       }
 
       setStatusMessage('Parsing resume text...');

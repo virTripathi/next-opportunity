@@ -1,7 +1,8 @@
 import { BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
 import { DEFAULT_EXTENSION_KEY, getApiBaseUrl } from '../utils/config';
 import { getUnlockedExtensionByok, lockExtensionByokVault } from './byok-vault.service';
-import { clearAllSessionState, storageGet, storageRemove, storageSet } from './tab-state.store';
+import { restrictLocalStorage } from '../utils/trusted-storage';
+import { clearAllSessionState, storageGet, storageRemove } from './tab-state.store';
 
 export class ExtensionApiError extends Error {
   constructor(
@@ -172,6 +173,7 @@ async function refreshTokensWithReason(
       const payload = (data?.data || data) as RefreshTokenPayload | undefined;
       if (payload?.accessToken) {
         if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
+          await restrictLocalStorage();
           await chrome.storage.local.set({
             accessToken: payload.accessToken,
             ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
@@ -185,11 +187,10 @@ async function refreshTokensWithReason(
         payload: null,
         errorMessage: 'Your session has expired. Please sign in again.',
       };
-    } catch {
+    } catch (error) {
       return {
         payload: null,
-        errorMessage:
-          'Unable to reach the server to refresh your session. Please check your connection and try again.',
+        errorMessage: error instanceof Error ? error.message : String(error),
       };
     }
   })().finally(() => {
@@ -268,16 +269,15 @@ export async function exchangeExtensionCode(
     }
   }
 
+  await restrictLocalStorage();
   await clearAllSessionState();
-  if (typeof chrome !== 'undefined' && typeof chrome.storage?.local?.set === 'function') {
-    await storageSet(chrome.storage.local as chrome.storage.StorageArea, {
-      accessToken: payload.accessToken,
-      ...(payload.refreshToken ? { refreshToken: payload.refreshToken } : {}),
-      userId: payload.user.id,
-      userEmail: payload.user.email,
-      ...(safeConnectedOrigin ? { connectedWebUrl: safeConnectedOrigin } : {}),
-    });
-  }
+  await chrome.storage.local.set({
+    accessToken: payload.accessToken,
+    refreshToken: payload.refreshToken ?? null,
+    userId: payload.user.id,
+    userEmail: payload.user.email,
+    connectedWebUrl: safeConnectedOrigin ?? null,
+  });
 
   return { id: payload.user.id, email: payload.user.email };
 }

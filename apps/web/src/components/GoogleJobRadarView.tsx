@@ -866,8 +866,15 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
                       <button
                         type="button"
+                        disabled={isApplied}
                         onClick={() => onToggleSaveJob(job)}
-                        title={isSaved ? 'Remove from bookmarks' : 'Bookmark job'}
+                        title={
+                          isApplied
+                            ? 'Already in Tracker'
+                            : isSaved
+                              ? 'Remove from bookmarks'
+                              : 'Bookmark job'
+                        }
                         style={{
                           width: 38,
                           height: 38,

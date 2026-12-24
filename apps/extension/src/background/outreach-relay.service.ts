@@ -95,34 +95,3 @@ export async function handleUpdateTarget(
   }
   return target;
 }
-
-export async function handleObservedSend(
-  tabId: number,
-  kind: 'connect_sent' | 'referral_sent',
-  profile: ExtractedProfileData,
-): Promise<OutreachTargetRecord> {
-  if (!(await hasStoredAuthToken())) {
-    throw new Error('Authentication required to record outreach send');
-  }
-
-  const existingState = await getTabState(tabId);
-  const resolved = existingState?.outreachResolve;
-
-  const jobApplicationId =
-    resolved?.target?.jobApplicationId ??
-    (resolved?.matchedApplications?.length === 1
-      ? resolved.matchedApplications[0].jobApplicationId
-      : undefined);
-
-  return handleBindTarget(tabId, {
-    profileUrl: profile.profileUrl,
-    platform: profile.platform,
-    fullName: profile.fullName,
-    headline: profile.headline,
-    company: profile.company,
-    externalHandle: profile.externalHandle,
-    jobApplicationId,
-    status: kind === 'connect_sent' ? 'CONNECT_SENT' : 'REFERRAL_SENT',
-    connectionDegree: profile.connectionDegree,
-  });
-}

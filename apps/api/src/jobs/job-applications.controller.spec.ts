@@ -9,10 +9,13 @@ describe('JobApplicationsController', () => {
 
   beforeEach(async () => {
     prisma = {
+      $transaction: (run: (tx: PrismaService) => Promise<unknown>) => run(prisma),
       job: {
         findUnique: jest.fn(),
       },
       jobApplication: {
+        createMany: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
         upsert: jest.fn(),
@@ -72,9 +75,10 @@ describe('JobApplicationsController', () => {
       jobId: 'job-1',
       status: 'APPLIED',
       appliedAt: new Date('2026-12-01T10:00:00Z'),
+      $transaction: (run: (tx: PrismaService) => Promise<unknown>) => run(prisma),
       job: { id: 'job-1', title: 'Engineer' },
     };
-    prisma.jobApplication.findUnique.mockResolvedValue(appliedApp);
+    prisma.jobApplication.findUniqueOrThrow.mockResolvedValue(appliedApp);
 
     const res = await controller.trackApplication('user-abc', {
       jobId: 'job-1',

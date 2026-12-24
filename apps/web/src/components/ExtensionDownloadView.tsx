@@ -77,19 +77,33 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
         const contentType = res.headers?.get?.('content-type');
         if (contentType && !contentType.toLowerCase().includes('application/json')) {
           throw new Error(
-            `Extension metadata unavailable for ${variant} (received ${contentType} instead of JSON). Switch to Local or build with --target=${variant}.`,
+            `Extension metadata unavailable for ${variant} (received ${contentType} instead of JSON). Check the available versions in Build details.`,
           );
         }
         try {
           return (await res.json()) as ExtensionMeta;
         } catch {
           throw new Error(
-            `Extension metadata unavailable for ${variant} (invalid JSON manifest). Switch to Local or build with --target=${variant}.`,
+            `Extension metadata unavailable for ${variant} (invalid JSON manifest). Check the available versions in Build details.`,
           );
         }
       })
       .then((data) => {
         if (!cancelled) {
+          const configuredApi = import.meta.env.VITE_API_URL;
+          if (
+            (data.variant && data.variant !== variant) ||
+            data.extensionId !== PINNED_EXTENSION_ID ||
+            (data.fileName && data.fileName !== archiveName) ||
+            (data.webOrigin && variant === 'cloud' && data.webOrigin !== window.location.origin) ||
+            (data.apiOrigin &&
+              configuredApi &&
+              new URL(configuredApi, window.location.origin).origin !== data.apiOrigin)
+          ) {
+            throw new Error(
+              `The ${variant} build doesn't match this installation. Check the extension ID and server addresses in Build details.`,
+            );
+          }
           setMetaState({ variant, meta: data, error: null });
         }
       })
@@ -107,7 +121,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [metaHref, variant]);
+  }, [metaHref, variant, archiveName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,20 +136,21 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
   }, []);
 
   const handleConnectExtension = async () => {
+    setConnectedEmail(null);
     setConnecting(true);
     setConnectError(null);
     setByokSynced(false);
     try {
       const { code } = await api.createExtensionHandoffCode();
       const connectedUser = await connectExtensionWithCode(code);
+      setConnectedEmail(connectedUser.email);
       if (user?.id) {
-        const syncPayload = await byokVaultStore.exportForExtension(user.id).catch(() => null);
+        const syncPayload = await byokVaultStore.exportForExtension(user.id);
         if (syncPayload) {
-          await syncExtensionByok(syncPayload).catch(() => undefined);
+          await syncExtensionByok(syncPayload);
           setByokSynced(true);
         }
       }
-      setConnectedEmail(connectedUser.email);
       setInstalledVersion((prev) => prev || meta?.version || 'installed');
     } catch (err) {
       setConnectError(
@@ -156,41 +171,11 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
         <CardHeader>
           <CardTitle as="h2">Chrome Extension</CardTitle>
           <CardDescription>
-            Download the nextop Job Companion archive and load it in Google Chrome.
+            Download the extension for this site, then install it in Chrome on your computer.
           </CardDescription>
         </CardHeader>
 
         <CardContent style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div
-            role="group"
-            aria-label="Extension build target"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 10,
-            }}
-          >
-            <span style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
-              Auto-selected for this host: <strong>{detectedVariant}</strong>
-            </span>
-            <div style={{ display: 'inline-flex', gap: 6 }}>
-              {(['local', 'cloud'] as const).map((option) => (
-                <Button
-                  key={option}
-                  type="button"
-                  size="sm"
-                  variant={variant === option ? 'default' : 'outline'}
-                  aria-pressed={variant === option}
-                  onClick={() => setVariant(option)}
-                >
-                  {option === 'local' ? 'Local' : 'Cloud'}
-                </Button>
-              ))}
-            </div>
-          </div>
-
           {metaError && (
             <div
               role="alert"
@@ -220,19 +205,6 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
               backgroundColor: 'var(--bg-card-subtle, rgba(148, 163, 184, 0.06))',
             }}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-main)' }}>
-                {archiveName}
-              </span>
-              <span style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
-                {metaLoading
-                  ? 'Loading build details...'
-                  : meta
-                    ? `Version ${meta.version} · ${formatBytes(meta.sizeBytes)} · ID ${meta.extensionId || PINNED_EXTENSION_ID}${meta.apiOrigin ? ` · API ${meta.apiOrigin}` : ''}`
-                    : 'Build metadata unavailable'}
-              </span>
-            </div>
-
             {meta && !metaError ? (
               <a
                 href={downloadHref}
@@ -260,6 +232,51 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
               </Button>
             )}
           </div>
+          <details>
+            <summary style={{ cursor: 'pointer' }}>Build details and other versions</summary>
+            <div
+              role="group"
+              aria-label="Extension build target"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+              }}
+            >
+              <span style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
+                Auto-selected for this host: <strong>{detectedVariant}</strong>
+              </span>
+              <div style={{ display: 'inline-flex', gap: 6 }}>
+                {(['local', 'cloud'] as const).map((option) => (
+                  <Button
+                    key={option}
+                    type="button"
+                    size="sm"
+                    variant={variant === option ? 'default' : 'outline'}
+                    aria-pressed={variant === option}
+                    onClick={() => setVariant(option)}
+                  >
+                    {option === 'local' ? 'Local' : 'Cloud'}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-main)' }}>
+                {archiveName}
+              </span>
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>
+                {metaLoading
+                  ? 'Loading build details...'
+                  : meta
+                    ? `Version ${meta.version} · ${formatBytes(meta.sizeBytes)} · ID ${meta.extensionId || PINNED_EXTENSION_ID}${meta.apiOrigin ? ` · API ${meta.apiOrigin}` : ''}`
+                    : 'Build metadata unavailable'}
+              </span>
+            </div>
+          </details>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h3

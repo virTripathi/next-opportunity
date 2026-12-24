@@ -4,6 +4,8 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
 import { NormalizedJob } from '@nextop/shared-types';
+import { DocumentsService } from '../src/documents/documents.service';
+import { BoardConnector } from '../src/job-sources/connectors/board.connector';
 import { AppModule } from '../src/app.module';
 import { JobSourceConnector } from '../src/job-sources/contracts/job-source-connector';
 import { JobSourceRegistry } from '../src/job-sources/registry/job-source.registry';
@@ -202,6 +204,104 @@ describe('Security & Multi-Tenant BOLA Isolation (e2e)', () => {
       .get(`/documents/${docAId}`)
       .set('Authorization', `Bearer ${tokenA}`)
       .expect(200);
+  });
+
+  it('serializes primary CV changes and restores the previous choice on failure', async () => {
+    const docs = app.get(DocumentsService);
+    const copy = await prisma.userDocument.create({
+      data: {
+        userId: userA.id,
+        type: 'cv',
+        title: 'Replacement',
+        storageProvider: 'local',
+        storageKey: 'replace.md',
+        fileName: 'replace.md',
+        mimeType: 'text/markdown',
+      },
+    });
+    const primaries = () =>
+      prisma.userDocument.findMany({ where: { userId: userA.id, type: 'cv', isPrimary: true } });
+    await Promise.all([docs.setPrimaryDocument(docAId), docs.setPrimaryDocument(copy.id)]);
+    const before = await primaries();
+    expect(before).toHaveLength(1);
+    const lookup = jest
+      .spyOn(docs, 'getDocumentById')
+      .mockResolvedValueOnce({ ...before[0], id: 'nonexistent' });
+    try {
+      await expect(docs.setPrimaryDocument('nonexistent')).rejects.toThrow();
+      expect(await primaries()).toEqual(before);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  it('distinguishes stale postings from fresh nonmatches and empty boards', async () => {
+    const connector = new BoardConnector('lever', prisma);
+    const search = () =>
+      connector.fetchJobs({ targetTitles: ['Architect'] } as Parameters<
+        typeof connector.fetchJobs
+      >[0]);
+    const id = 'lever:test-expiry';
+    await prisma.jobBoard.create({
+      data: {
+        id,
+        sourceId: 'lever',
+        region: 'global',
+        slug: 'test-expiry',
+        verifiedAt: new Date(),
+        postings: { create: { title: 'Developer', sourceJobId: '1', payload: {} } },
+      },
+    });
+    try {
+      await expect(search()).resolves.toEqual([]);
+      await prisma.jobBoard.update({
+        where: { id },
+        data: { verifiedAt: new Date(Date.now() - 49 * 3600000) },
+      });
+      await expect(search()).rejects.toThrow(/current verified boards/);
+      await prisma.jobBoard.update({
+        where: { id },
+        data: { postings: { deleteMany: {} }, nextCheck: new Date(Date.now() + 86400000) },
+      });
+      await expect(search()).resolves.toEqual([]);
+      await prisma.jobBoard.update({
+        where: { id },
+        data: { nextCheck: new Date(Date.now() - 1000) },
+      });
+      await expect(search()).rejects.toThrow(/current verified boards/);
+    } finally {
+      await prisma.jobBoard.delete({ where: { id } });
+    }
+  });
+
+  it('keeps bookmarks separate from progressed applications and campaigns', async () => {
+    const track = (status: string) =>
+      request(app.getHttpServer())
+        .post('/jobs/applications')
+        .set('Authorization', 'Bearer ' + tokenA)
+        .send({ jobId: jobAId, status });
+    await track('SAVED').expect(201);
+    const row = await prisma.jobApplication.findFirstOrThrow({
+      where: { userId: userA.id, jobId: jobAId },
+    });
+    const remove = () =>
+      request(app.getHttpServer())
+        .delete('/jobs/applications/' + row.id + '/bookmark')
+        .set('Authorization', 'Bearer ' + tokenA);
+    await remove().expect(200);
+    const campaign = await prisma.outreachCampaign.create({
+      data: { userId: userA.id, jobApplicationId: row.id },
+    });
+    for (const stage of ['APPLIED', 'INTERVIEWING', 'OFFERED', 'REJECTED']) {
+      await track(stage).expect(201);
+      const read = () => prisma.jobApplication.findUniqueOrThrow({ where: { id: row.id } });
+      const before = await read();
+      await track('SAVED').expect(409);
+      await remove().expect(409);
+      await track('VIEWED').expect(201);
+      expect(await read()).toEqual(before);
+      expect(await prisma.outreachCampaign.findUnique({ where: { id: campaign.id } })).toBeTruthy();
+    }
   });
 
   it('requires authentication on POST /jobs/missed-job', async () => {

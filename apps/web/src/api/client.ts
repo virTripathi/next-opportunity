@@ -687,6 +687,13 @@ class ApiClient {
     });
   }
 
+  async removeBookmark(id: string) {
+    return this.request<{ success: boolean }>(
+      `/jobs/applications/${encodeURIComponent(id)}/bookmark`,
+      { method: 'DELETE' },
+    );
+  }
+
   async deleteApplication(id: string): Promise<{ success: boolean }> {
     return this.request<{ success: boolean }>(`/jobs/applications/${encodeURIComponent(id)}`, {
       method: 'DELETE',

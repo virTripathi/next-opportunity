@@ -243,6 +243,27 @@ describe('Background Session State Store', () => {
     }
   });
 
+  it('does not record sent outreach from a page click observation', () => {
+    const reply = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      expect(
+        handleRuntimeMessage(
+          {
+            type: 'OUTREACH_SEND_OBSERVED',
+            kind: 'connect_sent',
+            profile: { fullName: 'Recipient' },
+          },
+          { tab: { id: 7 } as chrome.tabs.Tab },
+          reply,
+        ),
+      ).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('rejects UI-privileged messages sent from content-script tabs', async () => {
     const resp = await new Promise<any>((resolve) => {
       const isAsync = handleRuntimeMessage(
@@ -398,6 +419,7 @@ describe('Background Session State Store', () => {
     };
 
     (globalThis as any).chrome.storage.local = {
+      setAccessLevel: vi.fn().mockResolvedValue(undefined),
       get: vi.fn(async (keys: string[]) => {
         const out: Record<string, any> = {};
         for (const k of keys) out[k] = localData[k];
@@ -523,6 +545,7 @@ describe('Background Session State Store', () => {
   it('validates sender origin (including custom loopback ports) and exchanges handoff code in handleExternalRuntimeMessage', async () => {
     const localData: Record<string, any> = {};
     (globalThis as any).chrome.storage.local = {
+      setAccessLevel: vi.fn().mockResolvedValue(undefined),
       set: vi.fn(async (items: Record<string, any>) => {
         Object.assign(localData, items);
       }),

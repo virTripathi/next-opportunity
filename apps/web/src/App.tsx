@@ -3,10 +3,6 @@ import { ThemeProvider } from './theme/ThemeContext';
 import { Navbar } from './components/Navbar';
 import { GoogleJobRadarView } from './components/GoogleJobRadarView';
 import { UserSetupJourney } from './components/UserSetupJourney';
-import { ProfileView } from './components/ProfileView';
-import { ApplicationTrackerView } from './components/ApplicationTrackerView';
-import { OutreachHubView } from './components/OutreachHubView';
-import { JobDetailView } from './components/JobDetailView';
 import { ExtensionDownloadView } from './components/ExtensionDownloadView';
 import { LandingPage } from './components/LandingPage';
 import { AuthPage } from './components/AuthPage';
@@ -27,7 +23,20 @@ import { api } from './api/client';
 import { CONNECT_EXTENSION_INTENT_KEY } from './utils/registration-binding';
 import { useRouter, loginDestination, type AppRoute } from './router/router';
 
+const ProfileView = React.lazy(async () => ({
+  default: (await import('./components/ProfileView')).ProfileView,
+}));
+const ApplicationTrackerView = React.lazy(async () => ({
+  default: (await import('./components/ApplicationTrackerView')).ApplicationTrackerView,
+}));
+const OutreachHubView = React.lazy(async () => ({
+  default: (await import('./components/OutreachHubView')).OutreachHubView,
+}));
+const JobDetailView = React.lazy(async () => ({
+  default: (await import('./components/JobDetailView')).JobDetailView,
+}));
 interface PendingApplyConfirmation {
+  userId: string;
   jobId: string;
   title: string;
   company: string;
@@ -68,6 +77,8 @@ export const MainAppContent: React.FC = () => {
       return null;
     }
   });
+  const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
+  const session = useRef(0);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [userProfile, setUserProfile] = useState<CandidateProfile | null>(null);
   const [isCheckingProfile, setIsCheckingProfile] = useState<boolean>(false);
@@ -108,13 +119,76 @@ export const MainAppContent: React.FC = () => {
       .catch((err) => setStatusError(err.message));
   };
 
+  const clearTracker = useCallback(() => {
+    session.current++;
+    setBlockedUrl(null);
+    setIsCheckingProfile(false);
+    armedApplyIntentRef.current = null;
+    try {
+      sessionStorage.removeItem(PENDING_APPLY_STORAGE_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    setPendingApplyConfirm(null);
+    setSavedJobs([]);
+    setViewedJobIds([]);
+    setAppliedJobIds([]);
+    setExtensionHandoffMessage(null);
+    setActionError(null);
+  }, []);
+  const loadApplications = useCallback(async () => {
+    const generation = session.current;
+    try {
+      const apps = await api.getApplications();
+      if (generation !== session.current) return;
+      const saved = apps.filter((a) => a.status === 'SAVED').map((a) => a.job);
+      const viewed = apps.filter((a) => a.status === 'VIEWED').map((a) => a.jobId);
+      const applied = apps
+        .filter((a) => a.status !== 'SAVED' && a.status !== 'VIEWED')
+        .map((a) => a.jobId);
+      setSavedJobs(saved);
+      setViewedJobIds(viewed);
+      setAppliedJobIds(applied);
+    } catch (err: any) {
+      if (generation !== session.current) return;
+      if (!(err?.message?.includes('401') || err?.message?.includes('Unauthorized'))) {
+        setActionError(err?.message || 'Failed to load tracked applications from server.');
+      }
+    }
+  }, []);
+
+  const handleLogout = async () => {
+    attemptedCookieRefreshRef.current = true;
+    let logoutWarning: string | null = null;
+    try {
+      await api.logout();
+    } catch (err: any) {
+      logoutWarning =
+        err?.message || 'Server logout failed; your browser session cookie may still be active.';
+    }
+    setUser(null);
+    setUserProfile(null);
+    setProfileLoadError(null);
+    clearTracker();
+    setAutoTriggerInitialSearch(false);
+    setSessionExpiredMsg(logoutWarning);
+    setActionError(null);
+    byokVaultStore.setActiveUserId(null);
+    localStorage.removeItem('no_user');
+    clearSessionHintCookie();
+    fetchAuthStatus();
+    navigate('radar');
+  };
+
   const checkAndLoadUserProfile = async (currentUser: any) => {
     if (!currentUser) return;
+    const generation = session.current;
     setIsCheckingProfile(true);
     setProfileLoadError(null);
 
     try {
       const profile = await api.getProfile();
+      if (generation !== session.current) return;
       setUserProfile(profile);
 
       const onboardingFlag = localStorage.getItem(`no_onboarding_completed_${currentUser.id}`);
@@ -126,18 +200,20 @@ export const MainAppContent: React.FC = () => {
         navigate('setup');
       }
     } catch (err: any) {
+      if (generation !== session.current) return;
       if (err.message?.includes('401') || err.message?.includes('Unauthorized')) {
         handleLogout();
       } else {
         setProfileLoadError(err?.message || 'Failed to load your profile from server.');
       }
     } finally {
-      setIsCheckingProfile(false);
+      if (generation === session.current) setIsCheckingProfile(false);
     }
   };
 
   useEffect(() => {
     const handleUnauthorized = () => {
+      clearTracker();
       setUser(null);
       setUserProfile(null);
       setProfileLoadError(null);
@@ -180,6 +256,7 @@ export const MainAppContent: React.FC = () => {
       (Boolean(user) || (hasSessionHintCookie() && !attemptedCookieRefreshRef.current))
     ) {
       attemptedCookieRefreshRef.current = true;
+      const generation = session.current;
       setIsHydratingSession(true);
       api
         .refreshTokens()
@@ -214,9 +291,11 @@ export const MainAppContent: React.FC = () => {
               };
             }
           }
+          if (generation !== session.current) return;
           if (resolvedUser) {
             localStorage.setItem('no_user', JSON.stringify(resolvedUser));
-            if (!user) {
+            if (user?.id !== resolvedUser.id) {
+              if (user) clearTracker();
               setUser(resolvedUser);
               return;
             }
@@ -226,7 +305,10 @@ export const MainAppContent: React.FC = () => {
             clearSessionHintCookie();
           }
         })
-        .catch(() => {
+        .catch((error) => {
+          if (generation !== session.current) return;
+          if (user && error instanceof Error) setSessionExpiredMsg(error.message);
+          clearTracker();
           setUser(null);
           localStorage.removeItem('no_user');
           clearSessionHintCookie();
@@ -275,24 +357,25 @@ export const MainAppContent: React.FC = () => {
       hasIntent = false;
     }
     if (!hasIntent) return;
+    const generation = session.current;
 
     void (async () => {
       try {
         const status = await pingExtension();
+        if (generation !== session.current) return;
         if (!status.installed) {
           navigate('extension');
           return;
         }
         const { code } = await api.createExtensionHandoffCode();
+        if (generation !== session.current) return;
         const connected = await connectExtensionWithCode(code);
-        const syncPayload = await byokVaultStore.exportForExtension(user.id).catch(() => null);
-        if (syncPayload) {
-          await syncExtensionByok(syncPayload).catch(() => undefined);
-        }
-        setExtensionHandoffMessage(
-          `Chrome extension connected as ${connected.email}. You can switch back to your job tab.`,
-        );
+        if (generation !== session.current) return;
+        setExtensionHandoffMessage(`Chrome extension connected as ${connected.email}.`);
+        const syncPayload = await byokVaultStore.exportForExtension(user.id);
+        if (generation === session.current && syncPayload) await syncExtensionByok(syncPayload);
       } catch (err) {
+        if (generation !== session.current) return;
         setActionError(
           err instanceof Error ? err.message : 'Could not complete Chrome extension handoff.',
         );
@@ -300,26 +383,9 @@ export const MainAppContent: React.FC = () => {
     })();
   }, [user, route, isCheckingProfile, navigate]);
 
-  const loadApplications = useCallback(async () => {
-    try {
-      const apps = await api.getApplications();
-      const saved = apps.filter((a) => a.status === 'SAVED').map((a) => a.job);
-      const viewed = apps.filter((a) => a.status === 'VIEWED').map((a) => a.jobId);
-      const applied = apps
-        .filter((a) => a.status !== 'SAVED' && a.status !== 'VIEWED')
-        .map((a) => a.jobId);
-      setSavedJobs(saved);
-      setViewedJobIds(viewed);
-      setAppliedJobIds(applied);
-    } catch (err: any) {
-      if (!(err?.message?.includes('401') || err?.message?.includes('Unauthorized'))) {
-        setActionError(err?.message || 'Failed to load tracked applications from server.');
-      }
-    }
-  }, []);
-
   useEffect(() => {
     const surfacePendingApply = () => {
+      if (!user?.id) return;
       if (document.visibilityState && document.visibilityState === 'hidden') {
         return;
       }
@@ -331,13 +397,18 @@ export const MainAppContent: React.FC = () => {
             intent = JSON.parse(raw) as PendingApplyConfirmation;
           }
         } catch {
-          sessionStorage.removeItem(PENDING_APPLY_STORAGE_KEY);
+          return;
         }
       }
-      if (intent && !appliedJobIds.includes(intent.jobId)) {
+      if (intent) {
         armedApplyIntentRef.current = null;
-        sessionStorage.removeItem(PENDING_APPLY_STORAGE_KEY);
-        setPendingApplyConfirm(intent);
+        try {
+          sessionStorage.removeItem(PENDING_APPLY_STORAGE_KEY);
+        } catch {
+          /* storage unavailable */
+        }
+        if (intent.userId === user.id && !appliedJobIds.includes(intent.jobId))
+          setPendingApplyConfirm(intent);
       }
     };
 
@@ -347,9 +418,10 @@ export const MainAppContent: React.FC = () => {
       window.removeEventListener('focus', surfacePendingApply);
       document.removeEventListener('visibilitychange', surfacePendingApply);
     };
-  }, [appliedJobIds]);
+  }, [appliedJobIds, user?.id]);
 
   const handleToggleSaveJob = async (job: JobRecord) => {
+    const generation = session.current;
     const { id } = job;
     const isCurrentlySaved = savedJobs.some((item) => item.id === id);
     const prevSaved = savedJobs;
@@ -362,36 +434,63 @@ export const MainAppContent: React.FC = () => {
     try {
       if (isCurrentlySaved) {
         const apps = await api.getApplications();
+        if (generation !== session.current) return;
         const match = apps.find((a) => a.jobId === id);
         if (match) {
-          await api.deleteApplication(match.id);
+          await api.removeBookmark(match.id);
+          if (generation !== session.current) return;
+          setViewedJobIds((prev) => [...new Set([...prev, id])]);
         }
       } else {
         await api.trackApplication({ jobId: id, status: 'SAVED' });
+        if (generation !== session.current) return;
         setViewedJobIds((prev) => prev.filter((item) => item !== id));
       }
       setDetailRefreshSignal((s) => s + 1);
     } catch (err: any) {
+      if (generation !== session.current) return;
       setSavedJobs(prevSaved);
       setActionError(err?.message || 'Failed to update saved job on server.');
     }
   };
 
   const handleApplyJob = async (job: any) => {
-    if (!job?.id) return;
+    if (!job?.id || !user?.id) return;
+    armedApplyIntentRef.current = null;
+    setPendingApplyConfirm(null);
+    try {
+      sessionStorage.removeItem(PENDING_APPLY_STORAGE_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    const generation = session.current;
     const prevViewed = viewedJobIds;
     setActionError(null);
 
+    setBlockedUrl(null);
     const targetUrl = job.applyUrl || job.canonicalUrl;
-    if (targetUrl && isSafeHttpUrl(targetUrl)) {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (!targetUrl || !isSafeHttpUrl(targetUrl)) {
+      setActionError('No valid application link is available for this job.');
+      return;
     }
+    // With noopener, window.open also returns null for a successful navigation.
+    const tab = window.open('about:blank', '_blank');
+    if (!tab || tab.closed) {
+      setBlockedUrl(targetUrl);
+      return;
+    }
+    tab.opener = null;
+    const link = tab.document.createElement('a');
+    link.href = targetUrl;
+    link.rel = 'noreferrer';
+    link.click();
 
     if (appliedJobIds.includes(job.id)) {
       return;
     }
 
     const intent: PendingApplyConfirmation = {
+      userId: user.id,
       jobId: job.id,
       title: job.title || 'this role',
       company: job.company || 'this company',
@@ -414,13 +513,15 @@ export const MainAppContent: React.FC = () => {
       });
       setDetailRefreshSignal((s) => s + 1);
     } catch (err: any) {
+      if (generation !== session.current) return;
       setViewedJobIds(prevViewed);
       setActionError(err?.message || 'Failed to record job view on server.');
     }
   };
 
   const handleConfirmApplied = async () => {
-    if (!pendingApplyConfirm) return;
+    if (!pendingApplyConfirm || pendingApplyConfirm.userId !== user?.id) return;
+    const generation = session.current;
     const target = pendingApplyConfirm;
     setPendingApplyConfirm(null);
     setActionError(null);
@@ -433,16 +534,18 @@ export const MainAppContent: React.FC = () => {
         status: 'APPLIED',
         appliedAt: new Date().toISOString(),
       });
-      await loadApplications();
+      if (generation === session.current) await loadApplications();
       setDetailRefreshSignal((s) => s + 1);
     } catch (err: any) {
+      if (generation !== session.current) return;
       setActionError(err?.message || 'Failed to mark job as applied.');
-      await loadApplications();
+      if (generation === session.current) await loadApplications();
     }
   };
 
   const handleSaveForLaterFromConfirm = async () => {
-    if (!pendingApplyConfirm) return;
+    if (!pendingApplyConfirm || pendingApplyConfirm.userId !== user?.id) return;
+    const generation = session.current;
     const target = pendingApplyConfirm;
     setPendingApplyConfirm(null);
     setActionError(null);
@@ -452,11 +555,12 @@ export const MainAppContent: React.FC = () => {
         jobId: target.jobId,
         status: 'SAVED',
       });
-      await loadApplications();
+      if (generation === session.current) await loadApplications();
       setDetailRefreshSignal((s) => s + 1);
     } catch (err: any) {
+      if (generation !== session.current) return;
       setActionError(err?.message || 'Failed to save job for later.');
-      await loadApplications();
+      if (generation === session.current) await loadApplications();
     }
   };
 
@@ -468,34 +572,9 @@ export const MainAppContent: React.FC = () => {
     if (isAuthPage) {
       navigate(loginDestination(search));
     }
+    clearTracker();
     setUser(loggedUser);
     fetchAuthStatus();
-  };
-
-  const handleLogout = async () => {
-    attemptedCookieRefreshRef.current = true;
-    let logoutWarning: string | null = null;
-    try {
-      await api.logout();
-    } catch (err: any) {
-      logoutWarning =
-        err?.message || 'Server logout failed; your browser session cookie may still be active.';
-    }
-    setUser(null);
-    setUserProfile(null);
-    setProfileLoadError(null);
-    setSavedJobs([]);
-    setViewedJobIds([]);
-    setAppliedJobIds([]);
-    setPendingApplyConfirm(null);
-    setAutoTriggerInitialSearch(false);
-    setSessionExpiredMsg(logoutWarning);
-    setActionError(null);
-    byokVaultStore.setActiveUserId(null);
-    localStorage.removeItem('no_user');
-    clearSessionHintCookie();
-    fetchAuthStatus();
-    navigate('radar');
   };
 
   const handleOnboardingComplete = async () => {
@@ -648,7 +727,7 @@ export const MainAppContent: React.FC = () => {
       />
 
       <main style={{ flex: 1, paddingBottom: 60 }}>
-        {pendingApplyConfirm && (
+        {pendingApplyConfirm && pendingApplyConfirm.userId === user?.id && (
           <div
             role="status"
             style={{
@@ -797,6 +876,19 @@ export const MainAppContent: React.FC = () => {
           </div>
         )}
 
+        {blockedUrl && (
+          <p role="alert">
+            The application tab was blocked.{' '}
+            <a
+              href={blockedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setBlockedUrl(null)}
+            >
+              Open application
+            </a>
+          </p>
+        )}
         {actionError && (
           <div
             role="alert"
@@ -831,54 +923,58 @@ export const MainAppContent: React.FC = () => {
           </div>
         )}
 
-        {route === 'radar' && (
-          <GoogleJobRadarView
-            savedJobs={savedJobs}
-            onRefreshSaved={loadApplications}
-            viewedJobIds={viewedJobIds}
-            onToggleSaveJob={handleToggleSaveJob}
-            appliedJobIds={appliedJobIds}
-            onApplyJob={handleApplyJob}
-            onOpenJobDetail={(targetId) => navigateToJob(targetId, 'radar')}
-            userProfile={userProfile}
-            autoTriggerSearch={autoTriggerInitialSearch}
-            onAutoTriggerConsumed={() => setAutoTriggerInitialSearch(false)}
-          />
-        )}
+        <React.Suspense fallback={<p role="status">Loading workspace…</p>}>
+          {route === 'radar' && (
+            <GoogleJobRadarView
+              savedJobs={savedJobs}
+              onRefreshSaved={loadApplications}
+              viewedJobIds={viewedJobIds}
+              onToggleSaveJob={handleToggleSaveJob}
+              appliedJobIds={appliedJobIds}
+              onApplyJob={handleApplyJob}
+              onOpenJobDetail={(targetId) => navigateToJob(targetId, 'radar')}
+              userProfile={userProfile}
+              autoTriggerSearch={autoTriggerInitialSearch}
+              onAutoTriggerConsumed={() => setAutoTriggerInitialSearch(false)}
+            />
+          )}
 
-        {route === 'job-detail' && jobId && (
-          <JobDetailView
-            jobId={jobId}
-            fromTab={jobOrigin}
-            onBack={() => navigate(jobOrigin)}
-            onApplyJob={handleApplyJob}
-            onApplicationsChanged={loadApplications}
-            onNavigateConnections={() => navigate('/profile?tab=connections')}
-            refreshSignal={detailRefreshSignal}
-          />
-        )}
+          {route === 'job-detail' && jobId && (
+            <JobDetailView
+              jobId={jobId}
+              fromTab={jobOrigin}
+              onBack={() => navigate(jobOrigin)}
+              onApplyJob={handleApplyJob}
+              onApplicationsChanged={loadApplications}
+              onNavigateConnections={() => navigate('/profile?tab=connections')}
+              refreshSignal={detailRefreshSignal}
+            />
+          )}
 
-        {route === 'tracker' && (
-          <ApplicationTrackerView
-            onApplicationsChanged={loadApplications}
-            onOpenJobDetail={(targetId) => navigateToJob(targetId, 'tracker')}
-          />
-        )}
+          {route === 'tracker' && (
+            <ApplicationTrackerView
+              onApplicationsChanged={loadApplications}
+              onOpenJobDetail={(targetId) => navigateToJob(targetId, 'tracker')}
+            />
+          )}
 
-        {route === 'outreach' && <OutreachHubView />}
+          {route === 'outreach' && <OutreachHubView />}
 
-        {route === 'extension' && <ExtensionDownloadView user={user} onRequestSignIn={() => {}} />}
+          {route === 'extension' && (
+            <ExtensionDownloadView user={user} onRequestSignIn={() => {}} />
+          )}
 
-        {route === 'profile' && (
-          <ProfileView
-            userProfile={userProfile}
-            initialTab={profileTab}
-            allowOllama={authStatus?.edition !== 'pro'}
-            onRefreshProfile={() => checkAndLoadUserProfile(user)}
-            onNavigateOutreach={() => navigate('outreach')}
-            onTabChange={(tab) => navigate(`/profile?tab=${tab}`)}
-          />
-        )}
+          {route === 'profile' && (
+            <ProfileView
+              userProfile={userProfile}
+              initialTab={profileTab}
+              allowOllama={authStatus?.edition !== 'pro'}
+              onRefreshProfile={() => checkAndLoadUserProfile(user)}
+              onNavigateOutreach={() => navigate('outreach')}
+              onTabChange={(tab) => navigate(`/profile?tab=${tab}`)}
+            />
+          )}
+        </React.Suspense>
       </main>
 
       <ByokUnlockModal

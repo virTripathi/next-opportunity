@@ -389,7 +389,7 @@ textarea:focus-visible,
   .tracker-mobile-tabs {
     display: flex;
     gap: 8px;
-    overflow-x: auto;
+    flex-wrap: wrap;
     padding-bottom: 8px;
     margin-bottom: 12px;
   }
@@ -398,6 +398,9 @@ textarea:focus-visible,
     grid-template-columns: 1fr;
   }
 
+  .tracker-mobile-tabs button {
+    min-height: 40px;
+  }
   .tracker-column {
     min-height: 180px;
   }

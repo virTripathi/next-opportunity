@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../storage/prisma.service';
 import { StorageProviderRegistry } from './storage/storage-provider.registry';
@@ -114,40 +115,41 @@ export class DocumentsService {
     );
 
     // 2. Extract text for prompt/ranking context
+    let extractionError: string | undefined;
     let extractedText = '';
     try {
       extractedText = await provider.extractText(descriptor.storageKey, descriptor.mimeType, creds);
     } catch (err) {
+      extractionError = err instanceof Error ? err.message : String(err);
       this.logger.warn(`Could not extract text during upload for "${file.name}": ${err}`);
     }
 
-    // 3. Unset existing primary if this is primary
-    if (input.isPrimary) {
-      await this.prisma.userDocument.updateMany({
-        where: { userId, type: input.type },
-        data: { isPrimary: false },
-      });
-    }
-
-    // 4. Persist record
-    const createdDoc = await this.prisma.userDocument.create({
-      data: {
-        userId,
-        type: input.type,
-        title: input.title,
-        targetRole: input.targetRole,
-        isPrimary: input.isPrimary,
-        storageProvider: descriptor.storageProvider,
-        storageKey: descriptor.storageKey,
-        storageLocation: descriptor.storageLocation,
-        fileName: descriptor.fileName,
-        mimeType: descriptor.mimeType,
-        fileSize: descriptor.fileSize,
-        fileHash: descriptor.fileHash,
-        webViewUrl: descriptor.webViewUrl,
-        storageMetadata: JSON.stringify(descriptor.storageMetadata ?? {}),
-        extractedText: extractedText || null,
-      },
+    const createdDoc = await this.createStoredDocument({
+      userId,
+      type: input.type,
+      title: input.title,
+      targetRole: input.targetRole,
+      isPrimary: input.isPrimary,
+      storageProvider: descriptor.storageProvider,
+      storageKey: descriptor.storageKey,
+      storageLocation: descriptor.storageLocation,
+      fileName: descriptor.fileName,
+      mimeType: descriptor.mimeType,
+      fileSize: descriptor.fileSize,
+      fileHash: descriptor.fileHash,
+      webViewUrl: descriptor.webViewUrl,
+      storageMetadata: JSON.stringify(descriptor.storageMetadata ?? {}),
+      extractedText: extractedText || null,
+    }).catch(async (error) => {
+      try {
+        await provider.delete(descriptor.storageKey, creds);
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [error, cleanupError],
+          'Document persistence and uploaded file cleanup failed',
+        );
+      }
+      throw error;
     });
 
     const hasByok = Boolean(RequestContext.getByokCredentials());
@@ -157,10 +159,9 @@ export class DocumentsService {
       extractedText.trim().length > 0 &&
       (hasByok || (await this.canUseFreeCvExtraction(userId)))
     ) {
-      await this.syncCvTextToAutofill(userId, extractedText);
+      return this.withAutoSync(createdDoc, extractedText);
     }
-
-    return createdDoc;
+    return extractionError ? { ...createdDoc, extractionError } : createdDoc;
   }
 
   async downloadDocumentFile(
@@ -206,7 +207,7 @@ export class DocumentsService {
       throw new NotFoundException('CV has no readable text to parse');
     }
 
-    return this.syncCvTextToAutofill(userId, text, true);
+    return this.syncCvTextToAutofill(userId, text);
   }
 
   private isServerLlmConfigured(): boolean {
@@ -306,21 +307,24 @@ export class DocumentsService {
     }
   }
 
-  private async syncCvTextToAutofill(userId: string, text: string, throwOnError = false) {
-    if (!this.documentIntelligence || !this.autofillSyncService) {
-      return null;
-    }
+  private async withAutoSync<T extends { userId: string }>(doc: T, text: string) {
     try {
-      const extracted = await this.runWithCvExtractionAccess(userId, () =>
-        this.documentIntelligence!.extract(text),
-      );
-      if (!extracted?.data) return null;
-      return await this.autofillSyncService.syncFromExtraction(userId, extracted.data);
+      await this.syncCvTextToAutofill(doc.userId, text);
+      return doc;
     } catch (err) {
-      if (throwOnError) throw err;
-      this.logger.warn(`Auto-sync CV to autofill skipped after upload: ${err}`);
-      return null;
+      const extractionError = err instanceof Error ? err.message : String(err);
+      this.logger.warn('CV stored but automatic extraction failed');
+      return { ...doc, extractionError };
     }
+  }
+
+  private async syncCvTextToAutofill(userId: string, text: string) {
+    if (!this.documentIntelligence || !this.autofillSyncService)
+      throw new Error('CV extraction unavailable');
+    const extracted = await this.runWithCvExtractionAccess(userId, () =>
+      this.documentIntelligence!.extract(text),
+    );
+    return this.autofillSyncService.syncFromExtraction(userId, extracted.data);
   }
 
   /**
@@ -382,28 +386,18 @@ export class DocumentsService {
       }
     }
 
-    if (input.isPrimary) {
-      await this.prisma.userDocument.updateMany({
-        where: { userId, type: input.type },
-        data: { isPrimary: false },
-      });
-    }
-
-    const linkedDoc = await this.prisma.userDocument.create({
-      data: {
-        userId,
-        type: input.type,
-        title: input.title,
-        targetRole: input.targetRole,
-        isPrimary: input.isPrimary,
-        storageProvider: 'google_drive',
-        storageKey: input.driveFileId,
-        fileName: input.driveFileName,
-        mimeType: input.driveMimeType,
-        webViewUrl:
-          input.webViewLink ?? `https://drive.google.com/file/d/${input.driveFileId}/view`,
-        extractedText: extractedText || null,
-      },
+    const linkedDoc = await this.createStoredDocument({
+      userId,
+      type: input.type,
+      title: input.title,
+      targetRole: input.targetRole,
+      isPrimary: input.isPrimary,
+      storageProvider: 'google_drive',
+      storageKey: input.driveFileId,
+      fileName: input.driveFileName,
+      mimeType: input.driveMimeType,
+      webViewUrl: input.webViewLink ?? `https://drive.google.com/file/d/${input.driveFileId}/view`,
+      extractedText: extractedText || null,
     });
 
     const hasByok = Boolean(RequestContext.getByokCredentials());
@@ -412,9 +406,8 @@ export class DocumentsService {
       extractedText.trim().length > 0 &&
       (hasByok || (await this.canUseFreeCvExtraction(userId)))
     ) {
-      await this.syncCvTextToAutofill(userId, extractedText);
+      return this.withAutoSync(linkedDoc, extractedText);
     }
-
     return linkedDoc;
   }
 
@@ -438,17 +431,33 @@ export class DocumentsService {
     });
   }
 
+  private async replacePrimary<T>(
+    userId: string,
+    type: string,
+    save: (tx: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize replacements even when there is no primary document yet.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      await tx.userDocument.updateMany({
+        where: { userId, type, isPrimary: true },
+        data: { isPrimary: false },
+      });
+      return save(tx);
+    });
+  }
+
+  private createStoredDocument(data: Prisma.UserDocumentUncheckedCreateInput) {
+    return data.isPrimary
+      ? this.replacePrimary(data.userId, data.type, (tx) => tx.userDocument.create({ data }))
+      : this.prisma.userDocument.create({ data });
+  }
+
   async setPrimaryDocument(id: string) {
     const doc = await this.getDocumentById(id);
-    await this.prisma.userDocument.updateMany({
-      where: { userId: doc.userId, type: doc.type },
-      data: { isPrimary: false },
-    });
-
-    return this.prisma.userDocument.update({
-      where: { id },
-      data: { isPrimary: true },
-    });
+    return this.replacePrimary(doc.userId, doc.type, (tx) =>
+      tx.userDocument.update({ where: { id }, data: { isPrimary: true } }),
+    );
   }
 
   async deleteDocument(id: string, deleteFromStorage = false) {
@@ -557,9 +566,7 @@ export class DocumentsService {
             { documentId: doc.id, documentTitle: doc.title },
           );
         if (text.trim().length > 0) {
-          await this.autofillSyncService.syncFromExtraction(userId, rawData).catch((err) => {
-            this.logger.warn(`Post-extraction autofill sync skipped: ${err}`);
-          });
+          await this.autofillSyncService.syncFromExtraction(userId, rawData);
         }
         return extractionResult;
       }

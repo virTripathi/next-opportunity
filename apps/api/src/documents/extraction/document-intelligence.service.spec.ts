@@ -89,15 +89,9 @@ describe('DocumentIntelligenceService', () => {
     await expect(service.extract('CV')).rejects.toThrow('Both providers unavailable');
   });
 
-  it('should gracefully fall back to Tier 1 heuristic when LLM extraction fails', async () => {
+  it('propagates provider failures so extraction can be retried', async () => {
     mockLlm.extract.mockRejectedValueOnce(new Error('Network offline or rate limited'));
-
-    const result = await service.extract('CV text...');
-
-    expect(mockHeuristic.extract).toHaveBeenCalledWith('CV text...');
-    expect(mockLlm.extract).toHaveBeenCalled();
-    expect(result.modelUsed).toBe('heuristic-tier1-fallback');
-    expect(result.data.skills.map((s) => s.name)).toEqual(['TypeScript']);
+    await expect(service.extract('CV text...')).rejects.toThrow('Network offline or rate limited');
   });
 
   it('should bypass Tier 2 when provider is baseline', async () => {

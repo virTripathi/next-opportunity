@@ -39,6 +39,21 @@ describe('LlmExtractorService', () => {
     ],
   };
 
+  it.each(['Fluent', 'fluent', ' FLUENT '])('normalizes language level %s', async (proficiency) => {
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      ...mockExtractedData,
+      languages: [{ language: 'English', proficiency }],
+    });
+    expect((await service.extract('English')).languages?.[0].proficiency).toBe('fluent');
+  });
+  it('rejects unsupported proficiency levels', async () => {
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      ...mockExtractedData,
+      languages: [{ language: 'English', proficiency: 'unknown' }],
+    });
+    await expect(service.extract('English')).rejects.toThrow(/proficiency/);
+  });
+
   beforeEach(async () => {
     mockHarness = {
       providerName: 'gemini',

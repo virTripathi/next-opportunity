@@ -112,7 +112,8 @@ export const JobDetailRail: React.FC<JobDetailRailProps> = ({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={isSavingStatus}
+              disabled={isSavingStatus || isAppliedOrFurther}
+              title={isAppliedOrFurther ? 'Already in Tracker' : undefined}
               onClick={onToggleBookmark}
               style={{ flex: 1, justifyContent: 'center' }}
             >

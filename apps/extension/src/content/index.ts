@@ -1,7 +1,6 @@
 import { detectJobPage } from './detector';
 import { detectProfilePage } from './profile-detector';
 import { injectDraftIntoComposer } from './injector';
-import { attachSendClickObserver } from './send-observer';
 import { extractDomSnapshotFromDocument } from '../utils/dom-snapshot';
 import {
   applyFrameAutofillAsync,
@@ -21,7 +20,9 @@ let lastJobSig: string | null = null;
 let lastGateSig: string | null = null;
 let lastProfileSig: string | null = null;
 let lastSubmitCaptureAt = 0;
-let changeDebounceTimer: any = null;
+let changeDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+let lastUrl = '';
+let relevantPage = false;
 
 function sendMessageSafe(message: Record<string, unknown>): void {
   if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) return;
@@ -82,10 +83,13 @@ export function notifyJobIfChanged(): void {
 
   try {
     const currentUrl = window.location.href;
+    lastUrl = currentUrl;
+    relevantPage = false;
 
     // Top-frame job-posting detection
     if (window === window.top) {
       const result = detectJobPage(document, currentUrl);
+      relevantPage = result.isJobPage;
       const newSig = computeJobSignature(result);
 
       if (newSig !== lastJobSig) {
@@ -100,6 +104,7 @@ export function notifyJobIfChanged(): void {
 
     // Zero-token local job-application form gate across top + iframes
     const gate = detectJobApplicationForm(document, currentUrl);
+    relevantPage ||= gate.isJobApplicationForm || gate.isAuthWall;
     const gateSig = `${currentUrl}|${gate.isJobApplicationForm}|${gate.isAuthWall}|${gate.atsPlatform}|${gate.score}`;
     if (gateSig !== lastGateSig) {
       lastGateSig = gateSig;
@@ -115,6 +120,7 @@ export function notifyJobIfChanged(): void {
     // Top-frame profile detection
     if (window === window.top) {
       const profileResult = detectProfilePage(document, currentUrl);
+      relevantPage ||= profileResult.isProfilePage;
       const newProfileSig = computeProfileSignature(profileResult);
       if (newProfileSig !== lastProfileSig) {
         lastProfileSig = newProfileSig;
@@ -130,11 +136,24 @@ export function notifyJobIfChanged(): void {
   }
 }
 
+export function mutationScanDelay(
+  urlChanged: boolean,
+  pending: boolean,
+  relevant: boolean,
+  hidden: boolean,
+) {
+  if (hidden) return null;
+  if (urlChanged) return 150;
+  if (pending) return null;
+  return relevant ? 300 : 3000;
+}
+
 function scheduleJobCheck(delay = 250): void {
   if (changeDebounceTimer) {
     clearTimeout(changeDebounceTimer);
   }
   changeDebounceTimer = setTimeout(() => {
+    changeDebounceTimer = undefined;
     notifyJobIfChanged();
   }, delay);
 }
@@ -272,17 +291,11 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
   });
 }
 
-// Setup SPA navigation, passive Send-click detection, and DOM mutation observers
+// Setup SPA navigation, and DOM mutation observers
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   scheduleJobCheck(400);
-
-  attachSendClickObserver(document, (observed) => {
-    sendMessageSafe({
-      type: 'OUTREACH_SEND_OBSERVED',
-      kind: observed.kind,
-      profile: observed.profile,
-      url: window.location.href,
-    });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) scheduleJobCheck(100);
   });
   window.addEventListener('popstate', () => scheduleJobCheck(150), { passive: true });
   window.addEventListener('hashchange', () => scheduleJobCheck(150), { passive: true });
@@ -341,7 +354,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   if (typeof MutationObserver !== 'undefined' && document.body) {
     const observer = new MutationObserver(() => {
-      scheduleJobCheck(300);
+      const url = window.location.href;
+      const delay = mutationScanDelay(
+        url !== lastUrl,
+        Boolean(changeDebounceTimer),
+        relevantPage,
+        document.hidden,
+      );
+      if (delay === null) return;
+      lastUrl = url;
+      scheduleJobCheck(delay);
     });
     observer.observe(document.body, {
       childList: true,

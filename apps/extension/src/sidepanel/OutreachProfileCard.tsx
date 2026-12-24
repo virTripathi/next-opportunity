@@ -125,7 +125,7 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
   };
 
   const handleStatusOverride = (nextStatus: OutreachTargetStatus) => {
-    if (!tabId) return;
+    if (!tabId || isBusy || nextStatus === resolved?.target?.status) return;
     setIsBusy(true);
     if (resolved?.target) {
       chrome.runtime.sendMessage(
@@ -278,8 +278,8 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
           </div>
 
           <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>
-            Clicking {profile.platform === 'linkedin' ? 'LinkedIn' : 'X'}&apos;s Send button updates
-            status automatically.
+            After sending, confirm the recipient is {profile.fullName} and select the sent status
+            below.
           </p>
 
           <div
@@ -293,9 +293,9 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
               gap: 6,
             }}
           >
-            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Override status:</span>
+            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Confirm status</span>
             <select
-              aria-label="Override outreach status"
+              aria-label="Confirm outreach status"
               className="text-input"
               value={resolved?.target?.status || 'APPLIED'}
               disabled={isBusy}

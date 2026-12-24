@@ -20,6 +20,25 @@ describe('useResumeIngestion', () => {
     vi.clearAllMocks();
   });
 
+  it('retries failed extraction without another upload', async () => {
+    vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
+    vi.mocked(api.uploadDocument).mockResolvedValue({ id: 'existing' });
+    vi.mocked(api.extractDocument)
+      .mockRejectedValueOnce(new Error('Provider offline'))
+      .mockResolvedValueOnce({ skills: [] } as any);
+    const { result } = renderHook(() => useResumeIngestion());
+    const file = new File(['resume'], 'resume.txt');
+    await act(async () => {
+      await expect(result.current.parseResume({ file })).rejects.toThrow(
+        /Resume saved.*Provider offline/,
+      );
+      await expect(result.current.parseResume({ file })).resolves.toMatchObject({
+        documentId: 'existing',
+      });
+    });
+    expect(api.uploadDocument).toHaveBeenCalledTimes(1);
+  });
+
   it('uploads to google_drive when connected and runs extraction', async () => {
     vi.mocked(api.getStorageAccounts).mockResolvedValue([
       { id: 'acc-1', provider: 'google_drive', accountIdentifier: 'user@gmail.com' },

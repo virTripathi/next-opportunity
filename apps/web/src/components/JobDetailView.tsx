@@ -173,16 +173,15 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     setActionError(null);
     try {
       if (detail.application?.status === 'SAVED') {
-        await api.deleteApplication(detail.application.id);
-        setDetail((prev) => (prev ? { ...prev, application: null } : prev));
+        await api.removeBookmark(detail.application.id);
+        setDetail((prev) =>
+          prev?.application
+            ? { ...prev, application: { ...prev.application, status: 'VIEWED' } }
+            : prev,
+        );
         onApplicationsChanged?.();
         showTempNotice('Removed from saved jobs.');
-      } else if (detail.application) {
-        const updated = await api.updateApplication(detail.application.id, { status: 'SAVED' });
-        setDetail((prev) => (prev ? { ...prev, application: updated } : prev));
-        onApplicationsChanged?.();
-        showTempNotice('Saved to Tracker.');
-      } else {
+      } else if (!detail.application || detail.application.status === 'VIEWED') {
         const created = await api.trackApplication({ jobId: detail.job.id, status: 'SAVED' });
         setDetail((prev) => (prev ? { ...prev, application: created } : prev));
         onApplicationsChanged?.();

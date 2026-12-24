@@ -64,6 +64,7 @@ describe('ExtensionDownloadView', () => {
     });
 
     // Switching to cloud fetches the cloud manifest and surfaces HTTP 404 honestly without falling back
+    fireEvent.click(screen.getByText('Build details and other versions'));
     fireEvent.click(screen.getByRole('button', { name: /^Cloud$/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/cloud.*HTTP 404/i);
@@ -94,6 +95,15 @@ describe('ExtensionDownloadView', () => {
     expect(screen.getByRole('button', { name: /Build Unavailable/i })).toBeDisabled();
   });
 
+  it('blocks a download when metadata identifies a different extension', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ extensionId: 'wrong' }) }),
+    );
+    render(<ExtensionDownloadView user={null} onRequestSignIn={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/doesn't match/);
+    expect(screen.queryByRole('link', { name: /Download Extension/i })).toBeNull();
+  });
   it('auto-selects cloud variant when served from a non-loopback host', async () => {
     vi.stubGlobal('location', { ...window.location, hostname: 'app.example.com' });
     const fetchMock = vi.fn().mockResolvedValue({
@@ -220,6 +230,12 @@ describe('ExtensionDownloadView', () => {
     expect(
       await screen.findByText(/Extension connected as candidate@example\.com \(AI key synced\)\./i),
     ).toBeInTheDocument();
+    syncSpy.mockRejectedValueOnce(new Error('Key sync timed out'));
+    fireEvent.click(screen.getByRole('button', { name: /Connect Extension/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Key sync timed out');
+    expect(screen.getByText(/Extension connected as candidate/i)).not.toHaveTextContent(
+      'AI key synced',
+    );
     expect(syncSpy).toHaveBeenCalledWith({
       mode: 'device',
       credentials: { provider: 'gemini', apiKey: 'AIzaSyncKey', model: 'gemini-2.5-flash' },

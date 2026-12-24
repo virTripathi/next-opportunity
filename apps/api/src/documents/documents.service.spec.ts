@@ -21,6 +21,8 @@ describe('DocumentsService', () => {
   let mockPreferencesService: jest.Mocked<PreferencesService>;
 
   const mockPrisma = {
+    $transaction: (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(mockPrisma),
+    $queryRaw: jest.fn(),
     userDocument: {
       findMany: jest.fn(),
       findUnique: jest.fn(),
