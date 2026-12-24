@@ -493,12 +493,27 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               flexWrap: 'wrap',
             }}
           >
-            <CheckCircle2 size={16} color="var(--status-green-text)" />
-            <span>
-              <strong>Job Radar Updated:</strong> {searchSummary.totalDiscovered} discovered (
-              {searchSummary.totalNew} new, {searchSummary.totalDuplicate} already indexed) ·
-              Showing <strong>{jobs.length}</strong> ranked opportunities.
-            </span>
+            {!searchSummary.totalFailed && (
+              <CheckCircle2 size={16} color="var(--status-green-text)" />
+            )}
+            <div>
+              <strong>{searchSummary.totalFailed ? 'Search results' : 'Job Radar Updated:'}</strong>{' '}
+              {searchSummary.totalDiscovered} discovered ({searchSummary.totalNew} new,{' '}
+              {searchSummary.totalDuplicate} already indexed) · Showing{' '}
+              <strong>{jobs.length}</strong> ranked opportunities.
+              {searchSummary.sourceResults.map(
+                (source) =>
+                  source.errorMessage && (
+                    <div
+                      key={source.sourceId}
+                      role="alert"
+                      style={{ color: 'var(--status-red-text)' }}
+                    >
+                      {source.sourceId} — {source.errorMessage}
+                    </div>
+                  ),
+              )}
+            </div>
           </div>
         )}
       </div>

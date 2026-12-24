@@ -1,3 +1,5 @@
+import { BoardDiscovery } from '../boards/board-discovery';
+import { ConnectorError } from '../../common/errors';
 import { Injectable, Logger } from '@nestjs/common';
 import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
@@ -44,11 +46,14 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
   readonly displayName = 'Hacker News (Who is Hiring?)';
 
   private readonly logger = new Logger(HnWhoIsHiringConnector.name);
-  private static readonly STORY_SEARCH_URL =
+  static readonly STORY_SEARCH_URL =
     'https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=hiring';
-  private static readonly ITEM_BASE_URL = 'https://hn.algolia.com/api/v1/items';
+  static readonly ITEM_BASE_URL = 'https://hn.algolia.com/api/v1/items';
 
-  constructor(private readonly httpClient: HttpClientService = new HttpClientService()) {}
+  constructor(
+    private readonly httpClient: HttpClientService = new HttpClientService(),
+    private readonly discovery?: BoardDiscovery,
+  ) {}
 
   async fetchJobs(_preferences: SearchPreferences<Date>): Promise<NormalizedJob[]> {
     try {
@@ -94,6 +99,9 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
 
       this.logger.log(`Retrieved ${comments.length} top-level comments from HN thread.`);
 
+      await this.discovery?.capture(comments.map((c) => c.text ?? '')).catch((err) => {
+        throw new ConnectorError(this.sourceId, err.message, err);
+      });
       // 3. Parse and normalize comments
       const normalizedJobs: NormalizedJob[] = [];
 
@@ -113,6 +121,7 @@ export class HnWhoIsHiringConnector implements JobSourceConnector {
       );
       return normalizedJobs;
     } catch (err: any) {
+      if (err instanceof ConnectorError) throw err;
       this.logger.error(`Failed to fetch HN Who is Hiring jobs: ${err.message}`);
       return [];
     }

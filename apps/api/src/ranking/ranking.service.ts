@@ -1,3 +1,5 @@
+import { isBoardSource } from '../job-sources/boards/providers';
+import { BaselineRanker } from './baseline.ranker';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   CandidateRankingContext,
@@ -18,6 +20,7 @@ export class RankingService {
     private readonly rankingProvider: RankingProvider,
     @Optional() private readonly feasibilityScorer?: FeasibilityScorerService,
     @Optional() private readonly modelRanker?: ModelRanker,
+    private readonly baseline: BaselineRanker = new BaselineRanker(),
   ) {}
 
   async rankJob(
@@ -31,8 +34,9 @@ export class RankingService {
       enrichedContext = { ...candidateContext, feasibility };
     }
 
-    const activeProvider =
-      RequestContext.getByokCredentials() && this.modelRanker
+    const activeProvider = isBoardSource(job.sourceId)
+      ? this.baseline
+      : RequestContext.getByokCredentials() && this.modelRanker
         ? this.modelRanker
         : this.rankingProvider;
     const result = await activeProvider.rank(job, preferences, enrichedContext);

@@ -87,7 +87,7 @@ export const AppConfigSchema = z
     // Job sources
     ENABLED_JOB_SOURCES: z
       .string()
-      .default('arbeitnow,remotive,hn-who-is-hiring')
+      .default('arbeitnow,remotive,hn-who-is-hiring,greenhouse,lever,ashby')
       .transform((val) =>
         val
           .split(',')

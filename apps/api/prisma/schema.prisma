@@ -879,3 +879,37 @@ model RegistrationAttempt {
   @@index([scope, createdAt])
   @@index([createdAt])
 }
+
+model JobBoard {
+  id          String   @id
+  sourceId    String
+  slug        String
+  region      String
+  company     String?
+  nextCheck   DateTime @default(now())
+  verifiedAt  DateTime?
+  missing     Int      @default(0)
+  lastError   String?
+  postings    BoardPosting[]
+
+  @@index([sourceId, nextCheck])
+}
+
+model BoardPosting {
+  boardId     String
+  board       JobBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  sourceJobId String
+  title       String
+  postedAt    DateTime?
+  payload     Json
+
+  @@id([boardId, sourceJobId])
+  @@index([postedAt])
+}
+
+model BoardDiscoveryRun {
+  feed        String   @id
+  nextCheck   DateTime @default(now())
+  lastSuccess DateTime?
+  lastError   String?
+}

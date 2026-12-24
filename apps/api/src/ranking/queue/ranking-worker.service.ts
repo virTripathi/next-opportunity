@@ -1,3 +1,4 @@
+import { isBoardSource } from '../../job-sources/boards/providers';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
@@ -284,7 +285,8 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               !isHttpTriggered &&
               targetUserId &&
               this.backgroundQuota &&
-              serverProvider !== 'baseline'
+              serverProvider !== 'baseline' &&
+              !isBoardSource(job.sourceId)
             ) {
               const allowed = await this.backgroundQuota.tryConsumeRankingCall(targetUserId);
               if (!allowed) {
@@ -317,7 +319,8 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               !isHttpTriggered &&
               targetUserId &&
               this.backgroundQuota &&
-              serverProvider !== 'baseline'
+              serverProvider !== 'baseline' &&
+              !isBoardSource(job.sourceId)
             ) {
               await this.backgroundQuota.recordRankingHighMatch(targetUserId, rankingResult.score);
             }

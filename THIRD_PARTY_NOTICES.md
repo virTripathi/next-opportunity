@@ -63,3 +63,7 @@ We gratefully acknowledge the creators and contributors of the following open-so
 
 All runtime dependencies utilized by Nextop are distributed under permissive open-source licenses (MIT, Apache 2.0, ISC, BSD-2/3-Clause). No copyleft (GPL, AGPL) dependencies are bundled into the distributed runtime binary packages.
 
+
+## Public job list
+
+Board identifiers and company names are discovered from [ATS Job Boards Reference](https://github.com/gubidonius/ats-job-boards-reference) by Gregory Bolshakov, copyright 2026, under the [MIT license](https://github.com/gubidonius/ats-job-boards-reference/blob/HEAD/LICENSE). No upstream job descriptions are bundled.

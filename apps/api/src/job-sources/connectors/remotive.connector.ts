@@ -1,3 +1,5 @@
+import { BoardDiscovery } from '../boards/board-discovery';
+import { ConnectorError } from '../../common/errors';
 import { Injectable, Logger } from '@nestjs/common';
 import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
@@ -35,7 +37,10 @@ export class RemotiveConnector implements JobSourceConnector {
   private readonly logger = new Logger(RemotiveConnector.name);
   private static readonly API_URL = 'https://remotive.com/api/remote-jobs?category=software-dev';
 
-  constructor(private readonly httpClient: HttpClientService = new HttpClientService()) {}
+  constructor(
+    private readonly httpClient: HttpClientService = new HttpClientService(),
+    private readonly discovery?: BoardDiscovery,
+  ) {}
 
   async fetchJobs(_preferences: SearchPreferences<Date>): Promise<NormalizedJob[]> {
     try {
@@ -59,6 +64,11 @@ export class RemotiveConnector implements JobSourceConnector {
         return [];
       }
 
+      await this.discovery
+        ?.capture(body.jobs.flatMap((item) => [item.url, item.description]))
+        .catch((err) => {
+          throw new ConnectorError(this.sourceId, err.message, err);
+        });
       const normalizedJobs: NormalizedJob[] = body.jobs.map((item) => {
         const cleanDesc = stripHtml(item.description);
         const seniority = inferSeniority(item.title, cleanDesc);
@@ -85,6 +95,7 @@ export class RemotiveConnector implements JobSourceConnector {
       );
       return normalizedJobs;
     } catch (err: any) {
+      if (err instanceof ConnectorError) throw err;
       this.logger.error(`Failed to fetch jobs from Remotive: ${err.message}`);
       return [];
     }

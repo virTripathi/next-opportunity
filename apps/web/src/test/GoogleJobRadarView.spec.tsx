@@ -353,6 +353,33 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     },
   );
 
+  it('shows provider errors alongside partial search results', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.triggerSearchRun).mockResolvedValue({
+      searchRunId: 'partial',
+      status: 'partial',
+      totalDiscovered: 2,
+      totalNew: 2,
+      totalDuplicate: 0,
+      totalFailed: 1,
+      sourceResults: [
+        {
+          sourceId: 'lever',
+          status: 'failed',
+          discovered: 0,
+          newJobs: 0,
+          duplicates: 0,
+          errorMessage: 'HTTP 429',
+        },
+      ],
+    });
+    vi.mocked(api.processUserQueue).mockResolvedValue({ status: 'ok', processed: 2 });
+    render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /auto-match profile/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('lever — HTTP 429');
+    expect(screen.getByText(/2 discovered/i)).toBeInTheDocument();
+  });
+
   it('surfaces processUserQueue failures in role="alert" instead of swallowing them', async () => {
     vi.mocked(api.getRankedJobs).mockResolvedValue([]);
     vi.mocked(api.triggerSearchRun).mockResolvedValue({

@@ -1,3 +1,5 @@
+import { BoardDiscovery } from '../boards/board-discovery';
+import { ConnectorError } from '../../common/errors';
 import { Injectable, Logger } from '@nestjs/common';
 import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
@@ -41,7 +43,10 @@ export class ArbeitnowConnector implements JobSourceConnector {
   private readonly logger = new Logger(ArbeitnowConnector.name);
   private static readonly API_URL = 'https://www.arbeitnow.com/api/job-board-api';
 
-  constructor(private readonly httpClient: HttpClientService = new HttpClientService()) {}
+  constructor(
+    private readonly httpClient: HttpClientService = new HttpClientService(),
+    private readonly discovery?: BoardDiscovery,
+  ) {}
 
   async fetchJobs(_preferences: SearchPreferences<Date>): Promise<NormalizedJob[]> {
     try {
@@ -63,6 +68,11 @@ export class ArbeitnowConnector implements JobSourceConnector {
         return [];
       }
 
+      await this.discovery
+        ?.capture(body.data.flatMap((item) => [item.url, item.description]))
+        .catch((err) => {
+          throw new ConnectorError(this.sourceId, err.message, err);
+        });
       const normalizedJobs: NormalizedJob[] = body.data.map((item) => {
         const cleanDesc = stripHtml(item.description);
         const workMode = inferWorkMode(item.location, item.title, item.remote, cleanDesc);
@@ -88,6 +98,7 @@ export class ArbeitnowConnector implements JobSourceConnector {
       this.logger.log(`ArbeitnowConnector: discovered ${normalizedJobs.length} normalized jobs`);
       return normalizedJobs;
     } catch (err: any) {
+      if (err instanceof ConnectorError) throw err;
       this.logger.error(`Failed to fetch jobs from Arbeitnow: ${err.message}`);
       return [];
     }

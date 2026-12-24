@@ -1,6 +1,6 @@
 import { Seniority, WorkMode } from '@nextop/shared-types';
 
-function decodeHtmlEntitiesOnce(input: string): string {
+export function decodeHtmlEntitiesOnce(input: string): string {
   return input
     .replace(/&#x([0-9a-fA-F]+);/gi, (_, hex) => {
       try {
