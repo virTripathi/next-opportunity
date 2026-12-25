@@ -18,7 +18,7 @@ import {
   type AuthStatusResponse,
   type CandidateProfile,
   type JobRecord,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { api } from './api/client';
 import { CONNECT_EXTENSION_INTENT_KEY } from './utils/registration-binding';
 import { useRouter, loginDestination, type AppRoute } from './router/router';
@@ -1004,7 +1004,7 @@ export const MainAppContent: React.FC = () => {
           textAlign: 'center',
         }}
       >
-        <span>nextop v0.2.0</span>
+        <span>runglane v0.2.0</span>
       </footer>
     </div>
   );

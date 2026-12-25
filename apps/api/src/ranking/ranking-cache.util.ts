@@ -1,5 +1,5 @@
 import * as crypto from 'node:crypto';
-import type { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import type { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { hashJobDescription } from '../jobs/job-translation.service';
 import type { PrismaService } from '../storage/prisma.service';
 import type { CandidateRankingContext } from './contracts/ranking-provider';

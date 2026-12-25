@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { MapPin, X } from 'lucide-react';
-import type { LocationOption } from '@nextop/shared-types';
+import type { LocationOption } from '@runglane/shared-types';
 import { api } from '../../api/client';
 import { useListboxNavigation } from '../../hooks/useListboxNavigation';
 import { Input } from '../ui/input';

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Globe, X } from 'lucide-react';
-import type { CountryOption } from '@nextop/shared-types';
+import type { CountryOption } from '@runglane/shared-types';
 import { api } from '../../api/client';
 import { useListboxNavigation } from '../../hooks/useListboxNavigation';
 import { Input } from '../ui/input';

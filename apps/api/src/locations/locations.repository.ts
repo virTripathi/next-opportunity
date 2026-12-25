@@ -1,4 +1,4 @@
-import type { CountryOption, LocationOption } from '@nextop/shared-types';
+import type { CountryOption, LocationOption } from '@runglane/shared-types';
 
 export interface CountryAliasRecord {
   iso2: string;

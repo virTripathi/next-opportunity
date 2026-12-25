@@ -237,4 +237,3 @@ export class HybridSearchRepository {
     return rows.map((r) => ({ ...r, similarity: Number(r.similarity) }));
   }
 }
-

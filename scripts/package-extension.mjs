@@ -175,10 +175,14 @@ function removeLegacySingleArtifacts() {
     path.join(releasesDir, 'next-opportunity-extension-local.zip'),
     path.join(releasesDir, 'next-opportunity-extension-cloud.zip'),
     path.join(releasesDir, 'nextop-extension.zip'),
+    path.join(releasesDir, 'nextop-extension-local.zip'),
+    path.join(releasesDir, 'nextop-extension-cloud.zip'),
     path.join(webDownloadsDir, 'next-opportunity-extension.zip'),
     path.join(webDownloadsDir, 'next-opportunity-extension-local.zip'),
     path.join(webDownloadsDir, 'next-opportunity-extension-cloud.zip'),
     path.join(webDownloadsDir, 'nextop-extension.zip'),
+    path.join(webDownloadsDir, 'nextop-extension-local.zip'),
+    path.join(webDownloadsDir, 'nextop-extension-cloud.zip'),
     path.join(webDownloadsDir, 'extension-meta.json'),
   ];
   for (const filePath of legacyPaths) {
@@ -273,7 +277,7 @@ function packageVariant(variant, { apiTarget, webTarget }) {
   console.log(
     `\nBuilding [${variant}] extension bundle (API=${apiTarget.normalized}${webTarget ? `, WEB=${webTarget.normalized}` : ''})...`,
   );
-  execFileSync('pnpm', ['--filter', '@nextop/extension', 'build'], {
+  execFileSync('pnpm', ['--filter', '@runglane/extension', 'build'], {
     cwd: rootDir,
     env: buildEnv,
     stdio: 'inherit',
@@ -323,7 +327,7 @@ function packageVariant(variant, { apiTarget, webTarget }) {
   fs.writeFileSync(distManifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   const extensionId = manifest.key ? computeExtensionId(manifest.key) : null;
-  const archiveName = `nextop-extension-${variant}.zip`;
+  const archiveName = `runglane-extension-${variant}.zip`;
   const releaseZipPath = path.join(releasesDir, archiveName);
   const webZipPath = path.join(webDownloadsDir, archiveName);
   const webMetaPath = path.join(webDownloadsDir, `extension-meta-${variant}.json`);
@@ -379,8 +383,8 @@ function main() {
     urls: resolveVariantUrls(variant, argv, isCombinedAll),
   }));
 
-  console.log('Building @nextop/shared-types...');
-  execFileSync('pnpm', ['--filter', '@nextop/shared-types', 'build'], {
+  console.log('Building @runglane/shared-types...');
+  execFileSync('pnpm', ['--filter', '@runglane/shared-types', 'build'], {
     cwd: rootDir,
     stdio: 'inherit',
   });

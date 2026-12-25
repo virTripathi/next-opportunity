@@ -7,7 +7,7 @@ import type {
   LocationOption,
   Seniority,
   WorkMode,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 export interface ParseResumeInput {
   file?: File | null;

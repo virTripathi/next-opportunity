@@ -5,7 +5,7 @@ import {
   decodeByokHeader,
   decryptByokVault,
   encryptByokVault,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { byokVaultStore } from '../crypto/byok-vault.store';
 import { api } from '../api/client';
 

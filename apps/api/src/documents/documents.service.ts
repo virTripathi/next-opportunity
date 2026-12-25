@@ -23,7 +23,7 @@ import { DocumentIntelligenceService } from './extraction/document-intelligence.
 import { ProfileService } from '../profile/profile.service';
 import { PreferencesService } from '../preferences/preferences.service';
 import { AutofillSyncService } from '../autofill/autofill-sync.service';
-import { DocumentExtractionResult } from '@nextop/shared-types';
+import { DocumentExtractionResult } from '@runglane/shared-types';
 import { assertSupportedDocumentFormat } from './extraction/document-format.util';
 import { ApplyExtractionDto, ApplyExtractionResponseDto } from './dto/extraction.dto';
 import {

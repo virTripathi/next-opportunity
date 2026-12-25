@@ -4,7 +4,7 @@ import {
   BYOK_PROVIDER_CATALOG,
   DEFAULT_BYOK_MODELS,
   type ByokCredentials,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';

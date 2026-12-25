@@ -131,17 +131,17 @@ describe('App Component & Centralized Navigation', () => {
       );
       expect(api.verifyEmail).toHaveBeenCalledWith(expect.objectContaining({ token, binding }));
       expect(api.createExtensionHandoffCode).toHaveBeenCalledTimes(1);
-      expect(localStorage.getItem('nextop-verification')).toBeNull();
+      expect(localStorage.getItem('runglane-verification')).toBeNull();
       expect(sessionStorage.getItem('no_connect_extension_intent')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('renders the Nextop landing page when unauthenticated', async () => {
+  it('renders the Runglane landing page when unauthenticated', async () => {
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Nextop' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Runglane' })).toBeInTheDocument();
     expect(
       screen.queryByText(/Local-first zero-leakage job discovery platform/i),
     ).not.toBeInTheDocument();
@@ -259,7 +259,7 @@ describe('App Component & Centralized Navigation', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Nextop' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Runglane' })).toBeInTheDocument();
     expect(api.refreshTokens).not.toHaveBeenCalled();
   });
 
@@ -480,7 +480,7 @@ describe('App Component & Centralized Navigation', () => {
 
     expect(await screen.findByRole('heading', { name: /Chrome Extension/i })).toBeInTheDocument();
     const downloadLink = await screen.findByRole('link', { name: /Download Extension/i });
-    expect(downloadLink).toHaveAttribute('href', '/downloads/nextop-extension-local.zip');
+    expect(downloadLink).toHaveAttribute('href', '/downloads/runglane-extension-local.zip');
     expect(fetchSpy).toHaveBeenCalledWith('/downloads/extension-meta-local.json', {
       cache: 'no-store',
     });

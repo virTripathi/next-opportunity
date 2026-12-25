@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { CountryOption, LocationOption } from '@nextop/shared-types';
+import type { CountryOption, LocationOption } from '@runglane/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { formatLocationLabel, normalizeLocationToken } from './location-normalizer.util';
 import { CountryAliasRecord, LocationsRepository, StateLookupRecord } from './locations.repository';

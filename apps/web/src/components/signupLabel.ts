@@ -1,4 +1,4 @@
-import type { AuthStatusResponse } from '@nextop/shared-types';
+import type { AuthStatusResponse } from '@runglane/shared-types';
 
 export function signupLabel(status: AuthStatusResponse) {
   return status.hostedBeta

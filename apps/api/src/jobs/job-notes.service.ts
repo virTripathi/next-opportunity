@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { JobNoteRecord } from '@nextop/shared-types';
+import { JobNoteRecord } from '@runglane/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { assertJobAccessible } from './job-access.util';
 

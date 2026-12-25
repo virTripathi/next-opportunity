@@ -1,5 +1,5 @@
 import { ReconciliationService } from './reconciliation.service';
-import { RawExtractedData } from '@nextop/shared-types';
+import { RawExtractedData } from '@runglane/shared-types';
 
 describe('ReconciliationService', () => {
   let service: ReconciliationService;

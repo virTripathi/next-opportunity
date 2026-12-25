@@ -11,7 +11,7 @@
     "outDir": "./dist",
     "baseUrl": "./",
     "paths": {
-      "@nextop/shared-types": ["../../packages/shared-types/src"]
+      "@runglane/shared-types": ["../../packages/shared-types/src"]
     },
     "incremental": true,
     "skipLibCheck": true,

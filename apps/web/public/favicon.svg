@@ -1,19 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
   <style>
-    .mark-n { stroke: #4f46e5; }
-    .mark-dot { fill: #0d9488; }
+    .rung-base { fill: #4f46e5; opacity: 0.65; }
+    .rung-mid { fill: #4f46e5; }
+    .rung-top { fill: #0d9488; }
     @media (prefers-color-scheme: dark) {
-      .mark-n { stroke: #818cf8; }
-      .mark-dot { fill: #2dd4bf; }
+      .rung-base { fill: #818cf8; opacity: 0.65; }
+      .rung-mid { fill: #818cf8; }
+      .rung-top { fill: #2dd4bf; }
     }
   </style>
-  <path
-    class="mark-n"
-    d="M 6.5 26 V 9.5 L 25.5 26 V 14"
-    stroke="#4f46e5"
-    stroke-width="5"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <circle class="mark-dot" cx="25.5" cy="6" r="3.3" fill="#0d9488" />
+  <rect class="rung-base" x="4" y="21.5" width="15" height="5" rx="2.5" fill="#4f46e5" opacity="0.65" />
+  <rect class="rung-mid" x="8.5" y="13.5" width="15" height="5" rx="2.5" fill="#4f46e5" />
+  <rect class="rung-top" x="13" y="5.5" width="15" height="5" rx="2.5" fill="#0d9488" />
 </svg>

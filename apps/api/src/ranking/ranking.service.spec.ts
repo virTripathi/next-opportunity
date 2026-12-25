@@ -1,4 +1,4 @@
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { RequestContext } from '../common/context/request-context';
 import { BaselineRanker } from './baseline.ranker';
 import { RankingProvider, RankingResult } from './contracts/ranking-provider';
@@ -92,4 +92,3 @@ describe('RankingService board-source BYOK policy', () => {
     expect(baseline.rank).not.toHaveBeenCalled();
   });
 });
-

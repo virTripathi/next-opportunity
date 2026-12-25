@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import type { CandidateSkill } from '@nextop/shared-types';
+import type { CandidateSkill } from '@runglane/shared-types';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 

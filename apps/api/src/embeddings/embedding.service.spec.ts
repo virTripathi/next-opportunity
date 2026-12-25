@@ -14,7 +14,9 @@ describe('EmbeddingService', () => {
     get: jest.fn((key: string) => mockConfigValues[key]),
   } as unknown as ConfigService<any, true>;
 
-  const unitVector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) => (i === 0 ? 3 : i === 1 ? 4 : 0));
+  const unitVector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) =>
+    i === 0 ? 3 : i === 1 ? 4 : 0,
+  );
 
   it('never uses server key during HTTP requests without BYOK', async () => {
     const post = jest.fn();
@@ -97,4 +99,3 @@ describe('EmbeddingService', () => {
     expect(bad).toBeNull();
   });
 });
-

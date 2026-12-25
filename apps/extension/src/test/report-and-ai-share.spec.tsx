@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { ExtractedJobData, JobReportData } from '@nextop/shared-types';
+import type { ExtractedJobData, JobReportData } from '@runglane/shared-types';
 import { JobReportCard } from '../sidepanel/JobReportCard';
 import { SidePanel } from '../sidepanel/SidePanel';
 import { buildAiCompactPrompt, buildAiTargetUrl, shareJobWithAi } from '../utils/ai-share';

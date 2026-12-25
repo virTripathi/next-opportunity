@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: nextop-api
+    name: runglane-api
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile

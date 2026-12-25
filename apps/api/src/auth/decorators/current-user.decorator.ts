@@ -1,5 +1,5 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
-import type { AuthUser } from '@nextop/shared-types';
+import type { AuthUser } from '@runglane/shared-types';
 
 export interface AuthenticatedUser extends AuthUser {
   id: string;

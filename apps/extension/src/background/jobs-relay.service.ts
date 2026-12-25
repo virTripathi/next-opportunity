@@ -2,7 +2,7 @@ import {
   BYOK_ERROR_CODE,
   type ExtensionIngestResponse,
   type ExtractedJobData,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { getApiBaseUrl } from '../utils/config';
 import {
   authorizedExtensionFetch,

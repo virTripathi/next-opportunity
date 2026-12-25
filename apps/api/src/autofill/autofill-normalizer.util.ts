@@ -1,4 +1,4 @@
-import type { SalaryPeriod } from '@nextop/shared-types';
+import type { SalaryPeriod } from '@runglane/shared-types';
 
 const COUNTRY_NAME_TO_ISO: Record<string, string> = {
   india: 'IN',

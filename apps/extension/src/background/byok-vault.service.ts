@@ -12,12 +12,12 @@ import {
   type EncryptedByokVault,
   type ExtensionByokStatusSummary,
   type ExtensionByokSyncPayload,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { storageGet, storageRemove } from './tab-state.store';
 
 const VAULT_LOCAL_KEY_PREFIX = 'byokVault_';
 const SESSION_UNLOCKED_KEY = 'byokUnlockedSession';
-const IDB_NAME = 'nextop_ext_byok_vault_db';
+const IDB_NAME = 'runglane_ext_byok_vault_db';
 const IDB_VERSION = 1;
 const IDB_STORE = 'vaults';
 const IDB_TIMEOUT_MS = 3000;

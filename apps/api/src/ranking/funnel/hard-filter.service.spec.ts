@@ -1,5 +1,5 @@
 import { HardFilterService } from './hard-filter.service';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 
 describe('HardFilterService', () => {
   let service: HardFilterService;

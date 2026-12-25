@@ -1,7 +1,7 @@
 import { BoardDiscovery } from '../boards/board-discovery';
 import { ConnectorError } from '../../common/errors';
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import { extractSalaryFromText, inferSeniority, stripHtml } from '../../common/text-utils';
 import { HttpClientService } from '../../common/http/http-client.service';
@@ -52,7 +52,7 @@ export class RemotiveConnector implements JobSourceConnector {
         serviceName: 'Remotive',
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'nextop-OpenSource/1.0',
+          'User-Agent': 'runglane-OpenSource/1.0',
         },
         timeoutMs: 12000,
         maxRetries: 2,

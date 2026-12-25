@@ -10,7 +10,7 @@ import { RequestContext, type RequestStore } from '../../common/context/request-
 import { ByokKeyInvalidException, ByokKeyRequiredException } from '../../common/errors';
 import { BackgroundQuotaService } from '../../common/quota/background-quota.service';
 
-import { JobRecord, NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { JobRecord, NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import {
   extractSalaryFromText,
   inferSeniority,

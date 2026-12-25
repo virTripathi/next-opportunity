@@ -5,7 +5,7 @@ import {
   DEFAULT_BYOK_MODELS,
   type ByokCredentials,
   type ByokProvider,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import type { ExtensionByokStatus } from '../background/byok-vault.service';
 import { useDialogFocus } from './useDialogFocus';
 

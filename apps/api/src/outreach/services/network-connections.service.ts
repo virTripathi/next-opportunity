@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NetworkConnectionRecord, OutreachPlatform } from '@nextop/shared-types';
+import { NetworkConnectionRecord, OutreachPlatform } from '@runglane/shared-types';
 import { PrismaService } from '../../storage/prisma.service';
 import { normalizeCompany } from '../../jobs/job-deduplication';
 

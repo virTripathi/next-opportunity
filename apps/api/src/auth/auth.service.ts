@@ -1,4 +1,4 @@
-import type { VerifyEmailRequest } from '@nextop/shared-types';
+import type { VerifyEmailRequest } from '@runglane/shared-types';
 import { BetaRegistrationService } from './beta-registration.service';
 import {
   BadRequestException,
@@ -97,7 +97,7 @@ export class AuthService {
           'Blocked registration attempt in AuthService: Community Edition is locked for a single user.',
         );
         throw new ForbiddenException(
-          'Registration is disabled. nextop Community Edition is configured for a single user.',
+          'Registration is disabled. runglane Community Edition is configured for a single user.',
         );
       }
 

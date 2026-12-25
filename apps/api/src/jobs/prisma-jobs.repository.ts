@@ -12,7 +12,7 @@ import {
   JobTranslationResponse,
   TailoredCoverLetterResponse,
   TailoredResumeResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { hashJobDescription } from './job-translation.service';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
 import {

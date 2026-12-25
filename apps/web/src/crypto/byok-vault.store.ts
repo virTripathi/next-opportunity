@@ -11,9 +11,9 @@ import {
   type DeviceByokCipherRecord,
   type EncryptedByokVault,
   type ExtensionByokSyncPayload,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
-const DB_NAME = 'nextop_byok_vault_db';
+const DB_NAME = 'runglane_byok_vault_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'vaults';
 

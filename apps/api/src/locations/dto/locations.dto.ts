@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { CountryOption, LocationOption, LocationType } from '@nextop/shared-types';
+import type { CountryOption, LocationOption, LocationType } from '@runglane/shared-types';
 
 export class LocationOptionDto implements LocationOption {
   @ApiProperty({ example: 'city:1277333' })

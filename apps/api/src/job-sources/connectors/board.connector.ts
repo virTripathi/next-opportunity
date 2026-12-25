@@ -1,4 +1,4 @@
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import { PrismaService } from '../../storage/prisma.service';
 import { Provider } from '../boards/providers';

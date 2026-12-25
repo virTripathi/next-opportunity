@@ -1,6 +1,6 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JobReportData, NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { JobReportData, NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { AppConfig } from '../config/configuration';
 import { RequestContext } from '../common/context/request-context';
 import {

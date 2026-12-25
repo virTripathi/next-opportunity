@@ -2,7 +2,7 @@ import { completionSource } from '../ranking/harness/llm-harness.interface';
 import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
-import type { AiSuggestedFieldResult, AiSuggestResponse } from '@nextop/shared-types';
+import type { AiSuggestedFieldResult, AiSuggestResponse } from '@runglane/shared-types';
 import { AppConfig } from '../config/configuration';
 import {
   invokeLlmWithHttpErrors,

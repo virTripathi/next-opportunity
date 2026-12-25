@@ -17,7 +17,7 @@ import {
   type JobRecord,
   type SearchRunSummary,
   type CandidateProfile,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { FeasibilityBadge } from './job-detail/FeasibilityBadge';

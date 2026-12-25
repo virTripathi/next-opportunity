@@ -4,7 +4,7 @@ import type {
   TailoredCoverLetterResponse,
   TailoredPitchResponse,
   TailoredResumeResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { CollapsibleSectionCard } from './CollapsibleSectionCard';

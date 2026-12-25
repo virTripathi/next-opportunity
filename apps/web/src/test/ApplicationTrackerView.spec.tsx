@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ApplicationTrackerView } from '../components/ApplicationTrackerView';
 import { api } from '../api/client';
-import type { JobApplicationRecord } from '@nextop/shared-types';
+import type { JobApplicationRecord } from '@runglane/shared-types';
 
 vi.mock('../api/client', () => ({
   api: {

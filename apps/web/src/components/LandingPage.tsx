@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useTheme } from '../theme/ThemeContext';
 import { ArrowRight, Moon, Sun } from 'lucide-react';
-import type { AuthStatusResponse } from '@nextop/shared-types';
+import type { AuthStatusResponse } from '@runglane/shared-types';
 import { BrandMark } from './BrandMark';
 import { signupLabel } from './signupLabel';
 import './public.css';
@@ -9,7 +9,7 @@ import './public.css';
 export function PublicBrand() {
   useEffect(() => {
     const previous = document.title;
-    document.title = 'Nextop | Job discovery and application tracking';
+    document.title = 'Runglane | Job discovery and application tracking';
     return () => {
       document.title = previous;
     };
@@ -17,7 +17,7 @@ export function PublicBrand() {
   return (
     <a className="public-brand" href="/">
       <BrandMark size={32} showWordmark={false} />
-      Nextop
+      runglane
     </a>
   );
 }
@@ -100,11 +100,11 @@ export function LandingPage({
       <main>
         <section className="next-hero">
           <RouteLines />
-          <h1 aria-label="Nextop">
+          <h1 aria-label="Runglane">
             <span className="hero-mark" aria-hidden="true">
               <BrandMark size={96} showWordmark={false} />
             </span>
-            <span aria-hidden="true">extop</span>
+            <span aria-hidden="true">runglane</span>
           </h1>
           <p>
             Find jobs that match your experience.
@@ -175,7 +175,7 @@ export function LandingPage({
         {cta && <div className="next-join">{cta}</div>}
       </main>
       <footer>
-        <span>© {new Date().getFullYear()} Nextop</span>
+        <span>© {new Date().getFullYear()} Runglane</span>
         <a href="/extension">Chrome extension</a>
         <a href="/login">Log in</a>
       </footer>

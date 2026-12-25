@@ -1,6 +1,6 @@
 import { BadRequestException, CallHandler, ExecutionContext } from '@nestjs/common';
 import { lastValueFrom, of } from 'rxjs';
-import { BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
+import { BYOK_HEADER_NAME, encodeByokHeader } from '@runglane/shared-types';
 import { RequestContext } from '../context/request-context';
 import { ByokInterceptor } from './byok.interceptor';
 

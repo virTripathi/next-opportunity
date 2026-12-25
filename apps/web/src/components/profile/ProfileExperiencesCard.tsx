@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Briefcase, Plus, Trash2 } from 'lucide-react';
-import type { CandidateExperience } from '@nextop/shared-types';
+import type { CandidateExperience } from '@runglane/shared-types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';

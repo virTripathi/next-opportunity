@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Bookmark, Check, Edit3, ExternalLink, Trash2, X } from 'lucide-react';
-import { type ApplicationStatus, type JobNoteRecord, type JobRecord } from '@nextop/shared-types';
+import { type ApplicationStatus, type JobNoteRecord, type JobRecord } from '@runglane/shared-types';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ConfirmButton } from '../ui/confirm-button';

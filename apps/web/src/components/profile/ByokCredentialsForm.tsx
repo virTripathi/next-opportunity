@@ -6,7 +6,7 @@ import {
   DEFAULT_BYOK_MODELS,
   type ByokCredentials,
   type ByokProvider,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { api } from '../../api/client';
 import { byokVaultStore } from '../../crypto/byok-vault.store';
 import { Button } from '../ui/button';

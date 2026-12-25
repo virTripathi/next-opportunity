@@ -10,7 +10,7 @@ import {
   ExtractedSkill,
   ExtractedSkillCategory,
   RawExtractedData,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import {
   parseCompensationSummary,
   parseLocationCityAndCountry,

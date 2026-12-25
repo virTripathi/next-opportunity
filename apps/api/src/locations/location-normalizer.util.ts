@@ -1,5 +1,5 @@
 import { inflateRawSync } from 'node:zlib';
-import type { RegisterCoverage } from '@nextop/shared-types';
+import type { RegisterCoverage } from '@runglane/shared-types';
 import { COUNTRY_SPONSOR_COVERAGE } from './locations.constants';
 
 export function normalizeLocationToken(value: string): string {

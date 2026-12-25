@@ -61,7 +61,7 @@ We gratefully acknowledge the creators and contributors of the following open-so
 
 ## Summary of Permissive Licenses
 
-All runtime dependencies utilized by Nextop are distributed under permissive open-source licenses (MIT, Apache 2.0, ISC, BSD-2/3-Clause). No copyleft (GPL, AGPL) dependencies are bundled into the distributed runtime binary packages.
+All runtime dependencies utilized by Runglane are distributed under permissive open-source licenses (MIT, Apache 2.0, ISC, BSD-2/3-Clause). No copyleft (GPL, AGPL) dependencies are bundled into the distributed runtime binary packages.
 
 
 ## Public job list

@@ -8,7 +8,7 @@ import {
   type ExtractedJobData,
   type TailoredCoverLetterResponse,
   type TailoredResumeResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { TailoredMaterialsCard } from '../sidepanel/TailoredMaterialsCard';
 import type { MaterialUiDescriptor } from '../sidepanel/material-registry';
 import { SidePanel } from '../sidepanel/SidePanel';

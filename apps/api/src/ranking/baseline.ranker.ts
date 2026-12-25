@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import {
   CandidateRankingContext,
   RankingProvider,

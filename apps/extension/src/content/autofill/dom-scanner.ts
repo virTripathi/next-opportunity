@@ -3,7 +3,7 @@ import type {
   ScannedControlKind,
   ScannedFieldOption,
   ScannedFormField,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { escapeCssIdentifier, getElementView, isDocumentNode, isElementNode } from './dom-compat';
 import { isNonApplicationChrome, isSearchOrUiControl } from './dom-filters';
 import {

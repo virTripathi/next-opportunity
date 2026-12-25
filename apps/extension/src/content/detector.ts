@@ -1,4 +1,4 @@
-import { ExtensionJobDetectionResult } from '@nextop/shared-types';
+import { ExtensionJobDetectionResult } from '@runglane/shared-types';
 import { extractFromJsonLd } from './extractors/jsonld.extractor';
 import { extractFromLinkedIn } from './extractors/linkedin.extractor';
 import { extractFromGreenhouse } from './extractors/greenhouse.extractor';

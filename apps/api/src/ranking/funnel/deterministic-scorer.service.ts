@@ -5,7 +5,7 @@ import {
   RankingScoreBreakdown,
   RankingWeights,
   SearchPreferences,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
 import { parseCompensationSummary } from '../../autofill/autofill-normalizer.util';
 import { evaluateJobSkillFit } from './job-skill-extractor';

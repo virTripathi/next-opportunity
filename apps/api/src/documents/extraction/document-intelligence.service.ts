@@ -5,7 +5,7 @@ import { RequestContext } from '../../common/context/request-context';
 import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { CandidateContext, ReconciliationService } from './reconciliation.service';
-import { DocumentExtractionResult, RawExtractedData } from '@nextop/shared-types';
+import { DocumentExtractionResult, RawExtractedData } from '@runglane/shared-types';
 
 @Injectable()
 export class DocumentIntelligenceService {

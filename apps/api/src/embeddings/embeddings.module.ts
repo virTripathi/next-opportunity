@@ -10,4 +10,3 @@ import { HybridSearchRepository } from './hybrid-search.repository';
   exports: [EmbeddingService, HybridSearchRepository],
 })
 export class EmbeddingsModule {}
-

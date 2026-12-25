@@ -5,7 +5,7 @@ import type {
   CandidateExperience,
   OnboardingReadiness,
   UserDocument,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { AppConfig } from '../config/configuration';
 import { PrismaService } from '../storage/prisma.service';
 import { PreferencesService } from '../preferences/preferences.service';

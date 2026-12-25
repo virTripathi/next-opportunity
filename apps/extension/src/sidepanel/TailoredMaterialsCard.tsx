@@ -8,7 +8,7 @@ import {
   ExternalLink,
   RefreshCw,
 } from 'lucide-react';
-import { isSafeHttpUrl } from '@nextop/shared-types/url';
+import { isSafeHttpUrl } from '@runglane/shared-types/url';
 import type { TabTailoredMaterialsState, TailoredMaterialSlotState } from '../background';
 import { BUILT_IN_MATERIALS, type MaterialUiDescriptor } from './material-registry';
 

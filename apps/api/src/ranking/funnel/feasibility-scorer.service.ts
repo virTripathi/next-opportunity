@@ -6,7 +6,7 @@ import type {
   NormalizedJob,
   SearchPreferences,
   SponsorshipAssessment,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import {
   JobLocationResolverService,
   ResolvedJobLocation,

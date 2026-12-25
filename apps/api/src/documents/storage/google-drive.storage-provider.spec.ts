@@ -64,7 +64,7 @@ describe('GoogleDriveStorageProvider security', () => {
   it('propagates folder search API errors instead of blindly creating duplicate folders', async () => {
     getMock.mockRejectedValueOnce(new Error('Drive API 500 error'));
 
-    await expect(provider.getOrCreateAppFolder('ya29.token', 'nextop')).rejects.toThrow(
+    await expect(provider.getOrCreateAppFolder('ya29.token', 'runglane')).rejects.toThrow(
       /Drive API 500/,
     );
     expect(postMock).not.toHaveBeenCalled();

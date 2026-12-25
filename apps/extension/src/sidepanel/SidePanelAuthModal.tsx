@@ -52,10 +52,10 @@ export const SidePanelAuthModal: React.FC<SidePanelAuthModalProps> = ({
       className="card"
       role="dialog"
       aria-modal="true"
-      aria-label="Sign In to nextop"
+      aria-label="Sign In to runglane"
     >
       <div className="sp-row-between">
-        <h3 className="sp-heading-sm">Sign In to nextop</h3>
+        <h3 className="sp-heading-sm">Sign In to runglane</h3>
         <span className="sp-meta-xs">{apiHostLabel}</span>
       </div>
       {loginError && (

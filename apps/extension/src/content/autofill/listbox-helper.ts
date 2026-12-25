@@ -1,4 +1,4 @@
-import type { ScannedFieldOption } from '@nextop/shared-types';
+import type { ScannedFieldOption } from '@runglane/shared-types';
 import { escapeCssIdentifier, isElementNode } from './dom-compat';
 
 const MENU_CONTAINER_SELECTOR =

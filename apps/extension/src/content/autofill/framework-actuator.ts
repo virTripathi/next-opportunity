@@ -3,7 +3,7 @@ import type {
   FillFieldInstruction,
   FillFieldOutcome,
   ScannedFieldOption,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { escapeCssIdentifier, getElementView } from './dom-compat';
 import {
   extractMenuOptionElements,

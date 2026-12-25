@@ -3,7 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { PreferencesService } from './preferences.service';
 import { PreferencesRepository } from './preferences.repository';
 import { PreferencesController } from './preferences.controller';
-import { DEFAULT_RANKING_WEIGHTS, SearchPreferences } from '@nextop/shared-types';
+import { DEFAULT_RANKING_WEIGHTS, SearchPreferences } from '@runglane/shared-types';
 
 describe('PreferencesService & Controller', () => {
   let service: PreferencesService;

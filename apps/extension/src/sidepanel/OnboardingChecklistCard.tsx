@@ -4,8 +4,8 @@ import {
   BYOK_PROVIDER_CATALOG,
   type ExtensionByokStatusSummary,
   type OnboardingReadiness,
-} from '@nextop/shared-types';
-import { isSafeHttpUrl } from '@nextop/shared-types/url';
+} from '@runglane/shared-types';
+import { isSafeHttpUrl } from '@runglane/shared-types/url';
 
 interface OnboardingChecklistCardProps {
   user: { id: string; email: string } | null;

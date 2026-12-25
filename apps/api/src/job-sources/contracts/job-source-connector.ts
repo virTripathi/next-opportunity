@@ -1,4 +1,4 @@
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 
 /**
  * Contract that every job-source connector must implement.

@@ -5,7 +5,7 @@ import { HeuristicExtractorService } from './heuristic-extractor.service';
 import { LlmExtractorService } from './llm-extractor.service';
 import { ReconciliationService } from './reconciliation.service';
 import { LlmQuotaExceededError } from '../../ranking/harness/llm-quota-exceeded.error';
-import { RawExtractedData } from '@nextop/shared-types';
+import { RawExtractedData } from '@runglane/shared-types';
 
 describe('DocumentIntelligenceService', () => {
   let service: DocumentIntelligenceService;

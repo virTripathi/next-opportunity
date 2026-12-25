@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { BYOK_HEADER_NAME, decodeByokHeader } from '@nextop/shared-types';
+import { BYOK_HEADER_NAME, decodeByokHeader } from '@runglane/shared-types';
 import {
   deleteExtensionByokVault,
   getExtensionByokStatus,

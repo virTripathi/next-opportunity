@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
-import { BYOK_ERROR_CODE } from '@nextop/shared-types';
+import { BYOK_ERROR_CODE } from '@runglane/shared-types';
 
 /**
  * Application-level error classes.

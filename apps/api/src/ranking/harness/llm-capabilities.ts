@@ -2,7 +2,7 @@ import {
   BYOK_PROVIDER_CATALOG,
   BYOK_TASK_TIER_MODELS,
   type ByokProvider,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import type { LlmPurpose, LlmThinkingLevel } from './llm-harness.interface';
 
 export type ThinkingMode = 'level' | 'budget' | 'none';

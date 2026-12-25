@@ -1,7 +1,7 @@
 {
-  "name": "@nextop/shared-types",
+  "name": "@runglane/shared-types",
   "version": "0.1.0",
-  "description": "Shared TypeScript types, DTO contracts, and Zod schemas for nextop",
+  "description": "Shared TypeScript types, DTO contracts, and Zod schemas for runglane",
   "license": "MIT",
   "private": true,
   "main": "./dist/index.js",

@@ -7,7 +7,7 @@ import {
   DEFAULT_BYOK_MODELS,
   type ByokProvider,
   type ByokVerifyResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import { RequestContext } from '../common/context/request-context';
 import { ByokKeyRequiredException } from '../common/errors';

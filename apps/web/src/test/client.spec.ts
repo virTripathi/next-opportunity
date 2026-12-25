@@ -3,7 +3,7 @@ import {
   encodeByokHeader,
   NETWORK_OFFLINE_ERROR_MESSAGE,
   NETWORK_UNREACHABLE_ERROR_MESSAGE,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { byokVaultStore } from '../crypto/byok-vault.store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../api/client';

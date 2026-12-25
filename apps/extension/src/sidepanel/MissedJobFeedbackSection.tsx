@@ -1,6 +1,6 @@
 import React from 'react';
 import { Briefcase, ExternalLink, LogIn, Send } from 'lucide-react';
-import type { ExtensionByokStatusSummary, OnboardingReadiness } from '@nextop/shared-types';
+import type { ExtensionByokStatusSummary, OnboardingReadiness } from '@runglane/shared-types';
 import { OnboardingChecklistCard } from './OnboardingChecklistCard';
 
 interface MissedJobFeedbackSectionProps {

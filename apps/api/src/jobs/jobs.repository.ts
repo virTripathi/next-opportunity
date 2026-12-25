@@ -1,4 +1,9 @@
-import { NormalizedJob, JobRecord, RankedJobRecord, JobDetailResponse } from '@nextop/shared-types';
+import {
+  NormalizedJob,
+  JobRecord,
+  RankedJobRecord,
+  JobDetailResponse,
+} from '@runglane/shared-types';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
 
 /**

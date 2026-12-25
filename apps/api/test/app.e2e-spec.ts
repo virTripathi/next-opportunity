@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { NormalizedJob } from '@nextop/shared-types';
+import { NormalizedJob } from '@runglane/shared-types';
 import { AppModule } from './../src/app.module';
 import { AppConfig } from '../src/config/configuration';
 import { buildEncryptedOAuthState } from '../src/common/crypto/oauth-state.util';
@@ -24,7 +24,7 @@ function createOfflineJobConnector(jobs: NormalizedJob<Date>[]): JobSourceRegist
   return new JobSourceRegistry([connector]);
 }
 
-describe('nextop (e2e)', () => {
+describe('runglane (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let testUserId: string;

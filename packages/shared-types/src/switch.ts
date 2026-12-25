@@ -1,6 +1,6 @@
 /**
- * Switch Agent contracts, payloads, and DTOs shared across nextop,
- * Chrome Extension, and the nextop-switch automation agent.
+ * Switch Agent contracts, payloads, and DTOs shared across runglane,
+ * Chrome Extension, and the runglane-switch automation agent.
  */
 
 import { ExtractedJobData } from './extension';

@@ -4,7 +4,7 @@ import {
   LocationOption,
   RankingWeights,
   SearchPreferences,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { PrismaService } from '../storage/prisma.service';
 import { SearchPreferencesDto, UpdatePreferencesDto } from './dto/preferences.dto';
 import { PreferencesRepository } from './preferences.repository';

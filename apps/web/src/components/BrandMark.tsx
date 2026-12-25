@@ -9,7 +9,7 @@ interface BrandMarkProps {
 }
 
 /**
- * Shared nextop brand mark (Option D: stepped "N" + beacon) and wordmark lockup.
+ * Shared runglane brand mark (Concept C: climbing bars) and wordmark lockup.
  */
 export const BrandMark: React.FC<BrandMarkProps> = ({
   size = 24,
@@ -33,17 +33,34 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
         viewBox="0 0 32 32"
         fill="none"
         aria-hidden={showWordmark ? 'true' : undefined}
-        aria-label={showWordmark ? undefined : 'nextop'}
+        aria-label={showWordmark ? undefined : 'runglane'}
         role={showWordmark ? undefined : 'img'}
       >
-        <path
-          d="M 6.5 26 V 9.5 L 25.5 26 V 14"
-          stroke="var(--accent-primary, #6366f1)"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+        <rect
+          x="4"
+          y="21.5"
+          width="15"
+          height="5"
+          rx="2.5"
+          fill="var(--accent-primary, #6366f1)"
+          opacity="0.65"
         />
-        <circle cx="25.5" cy="6" r="3.3" fill="var(--accent-secondary, #0d9488)" />
+        <rect
+          x="8.5"
+          y="13.5"
+          width="15"
+          height="5"
+          rx="2.5"
+          fill="var(--accent-primary, #6366f1)"
+        />
+        <rect
+          x="13"
+          y="5.5"
+          width="15"
+          height="5"
+          rx="2.5"
+          fill="var(--accent-secondary, #0d9488)"
+        />
       </svg>
       {showWordmark && (
         <span
@@ -56,7 +73,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
             color: wordmarkColor,
           }}
         >
-          nextop
+          runglane
         </span>
       )}
     </span>

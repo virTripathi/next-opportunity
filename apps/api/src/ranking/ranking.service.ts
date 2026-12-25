@@ -6,7 +6,7 @@ import {
   RankingProvider,
   RankingResult,
 } from './contracts/ranking-provider';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { RankingValidationError } from '../common/errors';
 import { RequestContext } from '../common/context/request-context';
 import { FeasibilityScorerService } from './funnel/feasibility-scorer.service';

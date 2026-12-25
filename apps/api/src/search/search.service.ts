@@ -13,7 +13,7 @@ import {
   SearchRunSummary,
   SourceRunStatus,
   SourceRunSummary,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { ConnectorError, NotFoundError } from '../common/errors';
 
 /**

@@ -62,12 +62,12 @@ importers:
       '@nestjs/throttler':
         specifier: ^5.2.0
         version: 5.2.0(@nestjs/common@10.4.22(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@10.4.22)(reflect-metadata@0.2.2)
-      '@nextop/shared-types':
-        specifier: workspace:*
-        version: link:../../packages/shared-types
       '@prisma/client':
         specifier: ^6.6.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@runglane/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
       argon2:
         specifier: ^0.41.1
         version: 0.41.1
@@ -186,7 +186,7 @@ importers:
 
   apps/extension:
     dependencies:
-      '@nextop/shared-types':
+      '@runglane/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
       lucide-react:
@@ -238,7 +238,7 @@ importers:
       '@fontsource/outfit':
         specifier: ^5.3.0
         version: 5.3.0
-      '@nextop/shared-types':
+      '@runglane/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
       lucide-react:

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { OutreachPersona, SearchUrlsByPlatform } from '@nextop/shared-types';
+import { OutreachPersona, SearchUrlsByPlatform } from '@runglane/shared-types';
 
 /**
  * Deterministically builds people-search URLs for LinkedIn and X across

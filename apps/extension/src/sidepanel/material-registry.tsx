@@ -1,5 +1,5 @@
 import React from 'react';
-import type { TailoredCoverLetterResponse, TailoredResumeResponse } from '@nextop/shared-types';
+import type { TailoredCoverLetterResponse, TailoredResumeResponse } from '@runglane/shared-types';
 
 /**
  * UI descriptor for a generated application material slot.
