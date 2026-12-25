@@ -135,26 +135,13 @@ export function detectJobPage(document: Document, pageUrl: string): ExtensionJob
   const isJobPage = score >= 60;
 
   if (isJobPage) {
-    let heuristicJob = extractFromHeuristics(document, pageUrl);
+    const heuristicJob = extractFromHeuristics(document, pageUrl);
     if (!heuristicJob || !heuristicJob.title) {
-      // Synthesize fallback job data so the detected job page is never discarded
-      const cleanTitle = (document.title || 'Job Opportunity')
-        .replace(/\|.*$/, '')
-        .replace(/-.*$/, '')
-        .trim();
-      heuristicJob = {
-        canonicalUrl: pageUrl,
-        applyUrl: pageUrl,
-        title: cleanTitle || 'Job Opportunity',
-        company: 'Company',
-        description: document.body?.innerText?.slice(0, 10000) || null,
-        location: null,
-        workMode: null,
-        employmentType: null,
-        rawSalary: null,
-        postedAt: null,
-        confidence: score,
-        extractor: 'heuristic',
+      return {
+        isJobPage: false,
+        confidence: Math.max(score, 0),
+        job: null,
+        reasons: [...reasons, 'Could not extract a verified job title from page content'],
       };
     }
 

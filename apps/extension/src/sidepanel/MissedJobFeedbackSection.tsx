@@ -1,5 +1,5 @@
 import React from 'react';
-import { Briefcase, ExternalLink, Send } from 'lucide-react';
+import { Briefcase, ExternalLink, LogIn, Send } from 'lucide-react';
 import type { ExtensionByokStatusSummary, OnboardingReadiness } from '@nextop/shared-types';
 import { OnboardingChecklistCard } from './OnboardingChecklistCard';
 
@@ -57,18 +57,12 @@ export const MissedJobFeedbackSection: React.FC<MissedJobFeedbackSectionProps> =
         />
       )}
 
-      <div className="card" style={{ textAlign: 'center', padding: '20px 16px' }}>
-        <div className="status-badge status-db" style={{ margin: '0 auto 10px auto' }}>
+      <div className="card sp-card-centered">
+        <div className="status-badge status-db sp-badge-center">
           <Briefcase size={13} />
           <span>Ready</span>
         </div>
-        <p
-          style={{
-            color: 'var(--text-muted)',
-            fontSize: '12px',
-            marginBottom: safeWebBaseUrl || feedbackEnabled ? '12px' : '0',
-          }}
-        >
+        <p className="sp-note-sm sp-note-center">
           Open a job posting, application form, or LinkedIn/X profile to analyze fit, autofill
           fields, or draft outreach.
         </p>
@@ -77,72 +71,71 @@ export const MissedJobFeedbackSection: React.FC<MissedJobFeedbackSectionProps> =
             href={safeWebBaseUrl}
             target="_blank"
             rel="noreferrer"
-            className="btn-secondary"
-            style={{
-              textDecoration: 'none',
-              marginBottom: feedbackEnabled ? '12px' : '0',
-            }}
+            className="btn-secondary sp-link-btn"
           >
             <ExternalLink size={13} /> Open Web Dashboard
           </a>
         )}
 
         {feedbackEnabled && (
-          <div
-            style={{
-              borderTop: '1px solid var(--border-color)',
-              paddingTop: '14px',
-            }}
-          >
-            <p style={{ fontSize: '12px', fontWeight: 600, marginBottom: '8px' }}>
-              Is this actually a job posting?
-            </p>
-            {showMissedJobNote && (
-              <textarea
-                className="text-input"
-                rows={2}
-                placeholder="Optional note (e.g. description layout, iframe)..."
-                value={missedJobNote}
-                onChange={(e) => setMissedJobNote(e.target.value)}
-                style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
-              />
+          <div className="sp-missed-box">
+            <p className="sp-item-title">Is this actually a job posting?</p>
+            {user ? (
+              <>
+                {showMissedJobNote && (
+                  <textarea
+                    className="text-input sp-textarea-sm"
+                    rows={2}
+                    aria-label="Optional missed job note"
+                    placeholder="Optional note (e.g. description layout, iframe)..."
+                    value={missedJobNote}
+                    onChange={(e) => setMissedJobNote(e.target.value)}
+                  />
+                )}
+                <label className="sp-checkbox-row sp-checkbox-centered">
+                  <input
+                    type="checkbox"
+                    checked={includeDomForMissed}
+                    onChange={(e) => setIncludeDomForMissed(e.target.checked)}
+                  />
+                  <span>Include page HTML snapshot for troubleshooting (optional).</span>
+                </label>
+                <div className="btn-group-row sp-row-actions-center">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={onReportMissedJob}
+                    disabled={isReportingMissed}
+                  >
+                    <Send size={13} />
+                    {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
+                  </button>
+                  {!showMissedJobNote && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setShowMissedJobNote(true)}
+                    >
+                      Add Note
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="sp-note-xs sp-note-center">
+                  Sign in to report a missed job posting to engineering.
+                </p>
+                {onRequireSignIn && (
+                  <div className="btn-group-row sp-row-actions-center">
+                    <button type="button" className="btn-secondary" onClick={onRequireSignIn}>
+                      <LogIn size={13} />
+                      Sign In to Report Missed Job
+                    </button>
+                  </div>
+                )}
+              </>
             )}
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '6px',
-                fontSize: '11px',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                margin: '8px auto 12px auto',
-                maxWidth: '280px',
-                textAlign: 'left',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={includeDomForMissed}
-                onChange={(e) => setIncludeDomForMissed(e.target.checked)}
-                style={{ marginTop: '2px', cursor: 'pointer' }}
-              />
-              <span>Include page HTML snapshot for troubleshooting (optional).</span>
-            </label>
-            <div className="btn-group-row" style={{ justifyContent: 'center' }}>
-              <button
-                className="btn-primary"
-                onClick={onReportMissedJob}
-                disabled={isReportingMissed}
-              >
-                <Send size={13} />
-                {isReportingMissed ? 'Reporting...' : 'Report Missed Job'}
-              </button>
-              {!showMissedJobNote && (
-                <button className="btn-secondary" onClick={() => setShowMissedJobNote(true)}>
-                  Add Note
-                </button>
-              )}
-            </div>
           </div>
         )}
       </div>

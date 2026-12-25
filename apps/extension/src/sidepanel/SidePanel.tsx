@@ -1,5 +1,5 @@
 import { restrictLocalStorage } from '../utils/trusted-storage';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useId, useRef, useState, useCallback } from 'react';
 import {
   Briefcase,
   Copy,
@@ -43,6 +43,8 @@ import { getApiBaseUrl, getWebBaseUrl } from '../utils/config';
 import { shareJobWithAi, type AiShareTarget } from '../utils/ai-share';
 
 export const SidePanel: React.FC = () => {
+  const modeTabsId = useId();
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasChromeTabs = typeof chrome !== 'undefined' && Boolean(chrome.tabs);
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
   const activeTabIdRef = React.useRef<number | null>(null);
@@ -170,9 +172,26 @@ export const SidePanel: React.FC = () => {
     }
   }, [tabState]);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncVisibility = () => {
+      document.documentElement.dataset.panelHidden = document.hidden ? 'true' : 'false';
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2500);
   }, []);
 
   // Sync tab state from background service worker or storage
@@ -607,12 +626,15 @@ export const SidePanel: React.FC = () => {
     setIsLoggingIn(true);
     setLoginError(null);
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const fetchTimer = controller ? setTimeout(() => controller.abort(), 15000) : null;
     try {
       const res = await fetch(`${getApiBaseUrl()}/auth/login`, {
         method: 'POST',
         credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
+        signal: controller?.signal,
       });
 
       const data = await res.json();
@@ -631,7 +653,25 @@ export const SidePanel: React.FC = () => {
       }
 
       await restrictLocalStorage();
+      const prevStorage = await new Promise<{ userId?: string }>((resolve) => {
+        chrome.storage.local.get(['userId'], (r) => resolve((r as { userId?: string }) || {}));
+      });
       const newUser = { id: payload.user.id, email: payload.user.email };
+      const isAccountSwitch = Boolean(prevStorage.userId && prevStorage.userId !== newUser.id);
+      setStoredQuotaResetAt(null);
+
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        await new Promise<void>((resolve) => {
+          chrome.runtime.sendMessage(
+            { type: 'RESET_ACCOUNT_SESSION', clearAllTabs: isAccountSwitch },
+            () => {
+              void chrome.runtime?.lastError;
+              resolve();
+            },
+          );
+        });
+      }
+
       await chrome.storage.local.set({
         accessToken: payload.accessToken,
         refreshToken: payload.refreshToken,
@@ -643,12 +683,6 @@ export const SidePanel: React.FC = () => {
       setLoginPassword('');
       showToast(`Signed in as ${newUser.email}`);
       refreshReadinessAndByok();
-
-      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-        await new Promise<void>((resolve) => {
-          chrome.runtime.sendMessage({ type: 'CLEAR_AUTOFILL_CACHE' }, () => resolve());
-        });
-      }
 
       // Automatically proceed to rank job or resolve outreach profile if detected, and refresh autofill profile
       if (activeTabId) {
@@ -667,8 +701,13 @@ export const SidePanel: React.FC = () => {
         }
       }
     } catch (err: any) {
-      setLoginError(err.message || 'Unable to connect to nextop auth service.');
+      setLoginError(
+        err?.name === 'AbortError'
+          ? 'Login request timed out. Please try again.'
+          : err.message || 'Unable to connect to nextop auth service.',
+      );
     } finally {
+      if (fetchTimer) clearTimeout(fetchTimer);
       setIsLoggingIn(false);
     }
   };
@@ -1051,6 +1090,35 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   const webBaseUrl = connectedWebUrl || getWebBaseUrl();
   const safeWebBaseUrl = isSafeHttpUrl(webBaseUrl) ? webBaseUrl : null;
 
+  const handleModeTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    const modes: ReadonlyArray<'match' | 'autofill'> = ['match', 'autofill'];
+    let nextIdx: number | null = null;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % modes.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + modes.length) % modes.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = modes.length - 1;
+    if (nextIdx === null) return;
+    event.preventDefault();
+    const nextMode = modes[nextIdx];
+    setActiveMode(nextMode);
+    if (nextMode === 'autofill' && activeTabId) {
+      scanAutofill(activeTabId);
+    }
+    const targetBtn =
+      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[
+        nextIdx
+      ];
+    targetBtn?.focus();
+  };
+
+  const matchTabId = `${modeTabsId}-tab-match`;
+  const autofillTabId = `${modeTabsId}-tab-autofill`;
+  const matchPanelId = `${modeTabsId}-panel-match`;
+  const autofillPanelId = `${modeTabsId}-panel-autofill`;
+
   return (
     <div className="sidepanel-container">
       {/* Header */}
@@ -1090,7 +1158,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               >
                 <KeyRound
                   size={14}
-                  color={byokStatus?.unlocked ? 'var(--status-green-text)' : undefined}
+                  className={byokStatus?.unlocked ? 'sp-icon-key-unlocked' : undefined}
                 />
               </button>
               <button
@@ -1105,9 +1173,8 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
             </>
           ) : (
             <button
-              className="btn-secondary"
+              className="btn-secondary btn-compact"
               type="button"
-              style={{ width: 'auto', padding: '4px 10px', fontSize: '11px' }}
               title="Sign In"
               onClick={() => setShowAuthModal(true)}
             >
@@ -1140,7 +1207,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
       <main className="sidepanel-main">
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="toast-banner">
+          <div role="status" aria-live="polite" className="toast-banner">
             <CheckCircle size={15} />
             <span>{toastMessage}</span>
           </div>
@@ -1197,25 +1264,41 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
           /* Main Companion Body */
           <>
             {(!isProfile || isJob) && (
-              <div className="mode-tabs-bar" role="tablist" aria-label="Companion mode">
+              <div
+                className="mode-tabs-bar"
+                role="tablist"
+                aria-label="Companion mode"
+                style={
+                  { '--active-index': activeMode === 'autofill' ? 1 : 0 } as React.CSSProperties
+                }
+              >
+                <span className="mode-tabs-thumb" aria-hidden="true" />
                 <button
+                  id={matchTabId}
                   type="button"
                   role="tab"
                   aria-selected={activeMode === 'match'}
+                  aria-controls={matchPanelId}
+                  tabIndex={activeMode === 'match' ? 0 : -1}
                   className={`mode-tab-btn ${activeMode === 'match' ? 'active' : ''}`}
                   onClick={() => setActiveMode('match')}
+                  onKeyDown={(e) => handleModeTabKeyDown(e, 0)}
                 >
                   Job Match
                 </button>
                 <button
+                  id={autofillTabId}
                   type="button"
                   role="tab"
                   aria-selected={activeMode === 'autofill'}
+                  aria-controls={autofillPanelId}
+                  tabIndex={activeMode === 'autofill' ? 0 : -1}
                   className={`mode-tab-btn ${activeMode === 'autofill' ? 'active' : ''}`}
                   onClick={() => {
                     setActiveMode('autofill');
                     if (activeTabId) scanAutofill(activeTabId);
                   }}
+                  onKeyDown={(e) => handleModeTabKeyDown(e, 1)}
                 >
                   Autofill
                   {tabState?.autofill?.gate?.isJobApplicationForm ||
@@ -1227,26 +1310,38 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
             )}
 
             {activeMode === 'autofill' && (!isProfile || isJob) ? (
-              <AutofillPanel
-                tabId={activeTabId}
-                user={user}
-                autofillState={tabState?.autofill}
-                scanning={scanningAutofill}
-                error={autofillError}
-                webBaseUrl={webBaseUrl}
-                onScanAutofill={(opts) => scanAutofill(activeTabId ?? undefined, opts)}
-                onRefreshTabState={() => {
-                  if (activeTabId) syncTabState(activeTabId);
-                }}
-                onRequireSignIn={() => setShowAuthModal(true)}
-                onRequireByokUnlock={() => setShowByokModal(true)}
-                onToast={showToast}
-              />
+              <div
+                id={autofillPanelId}
+                role="tabpanel"
+                aria-labelledby={autofillTabId}
+                className="sidepanel-main"
+              >
+                <AutofillPanel
+                  tabId={activeTabId}
+                  user={user}
+                  autofillState={tabState?.autofill}
+                  scanning={scanningAutofill}
+                  error={autofillError}
+                  webBaseUrl={webBaseUrl}
+                  onScanAutofill={(opts) => scanAutofill(activeTabId ?? undefined, opts)}
+                  onRefreshTabState={() => {
+                    if (activeTabId) syncTabState(activeTabId);
+                  }}
+                  onRequireSignIn={() => setShowAuthModal(true)}
+                  onRequireByokUnlock={() => setShowByokModal(true)}
+                  onToast={showToast}
+                />
+              </div>
             ) : (
-              <>
+              <div
+                id={!isProfile || isJob ? matchPanelId : undefined}
+                role={!isProfile || isJob ? 'tabpanel' : undefined}
+                aria-labelledby={!isProfile || isJob ? matchTabId : undefined}
+                className="sidepanel-main"
+              >
                 {errorMessage && !isQuotaExceeded && (
-                  <div className="error-message">
-                    <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
+                  <div role="alert" className="error-message">
+                    <AlertTriangle size={14} className="sp-inline-icon" />
                     {errorMessage}
                   </div>
                 )}
@@ -1255,13 +1350,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                   <>
                     {/* Job Card */}
                     <div className="card">
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                        }}
-                      >
+                      <div className="sp-row-between">
                         <div className="status-badge status-detected">
                           <CheckCircle size={12} />
                           <span>Job Posting Detected ({detection.confidence}%)</span>
@@ -1282,7 +1371,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       <div className="job-meta-row">
                         <div className="job-meta-item">
                           <Building size={13} />
-                          <span style={{ fontWeight: 600 }}>{job.company}</span>
+                          <span className="sp-text-strong">{job.company}</span>
                         </div>
                         {job.location && (
                           <div className="job-meta-item">
@@ -1299,13 +1388,13 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                         {job.workMode && (
                           <div className="job-meta-item">
                             <Briefcase size={13} />
-                            <span style={{ textTransform: 'capitalize' }}>{job.workMode}</span>
+                            <span className="sp-text-capitalize">{job.workMode}</span>
                           </div>
                         )}
                       </div>
 
                       <div className="btn-group-row">
-                        <button className="btn-secondary" onClick={handleCopyMarkdown}>
+                        <button type="button" className="btn-secondary" onClick={handleCopyMarkdown}>
                           <Copy size={13} /> Copy Markdown
                         </button>
                         {saveResult?.job?.id &&
@@ -1317,8 +1406,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                             href={`${safeWebBaseUrl}/jobs/${encodeURIComponent(saveResult.job.id)}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="btn-secondary"
-                            style={{ textDecoration: 'none' }}
+                            className="btn-secondary sp-link-btn"
                           >
                             <ExternalLink size={13} /> Open in Web
                           </a>
@@ -1329,8 +1417,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                               href={job.applyUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="btn-secondary"
-                              style={{ textDecoration: 'none' }}
+                              className="btn-secondary sp-link-btn"
                             >
                               <ExternalLink size={13} /> Apply Link
                             </a>
@@ -1363,15 +1450,13 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                           <div>
                             <div className="skills-label">Candidate Match Score</div>
                             <div
-                              className="score-num"
-                              style={{
-                                color: (() => {
-                                  const tier = getScoreTier(ranking.score);
-                                  if (tier === 'high') return 'var(--status-green-text)';
-                                  if (tier === 'medium') return 'var(--accent-text)';
-                                  return 'var(--status-red-text)';
-                                })(),
-                              }}
+                              className={`score-num ${
+                                getScoreTier(ranking.score) === 'high'
+                                  ? 'sp-score-high'
+                                  : getScoreTier(ranking.score) === 'medium'
+                                    ? 'sp-score-medium'
+                                    : 'sp-score-low'
+                              }`}
                             >
                               {formatScoreLabel(ranking.score)}
                             </div>
@@ -1415,12 +1500,10 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
 
                         <div className="btn-group-row">
                           <button
+                            type="button"
                             className="btn-secondary"
                             onClick={() => !isQuotaExceeded && triggerIngest(true)}
                             disabled={isRanking || isQuotaExceeded}
-                            style={
-                              isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined
-                            }
                             title={isQuotaExceeded ? 'Daily AI ranking quota reached' : undefined}
                           >
                             <RefreshCw size={13} className={isRanking ? 'spinning' : ''} />
@@ -1434,47 +1517,30 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
 
                         {/* Feedback on Ranking */}
                         {feedbackEnabled && (
-                          <div
-                            style={{
-                              marginTop: '14px',
-                              borderTop: '1px solid var(--border-color)',
-                              paddingTop: '12px',
-                            }}
-                          >
-                            <div className="skills-label" style={{ marginBottom: '6px' }}>
-                              Feedback & Preference Updates
-                            </div>
+                          <div className="sp-feedback-box">
+                            <label className="skills-label" htmlFor={`${modeTabsId}-feedback`}>
+                              Feedback &amp; Preference Updates
+                            </label>
                             <textarea
-                              className="text-input"
+                              id={`${modeTabsId}-feedback`}
+                              className="text-input sp-textarea-sm"
                               rows={2}
                               placeholder="Not satisfied with analysis or want to update preferences? Let us know..."
                               value={feedbackText}
                               onChange={(e) => setFeedbackText(e.target.value)}
-                              style={{ fontSize: '11px', resize: 'vertical', marginBottom: '8px' }}
                             />
-                            <label
-                              style={{
-                                display: 'flex',
-                                alignItems: 'flex-start',
-                                gap: '6px',
-                                fontSize: '11px',
-                                color: 'var(--text-muted)',
-                                cursor: 'pointer',
-                                margin: '4px 0 8px 0',
-                                textAlign: 'left',
-                              }}
-                            >
+                            <label className="sp-checkbox-row">
                               <input
                                 type="checkbox"
                                 checked={includeDomForFeedback}
                                 onChange={(e) => setIncludeDomForFeedback(e.target.checked)}
-                                style={{ marginTop: '2px', cursor: 'pointer' }}
                               />
                               <span>
                                 Include page HTML snapshot for troubleshooting (optional).
                               </span>
                             </label>
                             <button
+                              type="button"
                               className="btn-secondary"
                               onClick={handleSubmitFeedback}
                               disabled={isSubmittingFeedback || !feedbackText.trim()}
@@ -1489,6 +1555,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       /* Primary CTA to Ingest & Rank */
                       <div className="card">
                         <button
+                          type="button"
                           className="btn-primary"
                           onClick={() => {
                             if (!user) {
@@ -1505,9 +1572,6 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                             }
                           }}
                           disabled={isRanking || isQuotaExceeded}
-                          style={
-                            isQuotaExceeded ? { opacity: 0.6, cursor: 'not-allowed' } : undefined
-                          }
                         >
                           <Sparkles size={15} className={isRanking ? 'spinning' : ''} />
                           {isRanking
@@ -1525,15 +1589,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                                     : 'Analyze Job Match'}
                         </button>
                         {isQuotaExceeded && (
-                          <p
-                            style={{
-                              margin: '8px 0 0 0',
-                              fontSize: '11px',
-                              color: 'var(--text-muted)',
-                              textAlign: 'center',
-                              lineHeight: 1.4,
-                            }}
-                          >
+                          <p className="sp-note-xs sp-note-center">
                             Daily AI ranking quota reached. Evaluations will resume tomorrow
                             {getQuotaRemainingText(quotaResetAt)}.
                           </p>
@@ -1588,7 +1644,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                     onOpenByokModal={() => setShowByokModal(true)}
                   />
                 )}
-              </>
+              </div>
             )}
           </>
         )}

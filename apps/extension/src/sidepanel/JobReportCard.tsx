@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useId, useState } from 'react';
+import { AlertTriangle, ChevronDown } from 'lucide-react';
 import {
   formatDimensionScore,
   getDimensionScoreTier,
@@ -12,6 +12,7 @@ interface JobReportCardProps {
 
 export const JobReportCard: React.FC<JobReportCardProps> = ({ reportData }) => {
   const [showPrep, setShowPrep] = useState(false);
+  const prepPanelId = useId();
 
   const blockers = reportData.blockers ?? [];
   const dimensions = reportData.dimensions ?? [];
@@ -69,24 +70,30 @@ export const JobReportCard: React.FC<JobReportCardProps> = ({ reportData }) => {
             {dimensions.map((dim, idx) => {
               const clamped = Math.max(0, Math.min(10, dim.score));
               const tier = getDimensionScoreTier(clamped);
-              const fillColor =
+              const scoreClass =
                 tier === 'high'
-                  ? 'var(--status-green-text)'
+                  ? 'sp-score-high'
                   : tier === 'medium'
-                    ? 'var(--accent-primary)'
-                    : 'var(--status-red-text)';
+                    ? 'sp-score-medium'
+                    : 'sp-score-low';
+              const fillClass =
+                tier === 'high'
+                  ? 'sp-fill-high'
+                  : tier === 'medium'
+                    ? 'sp-fill-medium'
+                    : 'sp-fill-low';
               return (
                 <div key={idx} className="report-dimension-row">
                   <div className="report-dimension-header">
                     <span className="report-dimension-name">{dim.name}</span>
-                    <span className="report-dimension-score" style={{ color: fillColor }}>
+                    <span className={`report-dimension-score ${scoreClass}`}>
                       {formatDimensionScore(clamped)}
                     </span>
                   </div>
                   <div className="report-dimension-bar">
                     <div
-                      className="report-dimension-fill"
-                      style={{ width: `${clamped * 10}%`, backgroundColor: fillColor }}
+                      className={`report-dimension-fill ${fillClass}`}
+                      style={{ transform: `scaleX(${clamped / 10})` }}
                     />
                   </div>
                   <div className="report-dimension-summary">{dim.summary}</div>
@@ -131,19 +138,19 @@ export const JobReportCard: React.FC<JobReportCardProps> = ({ reportData }) => {
           <button
             type="button"
             className="report-toggle-btn"
+            aria-expanded={showPrep}
+            aria-controls={prepPanelId}
             onClick={() => setShowPrep((prev) => !prev)}
           >
             <span>Talking Points &amp; Next Steps</span>
-            {showPrep ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            <ChevronDown size={14} className={`materials-chevron ${showPrep ? 'open' : ''}`} />
           </button>
 
           {showPrep && (
-            <div className="report-prep-body">
+            <div id={prepPanelId} className="report-prep-body">
               {talkingPoints.length > 0 && (
                 <div>
-                  <div className="skills-label" style={{ marginBottom: 4 }}>
-                    Talking Points
-                  </div>
+                  <div className="skills-label sp-label-tight">Talking Points</div>
                   <ul className="report-bullet-list">
                     {talkingPoints.map((pt, idx) => (
                       <li key={idx}>{pt}</li>
@@ -153,9 +160,7 @@ export const JobReportCard: React.FC<JobReportCardProps> = ({ reportData }) => {
               )}
               {nextSteps.length > 0 && (
                 <div>
-                  <div className="skills-label" style={{ marginBottom: 4 }}>
-                    Next Steps
-                  </div>
+                  <div className="skills-label sp-label-tight">Next Steps</div>
                   <ul className="report-bullet-list">
                     {nextSteps.map((step, idx) => (
                       <li key={idx}>{step}</li>

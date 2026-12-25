@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkCheck,
@@ -129,7 +129,7 @@ const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingM
 
   return (
     <div className="card af-pending-save-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="sp-row-between">
         <div className="status-badge status-detected">
           <BookmarkCheck size={12} />
           <span>Save Submitted Answers ({pendingDrafts.length})</span>
@@ -138,12 +138,13 @@ const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingM
           type="button"
           className="icon-btn"
           title="Dismiss"
+          aria-label="Dismiss saved answers prompt"
           onClick={handleDismissPendingAnswers}
         >
           <X size={13} />
         </button>
       </div>
-      <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: 0 }}>
+      <p className="sp-note-xs">
         Save these submitted answers to your Q&amp;A bank so similar questions autofill
         automatically next time.
       </p>
@@ -156,6 +157,7 @@ const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingM
                 type="button"
                 className="icon-btn"
                 title="Exclude this answer"
+                aria-label={`Exclude answer for ${item.questionText}`}
                 onClick={() =>
                   setPendingDrafts((prev) => prev.filter((p) => p.fieldKey !== item.fieldKey))
                 }
@@ -166,6 +168,7 @@ const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingM
             <textarea
               className="text-input"
               rows={2}
+              aria-label={item.questionText}
               value={item.answerText}
               onChange={(e) => {
                 const next = e.target.value;
@@ -196,8 +199,7 @@ const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingM
         </button>
         <button
           type="button"
-          className="btn-secondary"
-          style={{ width: 'auto' }}
+          className="btn-secondary btn-auto"
           onClick={handleDismissPendingAnswers}
         >
           Dismiss
@@ -228,28 +230,24 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   onRequireByokUnlock,
   onToast,
 }) => {
+  const idPrefix = useId();
   const [draftProposals, setDraftProposals] = useState<AutofillProposalItem[]>(
     () => autofillState.proposals || [],
   );
   const lastScannedAtRef = useRef<number | undefined>(autofillState.scannedAt);
-  const [localReport, setLocalReport] = useState<FillExecutionReport | null>(
-    () => autofillState.lastReport ?? null,
-  );
-  const [localCanUndo, setLocalCanUndo] = useState<boolean>(() => Boolean(autofillState.canUndo));
+  const [actionReportOverride, setActionReportOverride] = useState<{
+    report: FillExecutionReport;
+    propRef: FillExecutionReport | null | undefined;
+  } | null>(null);
+  const [actionUndoOverride, setActionUndoOverride] = useState<{
+    canUndo: boolean;
+    propValue: boolean | undefined;
+  } | null>(null);
   const [filling, setFilling] = useState(false);
   const [aiDrafting, setAiDrafting] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [loadingOptionsKeys, setLoadingOptionsKeys] = useState<Record<string, boolean>>({});
   const [loadedOptionsKeys, setLoadedOptionsKeys] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (autofillState.lastReport !== undefined) {
-      setLocalReport(autofillState.lastReport);
-    }
-    if (autofillState.canUndo !== undefined) {
-      setLocalCanUndo(Boolean(autofillState.canUndo));
-    }
-  }, [autofillState.lastReport, autofillState.canUndo]);
 
   useEffect(() => {
     if (autofillState.scannedAt === lastScannedAtRef.current) return;
@@ -269,8 +267,14 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   }, [autofillState.scannedAt, autofillState.proposals]);
 
   const gate = autofillState.gate!;
-  const lastReport = localReport ?? autofillState.lastReport;
-  const canUndo = localCanUndo;
+  const lastReport =
+    actionReportOverride && actionReportOverride.propRef === autofillState.lastReport
+      ? actionReportOverride.report
+      : autofillState.lastReport;
+  const canUndo =
+    actionUndoOverride && actionUndoOverride.propValue === autofillState.canUndo
+      ? actionUndoOverride.canUndo
+      : Boolean(autofillState.canUndo);
 
   const resolvedWebBaseUrl = webBaseUrl || getWebBaseUrl();
   const webResumeUrl = `${resolvedWebBaseUrl}/profile?tab=resume`;
@@ -476,8 +480,11 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
         const runtimeErr = chrome.runtime.lastError?.message;
         setFilling(false);
         if (!runtimeErr && res?.success && res.data) {
-          setLocalReport(res.data);
-          setLocalCanUndo(res.data.filled.length > 0);
+          setActionReportOverride({ report: res.data, propRef: autofillState.lastReport });
+          setActionUndoOverride({
+            canUndo: res.data.filled.length > 0,
+            propValue: autofillState.canUndo,
+          });
           onToast(
             `Filled ${res.data.filled.length} fields (${res.data.skipped.length} skipped, ${res.data.failed.length} failed)`,
           );
@@ -494,7 +501,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
     chrome.runtime.sendMessage({ type: 'UNDO_TAB_AUTOFILL', tabId }, (res) => {
       const runtimeErr = chrome.runtime.lastError?.message;
       if (!runtimeErr && res?.success) {
-        setLocalCanUndo(false);
+        setActionUndoOverride({ canUndo: false, propValue: autofillState.canUndo });
         onToast(`Restored ${res.data?.restored ?? 0} fields`);
         onRefreshTabState?.();
       } else {
@@ -506,14 +513,16 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
   return (
     <>
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="sp-row-between">
           <div className="status-badge status-detected">
             <CheckCircle size={12} />
             <span>ATS: {gate.atsPlatform}</span>
           </div>
           <button
+            type="button"
             className="icon-btn"
             title="Refresh Profile & Rescan"
+            aria-label="Refresh profile and rescan"
             onClick={() => onScanAutofill({ refreshProfile: true })}
             disabled={scanning}
           >
@@ -534,34 +543,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
               href={`${webBaseUrl}/profile?tab=autofill`}
               target="_blank"
               rel="noreferrer"
-              style={{
-                fontSize: '11px',
-                color: 'var(--accent-text)',
-                textDecoration: 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-            >
-              <ExternalLink size={11} /> Complete saved autofill profile in Web
-            </a>
-          )}
-
-        {needsInputCount > 0 &&
-          webBaseUrl &&
-          isSafeHttpUrl(`${webBaseUrl}/profile?tab=autofill`) && (
-            <a
-              href={`${webBaseUrl}/profile?tab=autofill`}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                fontSize: '11px',
-                color: 'var(--accent-text)',
-                textDecoration: 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
+              className="sp-link-inline"
             >
               <ExternalLink size={11} /> Complete saved autofill profile in Web
             </a>
@@ -569,6 +551,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
 
         <div className="btn-group-row">
           <button
+            type="button"
             className="btn-primary"
             onClick={handleExecuteFill}
             disabled={filling || readyCount === 0}
@@ -577,7 +560,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
             {filling ? 'Filling...' : `Fill Ready Fields (${readyCount})`}
           </button>
           {canUndo && (
-            <button className="btn-secondary" style={{ width: 'auto' }} onClick={handleUndo}>
+            <button type="button" className="btn-secondary btn-auto" onClick={handleUndo}>
               <RotateCcw size={13} /> Undo
             </button>
           )}
@@ -597,7 +580,11 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
           </button>
         )}
 
-        {aiError && <div className="error-message">{aiError}</div>}
+        {aiError && (
+          <div role="alert" className="error-message">
+            {aiError}
+          </div>
+        )}
 
         {lastReport && (
           <div className="af-report-box">
@@ -616,167 +603,160 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
         )}
       </div>
 
-      <div className="card" style={{ gap: '8px' }}>
+      <div className="card sp-card-tight">
         <div className="skills-label">Detected Form Fields ({draftProposals.length})</div>
         {draftProposals.length === 0 ? (
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            No fillable controls found in visible form frames.
-          </p>
+          <p className="sp-note-sm">No fillable controls found in visible form frames.</p>
         ) : (
           <div className="af-field-list">
-            {draftProposals.map((item) => (
-              <div key={item.fieldKey} className="af-field-row">
-                <div className="af-field-header">
-                  <span className="af-field-title">
-                    {item.label}
-                    {item.required ? ' *' : ''}
-                  </span>
-                  <span className={`af-tier af-tier-${item.confidenceTier.toLowerCase()}`}>
-                    {item.confidenceTier}
-                  </span>
-                </div>
-
-                {item.confidenceTier === 'BLOCKED' ? (
-                  <div className="af-blocked-note">
-                    <ShieldAlert size={12} />
-                    <span>{item.sourceLabel}</span>
-                  </div>
-                ) : (item.options && item.options.length > 0) ||
-                  item.controlKind === 'select' ||
-                  item.controlKind === 'radio' ||
-                  item.controlKind === 'custom_combobox' ||
-                  item.controlKind === 'file' ? (
-                  <>
-                    <SearchableOptionInput
-                      value={item.proposedValue}
-                      options={item.options || []}
-                      preferLabelAsValue={item.controlKind === 'custom_combobox'}
-                      loadingOptions={Boolean(loadingOptionsKeys[item.fieldKey])}
-                      canLoadOptions={item.controlKind === 'custom_combobox'}
-                      optionsLoaded={Boolean(loadedOptionsKeys[item.fieldKey])}
-                      placeholder={
-                        item.controlKind === 'file'
-                          ? item.options && item.options.length > 0
-                            ? `Select CV (${item.options.length})...`
-                            : 'No CV uploaded yet'
-                          : item.options && item.options.length > 0
-                            ? 'Search and select option...'
-                            : item.controlKind === 'custom_combobox'
-                              ? 'Click to load & search options...'
-                              : 'Enter or select option...'
-                      }
-                      onChange={(nextVal) => updateProposalValue(item.fieldKey, nextVal)}
-                      onRequestOptions={() => requestFieldOptions(item)}
-                    />
-                    {item.controlKind === 'file' &&
-                      (!item.options || item.options.length === 0) &&
-                      safeWebResumeUrl && (
-                        <a
-                          href={safeWebResumeUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: '11px',
-                            color: 'var(--accent-text)',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          <ExternalLink size={11} /> Upload CV in Web App
-                        </a>
-                      )}
-                  </>
-                ) : item.controlKind === 'checkbox' ? (
-                  <div
-                    className="af-inline-input-wrap"
-                    style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                  >
+            {draftProposals.map((item) => {
+              const fieldInputId = `${idPrefix}-field-${item.fieldKey}`;
+              return (
+                <div key={item.fieldKey} className="af-field-row">
+                  <div className="af-field-header">
                     <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                        flex: 1,
-                      }}
+                      className="af-field-title"
+                      htmlFor={item.confidenceTier === 'BLOCKED' ? undefined : fieldInputId}
                     >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(item.proposedChecked)}
-                        onChange={(e) => updateCheckboxProposal(item.fieldKey, e.target.checked)}
-                      />
-                      <span>
-                        {item.proposedChecked === true
-                          ? 'Will check (Yes)'
-                          : item.proposedChecked === false
-                            ? 'Will uncheck (No)'
-                            : 'Not set (skipped)'}
-                      </span>
+                      {item.label}
+                      {item.required ? ' *' : ''}
                     </label>
-                    {(item.proposedChecked !== undefined ||
-                      item.proposedValue.trim().length > 0) && (
-                      <button
-                        type="button"
-                        className="af-inline-clear-btn"
-                        title="Skip / clear checkbox"
-                        onClick={() => updateCheckboxProposal(item.fieldKey, undefined)}
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
+                    <span className={`af-tier af-tier-${item.confidenceTier.toLowerCase()}`}>
+                      {item.confidenceTier}
+                    </span>
                   </div>
-                ) : item.controlKind === 'textarea' ? (
-                  <div className="af-inline-input-wrap">
-                    <textarea
-                      className="text-input af-inline-clearable"
-                      rows={2}
-                      value={item.proposedValue}
-                      maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
-                      placeholder="Enter value..."
-                      onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
-                    />
-                    {item.proposedValue && (
-                      <button
-                        type="button"
-                        className="af-inline-clear-btn"
-                        title="Skip / clear value"
-                        onClick={() => updateProposalValue(item.fieldKey, '')}
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="af-inline-input-wrap">
-                    <input
-                      className="text-input af-inline-clearable"
-                      type="text"
-                      value={item.proposedValue}
-                      maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
-                      placeholder="Missing in profile — enter value"
-                      onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
-                    />
-                    {item.proposedValue && (
-                      <button
-                        type="button"
-                        className="af-inline-clear-btn"
-                        title="Skip / clear value"
-                        onClick={() => updateProposalValue(item.fieldKey, '')}
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-                )}
 
-                <div className="af-field-meta">
-                  {item.aiReason ? `${item.sourceLabel} • ${item.aiReason}` : item.sourceLabel}
+                  {item.confidenceTier === 'BLOCKED' ? (
+                    <div className="af-blocked-note">
+                      <ShieldAlert size={12} />
+                      <span>{item.sourceLabel}</span>
+                    </div>
+                  ) : (item.options && item.options.length > 0) ||
+                    item.controlKind === 'select' ||
+                    item.controlKind === 'radio' ||
+                    item.controlKind === 'custom_combobox' ||
+                    item.controlKind === 'file' ? (
+                    <>
+                      <SearchableOptionInput
+                        id={fieldInputId}
+                        ariaLabel={item.label}
+                        value={item.proposedValue}
+                        options={item.options || []}
+                        preferLabelAsValue={item.controlKind === 'custom_combobox'}
+                        loadingOptions={Boolean(loadingOptionsKeys[item.fieldKey])}
+                        canLoadOptions={item.controlKind === 'custom_combobox'}
+                        optionsLoaded={Boolean(loadedOptionsKeys[item.fieldKey])}
+                        placeholder={
+                          item.controlKind === 'file'
+                            ? item.options && item.options.length > 0
+                              ? `Select CV (${item.options.length})...`
+                              : 'No CV uploaded yet'
+                            : item.options && item.options.length > 0
+                              ? 'Search and select option...'
+                              : item.controlKind === 'custom_combobox'
+                                ? 'Click to load & search options...'
+                                : 'Enter or select option...'
+                        }
+                        onChange={(nextVal) => updateProposalValue(item.fieldKey, nextVal)}
+                        onRequestOptions={() => requestFieldOptions(item)}
+                      />
+                      {item.controlKind === 'file' &&
+                        (!item.options || item.options.length === 0) &&
+                        safeWebResumeUrl && (
+                          <a
+                            href={safeWebResumeUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="sp-link-inline"
+                          >
+                            <ExternalLink size={11} /> Upload CV in Web App
+                          </a>
+                        )}
+                    </>
+                  ) : item.controlKind === 'checkbox' ? (
+                    <div className="af-inline-input-wrap sp-row-between">
+                      <label className="sp-checkbox-inline" htmlFor={fieldInputId}>
+                        <input
+                          id={fieldInputId}
+                          type="checkbox"
+                          checked={Boolean(item.proposedChecked)}
+                          onChange={(e) => updateCheckboxProposal(item.fieldKey, e.target.checked)}
+                        />
+                        <span>
+                          {item.proposedChecked === true
+                            ? 'Will check (Yes)'
+                            : item.proposedChecked === false
+                              ? 'Will uncheck (No)'
+                              : 'Not set (skipped)'}
+                        </span>
+                      </label>
+                      {(item.proposedChecked !== undefined ||
+                        item.proposedValue.trim().length > 0) && (
+                        <button
+                          type="button"
+                          className="af-inline-clear-btn"
+                          title="Skip / clear checkbox"
+                          aria-label={`Clear ${item.label}`}
+                          onClick={() => updateCheckboxProposal(item.fieldKey, undefined)}
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+                  ) : item.controlKind === 'textarea' ? (
+                    <div className="af-inline-input-wrap">
+                      <textarea
+                        id={fieldInputId}
+                        className="text-input af-inline-clearable"
+                        rows={2}
+                        value={item.proposedValue}
+                        maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
+                        placeholder="Enter value..."
+                        onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
+                      />
+                      {item.proposedValue && (
+                        <button
+                          type="button"
+                          className="af-inline-clear-btn"
+                          title="Skip / clear value"
+                          aria-label={`Clear ${item.label}`}
+                          onClick={() => updateProposalValue(item.fieldKey, '')}
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="af-inline-input-wrap">
+                      <input
+                        id={fieldInputId}
+                        className="text-input af-inline-clearable"
+                        type="text"
+                        value={item.proposedValue}
+                        maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
+                        placeholder="Missing in profile — enter value"
+                        onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
+                      />
+                      {item.proposedValue && (
+                        <button
+                          type="button"
+                          className="af-inline-clear-btn"
+                          title="Skip / clear value"
+                          aria-label={`Clear ${item.label}`}
+                          onClick={() => updateProposalValue(item.fieldKey, '')}
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="af-field-meta">
+                    {item.aiReason ? `${item.sourceLabel} • ${item.aiReason}` : item.sourceLabel}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -819,10 +799,10 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
             <Lock size={12} />
             <span>ATS Sign-In Screen ({gate.atsPlatform})</span>
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          <p className="sp-note-sm">
             Sign in to your {gate.atsPlatform} portal account first, then scan the application form.
           </p>
-          <button className="btn-secondary" onClick={() => onScanAutofill()}>
+          <button type="button" className="btn-secondary" onClick={() => onScanAutofill()}>
             <RefreshCw size={13} /> Rescan After Login
           </button>
         </div>
@@ -839,10 +819,10 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
             <CheckCircle size={12} />
             <span>Application Form Ready ({gate.atsPlatform})</span>
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          <p className="sp-note-sm">
             Sign in with your nextop account to populate fields from your profile.
           </p>
-          <button className="btn-primary" onClick={onRequireSignIn}>
+          <button type="button" className="btn-primary" onClick={onRequireSignIn}>
             Sign In to Autofill
           </button>
         </div>
@@ -855,14 +835,21 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
       <>
         {pendingSaveCard}
         <div className="card">
-          <div className="error-message">{error}</div>
-          <div className="btn-group-row" style={{ marginTop: '8px' }}>
-            <button className="btn-secondary" onClick={() => onScanAutofill()} disabled={scanning}>
+          <div role="alert" className="error-message">
+            {error}
+          </div>
+          <div className="btn-group-row">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => onScanAutofill()}
+              disabled={scanning}
+            >
               <RefreshCw size={13} className={scanning ? 'spinning' : ''} />
               <span>{scanning ? 'Scanning...' : 'Retry Scan'}</span>
             </button>
             {!user && (
-              <button className="btn-primary" onClick={onRequireSignIn}>
+              <button type="button" className="btn-primary" onClick={onRequireSignIn}>
                 Sign In to Load Profile
               </button>
             )}
@@ -876,10 +863,9 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
     return (
       <>
         {pendingSaveCard}
-        <div className="card" style={{ textAlign: 'center', padding: '20px 14px' }}>
+        <div className="card sp-card-centered">
           <div
-            className={`status-badge ${scanning ? 'status-detected' : 'status-unsupported'}`}
-            style={{ margin: '0 auto 8px auto' }}
+            className={`status-badge sp-badge-center ${scanning ? 'status-detected' : 'status-unsupported'}`}
           >
             {scanning ? <RefreshCw size={12} className="spinning" /> : <AlertTriangle size={12} />}
             <span>
@@ -888,11 +874,12 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
                 : 'No Job Application Form Detected'}
             </span>
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '10px' }}>
+          <p className="sp-note-sm sp-note-center">
             Autofill stays dormant on non-job pages to protect your data and avoid unnecessary
             calls.
           </p>
           <button
+            type="button"
             className="btn-secondary"
             onClick={() => onScanAutofill({ manualOverride: true })}
             disabled={scanning}

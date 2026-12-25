@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -61,6 +61,13 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const activeIndex = Math.max(
     0,
@@ -143,8 +150,10 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
       await navigator.clipboard.writeText(text);
       setCopiedKey(activeDescriptor.key);
       onToast(`Copied ${activeDescriptor.label.toLowerCase()} to clipboard.`);
-      setTimeout(() => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
         setCopiedKey((curr) => (curr === activeDescriptor.key ? null : curr));
+        copyTimerRef.current = null;
       }, 2000);
     } catch {
       onToast('Could not copy to clipboard.');
@@ -333,6 +342,7 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
               id={previewId}
               className={`materials-disclosure ${isExpanded ? 'open' : ''}`}
               aria-hidden={!isExpanded}
+              inert={!isExpanded ? true : undefined}
             >
               <div className="materials-disclosure-inner">
                 <div className="materials-preview-scroll">

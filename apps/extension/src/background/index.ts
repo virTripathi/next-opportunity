@@ -23,6 +23,7 @@ import {
   authorizedExtensionFetch,
   exchangeExtensionCode,
   ExtensionApiError,
+  hasStoredAuthToken,
   logoutSession,
   readLocalAuthStorage,
 } from './auth-session.service';
@@ -55,6 +56,7 @@ import {
   handleLoadTailoredMaterials,
 } from './tailoring-relay.service';
 import {
+  clearAllSessionState,
   clearFormFrames,
   clearTabNavigationArtifacts,
   clearTabState,
@@ -101,6 +103,7 @@ const UI_PRIVILEGED_MESSAGES = new Set([
   'SAVE_SUBMITTED_ANSWERS',
   'DISMISS_PENDING_ANSWERS',
   'CLEAR_AUTOFILL_CACHE',
+  'RESET_ACCOUNT_SESSION',
   'RESOLVE_OUTREACH_PROFILE',
   'BIND_OUTREACH_TARGET',
   'UPDATE_OUTREACH_TARGET',
@@ -250,7 +253,13 @@ export function handleRuntimeMessage(
   }
 
   if (request.type === 'BYOK_SAVE_AND_UNLOCK') {
-    saveAndUnlockExtensionByok(request.credentials, request.passphrase)
+    hasStoredAuthToken()
+      .then((authed) => {
+        if (!authed) {
+          throw new Error('Sign in before saving a browser AI key.');
+        }
+        return saveAndUnlockExtensionByok(request.credentials, request.passphrase);
+      })
       .then((res) => sendResponse({ success: true, data: res }))
       .catch((err) =>
         sendResponse({
@@ -262,7 +271,13 @@ export function handleRuntimeMessage(
   }
 
   if (request.type === 'BYOK_SAVE_DEVICE_AND_UNLOCK') {
-    saveDeviceBoundExtensionByok(request.credentials)
+    hasStoredAuthToken()
+      .then((authed) => {
+        if (!authed) {
+          throw new Error('Sign in before saving a browser AI key.');
+        }
+        return saveDeviceBoundExtensionByok(request.credentials);
+      })
       .then((res) => sendResponse({ success: true, data: res }))
       .catch((err) =>
         sendResponse({
@@ -626,9 +641,34 @@ export function handleRuntimeMessage(
   }
 
   if (request.type === 'CLEAR_AUTOFILL_CACHE') {
-    clearCachedAutofillBundle();
-    sendResponse({ success: true });
-    return false;
+    clearCachedAutofillBundle()
+      .then(() => sendResponse({ success: true }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to clear autofill cache'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'RESET_ACCOUNT_SESSION') {
+    Promise.all([
+      clearCachedAutofillBundle(),
+      lockExtensionByokVault(),
+      typeof chrome !== 'undefined' && chrome.storage?.local?.remove
+        ? chrome.storage.local.remove(['rankingQuotaResetAt'])
+        : Promise.resolve(),
+      request.clearAllTabs ? clearAllSessionState() : Promise.resolve(),
+    ])
+      .then(() => sendResponse({ success: true }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to reset account session'),
+        }),
+      );
+    return true;
   }
 
   if (request.type === 'PROFILE_PAGE_UPDATED') {

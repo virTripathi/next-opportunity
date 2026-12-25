@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "nextop ",
+  "name": "nextop",
   "version": "1.0.0",
   "description": "One-click job data extraction for AI agents and real-time private candidate matching.",
   "icons": {

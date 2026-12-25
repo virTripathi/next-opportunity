@@ -468,7 +468,7 @@ describe('Extension security, manifest hygiene & extractors', () => {
 
     expect(sentMessages).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: 'CLEAR_AUTOFILL_CACHE' }),
+        expect.objectContaining({ type: 'RESET_ACCOUNT_SESSION', clearAllTabs: false }),
         expect.objectContaining({
           type: 'START_INGEST_AND_RANK',
           tabId: 7,

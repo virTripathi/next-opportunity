@@ -773,6 +773,54 @@ describe('Background Session State Store', () => {
     }
   });
 
+  it('blocks PII bundle dispatch to lookalike ATS hostnames and query-spoofed cross-origin iframes', async () => {
+    const dispatched: Array<{ frameId: number; bundle: unknown }> = [];
+    (globalThis as any).chrome.tabs.get = vi.fn(async () => ({
+      id: 79,
+      url: 'https://company.com/careers',
+    }));
+    (globalThis as any).chrome.tabs.sendMessage = vi.fn(
+      (_tabId: number, msg: any, opts: { frameId: number }, cb: any) => {
+        if (msg.type === 'SCAN_APPLICATION_FORM') {
+          dispatched.push({ frameId: opts.frameId, bundle: msg.bundle });
+          const spoofOrigins: Record<number, string> = {
+            0: 'https://company.com',
+            10: 'https://evilmyworkdayjobs.com',
+            11: 'https://attacker.example',
+          };
+          const isSpoofFrame = opts.frameId === 10 || opts.frameId === 11;
+          cb({
+            success: true,
+            data: {
+              frameOrigin: spoofOrigins[opts.frameId],
+              gate: {
+                isJobApplicationForm: isSpoofFrame,
+                isAuthWall: false,
+                score: isSpoofFrame ? 90 : 0,
+                atsPlatform: isSpoofFrame ? 'workday' : 'generic',
+                reasons: ['Spoofed frame'],
+              },
+              proposals: [],
+            },
+          });
+        }
+      },
+    );
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn();
+    try {
+      await registerFormFrame(79, 10);
+      await registerFormFrame(79, 11);
+      const scanResult = await handleScanTabAutofill(79);
+      expect(scanResult.gate?.isJobApplicationForm).toBe(false);
+      expect(dispatched.filter((d) => d.bundle !== null)).toHaveLength(0);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
   it('auto-syncs tab autofill state when REGISTER_FORM_FRAME fires after delayed SPA render', async () => {
     const zohoUrl =
       'https://xptsoftware.zohorecruit.in/jobs/Careers/26542000025120073/Senior-Full-Stack-Engineer-AI';

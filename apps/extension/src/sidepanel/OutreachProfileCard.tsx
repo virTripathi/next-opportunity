@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import {
   Building,
   CheckCircle,
@@ -50,6 +50,9 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
   onSyncTabState,
   onShowToast,
 }) => {
+  const roleSelectId = useId();
+  const draftTextareaId = useId();
+  const statusSelectId = useId();
   const [draftText, setDraftText] = useState(() => resolved?.suggestedDraft || '');
   const [selectedAppId, setSelectedAppId] = useState(
     () =>
@@ -184,23 +187,24 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
 
   return (
     <>
-      <div style={{ marginTop: 10 }}>
-        <div className="skills-label" style={{ marginBottom: 4 }}>
+      <div className="sp-stack-sm">
+        <label className="skills-label" htmlFor={roleSelectId}>
           {resolved?.target?.jobApplication
             ? `Linked Role: ${resolved.target.jobApplication.job.company} — ${resolved.target.jobApplication.job.title}`
             : activeApp && resolved?.matchedApplications?.length === 1
               ? `Matched Role: ${activeApp.company} — ${activeApp.title}`
               : 'Select Applied Role'}
-        </div>
+        </label>
 
         {(!resolved?.target?.jobApplication || resolved.needsDisambiguation) &&
           allApps.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+            <div className="sp-row-center">
               <select
-                className="text-input"
+                id={roleSelectId}
+                aria-label="Select applied role"
+                className="text-input sp-select-flex"
                 value={selectedAppId}
                 onChange={(e) => setSelectedAppId(e.target.value)}
-                style={{ flex: 1, fontSize: 11, padding: '6px 8px' }}
               >
                 {allApps.map((app) => (
                   <option key={app.jobApplicationId} value={app.jobApplicationId}>
@@ -209,10 +213,10 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
                 ))}
               </select>
               <button
-                className="btn-secondary"
+                type="button"
+                className="btn-secondary btn-auto sp-nowrap"
                 onClick={handleBindAndDraft}
                 disabled={isBusy || !selectedAppId}
-                style={{ whiteSpace: 'nowrap' }}
               >
                 <Sparkles size={12} /> {isBusy ? '...' : 'Draft'}
               </button>
@@ -220,87 +224,71 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
           )}
 
         {!resolved?.target?.jobApplication && allApps.length === 0 && (
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            No APPLIED roles found in tracker yet.
-          </p>
+          <p className="sp-note-xs">No APPLIED roles found in tracker yet.</p>
         )}
       </div>
 
       {(draftText || resolved?.target || resolved?.matchedApplications?.length === 1) && (
-        <div style={{ marginTop: 10 }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 4,
-            }}
-          >
-            <span className="skills-label">
+        <div className="sp-stack-sm">
+          <div className="sp-row-between">
+            <label className="skills-label" htmlFor={draftTextareaId}>
               {isConnectMode
                 ? 'Connection Note'
                 : resolved?.suggestedAction === 'x_dm'
                   ? 'X Outreach Draft'
                   : 'Tailored Referral Draft'}
-            </span>
+            </label>
             {isConnectMode && (
-              <span
-                style={{
-                  fontSize: 11,
-                  color: overConnectLimit ? 'var(--status-red-text)' : 'var(--text-muted)',
-                }}
-              >
+              <span className={`sp-note-xs ${overConnectLimit ? 'sp-text-danger' : ''}`}>
                 {charCount} / 300
               </span>
             )}
           </div>
 
           <textarea
-            className="text-input"
+            id={draftTextareaId}
+            className="text-input sp-textarea-draft"
             rows={isConnectMode ? 4 : 6}
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
             placeholder="Click Draft above to generate a personalized note..."
-            style={{ fontSize: 12, lineHeight: 1.4, resize: 'vertical' }}
           />
 
-          <div className="btn-group-row" style={{ marginTop: 8 }}>
+          <div className="btn-group-row">
             <button
+              type="button"
               className="btn-primary"
               onClick={handleInsertIntoPage}
               disabled={!draftText.trim() || overConnectLimit}
             >
               <Send size={13} /> Insert into Box
             </button>
-            <button className="btn-secondary" onClick={handleCopy} disabled={!draftText.trim()}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleCopy}
+              disabled={!draftText.trim()}
+            >
               <Copy size={13} /> Copy
             </button>
           </div>
 
-          <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>
+          <p className="sp-meta-xs">
             After sending, confirm the recipient is {profile.fullName} and select the sent status
             below.
           </p>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginTop: 8,
-              paddingTop: 8,
-              borderTop: '1px solid var(--border-color)',
-              gap: 6,
-            }}
-          >
-            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Confirm status</span>
+          <div className="sp-row-between sp-divider-top">
+            <label className="sp-meta-xs" htmlFor={statusSelectId}>
+              Confirm status
+            </label>
             <select
+              id={statusSelectId}
               aria-label="Confirm outreach status"
-              className="text-input"
+              className="text-input sp-select-compact"
               value={resolved?.target?.status || 'APPLIED'}
               disabled={isBusy}
               onChange={(e) => handleStatusOverride(e.target.value as OutreachTargetStatus)}
-              style={{ width: 'auto', fontSize: 11, padding: '3px 6px' }}
             >
               <option value="APPLIED">Ready to Connect</option>
               <option value="CONNECT_SENT">Connect Sent</option>
@@ -333,9 +321,7 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
 
   return (
     <div className="card">
-      <div
-        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}
-      >
+      <div className="sp-row-between">
         <div className="status-badge status-detected">
           <UserCheck size={12} />
           <span>
@@ -353,15 +339,13 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
         )}
       </div>
 
-      <div className="job-title" style={{ marginTop: 8 }}>
-        {profile.fullName}
-      </div>
+      <div className="job-title">{profile.fullName}</div>
       {(profile.headline || profile.company) && (
         <div className="job-meta-row">
           {profile.company && (
             <div className="job-meta-item">
               <Building size={13} />
-              <span style={{ fontWeight: 600 }}>{profile.company}</span>
+              <span className="sp-text-strong">{profile.company}</span>
             </div>
           )}
           {profile.headline && (
@@ -373,50 +357,32 @@ export const OutreachProfileCard: React.FC<OutreachProfileCardProps> = ({
       )}
 
       {!user ? (
-        <div style={{ marginTop: 10 }}>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: 8 }}>
+        <div className="sp-stack-sm">
+          <p className="sp-note-sm">
             Sign in to link this contact with an applied role and draft a message.
           </p>
-          <button className="btn-primary" onClick={onRequireSignIn}>
+          <button type="button" className="btn-primary" onClick={onRequireSignIn}>
             Sign In for Outreach
           </button>
         </div>
       ) : (
         <>
           {resolved?.autoPromotedFromFirstDegree && (
-            <div
-              style={{
-                marginTop: 8,
-                padding: '6px 8px',
-                borderRadius: 6,
-                background: 'var(--status-green-bg)',
-                color: 'var(--status-green-text)',
-                fontSize: 11,
-              }}
-            >
+            <div className="sp-notice-green">
               1st-degree connection detected — auto-promoted to Connected with referral draft.
             </div>
           )}
 
           {resolved?.savedAsConnection && !resolved?.autoPromotedFromFirstDegree && (
-            <div
-              style={{
-                marginTop: 8,
-                padding: '6px 8px',
-                borderRadius: 6,
-                background: 'var(--accent-soft-bg)',
-                color: 'var(--accent-text)',
-                fontSize: 11,
-              }}
-            >
+            <div className="sp-notice-accent">
               Saved to your 1st-degree network cache{profile.company ? ` (${profile.company})` : ''}
               .
             </div>
           )}
 
           {outreachError && (
-            <div role="alert" className="error-message" style={{ marginTop: 8 }}>
-              <AlertTriangle size={13} style={{ display: 'inline', marginRight: 6 }} />
+            <div role="alert" className="error-message">
+              <AlertTriangle size={13} className="sp-inline-icon" />
               {outreachError}
             </div>
           )}

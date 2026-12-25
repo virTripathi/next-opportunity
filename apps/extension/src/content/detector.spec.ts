@@ -5,7 +5,7 @@ import { extractFromHeuristics } from './extractors/heuristic.extractor';
 import { computeJobSignature, mutationScanDelay } from './index';
 
 it('limits inactive page scans and promotes SPA navigation ahead of queued work', () => {
-  expect(mutationScanDelay(false, false, false, false)).toBe(3000);
+  expect(mutationScanDelay(false, false, false, false)).toBe(10000);
   expect(mutationScanDelay(false, false, true, false)).toBe(300);
   expect(mutationScanDelay(false, true, true, false)).toBeNull();
   expect(mutationScanDelay(true, true, false, false)).toBe(150);
@@ -473,7 +473,7 @@ describe('detectJobPage & Extractors', () => {
       ['https://apply.workable.com/acme/j/123', 'Workable'],
       ['https://app.ashbyhq.com/acme/123', 'Ashbyhq'],
       ['https://www.stripe.com/jobs/123', 'Stripe'],
-      ['https://my.co/jobs/123', 'Company'],
+      ['https://my.co/jobs/123', ''],
     ];
 
     for (const [url, expectedCompany] of cases) {

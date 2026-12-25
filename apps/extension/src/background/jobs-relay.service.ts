@@ -7,6 +7,7 @@ import { getApiBaseUrl } from '../utils/config';
 import {
   authorizedExtensionFetch,
   ExtensionApiError,
+  fetchWithTimeout,
   hasStoredAuthToken,
 } from './auth-session.service';
 import { setTabState } from './tab-state.store';
@@ -192,7 +193,11 @@ export async function handleSubmitFeedback(payload: {
 }
 
 export async function handleGetFeedbackConfig(): Promise<{ enabled: boolean }> {
-  const res = await fetch(`${getApiBaseUrl()}/jobs/feedback-config`, { credentials: 'omit' });
+  const res = await fetchWithTimeout(
+    `${getApiBaseUrl()}/jobs/feedback-config`,
+    { credentials: 'omit' },
+    10000,
+  );
   const body = await res.text();
   if (!res.ok) {
     throw new Error(`Feedback configuration failed (HTTP ${res.status}): ${body}`);

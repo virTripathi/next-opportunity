@@ -3,6 +3,8 @@ import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import type { ScannedFieldOption } from '@nextop/shared-types';
 
 export interface SearchableOptionInputProps {
+  id?: string;
+  ariaLabel?: string;
   value: string;
   options: ScannedFieldOption[];
   preferLabelAsValue?: boolean;
@@ -37,6 +39,8 @@ export function filterSelectableOptions(
 }
 
 export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
+  id,
+  ariaLabel,
   value,
   options,
   preferLabelAsValue = false,
@@ -140,6 +144,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
       <div className="af-select-input-wrap">
         <Search size={12} className="af-select-search-icon" />
         <input
+          id={id}
           ref={inputRef}
           className="text-input af-select-input"
           type="text"
@@ -153,7 +158,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
                 ? `${placeholder} (${options.length})`
                 : placeholder
           }
-          aria-label={placeholder}
+          aria-label={ariaLabel || (id ? undefined : placeholder)}
           aria-expanded={isOpen}
           aria-haspopup="listbox"
           aria-controls={isOpen ? listboxId : undefined}
@@ -177,6 +182,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
             type="button"
             className="af-select-action-btn"
             title="Clear value"
+            aria-label="Clear value"
             onMouseDown={(e) => {
               e.preventDefault();
               onChange('');
@@ -191,6 +197,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
           type="button"
           className="af-select-action-btn"
           title={isOpen ? 'Close options' : 'Show options'}
+          aria-label={isOpen ? 'Close options' : 'Show options'}
           onMouseDown={(e) => {
             e.preventDefault();
             if (isOpen) {
@@ -205,7 +212,7 @@ export const SearchableOptionInput: React.FC<SearchableOptionInputProps> = ({
           {loadingOptions ? (
             <Loader2 size={12} className="spinning" />
           ) : (
-            <ChevronDown size={12} className={isOpen ? 'af-chevron-open' : ''} />
+            <ChevronDown size={12} className={`af-chevron ${isOpen ? 'af-chevron-open' : ''}`} />
           )}
         </button>
       </div>

@@ -1,4 +1,5 @@
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
+import { useDialogFocus } from './useDialogFocus';
 
 interface SidePanelAuthModalProps {
   apiHostLabel: string;
@@ -30,6 +31,9 @@ export const SidePanelAuthModal: React.FC<SidePanelAuthModalProps> = ({
 }) => {
   const emailId = useId();
   const passwordId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -43,17 +47,23 @@ export const SidePanelAuthModal: React.FC<SidePanelAuthModalProps> = ({
   }, [onCancel]);
 
   return (
-    <div className="card" role="dialog" aria-label="Sign In to nextop">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Sign In to nextop</h3>
-        <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{apiHostLabel}</span>
+    <div
+      ref={dialogRef}
+      className="card"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Sign In to nextop"
+    >
+      <div className="sp-row-between">
+        <h3 className="sp-heading-sm">Sign In to nextop</h3>
+        <span className="sp-meta-xs">{apiHostLabel}</span>
       </div>
       {loginError && (
         <div role="alert" className="error-message">
           {loginError}
         </div>
       )}
-      <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <form onSubmit={onSubmit} className="sp-stack-md">
         <div>
           <label className="input-label" htmlFor={emailId}>
             Email
@@ -91,12 +101,12 @@ export const SidePanelAuthModal: React.FC<SidePanelAuthModalProps> = ({
           </button>
         </div>
         {safeWebBaseUrl && (
-          <div style={{ textAlign: 'center', marginTop: 2 }}>
+          <div className="sp-text-center">
             <a
               href={`${safeWebBaseUrl}/?connect_extension=1`}
               target="_blank"
               rel="noreferrer"
-              style={{ fontSize: '11px', color: 'var(--accent-text)', textDecoration: 'none' }}
+              className="sp-link-inline"
             >
               Connect or create account via Web App ↗
             </a>

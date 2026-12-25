@@ -11,64 +11,95 @@ export interface FormGateOptions {
   manualOverride?: boolean;
 }
 
-const ATS_PATTERNS: Array<{ platform: AtsPlatformId; urlRegex: RegExp; domSelector?: string }> = [
+const ATS_PATTERNS: Array<{
+  platform: AtsPlatformId;
+  hostSuffixes: readonly string[];
+  pathRegex?: RegExp;
+  searchParam?: string;
+  domSelector?: string;
+}> = [
   {
     platform: 'workday',
-    urlRegex: /myworkdayjobs\.com/i,
+    hostSuffixes: ['myworkdayjobs.com'],
     domSelector:
       '[data-automation-id="workdayApplicationFrame"], [data-automation-id="applyManually"], [data-automation-id="jobPostingHeader"], [data-automation-id="signInForm"], [data-automation-id^="legalNameSection"], [data-automation-id="addressSection"]',
   },
   {
     platform: 'greenhouse',
-    urlRegex: /(boards|job-boards)\.greenhouse\.io|[?&]gh_jid=/i,
+    hostSuffixes: ['boards.greenhouse.io', 'job-boards.greenhouse.io'],
+    searchParam: 'gh_jid',
     domSelector:
       '#application_form, #application-form, form.application--form, form[action*="greenhouse"], input[name^="job_application["]',
   },
   {
     platform: 'bamboohr',
-    urlRegex: /bamboohr\.com\/careers\/\d+/i,
+    hostSuffixes: ['bamboohr.com'],
+    pathRegex: /\/careers\/\d+/i,
     domSelector: '#job-application-form, form[action*="bamboohr"]',
   },
   {
     platform: 'zohorecruit',
-    urlRegex: /zohorecruit\.(com|in|eu|com\.au|jp|cn)\/jobs\/Careers\/\d+/i,
+    hostSuffixes: [
+      'zohorecruit.com',
+      'zohorecruit.in',
+      'zohorecruit.eu',
+      'zohorecruit.com.au',
+      'zohorecruit.jp',
+      'zohorecruit.cn',
+    ],
+    pathRegex: /\/jobs\/Careers\/\d+/i,
     domSelector: '[id^="rec-form_"], rec-job-apply, .zohorecruit-application',
   },
   {
     platform: 'manatal',
-    urlRegex: /\.careers-page\.com\/jobs\/[^/]+\/apply/i,
+    hostSuffixes: ['careers-page.com'],
+    pathRegex: /\/jobs\/[^/]+\/apply/i,
     domSelector: 'form.job-application-form, [data-testid="application-form"]',
   },
   {
     platform: 'lever',
-    urlRegex: /jobs\.lever\.co/i,
+    hostSuffixes: ['jobs.lever.co'],
     domSelector: '.application-form, #lever-jobs-container',
   },
   {
     platform: 'ashby',
-    urlRegex: /jobs\.ashbyhq\.com/i,
+    hostSuffixes: ['jobs.ashbyhq.com'],
     domSelector: '.ashby-application-form',
   },
   {
     platform: 'icims',
-    urlRegex: /\.icims\.com/i,
+    hostSuffixes: ['icims.com'],
     domSelector: '#icims_content_iframe, [id^="iCIMS_"]',
   },
   {
     platform: 'smartrecruiters',
-    urlRegex: /smartrecruiters\.com/i,
+    hostSuffixes: ['smartrecruiters.com'],
     domSelector: '.smart-application-form',
   },
   {
     platform: 'oracle',
-    urlRegex: /oraclecloud\.com.*CandidateExperience|\.taleo\.net/i,
+    hostSuffixes: ['oraclecloud.com', 'taleo.net'],
+    pathRegex: /CandidateExperience/i,
     domSelector: 'oj-input-text, #ftl-form',
   },
   {
     platform: 'successfactors',
-    urlRegex: /successfactors\.(com|eu)/i,
+    hostSuffixes: ['successfactors.com', 'successfactors.eu'],
   },
 ];
+
+function hostMatchesSuffix(hostname: string, suffixes: readonly string[]): boolean {
+  const normalized = hostname.toLowerCase().replace(/\.+$/, '');
+  return suffixes.some((suffix) => normalized === suffix || normalized.endsWith(`.${suffix}`));
+}
+
+function parseUrlSafe(pageUrl: string): URL | null {
+  try {
+    return new URL(pageUrl);
+  } catch {
+    return null;
+  }
+}
 
 const PAYMENT_AUTOCOMPLETE = /\b(cc-number|cc-exp|cc-exp-month|cc-exp-year|cc-csc|cc-name)\b/i;
 const AUTH_AUTOCOMPLETE = /\b(current-password|new-password|one-time-code)\b/i;
@@ -105,9 +136,19 @@ const CAREER_CLUSTERS: Array<{ name: string; regex: RegExp }> = [
 ];
 
 export function detectAtsPlatform(document: Document, pageUrl: string): AtsPlatformId {
+  const parsed = parseUrlSafe(pageUrl);
   for (const entry of ATS_PATTERNS) {
-    if (entry.urlRegex.test(pageUrl)) {
-      return entry.platform;
+    if (parsed) {
+      if (entry.searchParam && parsed.searchParams.has(entry.searchParam)) {
+        return entry.platform;
+      }
+      if (hostMatchesSuffix(parsed.hostname, entry.hostSuffixes)) {
+        const isTaleoHost =
+          entry.platform === 'oracle' && hostMatchesSuffix(parsed.hostname, ['taleo.net']);
+        if (!entry.pathRegex || isTaleoHost || entry.pathRegex.test(parsed.pathname)) {
+          return entry.platform;
+        }
+      }
     }
     if (entry.domSelector && document.querySelector(entry.domSelector)) {
       return entry.platform;

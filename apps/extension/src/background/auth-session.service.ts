@@ -37,7 +37,7 @@ let inFlightRefresh: Promise<RefreshAttemptResult> | null = null;
 const AUTH_REFRESH_TIMEOUT_MS = 10000;
 const API_FETCH_TIMEOUT_MS = 15000;
 
-async function fetchWithTimeout(
+export async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   timeoutMs: number,
@@ -85,6 +85,7 @@ export async function clearAuthSession(): Promise<void> {
       'connectedWebUrl',
       'apiUrl',
       'extensionApiKey',
+      'rankingQuotaResetAt',
     ]);
   }
   await Promise.all([clearAllSessionState(), lockExtensionByokVault()]);
@@ -213,12 +214,16 @@ export async function logoutSession(): Promise<void> {
   try {
     const stored = await readLocalAuthStorage();
     if (stored.refreshToken) {
-      await fetch(`${apiUrl}/auth/logout`, {
-        method: 'POST',
-        credentials: 'omit',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: stored.refreshToken }),
-      }).catch(() => undefined);
+      await fetchWithTimeout(
+        `${apiUrl}/auth/logout`,
+        {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: stored.refreshToken }),
+        },
+        AUTH_REFRESH_TIMEOUT_MS,
+      ).catch(() => undefined);
     }
   } finally {
     await clearAuthSession();

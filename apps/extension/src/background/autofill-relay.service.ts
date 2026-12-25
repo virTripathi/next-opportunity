@@ -17,14 +17,43 @@ import {
   getSessionStorage,
   getTabState,
   hasActiveJobBreadcrumb,
+  mutateTabState,
   sendMessageToFrame,
   sendMessageToFrameWithOutcome,
   setTabState,
+  storageGet,
+  storageRemove,
+  storageSet,
   type TabAutofillState,
 } from './tab-state.store';
 
-const TRUSTED_ATS_HOST_REGEX =
-  /(myworkdayjobs\.com|greenhouse\.io|bamboohr\.com|zohorecruit\.(com|in|eu|com\.au|jp|cn)|careers-page\.com|jobs\.lever\.co|jobs\.ashbyhq\.com|\.icims\.com|smartrecruiters\.com|oraclecloud\.com|\.taleo\.net|successfactors\.(com|eu))$/i;
+const TRUSTED_ATS_HOST_SUFFIXES = [
+  'myworkdayjobs.com',
+  'greenhouse.io',
+  'bamboohr.com',
+  'zohorecruit.com',
+  'zohorecruit.in',
+  'zohorecruit.eu',
+  'zohorecruit.com.au',
+  'zohorecruit.jp',
+  'zohorecruit.cn',
+  'careers-page.com',
+  'jobs.lever.co',
+  'jobs.ashbyhq.com',
+  'icims.com',
+  'smartrecruiters.com',
+  'oraclecloud.com',
+  'taleo.net',
+  'successfactors.com',
+  'successfactors.eu',
+] as const;
+
+function isTrustedAtsHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/\.+$/, '');
+  return TRUSTED_ATS_HOST_SUFFIXES.some(
+    (suffix) => normalized === suffix || normalized.endsWith(`.${suffix}`),
+  );
+}
 
 function resolveOriginSafe(rawUrl?: string): string | null {
   if (!rawUrl) return null;
@@ -40,24 +69,24 @@ function isTrustedFrameForPiiDispatch(
   frameId: number,
   frameOrigin: string | undefined,
   topOrigin: string | null,
-  gate: JobFormGateResult,
 ): boolean {
   if (frameId === 0) return true;
   const resolvedFrameOrigin = resolveOriginSafe(frameOrigin);
   if (!resolvedFrameOrigin) return false;
   if (topOrigin && resolvedFrameOrigin === topOrigin) return true;
-  if (gate.atsPlatform !== 'generic') return true;
   try {
     const hostname = new URL(resolvedFrameOrigin).hostname.toLowerCase();
-    return TRUSTED_ATS_HOST_REGEX.test(hostname);
+    return isTrustedAtsHostname(hostname);
   } catch {
     return false;
   }
 }
 
-export function clearCachedAutofillBundle(): void {
+export async function clearCachedAutofillBundle(): Promise<void> {
   const session = getSessionStorage();
-  session?.remove(['autofill_profile_bundle']);
+  if (session) {
+    await storageRemove(session, ['autofill_profile_bundle']);
+  }
 }
 
 /**
@@ -69,12 +98,10 @@ export async function fetchAutofillProfileBundle(
 ): Promise<AutofillProfileBundle<string>> {
   const session = getSessionStorage();
   if (!forceRefresh && session) {
-    const cached = await new Promise<AutofillProfileBundle<string> | null>((resolve) => {
-      session.get(['autofill_profile_bundle'], (res) =>
-        resolve(res?.autofill_profile_bundle || null),
-      );
-    });
-    if (cached) return cached;
+    const res = await storageGet(session, ['autofill_profile_bundle']);
+    if (res?.autofill_profile_bundle) {
+      return res.autofill_profile_bundle as AutofillProfileBundle<string>;
+    }
   }
 
   const bundle = await authorizedExtensionFetch<AutofillProfileBundle<string>>(
@@ -83,9 +110,7 @@ export async function fetchAutofillProfileBundle(
     { strictJwt: true, requireAuth: true },
   );
   if (session) {
-    await new Promise<void>((resolve) =>
-      session.set({ autofill_profile_bundle: bundle }, () => resolve()),
-    );
+    await storageSet(session, { autofill_profile_bundle: bundle });
   }
   return bundle;
 }
@@ -147,7 +172,7 @@ export async function handleScanTabAutofill(
   const positiveGates = gateChecks.filter((g) => {
     const gate = g.outcome.data?.gate;
     if (!gate?.isJobApplicationForm) return false;
-    return isTrustedFrameForPiiDispatch(g.frameId, g.outcome.data?.frameOrigin, topOrigin, gate);
+    return isTrustedFrameForPiiDispatch(g.frameId, g.outcome.data?.frameOrigin, topOrigin);
   });
   const authGate =
     gateChecks.find((g) => g.outcome.data?.gate?.isAuthWall)?.outcome.data?.gate ?? null;
@@ -302,17 +327,17 @@ export async function handleLoadTabFieldOptions(
 
   const options = outcome.data.options || [];
   if (options.length > 0) {
-    const existing = await getTabState(tabId);
-    if (existing?.autofill?.proposals) {
-      await setTabState(tabId, {
+    await mutateTabState(tabId, (existing) => {
+      if (!existing.autofill?.proposals) return null;
+      return {
         autofill: {
           ...existing.autofill,
           proposals: existing.autofill.proposals.map((p) =>
             p.fieldKey === fieldKey ? { ...p, options } : p,
           ),
         },
-      });
-    }
+      };
+    });
   }
 
   return { options };
@@ -421,18 +446,18 @@ export async function handleExecuteTabAutofill(
     ),
   );
 
-  await setTabState(tabId, {
+  await mutateTabState(tabId, (existing) => ({
     autofill: {
-      gate: existing?.autofill?.gate ?? null,
-      proposals: existing?.autofill?.proposals ?? [],
+      gate: existing.autofill?.gate ?? null,
+      proposals: existing.autofill?.proposals ?? [],
       lastReport: aggregate,
       canUndo: aggregate.filled.length > 0,
-      scannedAt: existing?.autofill?.scannedAt,
-      lastAiMeta: existing?.autofill?.lastAiMeta ?? null,
-      pendingSaveAnswers: existing?.autofill?.pendingSaveAnswers ?? null,
-      authRequired: existing?.autofill?.authRequired ?? false,
+      scannedAt: existing.autofill?.scannedAt,
+      lastAiMeta: existing.autofill?.lastAiMeta ?? null,
+      pendingSaveAnswers: existing.autofill?.pendingSaveAnswers ?? null,
+      authRequired: existing.autofill?.authRequired ?? false,
     },
-  });
+  }));
 
   return aggregate;
 }
@@ -496,26 +521,15 @@ export async function handleSuggestTabAutofillAi(
   const currentProposals = existing?.autofill?.proposals ?? [];
   const originsByFrame = new Map<number, Record<string, AutofillSuggestionOrigin>>();
 
-  const updatedProposals: AutofillProposalItem[] = currentProposals.map((p) => {
+  for (const p of currentProposals) {
     const sug = suggestionMap.get(p.fieldKey);
     if (!sug || sug.status !== 'answered' || !sug.value.trim()) {
-      return p;
+      continue;
     }
-    const clampedValue =
-      p.maxLength && p.maxLength > 0 ? sug.value.slice(0, p.maxLength) : sug.value;
     const frameRec = originsByFrame.get(p.frameId) || {};
     frameRec[p.fieldKey] = 'ai_draft';
     originsByFrame.set(p.frameId, frameRec);
-    return {
-      ...p,
-      proposedValue: clampedValue,
-      confidenceTier: sug.confidence,
-      sourceLabel: sug.confidence === 'HIGH' ? 'AI Suggestion (CV)' : 'AI Draft — Review',
-      suggestionOrigin: 'ai_draft' as const,
-      aiReason: sug.reason,
-      selectedForFill: true,
-    };
-  });
+  }
 
   await Promise.all(
     Array.from(originsByFrame.entries()).map(([frameId, origins]) =>
@@ -526,15 +540,33 @@ export async function handleSuggestTabAutofillAi(
     ),
   );
 
-  if (existing?.autofill) {
-    await setTabState(tabId, {
+  await mutateTabState(tabId, (existing) => {
+    if (!existing.autofill) return null;
+    const updated = existing.autofill.proposals.map((p) => {
+      const sug = suggestionMap.get(p.fieldKey);
+      if (!sug || sug.status !== 'answered' || !sug.value.trim()) {
+        return p;
+      }
+      const clampedValue =
+        p.maxLength && p.maxLength > 0 ? sug.value.slice(0, p.maxLength) : sug.value;
+      return {
+        ...p,
+        proposedValue: clampedValue,
+        confidenceTier: sug.confidence,
+        sourceLabel: sug.confidence === 'HIGH' ? 'AI Suggestion (CV)' : 'AI Draft — Review',
+        suggestionOrigin: 'ai_draft' as const,
+        aiReason: sug.reason,
+        selectedForFill: true,
+      };
+    });
+    return {
       autofill: {
         ...existing.autofill,
-        proposals: updatedProposals,
+        proposals: updated,
         lastAiMeta: { provider: aiRes.provider, model: aiRes.model },
       },
-    });
-  }
+    };
+  });
 
   return aiRes;
 }
@@ -545,36 +577,36 @@ export async function handleCaptureFormSubmission(
 ): Promise<void> {
   if (!payload?.answers?.length) return;
 
-  const existing = await getTabState(tabId);
   const jobContext = await resolveTabJobContext(tabId);
-  const mergedMap = new Map<string, PendingSubmitSavePayload['answers'][number]>();
+  await mutateTabState(tabId, (existing) => {
+    const mergedMap = new Map<string, PendingSubmitSavePayload['answers'][number]>();
+    for (const prev of existing.autofill?.pendingSaveAnswers?.answers || []) {
+      mergedMap.set(prev.questionText.trim().toLowerCase(), prev);
+    }
+    for (const next of payload.answers) {
+      mergedMap.set(next.questionText.trim().toLowerCase(), next);
+    }
 
-  for (const prev of existing?.autofill?.pendingSaveAnswers?.answers || []) {
-    mergedMap.set(prev.questionText.trim().toLowerCase(), prev);
-  }
-  for (const next of payload.answers) {
-    mergedMap.set(next.questionText.trim().toLowerCase(), next);
-  }
+    const nextPending: PendingSubmitSavePayload = {
+      answers: Array.from(mergedMap.values()),
+      jobUrl: payload.jobUrl || jobContext?.url,
+      jobTitle: payload.jobTitle || jobContext?.title,
+      company: payload.company || jobContext?.company,
+      capturedAt: Date.now(),
+    };
 
-  const nextPending: PendingSubmitSavePayload = {
-    answers: Array.from(mergedMap.values()),
-    jobUrl: payload.jobUrl || jobContext?.url,
-    jobTitle: payload.jobTitle || jobContext?.title,
-    company: payload.company || jobContext?.company,
-    capturedAt: Date.now(),
-  };
-
-  await setTabState(tabId, {
-    autofill: {
-      gate: existing?.autofill?.gate ?? null,
-      proposals: existing?.autofill?.proposals ?? [],
-      lastReport: existing?.autofill?.lastReport ?? null,
-      canUndo: existing?.autofill?.canUndo ?? false,
-      scannedAt: existing?.autofill?.scannedAt,
-      lastAiMeta: existing?.autofill?.lastAiMeta ?? null,
-      pendingSaveAnswers: nextPending,
-      authRequired: existing?.autofill?.authRequired ?? false,
-    },
+    return {
+      autofill: {
+        gate: existing.autofill?.gate ?? null,
+        proposals: existing.autofill?.proposals ?? [],
+        lastReport: existing.autofill?.lastReport ?? null,
+        canUndo: existing.autofill?.canUndo ?? false,
+        scannedAt: existing.autofill?.scannedAt,
+        lastAiMeta: existing.autofill?.lastAiMeta ?? null,
+        pendingSaveAnswers: nextPending,
+        authRequired: existing.autofill?.authRequired ?? false,
+      },
+    };
   });
 }
 
@@ -591,32 +623,32 @@ export async function handleSaveSubmittedAnswers(
     { strictJwt: true, requireAuth: true },
   );
 
-  const existing = await getTabState(tabId);
-  if (existing?.autofill) {
-    await setTabState(tabId, {
+  await mutateTabState(tabId, (existing) => {
+    if (!existing.autofill) return null;
+    return {
       autofill: {
         ...existing.autofill,
         pendingSaveAnswers: null,
       },
-    });
-  }
+    };
+  });
 
-  clearCachedAutofillBundle();
+  await clearCachedAutofillBundle();
   await fetchAutofillProfileBundle(true).catch(() => null);
 
   return res;
 }
 
 export async function handleDismissPendingAnswers(tabId: number): Promise<void> {
-  const existing = await getTabState(tabId);
-  if (existing?.autofill) {
-    await setTabState(tabId, {
+  await mutateTabState(tabId, (existing) => {
+    if (!existing.autofill) return null;
+    return {
       autofill: {
         ...existing.autofill,
         pendingSaveAnswers: null,
       },
-    });
-  }
+    };
+  });
 }
 
 export async function handleUndoTabAutofill(tabId: number): Promise<{ restored: number }> {
@@ -631,14 +663,14 @@ export async function handleUndoTabAutofill(tabId: number): Promise<{ restored: 
     }
   }
 
-  const existing = await getTabState(tabId);
-  if (existing?.autofill) {
-    await setTabState(tabId, {
+  await mutateTabState(tabId, (existing) => {
+    if (!existing.autofill) return null;
+    return {
       autofill: {
         ...existing.autofill,
         canUndo: false,
       },
-    });
-  }
+    };
+  });
   return { restored };
 }

@@ -45,65 +45,43 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
     : 'AI';
 
   return (
-    <div className="card" style={{ gap: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>
-          Setup Checklist
-        </span>
-        <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+    <div className="card">
+      <div className="sp-row-between">
+        <span className="sp-heading-xs">Setup Checklist</span>
+        <span className="sp-meta-xs">
           {user && profileReady ? (byokUnlocked ? 'Ready' : 'Basic mode') : 'Action needed'}
         </span>
       </div>
 
       {/* 1. Account */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 8,
-          paddingBottom: 8,
-          borderBottom: '1px solid var(--border-subtle-row)',
-        }}
-      >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+      <div className="sp-checklist-row">
+        <div className="sp-row-start">
           {user ? (
-            <CheckCircle size={14} color="var(--status-green-text)" style={{ marginTop: 2 }} />
+            <CheckCircle size={14} color="var(--status-green-text)" className="sp-icon-top" />
           ) : (
-            <Circle size={14} color="var(--text-muted)" style={{ marginTop: 2 }} />
+            <Circle size={14} color="var(--text-muted)" className="sp-icon-top" />
           )}
           <div>
-            <div style={{ fontSize: '12px', fontWeight: 600 }}>1. Connect account</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            <div className="sp-item-title">1. Connect account</div>
+            <div className="sp-note-xs">
               {user ? `Signed in as ${user.email}` : 'Sign in or link from your web session.'}
             </div>
           </div>
         </div>
 
         {!user && (
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+          <div className="sp-row-actions">
             {connectUrl && (
               <a
                 href={connectUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="btn-secondary"
-                style={{
-                  width: 'auto',
-                  padding: '4px 8px',
-                  fontSize: '11px',
-                  textDecoration: 'none',
-                }}
+                className="btn-secondary btn-compact"
               >
                 <ExternalLink size={11} /> Web
               </a>
             )}
-            <button
-              type="button"
-              className="btn-primary"
-              style={{ width: 'auto', padding: '4px 9px', fontSize: '11px' }}
-              onClick={onRequireSignIn}
-            >
+            <button type="button" className="btn-primary btn-compact" onClick={onRequireSignIn}>
               <LogIn size={11} /> Sign In
             </button>
           </div>
@@ -111,25 +89,16 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
       </div>
 
       {/* 2. Profile & CV */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 8,
-          paddingBottom: 8,
-          borderBottom: '1px solid var(--border-subtle-row)',
-        }}
-      >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+      <div className="sp-checklist-row">
+        <div className="sp-row-start">
           {user && profileReady ? (
-            <CheckCircle size={14} color="var(--status-green-text)" style={{ marginTop: 2 }} />
+            <CheckCircle size={14} color="var(--status-green-text)" className="sp-icon-top" />
           ) : (
-            <Circle size={14} color="var(--text-muted)" style={{ marginTop: 2 }} />
+            <Circle size={14} color="var(--text-muted)" className="sp-icon-top" />
           )}
           <div>
-            <div style={{ fontSize: '12px', fontWeight: 600 }}>2. Profile &amp; resume</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            <div className="sp-item-title">2. Profile &amp; resume</div>
+            <div className="sp-note-xs">
               {!user
                 ? 'Sign in first to load your resume and roles.'
                 : profileReady
@@ -146,14 +115,7 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
             href={!readiness?.hasProfileCriteria ? setupUrl || resumeUrl! : resumeUrl || setupUrl!}
             target="_blank"
             rel="noreferrer"
-            className="btn-secondary"
-            style={{
-              width: 'auto',
-              padding: '4px 8px',
-              fontSize: '11px',
-              textDecoration: 'none',
-              flexShrink: 0,
-            }}
+            className="btn-secondary btn-compact"
           >
             <ExternalLink size={11} /> Set Up
           </a>
@@ -161,23 +123,16 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
       </div>
 
       {/* 3. AI Key (Optional) */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 8,
-        }}
-      >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+      <div className="sp-checklist-row-last">
+        <div className="sp-row-start">
           {byokUnlocked ? (
-            <CheckCircle size={14} color="var(--status-green-text)" style={{ marginTop: 2 }} />
+            <CheckCircle size={14} color="var(--status-green-text)" className="sp-icon-top" />
           ) : (
-            <Circle size={14} color="var(--text-muted)" style={{ marginTop: 2 }} />
+            <Circle size={14} color="var(--text-muted)" className="sp-icon-top" />
           )}
           <div>
-            <div style={{ fontSize: '12px', fontWeight: 600 }}>3. AI key (optional)</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            <div className="sp-item-title">3. AI key (optional)</div>
+            <div className="sp-note-xs">
               {byokUnlocked
                 ? `${byokProviderLabel}${byokStatus?.model ? ` (${byokStatus.model})` : ''}`
                 : byokStatus?.hasVault
@@ -188,12 +143,7 @@ export const OnboardingChecklistCard: React.FC<OnboardingChecklistCardProps> = (
         </div>
 
         {user && (
-          <button
-            type="button"
-            className="btn-secondary"
-            style={{ width: 'auto', padding: '4px 8px', fontSize: '11px', flexShrink: 0 }}
-            onClick={onOpenByokModal}
-          >
+          <button type="button" className="btn-secondary btn-compact" onClick={onOpenByokModal}>
             <KeyRound size={11} />
             {byokUnlocked ? 'Manage' : byokStatus?.hasVault ? 'Unlock' : 'Add Key'}
           </button>

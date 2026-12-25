@@ -7,6 +7,7 @@ import {
   type ByokProvider,
 } from '@nextop/shared-types';
 import type { ExtensionByokStatus } from '../background/byok-vault.service';
+import { useDialogFocus } from './useDialogFocus';
 
 interface SidePanelByokModalProps {
   onUnlocked: () => void;
@@ -77,8 +78,11 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
   const apiKeyId = useId();
   const baseUrlId = useId();
   const savePassphraseId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const onCancelRef = useRef(onCancel);
   const onStatusChangeRef = useRef(onStatusChange);
+
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     onCancelRef.current = onCancel;
@@ -225,15 +229,21 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
   };
 
   return (
-    <div className="card" role="dialog" aria-label="Browser AI Key">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3 style={{ fontSize: '13px', fontWeight: 700 }}>Browser AI Key (BYOK)</h3>
-        <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+    <div
+      ref={dialogRef}
+      className="card"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Browser AI Key"
+    >
+      <div className="sp-row-between">
+        <h3 className="sp-heading-sm">Browser AI Key (BYOK)</h3>
+        <span className="sp-meta-xs">
           {status?.unlocked ? 'Unlocked' : status?.hasVault ? 'Locked' : 'Not set'}
         </span>
       </div>
 
-      <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: '6px 0 10px' }}>
+      <p className="sp-note-xs">
         Encrypted locally in Chrome with WebCrypto. Never stored on the server.
       </p>
 
@@ -244,8 +254,8 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
       )}
 
       {status?.unlocked && !editing ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: '12px', color: 'var(--text-main)' }}>
+        <div className="sp-stack-sm">
+          <div className="sp-note-sm">
             Active:{' '}
             <strong>{status.provider ? BYOK_PROVIDER_CATALOG[status.provider].label : 'AI'}</strong>
             {status.model ? ` (${status.model})` : ''}
@@ -288,7 +298,7 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
           )}
         </div>
       ) : status?.hasVault && !editing ? (
-        <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form onSubmit={handleUnlock} className="sp-stack-md">
           <div>
             <label className="input-label" htmlFor={unlockPassphraseId}>
               Passphrase
@@ -316,7 +326,7 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
           </div>
         </form>
       ) : (
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form onSubmit={handleSave} className="sp-stack-md">
           <div>
             <label className="input-label" htmlFor={providerId}>
               Provider
@@ -341,20 +351,12 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
             </select>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontSize: '11px',
-              gap: 8,
-            }}
-          >
+          <div className="sp-row-between">
             <a
               href={info.keyConsoleUrl}
               target="_blank"
               rel="noreferrer"
-              style={{ color: 'var(--accent-text)', textDecoration: 'none', fontWeight: 600 }}
+              className="sp-link-inline sp-link-inline-strong"
             >
               {info.requiresApiKey ? `Get ${info.label} API key ↗` : `Download ${info.label} ↗`}
             </a>
@@ -363,7 +365,7 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
                 href={info.guideVideoUrl}
                 target="_blank"
                 rel="noreferrer"
-                style={{ color: 'var(--text-muted)', textDecoration: 'none' }}
+                className="sp-link-muted"
               >
                 Watch guide ↗
               </a>
@@ -436,16 +438,7 @@ export const SidePanelByokModal: React.FC<SidePanelByokModalProps> = ({
             </div>
           )}
 
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: '11px',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-            }}
-          >
+          <label className="sp-checkbox-row">
             <input
               type="checkbox"
               checked={usePassphrase}

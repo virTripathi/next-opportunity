@@ -32,11 +32,11 @@ function extractCompanyFromHostname(pageUrl: string): string {
     const domainLabels = labels.length > 1 ? labels.slice(0, -1) : labels;
     const candidate = domainLabels.find((label) => !GENERIC_SUBDOMAINS.has(label));
     if (!candidate) {
-      return 'Company';
+      return '';
     }
     return candidate.charAt(0).toUpperCase() + candidate.slice(1);
   } catch {
-    return 'Company';
+    return '';
   }
 }
 

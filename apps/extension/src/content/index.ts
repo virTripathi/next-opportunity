@@ -103,17 +103,23 @@ export function notifyJobIfChanged(): void {
     }
 
     // Zero-token local job-application form gate across top + iframes
-    const gate = detectJobApplicationForm(document, currentUrl);
-    relevantPage ||= gate.isJobApplicationForm || gate.isAuthWall;
-    const gateSig = `${currentUrl}|${gate.isJobApplicationForm}|${gate.isAuthWall}|${gate.atsPlatform}|${gate.score}`;
-    if (gateSig !== lastGateSig) {
-      lastGateSig = gateSig;
-      if (gate.isJobApplicationForm || gate.isAuthWall) {
-        sendMessageSafe({
-          type: 'REGISTER_FORM_FRAME',
-          url: currentUrl,
-          gate,
-        });
+    const hasInteractiveInput =
+      document.querySelector(
+        'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select, [role="combobox"], [role="textbox"], [contenteditable="true"]',
+      ) !== null;
+    if (hasInteractiveInput) {
+      const gate = detectJobApplicationForm(document, currentUrl);
+      relevantPage ||= gate.isJobApplicationForm || gate.isAuthWall;
+      const gateSig = `${currentUrl}|${gate.isJobApplicationForm}|${gate.isAuthWall}|${gate.atsPlatform}|${gate.score}`;
+      if (gateSig !== lastGateSig) {
+        lastGateSig = gateSig;
+        if (gate.isJobApplicationForm || gate.isAuthWall) {
+          sendMessageSafe({
+            type: 'REGISTER_FORM_FRAME',
+            url: currentUrl,
+            gate,
+          });
+        }
       }
     }
 
@@ -145,7 +151,7 @@ export function mutationScanDelay(
   if (hidden) return null;
   if (urlChanged) return 150;
   if (pending) return null;
-  return relevant ? 300 : 3000;
+  return relevant ? 300 : 10000;
 }
 
 function scheduleJobCheck(delay = 250): void {
@@ -299,28 +305,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   });
   window.addEventListener('popstate', () => scheduleJobCheck(150), { passive: true });
   window.addEventListener('hashchange', () => scheduleJobCheck(150), { passive: true });
-
-  try {
-    const originalPushState = history.pushState;
-    if (originalPushState) {
-      history.pushState = function (...args) {
-        const res = originalPushState.apply(this, args);
-        scheduleJobCheck(150);
-        return res;
-      };
-    }
-
-    const originalReplaceState = history.replaceState;
-    if (originalReplaceState) {
-      history.replaceState = function (...args) {
-        const res = originalReplaceState.apply(this, args);
-        scheduleJobCheck(150);
-        return res;
-      };
-    }
-  } catch {
-    // Sandbox or strict environment fallback
-  }
 
   document.addEventListener(
     'submit',
