@@ -3,7 +3,7 @@ import {
   type JobDetailResponse,
   type TailoredCoverLetterResponse,
   type TailoredResumeResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import {
   authorizedExtensionBinaryFetch,
   authorizedExtensionFetch,

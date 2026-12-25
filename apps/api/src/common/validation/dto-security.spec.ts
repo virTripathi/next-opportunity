@@ -6,7 +6,7 @@ import {
   getDimensionScoreTier,
   getScoreTier,
   isSafeHttpUrl,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { ExtensionIngestSchema } from '../../jobs/dto/extension-ingest.dto';
 import { JobFeedbackSchema, MissedJobSchema } from '../../jobs/dto/job-feedback.dto';
 import {

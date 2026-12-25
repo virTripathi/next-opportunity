@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
-import type { CountryOption, LocationOption } from '@nextop/shared-types';
+import type { CountryOption, LocationOption } from '@runglane/shared-types';
 import {
   extractZipTextEntry,
   getRegisterCoverageForCountry,

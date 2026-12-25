@@ -3,7 +3,7 @@ import {
   BYOK_ERROR_CODE,
   type TailoredCoverLetterResponse,
   type TailoredResumeResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { getTabState, handleRuntimeMessage, setTabState } from './index';
 import {
   handleDownloadTailoredPdf,

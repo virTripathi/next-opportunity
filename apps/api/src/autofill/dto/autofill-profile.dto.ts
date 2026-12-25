@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HttpUrlSchema } from '@nextop/shared-types';
+import { HttpUrlSchema } from '@runglane/shared-types';
 
 const optionalTrimmedString = z.preprocess(
   (val) =>

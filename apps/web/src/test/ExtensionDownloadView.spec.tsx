@@ -24,7 +24,7 @@ describe('ExtensionDownloadView', () => {
     expect(detectExtensionVariant('localhost')).toBe('local');
     expect(detectExtensionVariant('127.0.0.1')).toBe('local');
     expect(detectExtensionVariant('[::1]')).toBe('local');
-    expect(detectExtensionVariant('nextop.vercel.app')).toBe('cloud');
+    expect(detectExtensionVariant('runglane.vercel.app')).toBe('cloud');
   });
 
   it('auto-selects local on loopback, supports switching to cloud, and surfaces missing build errors', async () => {
@@ -57,8 +57,8 @@ describe('ExtensionDownloadView', () => {
     ).toBeInTheDocument();
 
     const dl = screen.getByRole('link', { name: /Download Extension/i });
-    expect(dl).toHaveAttribute('href', '/downloads/nextop-extension-local.zip');
-    expect(dl).toHaveAttribute('download', 'nextop-extension-local.zip');
+    expect(dl).toHaveAttribute('href', '/downloads/runglane-extension-local.zip');
+    expect(dl).toHaveAttribute('download', 'runglane-extension-local.zip');
     expect(fetchMock).toHaveBeenCalledWith('/downloads/extension-meta-local.json', {
       cache: 'no-store',
     });
@@ -122,8 +122,8 @@ describe('ExtensionDownloadView', () => {
     render(<ExtensionDownloadView user={null} onRequestSignIn={vi.fn()} />);
 
     const dl = await screen.findByRole('link', { name: /Download Extension/i });
-    expect(dl).toHaveAttribute('href', '/downloads/nextop-extension-cloud.zip');
-    expect(dl).toHaveAttribute('download', 'nextop-extension-cloud.zip');
+    expect(dl).toHaveAttribute('href', '/downloads/runglane-extension-cloud.zip');
+    expect(dl).toHaveAttribute('download', 'runglane-extension-cloud.zip');
     expect(fetchMock).toHaveBeenCalledWith('/downloads/extension-meta-cloud.json', {
       cache: 'no-store',
     });
@@ -243,7 +243,7 @@ describe('ExtensionDownloadView', () => {
   });
 
   it('shows a plain user-facing message when extension metadata fetch fails over network', async () => {
-    const { NETWORK_UNREACHABLE_ERROR_MESSAGE } = await import('@nextop/shared-types');
+    const { NETWORK_UNREACHABLE_ERROR_MESSAGE } = await import('@runglane/shared-types');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     vi.spyOn(extensionBridge, 'pingExtension').mockResolvedValue({ installed: false });
 

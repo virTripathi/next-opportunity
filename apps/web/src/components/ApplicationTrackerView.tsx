@@ -19,7 +19,7 @@ import {
   isSafeHttpUrl,
   type ApplicationStatus,
   type JobApplicationRecord,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { api } from '../api/client';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';

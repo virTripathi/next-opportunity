@@ -1,7 +1,7 @@
 import * as crypto from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { ByokProvider } from '@nextop/shared-types';
+import type { ByokProvider } from '@runglane/shared-types';
 import { RequestContext } from '../common/context/request-context';
 import { HttpClientService } from '../common/http/http-client.service';
 import { DataRedactor } from '../common/logger/data-redactor';
@@ -221,4 +221,3 @@ export class EmbeddingService {
     return res.data.embeddings?.[0] ?? res.data.embedding ?? [];
   }
 }
-

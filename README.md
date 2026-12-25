@@ -1,4 +1,4 @@
-# nextop
+# runglane
 
 Find jobs across multiple sources, rank them against your preferences, and track applications. You can also manage résumés, tailor application materials, draft outreach, and fill application forms with the Chrome extension.
 
@@ -6,11 +6,11 @@ Find jobs across multiple sources, rank them against your preferences, and track
 
 ## Privacy and data sharing
 
-Running nextop locally doesn’t keep every interaction on your computer.
+Running runglane locally doesn’t keep every interaction on your computer.
 
 - **Résumés:** The web app stores uploads locally unless you connect Google Drive. With Drive connected, new résumé uploads go there. The app also saves extracted text in its database.
 - **AI:** Default job scoring works without an AI provider. When configured, services such as Google Gemini can receive résumé text, profile details, preferences and job descriptions for tasks including extraction, ranking and tailoring. This can happen during upload or background processing. Some installations also use OpenAI as a backup.
-- **Job search and email:** Searches contact external job sites. If you connect Gmail, nextop can read relevant messages. AI processing can send message content to the configured provider.
+- **Job search and email:** Searches contact external job sites. If you connect Gmail, runglane can read relevant messages. AI processing can send message content to the configured provider.
 
 See [data sharing and settings](docs/configuration.md) for provider choices and outreach consent.
 
@@ -24,7 +24,7 @@ On a trusted network, run the following command. The default setup publishes the
 docker compose up -d --build --wait
 ```
 
-Open [nextop](http://localhost:5173), create your account, and set your job preferences. The first build may take several minutes.
+Open [runglane](http://localhost:5173), create your account, and set your job preferences. The first build may take several minutes.
 
 | Task                                                 | Command                               |
 | ---------------------------------------------------- | ------------------------------------- |
@@ -38,7 +38,7 @@ Docker keeps your database and local documents in volumes between restarts. **De
 
 1. Open [Extension](http://localhost:5173/extension), download the local ZIP and extract it.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the extracted folder.
-3. Return to the Extension page to connect it to nextop.
+3. Return to the Extension page to connect it to runglane.
 
 ## Further reading
 

@@ -184,7 +184,7 @@ describe('OutreachHubView', () => {
       .mockResolvedValueOnce({ allowed: true })
       .mockRejectedValueOnce(new Error('Could not save consent'));
     render(<OutreachHubView />);
-    const checkbox = await screen.findByRole('checkbox', { name: /Allow Nextop to send/i });
+    const checkbox = await screen.findByRole('checkbox', { name: /Allow Runglane to send/i });
     expect(checkbox).not.toBeChecked();
     fireEvent.click(checkbox);
     await waitFor(() => expect(checkbox).toBeChecked());

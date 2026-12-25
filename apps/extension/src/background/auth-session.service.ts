@@ -2,7 +2,7 @@ import {
   BYOK_HEADER_NAME,
   encodeByokHeader,
   normalizeNetworkFetchError,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { DEFAULT_EXTENSION_KEY, getApiBaseUrl } from '../utils/config';
 import { getUnlockedExtensionByok, lockExtensionByokVault } from './byok-vault.service';
 import { restrictLocalStorage } from '../utils/trusted-storage';

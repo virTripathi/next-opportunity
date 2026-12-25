@@ -1,4 +1,4 @@
-import type { RegisterCoverage } from '@nextop/shared-types';
+import type { RegisterCoverage } from '@runglane/shared-types';
 
 export type SponsorEntityStatus = 'active' | 'historical' | 'sanctioned';
 

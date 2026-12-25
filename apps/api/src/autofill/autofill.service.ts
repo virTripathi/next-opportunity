@@ -8,7 +8,7 @@ import type {
   CandidateAutofillProfileData,
   OptionalEeoPreferences,
   WorkAuthorizationRule,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { AppConfig } from '../config/configuration';
 import { EncryptionUtil } from '../common/crypto/encryption';
 import { AutofillRepository } from './autofill.repository';

@@ -15,7 +15,7 @@ import {
   ResolveProfileResponse,
   SearchUrlsByPlatform,
   UpdateOutreachTargetRequest,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { PrismaService } from '../../storage/prisma.service';
 import { formatGoogleUpstreamError } from '../../common/http/google-error.util';
 import { toJobRecord } from '../../jobs/job-deduplication';

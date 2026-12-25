@@ -1,7 +1,7 @@
 import { BoardDiscovery } from '../boards/board-discovery';
 import { ConnectorError } from '../../common/errors';
 import { Injectable, Logger } from '@nestjs/common';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { JobSourceConnector } from '../contracts/job-source-connector';
 import {
   extractSalaryFromText,

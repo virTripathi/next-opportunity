@@ -9,7 +9,7 @@ import type {
   RegisterRequest,
   TokenResponse,
   UserRole,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 export const RegisterDtoSchema = z.object({
   email: z.string().trim().email('Invalid email address').max(255).toLowerCase(),

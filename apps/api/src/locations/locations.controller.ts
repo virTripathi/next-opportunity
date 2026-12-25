@@ -1,6 +1,6 @@
 import { Controller, Get, HttpStatus, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import type { CountryOption, LocationOption } from '@nextop/shared-types';
+import type { CountryOption, LocationOption } from '@runglane/shared-types';
 import { RequireStrictJwt } from '../auth/decorators/auth.decorators';
 import {
   ApiStandardErrorResponse,

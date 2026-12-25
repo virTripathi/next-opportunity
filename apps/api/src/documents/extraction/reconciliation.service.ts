@@ -6,7 +6,7 @@ import {
   ExtractedSkill,
   ExtractionDiff,
   RawExtractedData,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 export interface CandidateContext {
   profile?: {

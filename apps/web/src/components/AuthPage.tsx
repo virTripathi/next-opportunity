@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import type { AuthStatusResponse, AuthUser } from '@nextop/shared-types';
+import type { AuthStatusResponse, AuthUser } from '@runglane/shared-types';
 import { api } from '../api/client';
 import { completeRegistration, getBinding, saveRegistration } from '../utils/registration-binding';
 import { PublicBrand } from './LandingPage';
@@ -234,7 +234,7 @@ export function AuthPage({ mode, status, onSuccess, onBack, initialError }: Auth
           </p>
         ) : status && allowed ? (
           <p>
-            New to Nextop? <a href="/register">{signupLabel(status)}</a>
+            New to Runglane? <a href="/register">{signupLabel(status)}</a>
           </p>
         ) : null}
         <a

@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { ByokProvider } from '@nextop/shared-types';
+import type { ByokProvider } from '@runglane/shared-types';
 import type { LlmPurpose } from './llm-harness.interface';
 
 export interface LlmUsageMetrics {

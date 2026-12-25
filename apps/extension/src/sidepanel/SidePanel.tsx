@@ -28,8 +28,8 @@ import {
   type ExtensionJobDetectionResult,
   type ExtensionProfileDetectionResult,
   type ExtensionReadinessStatus,
-} from '@nextop/shared-types';
-import { isSafeHttpUrl } from '@nextop/shared-types/url';
+} from '@runglane/shared-types';
+import { isSafeHttpUrl } from '@runglane/shared-types/url';
 import { TabSessionState } from '../background';
 import type { ExtensionByokStatus } from '../background/byok-vault.service';
 import { captureTabDomSnapshot } from '../utils/dom-snapshot';
@@ -306,7 +306,7 @@ export const SidePanel: React.FC = () => {
           status: 'error',
           detection: null,
           saveResult: null,
-          error: 'nextop companion cannot run on browser system pages.',
+          error: 'runglane companion cannot run on browser system pages.',
           updatedAt: Date.now(),
         });
         setLoading(false);
@@ -710,7 +710,7 @@ export const SidePanel: React.FC = () => {
         const normalized = normalizeNetworkFetchError(err);
         setLoginError(
           (normalized instanceof Error ? normalized.message : '') ||
-            'Unable to connect to nextop auth service.',
+            'Unable to connect to runglane auth service.',
         );
       }
     } finally {
@@ -1130,17 +1130,20 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
         <div className="brand-wrapper">
           <div className="brand-icon" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
-              <path
-                d="M 6.5 26 V 9.5 L 25.5 26 V 14"
-                stroke="var(--accent-primary)"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <rect
+                x="4"
+                y="21.5"
+                width="15"
+                height="5"
+                rx="2.5"
+                fill="var(--accent-primary)"
+                opacity="0.65"
               />
-              <circle cx="25.5" cy="6" r="3.3" fill="var(--accent-secondary)" />
+              <rect x="8.5" y="13.5" width="15" height="5" rx="2.5" fill="var(--accent-primary)" />
+              <rect x="13" y="5.5" width="15" height="5" rx="2.5" fill="var(--accent-secondary)" />
             </svg>
           </div>
-          <span className="brand-title">nextop</span>
+          <span className="brand-title">runglane</span>
         </div>
         <div className="header-actions">
           {user ? (

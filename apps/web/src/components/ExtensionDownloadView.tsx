@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FolderOpen, Link2, RefreshCw } from 'lucide-react';
-import { normalizeNetworkFetchError } from '@nextop/shared-types';
+import { normalizeNetworkFetchError } from '@runglane/shared-types';
 import { api } from '../api/client';
 import { byokVaultStore } from '../crypto/byok-vault.store';
 import {
@@ -53,7 +53,7 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
   const meta = !metaLoading ? metaState.meta : null;
   const metaError = !metaLoading ? metaState.error : null;
 
-  const archiveName = `nextop-extension-${variant}.zip`;
+  const archiveName = `runglane-extension-${variant}.zip`;
   const downloadHref = `/downloads/${archiveName}`;
   const metaHref = `/downloads/extension-meta-${variant}.json`;
 

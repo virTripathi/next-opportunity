@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes } from 'node:crypto';
 import * as argon2 from 'argon2';
-import type { VerificationPending, VerifyEmailRequest } from '@nextop/shared-types';
+import type { VerificationPending, VerifyEmailRequest } from '@runglane/shared-types';
 import { AppConfig } from '../config/configuration';
 import { TransactionalMailService } from '../mail/transactional-mail.service';
 import { PrismaService } from '../storage/prisma.service';
@@ -132,8 +132,8 @@ export class BetaRegistrationService {
     if (existing) {
       await this.send(
         email,
-        'Sign in to Nextop',
-        'You already have a Nextop account. Sign in at ' +
+        'Sign in to Runglane',
+        'You already have a Runglane account. Sign in at ' +
           this.origin +
           '/login. If you did not request this email, ignore it.',
       );
@@ -180,8 +180,8 @@ export class BetaRegistrationService {
     try {
       await this.send(
         email,
-        'Verify your email for Nextop',
-        'Confirm your email to finish creating your Nextop account. This link expires in 30 minutes.\n\n' +
+        'Verify your email for Runglane',
+        'Confirm your email to finish creating your Runglane account. This link expires in 30 minutes.\n\n' +
           this.origin +
           '/verify-email#' +
           token +

@@ -3,7 +3,7 @@ import type {
   CanonicalFieldSlot,
   PendingSubmittedAnswerCandidate,
   ScannedFormField,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { escapeCssIdentifier } from './dom-compat';
 
 const PROFILE_IDENTITY_SLOTS = new Set<CanonicalFieldSlot>([

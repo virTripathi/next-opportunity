@@ -10,7 +10,7 @@ import { Response } from 'express';
 import { ZodError } from 'zod';
 import { RequestContext } from '../context/request-context';
 import { NotFoundError } from '../errors';
-import { ApiErrorResponse, ApiValidationIssue } from '@nextop/shared-types';
+import { ApiErrorResponse, ApiValidationIssue } from '@runglane/shared-types';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {

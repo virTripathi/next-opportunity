@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
-import { TailoredCoverLetterResponse, TailoredResumeResponse } from '@nextop/shared-types';
+import { TailoredCoverLetterResponse, TailoredResumeResponse } from '@runglane/shared-types';
 
 /**
  * Sanitizes characters outside WinAnsi so standard PDFKit built-in fonts render cleanly without glyphs.

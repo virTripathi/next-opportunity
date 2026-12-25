@@ -4,7 +4,7 @@ import {
   formatDimensionScore,
   getDimensionScoreTier,
   type JobReportData,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 interface JobReportCardProps {
   reportData: JobReportData;

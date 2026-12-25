@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Award, Globe, GraduationCap, Plus, Trash2 } from 'lucide-react';
-import type { ApplicationAnswerItem, AutofillProfileBundle } from '@nextop/shared-types';
+import type { ApplicationAnswerItem, AutofillProfileBundle } from '@runglane/shared-types';
 import { Button } from '../ui/button';
 import { ConfirmButton } from '../ui/confirm-button';
 import { api } from '../../api/client';

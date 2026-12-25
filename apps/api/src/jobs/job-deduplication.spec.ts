@@ -1,5 +1,5 @@
 import { buildDeduplicationKey } from './job-deduplication';
-import { NormalizedJob } from '@nextop/shared-types';
+import { NormalizedJob } from '@runglane/shared-types';
 
 const baseJob: NormalizedJob = {
   sourceId: 'arbeitnow',

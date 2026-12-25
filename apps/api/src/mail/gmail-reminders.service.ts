@@ -60,7 +60,7 @@ export class GmailRemindersService {
       const outcome = await this.mail.send({
         id: row.id,
         to: account.accountIdentifier,
-        subject: 'Reconnect Gmail to keep Nextop in sync',
+        subject: 'Reconnect Gmail to keep Runglane in sync',
         text:
           'Your Gmail connection is expected to expire on ' +
           account.gmailAuthorizationExpiresAt.toUTCString() +

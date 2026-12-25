@@ -5,7 +5,7 @@ import {
   NormalizedJob,
   RankingScoreBreakdown,
   SearchPreferences,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 /**
  * The result produced by a ranking provider for a single job.

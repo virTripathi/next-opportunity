@@ -18,7 +18,7 @@ import {
   type OutreachJobRunResult,
   type OutreachQueueResponse,
   type OutreachTargetStatus,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { api } from '../api/client';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -346,7 +346,7 @@ export const OutreachHubView: React.FC = () => {
               checked={queue.outreachOpenAiAllowed}
               onChange={(event) => void saveConsent(event.currentTarget.checked)}
             />
-            Allow Nextop to send email excerpts, contact and profile details to OpenAI for
+            Allow Runglane to send email excerpts, contact and profile details to OpenAI for
             application tracking and outreach drafts when Gemini is unavailable.
           </label>
         )}

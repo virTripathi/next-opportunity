@@ -1,6 +1,6 @@
 import { LocalCoarseMatcher } from './local-coarse-matcher.service';
 import { ConfigService } from '@nestjs/config';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 
 describe('LocalCoarseMatcher', () => {
   let matcher: LocalCoarseMatcher;

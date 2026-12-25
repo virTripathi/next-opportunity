@@ -8,7 +8,7 @@ import {
   DEFAULT_RANKING_WEIGHTS,
   LocationOption,
   LocationOptionSchema,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { LocationOptionDto } from '../../locations/dto/locations.dto';
 
 export const WorkModeSchema: z.ZodType<WorkMode> = z.enum(['remote', 'hybrid', 'onsite', 'any']);

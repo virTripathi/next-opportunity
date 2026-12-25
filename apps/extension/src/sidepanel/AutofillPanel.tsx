@@ -20,8 +20,8 @@ import type {
   PendingSubmittedAnswerCandidate,
   PendingSubmitSavePayload,
   ScannedFieldOption,
-} from '@nextop/shared-types';
-import { isSafeHttpUrl } from '@nextop/shared-types/url';
+} from '@runglane/shared-types';
+import { isSafeHttpUrl } from '@runglane/shared-types/url';
 import type { TabAutofillState } from '../background';
 import { getWebBaseUrl } from '../utils/config';
 import { SearchableOptionInput } from './SearchableOptionInput';
@@ -824,7 +824,7 @@ export const AutofillPanel: React.FC<AutofillPanelProps> = ({
             <span>Application Form Ready ({gate.atsPlatform})</span>
           </div>
           <p className="sp-note-sm">
-            Sign in with your nextop account to populate fields from your profile.
+            Sign in with your runglane account to populate fields from your profile.
           </p>
           <button type="button" className="btn-primary" onClick={onRequireSignIn}>
             Sign In to Autofill

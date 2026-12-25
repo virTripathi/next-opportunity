@@ -12,7 +12,7 @@ import {
   TailoredDocumentKind,
   TailoredPitchResponse,
   TailoredResumeResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { z } from 'zod';
 import { AppConfig } from '../config/configuration';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';

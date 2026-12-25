@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { JobRepository, FindJobsOptions, FindRankedJobsOptions } from './jobs.repository';
-import { JobRecord, RankedJobRecord, JobDetailResponse } from '@nextop/shared-types';
+import { JobRecord, RankedJobRecord, JobDetailResponse } from '@runglane/shared-types';
 import { NotFoundError } from '../common/errors';
 
 @Injectable()

@@ -67,7 +67,7 @@ export class NlIndSponsorAdapter extends SponsorSourceAdapter {
       timeoutMs: 45_000,
       headers: {
         Accept: 'text/html',
-        'User-Agent': 'nextop-SponsorSync/1.0',
+        'User-Agent': 'runglane-SponsorSync/1.0',
       },
     });
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
-import type { JobReportData } from '@nextop/shared-types';
+import type { JobReportData } from '@runglane/shared-types';
 import { formatDimensionScore } from '../../utils/score';
 import { Badge } from '../ui/badge';
 import { CollapsibleSectionCard } from './CollapsibleSectionCard';

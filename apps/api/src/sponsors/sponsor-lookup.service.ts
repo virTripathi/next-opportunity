@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SponsorshipAssessment } from '@nextop/shared-types';
+import type { SponsorshipAssessment } from '@runglane/shared-types';
 import { getRegisterCoverageForCountry } from '../locations/location-normalizer.util';
 import {
   detectJdSponsorshipSignal,

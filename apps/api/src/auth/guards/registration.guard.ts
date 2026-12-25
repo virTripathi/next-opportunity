@@ -38,10 +38,10 @@ export class RegistrationGuard implements CanActivate {
     const userCount = await this.prisma.user.count();
     if (userCount >= 1) {
       this.logger.warn(
-        'Blocked registration attempt: nextop Community Edition is locked for a single user.',
+        'Blocked registration attempt: runglane Community Edition is locked for a single user.',
       );
       throw new ForbiddenException(
-        'Registration is disabled. nextop Community Edition is configured for a single user.',
+        'Registration is disabled. runglane Community Edition is configured for a single user.',
       );
     }
 

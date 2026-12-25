@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HttpUrlSchema, type UserDocument } from '@nextop/shared-types';
+import { HttpUrlSchema, type UserDocument } from '@runglane/shared-types';
 import { SAFE_MIME_TYPE_REGEX } from '../extraction/document-format.util';
 
 export const DocumentTypeEnum = z.enum(['cv', 'cover_letter_draft', 'portfolio', 'other']);

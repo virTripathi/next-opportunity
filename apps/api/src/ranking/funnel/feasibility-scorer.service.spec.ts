@@ -3,7 +3,7 @@ import type {
   LocationOption,
   NormalizedJob,
   SearchPreferences,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { JobLocationResolverService } from '../../locations/job-location-resolver.service';
 import {
   CountryAliasRecord,

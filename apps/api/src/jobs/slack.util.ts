@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { isSafeHttpUrl } from '@nextop/shared-types';
+import { isSafeHttpUrl } from '@runglane/shared-types';
 import { HttpClientService } from '../common/http/http-client.service';
 
 const logger = new Logger('SlackNotifier');

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import type { ByokCredentials } from '@nextop/shared-types';
+import type { ByokCredentials } from '@runglane/shared-types';
 
 export interface RequestStore {
   traceId: string;

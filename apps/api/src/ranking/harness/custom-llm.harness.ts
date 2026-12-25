@@ -1,7 +1,7 @@
 import { OpenAiFallbackService } from './openai-fallback.service';
 import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DEFAULT_BYOK_MODELS, type ByokProvider } from '@nextop/shared-types';
+import { DEFAULT_BYOK_MODELS, type ByokProvider } from '@runglane/shared-types';
 import { AppConfig } from '../../config/configuration';
 import { RequestContext } from '../../common/context/request-context';
 import { ByokKeyInvalidException, ByokKeyRequiredException } from '../../common/errors';

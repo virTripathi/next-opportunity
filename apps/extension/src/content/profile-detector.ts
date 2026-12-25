@@ -2,7 +2,7 @@ import {
   ConnectionDegree,
   ExtensionProfileDetectionResult,
   ExtractedProfileData,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 const X_SYSTEM_SEGMENTS = new Set([
   'home',

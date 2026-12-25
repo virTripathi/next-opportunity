@@ -41,7 +41,7 @@ import {
   inferWorkMode,
   stripHtml,
 } from '../common/text-utils';
-import { ExtensionIngestResponse, JobReportData, NormalizedJob } from '@nextop/shared-types';
+import { ExtensionIngestResponse, JobReportData, NormalizedJob } from '@runglane/shared-types';
 import {
   ApiStandardErrorResponse,
   ApiStandardResponse,
@@ -477,7 +477,8 @@ export class JobsController {
         const result = await this.rankingService.rankJob(jobForRanking, prefs, candidateContext);
         await this.jobRepository.saveScore(record.id, result, userId);
         if (this.embeddingService && this.hybridSearch) {
-          const text = `${jobForRanking.title}\n${jobForRanking.company}\n${jobForRanking.description ?? ''}`.trim();
+          const text =
+            `${jobForRanking.title}\n${jobForRanking.company}\n${jobForRanking.description ?? ''}`.trim();
           const hash = EmbeddingService.hashText(text);
           const embedded = await this.embeddingService.embedText(text);
           if (embedded) {

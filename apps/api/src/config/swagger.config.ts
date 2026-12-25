@@ -59,7 +59,7 @@ export function createSwaggerAccessMiddleware(options: SwaggerAccessOptions = {}
       }
     }
 
-    res.setHeader('WWW-Authenticate', 'Basic realm="nextop API Docs"');
+    res.setHeader('WWW-Authenticate', 'Basic realm="runglane API Docs"');
     res.status(401).json({
       success: false,
       statusCode: 401,
@@ -71,7 +71,7 @@ export function createSwaggerAccessMiddleware(options: SwaggerAccessOptions = {}
 
 export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
-    .setTitle('nextop API')
+    .setTitle('runglane API')
     .setDescription(
       'Open-source job-discovery and AI-powered job-ranking engine. ' +
         'Provides authenticated REST endpoints for candidate profiles, document storage (Google Drive / Local), ' +
@@ -166,7 +166,7 @@ export function setupSwagger(
       docExpansion: 'none',
       filter: true,
     },
-    customSiteTitle: 'nextop API Documentation',
+    customSiteTitle: 'runglane API Documentation',
   });
 
   // Also make swagger available at /api/docs
@@ -177,7 +177,7 @@ export function setupSwagger(
       docExpansion: 'none',
       filter: true,
     },
-    customSiteTitle: 'nextop API Documentation',
+    customSiteTitle: 'runglane API Documentation',
   });
 
   // Explicit endpoints to download raw OpenAPI JSON for Postman / Insomnia import

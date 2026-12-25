@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Seniority, WorkMode } from '@nextop/shared-types';
+import type { Seniority, WorkMode } from '@runglane/shared-types';
 
 const WORK_MODES: WorkMode[] = ['remote', 'hybrid', 'onsite'];
 const SENIORITY_LEVELS: Seniority[] = ['entry', 'mid', 'senior', 'lead'];

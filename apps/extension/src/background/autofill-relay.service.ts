@@ -9,7 +9,7 @@ import type {
   FillFieldInstruction,
   JobFormGateResult,
   PendingSubmitSavePayload,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { authorizedExtensionFetch, hasStoredAuthToken } from './auth-session.service';
 import {
   discoverTabFrameIds,

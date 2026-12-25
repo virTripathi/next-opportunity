@@ -22,9 +22,9 @@ ARG VITE_WEB_URL=
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_WEB_URL=$VITE_WEB_URL
 
-RUN pnpm --filter @nextop/shared-types build
+RUN pnpm --filter @runglane/shared-types build
 RUN pnpm package:extension -- --target=auto
-RUN pnpm --filter @nextop/web build
+RUN pnpm --filter @runglane/web build
 
 FROM nginx:1.27-alpine AS runner
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf

@@ -1,5 +1,5 @@
 export const CONNECT_EXTENSION_INTENT_KEY = 'no_connect_extension_intent';
-const bindingKey = 'nextop-verification';
+const bindingKey = 'runglane-verification';
 const lifetime = 30 * 60 * 1000;
 
 function pendingRegistration() {

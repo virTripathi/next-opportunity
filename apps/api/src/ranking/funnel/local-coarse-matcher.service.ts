@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { NormalizedJob, SearchPreferences } from '@runglane/shared-types';
 import { AppConfig } from '../../config/configuration';
 import { evaluateJobSkillFit } from './job-skill-extractor';
 import { inferWorkMode } from '../../common/text-utils';

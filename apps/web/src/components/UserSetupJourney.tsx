@@ -22,7 +22,7 @@ import {
   type OnboardingReadiness,
   type WorkMode,
   type Seniority,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { api } from '../api/client';
 import { byokVaultStore } from '../crypto/byok-vault.store';
 import {

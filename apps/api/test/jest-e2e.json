@@ -8,6 +8,6 @@
   "testEnvironment": "node",
   "testTimeout": 30000,
   "moduleNameMapper": {
-    "^@nextop/shared-types$": "<rootDir>/../../packages/shared-types/src"
+    "^@runglane/shared-types$": "<rootDir>/../../packages/shared-types/src"
   }
 }

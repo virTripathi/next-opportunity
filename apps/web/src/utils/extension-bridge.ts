@@ -1,4 +1,4 @@
-import type { ExtensionByokStatusSummary, ExtensionByokSyncPayload } from '@nextop/shared-types';
+import type { ExtensionByokStatusSummary, ExtensionByokSyncPayload } from '@runglane/shared-types';
 
 export const PINNED_EXTENSION_ID = 'bdkbkphbladciffajpifhehagajcglpi';
 

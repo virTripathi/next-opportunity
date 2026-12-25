@@ -3,7 +3,7 @@ import {
   BYOK_HEADER_NAME,
   encodeByokHeader,
   normalizeNetworkFetchError,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import type {
   ApiErrorResponse,
   ApiResponse,
@@ -51,7 +51,7 @@ import type {
   OutreachJobRunResult,
   OutreachTargetRecord,
   UpdateOutreachTargetRequest,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { byokVaultStore } from '../crypto/byok-vault.store';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');

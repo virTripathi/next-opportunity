@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
-import type { SponsorshipAssessment } from '@nextop/shared-types';
+import type { SponsorshipAssessment } from '@runglane/shared-types';
 import { Badge, type BadgeProps } from '../ui/badge';
 
 interface FeasibilityBadgeProps {

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { JobBoard } from '@prisma/client';
-import { NormalizedJob } from '@nextop/shared-types';
+import { NormalizedJob } from '@runglane/shared-types';
 import { z } from 'zod';
 import { HttpClientService } from '../../common/http/http-client.service';
 import {

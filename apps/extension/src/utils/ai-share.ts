@@ -2,7 +2,7 @@ import {
   formatScoreLabel,
   type ExtractedJobData,
   type ExtensionIngestResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 export type AiShareTarget = 'chatgpt' | 'claude';
 

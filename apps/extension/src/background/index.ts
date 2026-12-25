@@ -1,5 +1,5 @@
 import { restrictLocalStorage } from '../utils/trusted-storage';
-// Service worker for nextop Browser Companion (Manifest V3)
+// Service worker for runglane Browser Companion (Manifest V3)
 import {
   BYOK_HEADER_NAME,
   encodeByokHeader,
@@ -8,7 +8,7 @@ import {
   type ExtensionProfileDetectionResult,
   type ExtensionReadinessStatus,
   type OnboardingReadiness,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { getWebBaseUrl } from '../utils/config';
 import {
   deleteExtensionByokVault,
@@ -502,7 +502,7 @@ export function handleRuntimeMessage(
               await handleCheckStatus(tabId, job);
             } catch (lookupErr) {
               console.warn(
-                '[nextop] Background job lookup failed:',
+                '[runglane] Background job lookup failed:',
                 formatErrorMessage(lookupErr, 'Network error'),
               );
             }

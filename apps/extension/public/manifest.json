@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "nextop",
+  "name": "runglane",
   "version": "1.0.0",
   "description": "One-click job data extraction for AI agents and real-time private candidate matching.",
   "icons": {
@@ -13,7 +13,7 @@
   "permissions": ["activeTab", "scripting", "storage", "clipboardWrite", "sidePanel", "tabs"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "action": {
-    "default_title": "Open nextop Companion",
+    "default_title": "Open runglane Companion",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",

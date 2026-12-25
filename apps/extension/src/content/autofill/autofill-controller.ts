@@ -8,7 +8,7 @@ import type {
   PendingSubmittedAnswerCandidate,
   ScannedFieldOption,
   ScannedFormField,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { detectJobApplicationForm, type FormGateOptions } from './form-gate';
 import { scanDocumentFormFields } from './dom-scanner';
 import { buildDeterministicProposals, classifyScannedFields } from './field-classifier';

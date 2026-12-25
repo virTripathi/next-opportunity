@@ -10,7 +10,7 @@ import {
   type TailoredCoverLetterResponse,
   type TailoredPitchResponse,
   type TailoredResumeResponse,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { api } from '../api/client';
 import { formatScoreOutOfTen, getScoreBadgeVariant } from '../utils/score';
 import { cleanTypography } from '../utils/typography';

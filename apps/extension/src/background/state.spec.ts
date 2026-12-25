@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   NETWORK_OFFLINE_ERROR_MESSAGE,
   NETWORK_UNREACHABLE_ERROR_MESSAGE,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import {
   getTabState,
   setTabState,

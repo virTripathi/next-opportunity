@@ -1,4 +1,4 @@
-import type { RegisterCoverage } from '@nextop/shared-types';
+import type { RegisterCoverage } from '@runglane/shared-types';
 
 /**
  * Countries with verified free official registers or bulk historical datasets in V1.

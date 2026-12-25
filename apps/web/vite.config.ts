@@ -14,7 +14,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@nextop/shared-types': path.resolve(__dirname, '../../packages/shared-types/src/index.ts'),
+      '@runglane/shared-types': path.resolve(__dirname, '../../packages/shared-types/src/index.ts'),
     },
   },
   server: {

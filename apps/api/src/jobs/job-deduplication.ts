@@ -1,4 +1,4 @@
-import { NormalizedJob, JobRecord } from '@nextop/shared-types';
+import { NormalizedJob, JobRecord } from '@runglane/shared-types';
 import crypto from 'crypto';
 
 const TRACKING_PARAMS = new Set([

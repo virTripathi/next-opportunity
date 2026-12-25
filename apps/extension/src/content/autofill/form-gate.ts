@@ -1,4 +1,4 @@
-import type { AtsPlatformId, JobFormGateResult } from '@nextop/shared-types';
+import type { AtsPlatformId, JobFormGateResult } from '@runglane/shared-types';
 import { escapeCssIdentifier } from './dom-compat';
 import {
   isNonApplicationChrome,

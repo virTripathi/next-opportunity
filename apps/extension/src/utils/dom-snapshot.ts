@@ -1,4 +1,4 @@
-import { MissedJobDomSnapshot } from '@nextop/shared-types';
+import { MissedJobDomSnapshot } from '@runglane/shared-types';
 
 /**
  * Self-contained DOM extraction function.

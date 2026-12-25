@@ -1,6 +1,6 @@
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { ByokKeyInvalidException } from '../../common/errors';
-import type { ByokProvider } from '@nextop/shared-types';
+import type { ByokProvider } from '@runglane/shared-types';
 import { HttpClientError, HttpClientService } from '../../common/http/http-client.service';
 import { normalizeJsonSchema, toStrictJsonSchema } from './json-schema.util';
 import {

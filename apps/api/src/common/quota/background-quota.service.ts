@@ -4,7 +4,7 @@ import {
   BACKGROUND_RANKING_CALL_LIMIT,
   BACKGROUND_RANKING_HIGH_MATCH_LIMIT,
   BACKGROUND_RANKING_HIGH_MATCH_SCORE,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 import { PrismaService } from '../../storage/prisma.service';
 
 /**

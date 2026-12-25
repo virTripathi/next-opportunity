@@ -5,7 +5,7 @@ import {
   JobFeedbackPayload,
   MissedJobPayload,
   MissedJobDomSnapshot,
-} from '@nextop/shared-types';
+} from '@runglane/shared-types';
 
 const MAX_DOM_SNAPSHOT_BYTES = 200_000;
 const MAX_METADATA_BYTES = 16_384;

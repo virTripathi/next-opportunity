@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JobTranslationResponse } from '@nextop/shared-types';
+import { JobTranslationResponse } from '@runglane/shared-types';
 import { z } from 'zod';
 import { AppConfig } from '../config/configuration';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';

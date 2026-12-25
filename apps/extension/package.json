@@ -1,5 +1,5 @@
 {
-  "name": "@nextop/extension",
+  "name": "@runglane/extension",
   "license": "MIT",
   "private": true,
   "version": "1.0.0",
@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@nextop/shared-types": "workspace:*",
+    "@runglane/shared-types": "workspace:*",
     "lucide-react": "^1.16.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

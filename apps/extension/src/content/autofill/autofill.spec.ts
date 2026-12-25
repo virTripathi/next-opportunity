@@ -15,7 +15,7 @@ import {
 } from '../../sidepanel/SearchableOptionInput';
 import { isProposalReady } from '../../sidepanel/AutofillPanel';
 import { extractSubmittableAnswers, isSubmitActionButton } from './submit-capture';
-import type { AutofillProfileBundle, AutofillSuggestionOrigin } from '@nextop/shared-types';
+import type { AutofillProfileBundle, AutofillSuggestionOrigin } from '@runglane/shared-types';
 
 const SAMPLE_BUNDLE: AutofillProfileBundle<string> = {
   email: 'virat@example.com',

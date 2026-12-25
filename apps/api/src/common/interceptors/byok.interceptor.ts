@@ -8,7 +8,7 @@ import {
 import { Request } from 'express';
 import { Observable } from 'rxjs';
 import { finalize } from 'rxjs/operators';
-import { BYOK_HEADER_NAME, decodeByokHeader } from '@nextop/shared-types';
+import { BYOK_HEADER_NAME, decodeByokHeader } from '@runglane/shared-types';
 import { RequestContext } from '../context/request-context';
 
 /**

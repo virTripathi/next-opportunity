@@ -1,7 +1,7 @@
 {
-  "name": "@nextop/api",
+  "name": "@runglane/api",
   "version": "0.1.0",
-  "description": "Backend API for nextop job-discovery and ranking application",
+  "description": "Backend API for runglane job-discovery and ranking application",
   "author": "",
   "private": true,
   "license": "MIT",
@@ -47,7 +47,7 @@
     "@nestjs/swagger": "^8.1.1",
     "@nestjs/terminus": "^10.2.3",
     "@nestjs/throttler": "^5.2.0",
-    "@nextop/shared-types": "workspace:*",
+    "@runglane/shared-types": "workspace:*",
     "@prisma/client": "^6.6.0",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",
@@ -107,7 +107,7 @@
     "coverageDirectory": "./coverage",
     "testEnvironment": "node",
     "moduleNameMapper": {
-      "^@nextop/shared-types$": "<rootDir>/../../../packages/shared-types/src"
+      "^@runglane/shared-types$": "<rootDir>/../../../packages/shared-types/src"
     }
   }
 }
