@@ -324,6 +324,12 @@ body::-webkit-scrollbar-thumb {
   animation: materials-alert-in var(--duration-fast) var(--ease-out-expo);
 }
 
+.toast-banner.toast-error {
+  background-color: var(--status-red-bg);
+  border-color: var(--status-red-border);
+  color: var(--status-red-text);
+}
+
 /* Tab indicator */
 .tab-info-bar {
   display: flex;

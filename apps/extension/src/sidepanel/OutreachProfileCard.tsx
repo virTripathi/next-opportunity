@@ -23,7 +23,7 @@ interface OutreachProfileCardProps {
   outreachError: string | null;
   onSyncTabState: (tabId: number) => void;
   onRequireSignIn: () => void;
-  onShowToast: (msg: string) => void;
+  onShowToast: (msg: string, variant?: 'success' | 'error') => void;
 }
 
 const STATUS_LABELS: Record<OutreachTargetStatus, string> = {
@@ -40,7 +40,7 @@ interface OutreachDraftBodyProps {
   profile: ExtractedProfileData;
   resolved: ResolveProfileResponse | null;
   onSyncTabState: (tabId: number) => void;
-  onShowToast: (msg: string) => void;
+  onShowToast: (msg: string, variant?: 'success' | 'error') => void;
 }
 
 const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
@@ -121,7 +121,7 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
           onShowToast('Linked to application & generated draft');
           onSyncTabState(tabId);
         } else {
-          onShowToast(res?.error || 'Failed to bind profile');
+          onShowToast(res?.error || 'Failed to bind profile', 'error');
         }
       },
     );
@@ -151,7 +151,7 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
             onShowToast(`Status updated: ${STATUS_LABELS[nextStatus]}`);
             onSyncTabState(tabId);
           } else {
-            onShowToast(res?.error || 'Failed to update status');
+            onShowToast(res?.error || 'Failed to update status', 'error');
           }
         },
       );
@@ -178,7 +178,7 @@ const OutreachDraftBody: React.FC<OutreachDraftBodyProps> = ({
             onShowToast(`Recorded: ${STATUS_LABELS[nextStatus]}`);
             onSyncTabState(tabId);
           } else {
-            onShowToast(res?.error || 'Failed to record status');
+            onShowToast(res?.error || 'Failed to record status', 'error');
           }
         },
       );

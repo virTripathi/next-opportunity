@@ -37,7 +37,7 @@ interface AutofillPanelProps {
   onRefreshTabState?: () => void;
   onRequireSignIn: () => void;
   onRequireByokUnlock?: () => void;
-  onToast: (msg: string) => void;
+  onToast: (msg: string, variant?: 'success' | 'error') => void;
 }
 
 function clampByMaxLength(value: string, maxLength?: number | null): string {
@@ -61,7 +61,7 @@ export function isProposalReady(item: AutofillProposalItem): boolean {
 interface PendingAnswersCardProps {
   tabId: number | null;
   pendingMeta: PendingSubmitSavePayload;
-  onToast: (msg: string) => void;
+  onToast: (msg: string, variant?: 'success' | 'error') => void;
 }
 
 const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingMeta, onToast }) => {
@@ -111,7 +111,7 @@ const PendingAnswersCard: React.FC<PendingAnswersCardProps> = ({ tabId, pendingM
           );
           setPendingDrafts([]);
         } else {
-          onToast(runtimeErr || res?.error || 'Failed to save answers to Q&A bank');
+          onToast(runtimeErr || res?.error || 'Failed to save answers to Q&A bank', 'error');
         }
       },
     );
@@ -217,7 +217,7 @@ interface AutofillFieldsEditorProps {
   onScanAutofill: (options?: { manualOverride?: boolean; refreshProfile?: boolean }) => void;
   onRefreshTabState?: () => void;
   onRequireByokUnlock?: () => void;
-  onToast: (msg: string) => void;
+  onToast: (msg: string, variant?: 'success' | 'error') => void;
 }
 
 const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
@@ -366,7 +366,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
             prev.map((p) => (p.fieldKey === item.fieldKey ? { ...p, options: loaded } : p)),
           );
         } else if (runtimeErr || res?.error) {
-          onToast(runtimeErr || res.error || 'Could not load dropdown options');
+          onToast(runtimeErr || res.error || 'Could not load dropdown options', 'error');
         }
       },
     );
@@ -404,7 +404,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
         if (runtimeErr || !res?.success || !res.data) {
           const errMsg = runtimeErr || res?.error || 'Failed to generate AI field suggestions';
           setAiError(errMsg);
-          onToast(errMsg);
+          onToast(errMsg, 'error');
           if (res?.errorCode === 'BYOK_KEY_REQUIRED') {
             onRequireByokUnlock?.();
           }
@@ -490,7 +490,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
           );
           onRefreshTabState?.();
         } else {
-          onToast(runtimeErr || res?.error || 'Autofill failed');
+          onToast(runtimeErr || res?.error || 'Autofill failed', 'error');
         }
       },
     );
@@ -505,7 +505,7 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
         onToast(`Restored ${res.data?.restored ?? 0} fields`);
         onRefreshTabState?.();
       } else {
-        onToast(runtimeErr || res?.error || 'Failed to undo autofill');
+        onToast(runtimeErr || res?.error || 'Failed to undo autofill', 'error');
       }
     });
   };
@@ -710,7 +710,9 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
                         className="text-input af-inline-clearable"
                         rows={2}
                         value={item.proposedValue}
-                        maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
+                        maxLength={
+                          item.maxLength && item.maxLength > 0 ? item.maxLength : undefined
+                        }
                         placeholder="Enter value..."
                         onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
                       />
@@ -733,7 +735,9 @@ const AutofillFieldsEditor: React.FC<AutofillFieldsEditorProps> = ({
                         className="text-input af-inline-clearable"
                         type="text"
                         value={item.proposedValue}
-                        maxLength={item.maxLength && item.maxLength > 0 ? item.maxLength : undefined}
+                        maxLength={
+                          item.maxLength && item.maxLength > 0 ? item.maxLength : undefined
+                        }
                         placeholder="Missing in profile — enter value"
                         onChange={(e) => updateProposalValue(item.fieldKey, e.target.value)}
                       />

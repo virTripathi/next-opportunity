@@ -66,7 +66,9 @@ export const SidePanel: React.FC = () => {
         },
   );
   const [loading, setLoading] = useState(hasChromeTabs);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; variant: 'success' | 'error' } | null>(
+    null,
+  );
 
   // Authentication State
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
@@ -186,11 +188,11 @@ export const SidePanel: React.FC = () => {
     };
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
+  const showToast = useCallback((message: string, variant: 'success' | 'error' = 'success') => {
+    setToast({ message, variant });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
-      setToastMessage(null);
+      setToast(null);
       toastTimerRef.current = null;
     }, 2500);
   }, []);
@@ -334,7 +336,7 @@ export const SidePanel: React.FC = () => {
                 },
                 (res) => {
                   const error = chrome.runtime.lastError?.message || res?.error;
-                  if (error) showToast(error);
+                  if (error) showToast(error, 'error');
                   syncTabState(tabId);
                 },
               );
@@ -426,11 +428,11 @@ export const SidePanel: React.FC = () => {
       chrome.runtime.sendMessage({ type: 'GET_FEEDBACK_CONFIG' }, (res) => {
         const error = chrome.runtime.lastError?.message || res?.error;
         if (error) {
-          showToast(error);
+          showToast(error, 'error');
           return;
         }
         if (typeof res?.data?.enabled !== 'boolean') {
-          showToast('Invalid feedback configuration response');
+          showToast('Invalid feedback configuration response', 'error');
           return;
         }
         setFeedbackEnabled(res.data.enabled);
@@ -846,7 +848,7 @@ ${j.description || 'No description extracted.'}
           setMissedJobNote('');
           setShowMissedJobNote(false);
         } else {
-          showToast(res?.error || 'Failed to submit report');
+          showToast(res?.error || 'Failed to submit report', 'error');
         }
       },
     );
@@ -888,7 +890,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
           showToast('Feedback submitted to dev team!');
           setFeedbackText('');
         } else {
-          showToast(res?.error || 'Failed to submit feedback');
+          showToast(res?.error || 'Failed to submit feedback', 'error');
         }
       },
     );
@@ -995,7 +997,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
             return;
           }
           if (runtimeErr) {
-            showToast(runtimeErr);
+            showToast(runtimeErr, 'error');
           }
           syncTabState(activeTabId);
         },
@@ -1208,10 +1210,14 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
 
       <main className="sidepanel-main">
         {/* Toast Notification */}
-        {toastMessage && (
-          <div role="status" aria-live="polite" className="toast-banner">
-            <CheckCircle size={15} />
-            <span>{toastMessage}</span>
+        {toast && (
+          <div
+            role={toast.variant === 'error' ? 'alert' : 'status'}
+            aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
+            className={`toast-banner${toast.variant === 'error' ? ' toast-error' : ''}`}
+          >
+            {toast.variant === 'error' ? <AlertTriangle size={15} /> : <CheckCircle size={15} />}
+            <span>{toast.message}</span>
           </div>
         )}
 

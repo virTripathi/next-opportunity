@@ -41,7 +41,7 @@ interface TailoredMaterialsCardProps {
   onGenerate: (materialKey: string, regenerate: boolean) => void;
   onDownloadPdf: (materialKey: string) => void;
   onRetryLoadCache: () => void;
-  onToast: (message: string) => void;
+  onToast: (message: string, variant?: 'success' | 'error') => void;
 }
 
 export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
@@ -156,7 +156,7 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
         copyTimerRef.current = null;
       }, 2000);
     } catch {
-      onToast('Could not copy to clipboard.');
+      onToast('Could not copy to clipboard.', 'error');
     }
   };
 

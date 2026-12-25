@@ -257,4 +257,61 @@ describe('JobReportCard & AI Share', () => {
       root.unmount();
     });
   });
+
+  it('renders error toast with role="alert" and toast-error class when GET_FEEDBACK_CONFIG fails', async () => {
+    const errorText =
+      'Unable to reach the server. Check your internet connection or try again shortly.';
+    (globalThis as any).chrome = {
+      tabs: {
+        query: vi.fn((_q: any, cb?: any) => {
+          const tabs = [{ id: 12, url: sampleJob.canonicalUrl, active: true }];
+          if (cb) cb(tabs);
+          return Promise.resolve(tabs);
+        }),
+        sendMessage: vi.fn((_id: number, _msg: any, cb?: any) => {
+          cb?.({ success: true, data: { isJobPage: false, confidence: 0, reasons: [] } });
+        }),
+        onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
+        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      runtime: {
+        sendMessage: vi.fn((msg: any, cb?: any) => {
+          if (msg.type === 'GET_FEEDBACK_CONFIG') {
+            cb?.({ success: false, error: errorText });
+          } else {
+            cb?.({ success: true, data: {} });
+          }
+        }),
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      storage: {
+        local: {
+          get: vi.fn((_k: any, cb?: any) => {
+            cb?.({});
+            return Promise.resolve({});
+          }),
+          set: vi.fn((_items: any, cb?: () => void) => cb?.()),
+        },
+        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(React.createElement(SidePanel));
+    });
+
+    const alert = container.querySelector('.toast-banner.toast-error') as HTMLElement | null;
+    expect(alert).toBeTruthy();
+    expect(alert?.getAttribute('role')).toBe('alert');
+    expect(alert?.getAttribute('aria-live')).toBe('assertive');
+    expect(alert?.textContent).toContain(errorText);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });
