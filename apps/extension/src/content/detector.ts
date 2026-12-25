@@ -1,6 +1,7 @@
 import { ExtensionJobDetectionResult } from '@nextop/shared-types';
 import { extractFromJsonLd } from './extractors/jsonld.extractor';
 import { extractFromLinkedIn } from './extractors/linkedin.extractor';
+import { extractFromGreenhouse } from './extractors/greenhouse.extractor';
 import { extractFromHeuristics } from './extractors/heuristic.extractor';
 
 const JOB_URL_PATTERNS = [
@@ -50,7 +51,7 @@ export function detectJobPage(document: Document, pageUrl: string): ExtensionJob
     };
   }
 
-  // Tier 2: Check Platform Adapters (e.g. LinkedIn standalone or split-view)
+  // Tier 2: Check Platform Adapters (e.g. LinkedIn standalone or split-view, Greenhouse)
   const linkedInJob = extractFromLinkedIn(document, pageUrl);
   if (linkedInJob && linkedInJob.title && (linkedInJob.company || linkedInJob.description)) {
     reasons.push('Verified via LinkedIn Job View adapter');
@@ -58,6 +59,17 @@ export function detectJobPage(document: Document, pageUrl: string): ExtensionJob
       isJobPage: true,
       confidence: linkedInJob.confidence,
       job: linkedInJob,
+      reasons,
+    };
+  }
+
+  const greenhouseJob = extractFromGreenhouse(document, pageUrl);
+  if (greenhouseJob && greenhouseJob.title && greenhouseJob.company) {
+    reasons.push('Verified via Greenhouse Job View adapter');
+    return {
+      isJobPage: true,
+      confidence: greenhouseJob.confidence,
+      job: greenhouseJob,
       reasons,
     };
   }

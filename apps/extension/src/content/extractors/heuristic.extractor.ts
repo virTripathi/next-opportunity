@@ -12,6 +12,34 @@ const GENERIC_PAGE_TITLES = new Set([
   'apply',
 ]);
 
+const GENERIC_SUBDOMAINS = new Set([
+  'www',
+  'my',
+  'jobs',
+  'job-boards',
+  'boards',
+  'careers',
+  'apply',
+  'app',
+  'talent',
+  'recruiting',
+  'hiring',
+]);
+
+function extractCompanyFromHostname(pageUrl: string): string {
+  try {
+    const labels = new URL(pageUrl).hostname.toLowerCase().split('.').filter(Boolean);
+    const domainLabels = labels.length > 1 ? labels.slice(0, -1) : labels;
+    const candidate = domainLabels.find((label) => !GENERIC_SUBDOMAINS.has(label));
+    if (!candidate) {
+      return 'Company';
+    }
+    return candidate.charAt(0).toUpperCase() + candidate.slice(1);
+  } catch {
+    return 'Company';
+  }
+}
+
 /**
  * Universal heuristic extractor for company career pages and arbitrary job boards.
  * Extracts content based on semantic HTML structure and common layout conventions.
@@ -80,13 +108,7 @@ export function extractFromHeuristics(
   }
 
   if (!company) {
-    try {
-      const hostname = new URL(pageUrl).hostname;
-      company = hostname.replace(/^www\./, '').split('.')[0];
-      company = company.charAt(0).toUpperCase() + company.slice(1);
-    } catch {
-      company = 'Company';
-    }
+    company = extractCompanyFromHostname(pageUrl);
   }
 
   // 3. Apply Link / Button

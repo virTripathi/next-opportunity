@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { detectJobPage } from './detector';
+import { extractFromHeuristics } from './extractors/heuristic.extractor';
 import { computeJobSignature, mutationScanDelay } from './index';
 
 it('limits inactive page scans and promotes SPA navigation ahead of queued work', () => {
@@ -380,5 +381,108 @@ describe('detectJobPage & Extractors', () => {
     });
 
     expect(initialSig).not.toBe(hydratedSig);
+  });
+
+  it('extracts company and job details from my.greenhouse.io search split-view instead of subdomain "My"', () => {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>MyGreenhouse</title>
+        </head>
+        <body>
+          <div id="app">
+            <div>
+              <div>
+                <a class="link" href="https://my.greenhouse.io/jobs/otherco/9999999999">
+                  <div class="company-logo medium">
+                    <img class="company-logo__logo" alt="OtherCo" src="https://cdn.example.com/other.png" />
+                  </div>
+                  <h4 class="section-title truncate">Other Role</h4>
+                  <p class="body">OtherCo</p>
+                  <span class="tag-container tag-container--sm"><span class="tag-content"><span class="tag-text tag-text--sm">Remote</span></span></span>
+                  <span class="tag-container tag-container--sm"><span class="tag-content"><span class="tag-text tag-text--sm">Bengaluru, KA</span></span></span>
+                </a>
+                <button class="icon-button" aria-label="Save job"></button>
+              </div>
+            </div>
+            <div class="job-details-pane">
+              <div class="header-row">
+                <div class="company-logo large">
+                  <img class="company-logo__logo" alt="Billtrust India Careers" src="https://s3-recruiting.cdn.greenhouse.io/logo" />
+                </div>
+                <div>
+                  <a class="w-full" href="https://www.billtrust.com/careers/job-openings/?gh_jid=7711511003">
+                    <h2 class="application-form-header--title">Senior Software Engineer-PHP</h2>
+                  </a>
+                  <h3 class="application-form-header--company-name">Billtrust India Careers</h3>
+                </div>
+                <div>
+                  <button class="btn btn--rounded btn--medium">Create job alert</button>
+                  <button class="btn btn--rounded btn--medium btn__primary">Apply</button>
+                </div>
+              </div>
+              <div class="meta-row">
+                <span class="tag-container tag-container--sm"><span class="tag-content"><span class="tag-text tag-text--sm">In person</span></span></span>
+                <span class="tag-container tag-container--sm"><span class="tag-content"><span class="tag-text tag-text--sm">Hyderabad, TG</span></span></span>
+                <p class="body body__secondary">Posted · 4 months ago</p>
+              </div>
+              <hr />
+              <div class="application-description body rich-text">
+                <h4>Job Summary</h4>
+                <p>Build and scale PHP and Laravel applications for enterprise payments.</p>
+                <h4>Qualifications</h4>
+                <ul><li>5+ years experience with PHP/Laravel and MySQL.</li></ul>
+              </div>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const dom = new JSDOM(html, {
+      url: 'https://my.greenhouse.io/jobs/search?query=laravel&location=India&lat=22.687581&lon=79.370366&location_type=country&country_short_name=IN',
+    });
+    const result = detectJobPage(dom.window.document, dom.window.location.href);
+
+    expect(result.isJobPage).toBe(true);
+    expect(result.job?.extractor).toBe('adapter');
+    expect(result.job?.title).toBe('Senior Software Engineer-PHP');
+    expect(result.job?.company).toBe('Billtrust India Careers');
+    expect(result.job?.sourceJobId).toBe('7711511003');
+    expect(result.job?.canonicalUrl).toBe(
+      'https://www.billtrust.com/careers/job-openings/?gh_jid=7711511003',
+    );
+    expect(result.job?.applyUrl).toBe(
+      'https://www.billtrust.com/careers/job-openings/?gh_jid=7711511003',
+    );
+    expect(result.job?.location).toBe('Hyderabad, TG');
+    expect(result.job?.workMode).toBe('onsite');
+    expect(result.job?.postedAt).toBeNull();
+    expect(result.job?.description).toContain('Build and scale PHP and Laravel applications');
+    expect(result.job?.description).not.toContain('OtherCo');
+  });
+
+  it('skips generic subdomains when extractFromHeuristics falls back to hostname', () => {
+    const cases: Array<[string, string]> = [
+      ['https://my.greenhouse.io/jobs/search?query=laravel', 'Greenhouse'],
+      ['https://boards.greenhouse.io/acme/jobs/123', 'Greenhouse'],
+      ['https://job-boards.greenhouse.io/acme/jobs/123', 'Greenhouse'],
+      ['https://careers.acme.com/jobs/123', 'Acme'],
+      ['https://jobs.lever.co/acme/123', 'Lever'],
+      ['https://apply.workable.com/acme/j/123', 'Workable'],
+      ['https://app.ashbyhq.com/acme/123', 'Ashbyhq'],
+      ['https://www.stripe.com/jobs/123', 'Stripe'],
+      ['https://my.co/jobs/123', 'Company'],
+    ];
+
+    for (const [url, expectedCompany] of cases) {
+      const dom = new JSDOM(
+        `<!doctype html><html><head><title>MyGreenhouse</title></head><body><h1>Backend Engineer</h1></body></html>`,
+        { url },
+      );
+      const job = extractFromHeuristics(dom.window.document, url);
+      expect(job?.company, url).toBe(expectedCompany);
+    }
   });
 });
