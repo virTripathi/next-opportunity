@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FolderOpen, Link2, RefreshCw } from 'lucide-react';
+import { normalizeNetworkFetchError } from '@nextop/shared-types';
 import { api } from '../api/client';
 import { byokVaultStore } from '../crypto/byok-vault.store';
 import {
@@ -109,11 +110,14 @@ export const ExtensionDownloadView: React.FC<ExtensionDownloadViewProps> = ({
       })
       .catch((err) => {
         if (!cancelled) {
+          const normalized = normalizeNetworkFetchError(err);
           setMetaState({
             variant,
             meta: null,
             error:
-              err instanceof Error ? err.message : 'Unable to load extension release metadata.',
+              normalized instanceof Error
+                ? normalized.message
+                : 'Unable to load extension release metadata.',
           });
         }
       });

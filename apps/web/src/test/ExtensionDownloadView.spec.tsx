@@ -241,4 +241,16 @@ describe('ExtensionDownloadView', () => {
       credentials: { provider: 'gemini', apiKey: 'AIzaSyncKey', model: 'gemini-2.5-flash' },
     });
   });
+
+  it('shows a plain user-facing message when extension metadata fetch fails over network', async () => {
+    const { NETWORK_UNREACHABLE_ERROR_MESSAGE } = await import('@nextop/shared-types');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    vi.spyOn(extensionBridge, 'pingExtension').mockResolvedValue({ installed: false });
+
+    render(<ExtensionDownloadView user={null} onRequestSignIn={vi.fn()} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(NETWORK_UNREACHABLE_ERROR_MESSAGE);
+    expect(alert).not.toHaveTextContent(/failed to fetch|localhost|https?:\/\//i);
+  });
 });

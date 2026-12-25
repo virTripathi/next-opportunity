@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
+  NETWORK_OFFLINE_ERROR_MESSAGE,
+  NETWORK_UNREACHABLE_ERROR_MESSAGE,
+} from '@nextop/shared-types';
+import {
   getTabState,
   setTabState,
   clearTabState,
@@ -210,7 +214,10 @@ describe('Background Session State Store', () => {
         );
         expect(isAsync).toBe(true);
       });
-      expect(statusResp).toEqual({ success: false, error: 'Failed to fetch' });
+      expect(statusResp).toEqual({
+        success: false,
+        error: NETWORK_UNREACHABLE_ERROR_MESSAGE,
+      });
 
       globalThis.fetch = vi
         .fn()
@@ -923,5 +930,45 @@ describe('Background Session State Store', () => {
     });
     expect(resp.success).toBe(false);
     expect(resp.error).toMatch(/API key is required/i);
+  });
+
+  it('maps browser network fetch failures to plain user-facing messages in authorizedExtensionFetch', async () => {
+    const origFetch = globalThis.fetch;
+    const origOnLine = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
+    const setOnLine = (value: boolean) => {
+      Object.defineProperty(globalThis.navigator, 'onLine', {
+        configurable: true,
+        get: () => value,
+      });
+    };
+
+    try {
+      setOnLine(true);
+      globalThis.fetch = vi
+        .fn()
+        .mockRejectedValue(new TypeError('Failed to fetch')) as typeof fetch;
+
+      await expect(authorizedExtensionFetch('/jobs/extension-ingest')).rejects.toThrow(
+        NETWORK_UNREACHABLE_ERROR_MESSAGE,
+      );
+
+      setOnLine(false);
+      await expect(authorizedExtensionFetch('/autofill/profile-bundle')).rejects.toThrow(
+        NETWORK_OFFLINE_ERROR_MESSAGE,
+      );
+
+      // Preserve non-network errors verbatim
+      globalThis.fetch = vi
+        .fn()
+        .mockRejectedValue(new TypeError('Unexpected state error')) as typeof fetch;
+      await expect(authorizedExtensionFetch('/jobs/extension-ingest')).rejects.toThrow(
+        'Unexpected state error',
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+      if (origOnLine) {
+        Object.defineProperty(globalThis.navigator, 'onLine', origOnLine);
+      }
+    }
   });
 });

@@ -70,3 +70,32 @@ export interface ApiErrorResponse extends BaseApiResponse {
  * Single unified API response contract adhering to discriminated union on `success`.
  */
 export type ApiResponse<T = unknown> = ApiSuccessResponse<T> | ApiErrorResponse;
+
+const NETWORK_FETCH_ERROR_PATTERN =
+  /^(failed to fetch|fetch failed|load failed|networkerror when attempting to fetch resource\.?|network request failed)$/i;
+
+export const NETWORK_OFFLINE_ERROR_MESSAGE =
+  'You appear to be offline. Check your internet connection and try again.';
+
+export const NETWORK_UNREACHABLE_ERROR_MESSAGE =
+  'Unable to reach the server. Check your internet connection or try again shortly.';
+
+/**
+ * Maps browser network-layer fetch failures into plain user-facing messages
+ * while preserving non-network errors (HTTP, validation, abort/timeout) unchanged.
+ */
+export function normalizeNetworkFetchError(err: unknown): unknown {
+  if (
+    !(err instanceof Error) ||
+    err.name !== 'TypeError' ||
+    !NETWORK_FETCH_ERROR_PATTERN.test(err.message.trim())
+  ) {
+    return err;
+  }
+  const navigatorObj = (globalThis as { navigator?: { onLine?: boolean } }).navigator;
+  const message =
+    navigatorObj?.onLine === false
+      ? NETWORK_OFFLINE_ERROR_MESSAGE
+      : NETWORK_UNREACHABLE_ERROR_MESSAGE;
+  return new Error(message);
+}

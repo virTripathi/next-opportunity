@@ -24,6 +24,7 @@ import {
   BYOK_ERROR_CODE,
   formatScoreLabel,
   getScoreTier,
+  normalizeNetworkFetchError,
   type ExtensionJobDetectionResult,
   type ExtensionProfileDetectionResult,
   type ExtensionReadinessStatus,
@@ -701,11 +702,15 @@ export const SidePanel: React.FC = () => {
         }
       }
     } catch (err: any) {
-      setLoginError(
-        err?.name === 'AbortError'
-          ? 'Login request timed out. Please try again.'
-          : err.message || 'Unable to connect to nextop auth service.',
-      );
+      if (err?.name === 'AbortError') {
+        setLoginError('Login request timed out. Please try again.');
+      } else {
+        const normalized = normalizeNetworkFetchError(err);
+        setLoginError(
+          (normalized instanceof Error ? normalized.message : '') ||
+            'Unable to connect to nextop auth service.',
+        );
+      }
     } finally {
       if (fetchTimer) clearTimeout(fetchTimer);
       setIsLoggingIn(false);
@@ -1090,10 +1095,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   const webBaseUrl = connectedWebUrl || getWebBaseUrl();
   const safeWebBaseUrl = isSafeHttpUrl(webBaseUrl) ? webBaseUrl : null;
 
-  const handleModeTabKeyDown = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    idx: number,
-  ) => {
+  const handleModeTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     const modes: ReadonlyArray<'match' | 'autofill'> = ['match', 'autofill'];
     let nextIdx: number | null = null;
     if (event.key === 'ArrowRight') nextIdx = (idx + 1) % modes.length;
@@ -1394,7 +1396,11 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                       </div>
 
                       <div className="btn-group-row">
-                        <button type="button" className="btn-secondary" onClick={handleCopyMarkdown}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={handleCopyMarkdown}
+                        >
                           <Copy size={13} /> Copy Markdown
                         </button>
                         {saveResult?.job?.id &&

@@ -1,4 +1,9 @@
-import { BYOK_ERROR_CODE, BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
+import {
+  BYOK_ERROR_CODE,
+  BYOK_HEADER_NAME,
+  encodeByokHeader,
+  normalizeNetworkFetchError,
+} from '@nextop/shared-types';
 import type {
   ApiErrorResponse,
   ApiResponse,
@@ -79,6 +84,14 @@ function formatApiErrorMessage(data: Partial<ApiErrorResponse> | null, status: n
     .map((issue) => (issue.path ? `${issue.path}: ${issue.message}` : issue.message))
     .join('; ');
   return details ? `${base} (${details})` : base;
+}
+
+async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (err) {
+    throw normalizeNetworkFetchError(err);
+  }
 }
 
 class ApiClient {
@@ -183,7 +196,7 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
 
-    const res = await fetch(`${API_BASE}${endpoint}`, {
+    const res = await apiFetch(`${API_BASE}${endpoint}`, {
       method: 'GET',
       headers,
       credentials: 'include',
@@ -243,7 +256,7 @@ class ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    const res = await fetch(`${API_BASE}${endpoint}`, {
+    const res = await apiFetch(`${API_BASE}${endpoint}`, {
       ...options,
       headers,
       credentials: 'include',
@@ -315,7 +328,7 @@ class ApiClient {
     }
 
     this.refreshPromise = (async () => {
-      const res = await fetch(`${API_BASE}/auth/refresh`, {
+      const res = await apiFetch(`${API_BASE}/auth/refresh`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -349,7 +362,7 @@ class ApiClient {
   }
 
   async checkHealth(): Promise<{ status: string; info?: Record<string, unknown> }> {
-    const res = await fetch(`${API_BASE}/health`, {
+    const res = await apiFetch(`${API_BASE}/health`, {
       headers: { Accept: 'application/json' },
       credentials: 'include',
     });
@@ -415,7 +428,7 @@ class ApiClient {
   async logout(): Promise<void> {
     const tokenForLogout = this.refreshToken;
     try {
-      const res = await fetch(`${API_BASE}/auth/logout`, {
+      const res = await apiFetch(`${API_BASE}/auth/logout`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',

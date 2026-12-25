@@ -1,4 +1,8 @@
-import { BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
+import {
+  BYOK_HEADER_NAME,
+  encodeByokHeader,
+  normalizeNetworkFetchError,
+} from '@nextop/shared-types';
 import { DEFAULT_EXTENSION_KEY, getApiBaseUrl } from '../utils/config';
 import { getUnlockedExtensionByok, lockExtensionByokVault } from './byok-vault.service';
 import { restrictLocalStorage } from '../utils/trusted-storage';
@@ -43,7 +47,11 @@ export async function fetchWithTimeout(
   timeoutMs: number,
 ): Promise<Response> {
   if (typeof AbortController === 'undefined') {
-    return fetch(url, init);
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      throw normalizeNetworkFetchError(err);
+    }
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -53,7 +61,7 @@ export async function fetchWithTimeout(
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error('Request timed out while contacting the server. Please try again.');
     }
-    throw err;
+    throw normalizeNetworkFetchError(err);
   } finally {
     clearTimeout(timer);
   }

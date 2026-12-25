@@ -1,4 +1,9 @@
-import { BYOK_HEADER_NAME, encodeByokHeader } from '@nextop/shared-types';
+import {
+  BYOK_HEADER_NAME,
+  encodeByokHeader,
+  NETWORK_OFFLINE_ERROR_MESSAGE,
+  NETWORK_UNREACHABLE_ERROR_MESSAGE,
+} from '@nextop/shared-types';
 import { byokVaultStore } from '../crypto/byok-vault.store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../api/client';
@@ -18,14 +23,12 @@ describe('ApiClient security & single-flight session refresh', () => {
       apiKey: 'old-key',
     });
     const credentials = { provider: 'gemini', apiKey: 'submitted-key' } as const;
-    const request = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        Response.json({
-          success: true,
-          data: { valid: true, provider: 'gemini', model: 'gemini-2.5-flash' },
-        }),
-      );
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        data: { valid: true, provider: 'gemini', model: 'gemini-2.5-flash' },
+      }),
+    );
     await api.verifyByokKey(credentials);
     expect(request.mock.calls[0][1]?.headers).toMatchObject({
       [BYOK_HEADER_NAME]: encodeByokHeader(credentials),
@@ -247,5 +250,72 @@ describe('ApiClient security & single-flight session refresh', () => {
     expect(api.getToken()).toBeNull();
     expect(api.getRefreshToken()).toBeNull();
     expect(localStorage.getItem('no_user')).toBeNull();
+  });
+
+  it('maps browser network fetch failures to plain user-facing messages across ApiClient methods', async () => {
+    const origOnLine = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+    const setOnLine = (value: boolean) => {
+      Object.defineProperty(window.navigator, 'onLine', {
+        configurable: true,
+        get: () => value,
+      });
+    };
+
+    try {
+      setOnLine(true);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new TypeError('Failed to fetch');
+        }),
+      );
+
+      await expect(api.getProfile()).rejects.toThrow(NETWORK_UNREACHABLE_ERROR_MESSAGE);
+      await expect(api.downloadCoverLetterPdf('job-1')).rejects.toThrow(
+        NETWORK_UNREACHABLE_ERROR_MESSAGE,
+      );
+      await expect(api.refreshTokens()).rejects.toThrow(NETWORK_UNREACHABLE_ERROR_MESSAGE);
+      await expect(api.checkHealth()).rejects.toThrow(NETWORK_UNREACHABLE_ERROR_MESSAGE);
+      await expect(api.logout()).rejects.toThrow(NETWORK_UNREACHABLE_ERROR_MESSAGE);
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new TypeError('Load failed');
+        }),
+      );
+      await expect(api.getProfile()).rejects.toThrow(NETWORK_UNREACHABLE_ERROR_MESSAGE);
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new TypeError('NetworkError when attempting to fetch resource.');
+        }),
+      );
+      await expect(api.getProfile()).rejects.toThrow(NETWORK_UNREACHABLE_ERROR_MESSAGE);
+
+      setOnLine(false);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new TypeError('Failed to fetch');
+        }),
+      );
+      await expect(api.getProfile()).rejects.toThrow(NETWORK_OFFLINE_ERROR_MESSAGE);
+
+      // Non-network TypeErrors remain unmasked
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new TypeError('Cannot read properties of undefined');
+        }),
+      );
+      await expect(api.getProfile()).rejects.toThrow('Cannot read properties of undefined');
+    } finally {
+      if (origOnLine) {
+        Object.defineProperty(window.navigator, 'onLine', origOnLine);
+      }
+      vi.unstubAllGlobals();
+    }
   });
 });
