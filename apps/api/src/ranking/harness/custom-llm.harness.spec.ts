@@ -440,20 +440,18 @@ describe('CustomLlmHarness', () => {
     });
 
     it('uses OpenAI and Anthropic BYOK credentials from RequestContext instead of server Gemini key', async () => {
-      const captured: Array<{ url: string; headers: Record<string, string> }> = [];
+      const captured: Array<{ url: string; headers: Record<string, string>; body: any }> = [];
       global.fetch = jest.fn().mockImplementation(async (url: string, init: RequestInit) => {
-        captured.push({ url, headers: init.headers as Record<string, string> });
+        captured.push({
+          url,
+          headers: init.headers as Record<string, string>,
+          body: JSON.parse(init.body as string),
+        });
         if (url.includes('api.openai.com')) {
           return {
             ok: true,
             json: async () => ({
-              choices: [
-                {
-                  message: {
-                    content: JSON.stringify({ score: 0.91, explanation: 'OpenAI BYOK ok' }),
-                  },
-                },
-              ],
+              output_text: JSON.stringify({ score: 0.91, explanation: 'OpenAI BYOK ok' }),
             }),
           };
         }
@@ -477,18 +475,24 @@ describe('CustomLlmHarness', () => {
           byokCredentials: {
             provider: 'openai',
             apiKey: 'sk-user-openai-key-1234567890',
-            model: 'gpt-4o-mini',
+            model: 'gpt-6-luna',
           },
         },
         async () => {
           const res = await harness.generateStructured({
+            purpose: 'ranking',
             systemPrompt: 'Sys',
             userPrompt: 'User',
             schema: testSchema,
+            responseSchema: {
+              type: 'OBJECT',
+              properties: { score: { type: 'NUMBER' }, explanation: { type: 'STRING' } },
+              required: ['score', 'explanation'],
+            },
           });
           expect(res.explanation).toBe('OpenAI BYOK ok');
           expect(harness.providerName).toBe('openai');
-          expect(harness.modelName).toBe('gpt-4o-mini');
+          expect(harness.modelName).toBe('gpt-6-luna');
         },
       );
 
@@ -499,23 +503,102 @@ describe('CustomLlmHarness', () => {
           byokCredentials: {
             provider: 'anthropic',
             apiKey: 'sk-ant-user-key-1234567890',
-            model: 'claude-3-5-haiku-latest',
+            model: 'claude-sonnet-5-6',
           },
         },
         async () => {
           const res = await harness.generateStructured({
+            purpose: 'ranking',
             systemPrompt: 'Sys',
             userPrompt: 'User',
             schema: testSchema,
+            responseSchema: {
+              type: 'OBJECT',
+              properties: { score: { type: 'NUMBER' }, explanation: { type: 'STRING' } },
+              required: ['score', 'explanation'],
+            },
           });
           expect(res.explanation).toBe('Anthropic BYOK ok');
         },
       );
 
-      expect(captured[0].url).toBe('https://api.openai.com/v1/chat/completions');
+      expect(captured[0].url).toBe('https://api.openai.com/v1/responses');
       expect(captured[0].headers['Authorization']).toBe('Bearer sk-user-openai-key-1234567890');
+      expect(captured[0].body.text.format.type).toBe('json_schema');
       expect(captured[1].url).toBe('https://api.anthropic.com/v1/messages');
       expect(captured[1].headers['x-api-key']).toBe('sk-ant-user-key-1234567890');
+      // Single-key task-tier routing routes lightweight 'ranking' from sonnet to haiku
+      expect(captured[1].body.model).toBe('claude-haiku-5-5');
+      expect(captured[1].body.output_config.format.type).toBe('json_schema');
+      expect(captured[1].body.system[0].cache_control).toEqual({ type: 'ephemeral' });
+    });
+
+    it('uses service_tier flex for unattended OpenAI worker ranking and skips ranking mutation on non-ranking purposes', async () => {
+      const capturedBodies: any[] = [];
+      global.fetch = jest.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+        capturedBodies.push(JSON.parse(init.body as string));
+        return {
+          ok: true,
+          json: async () => ({
+            output_text: JSON.stringify({ ok: true }),
+          }),
+        };
+      });
+
+      await RequestContext.run(
+        {
+          traceId: 'worker-flex',
+          source: 'worker',
+          byokCredentials: {
+            provider: 'openai',
+            apiKey: 'sk-worker-key-1234567890',
+            model: 'gpt-6-luna',
+          },
+        },
+        async () => {
+          const out = await harness.generateStructured({
+            purpose: 'cv',
+            systemPrompt: 'Extract',
+            userPrompt: 'CV text',
+            schema: z.record(z.unknown()),
+          });
+          expect(out).not.toHaveProperty('verdict');
+          expect(out).not.toHaveProperty('matchedSkills');
+        },
+      );
+
+      global.fetch = jest.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+        capturedBodies.push(JSON.parse(init.body as string));
+        return {
+          ok: true,
+          json: async () => ({
+            output_text: JSON.stringify({ score: 0.77, explanation: 'Good match' }),
+          }),
+        };
+      });
+
+      await RequestContext.run(
+        {
+          traceId: 'worker-flex-rank',
+          source: 'worker',
+          byokCredentials: {
+            provider: 'openai',
+            apiKey: 'sk-worker-key-1234567890',
+            model: 'gpt-6-luna',
+          },
+        },
+        async () => {
+          await harness.generateStructured({
+            purpose: 'ranking',
+            systemPrompt: 'Rank',
+            userPrompt: 'Job',
+            schema: testSchema,
+          });
+        },
+      );
+
+      expect(capturedBodies[0].service_tier).toBeUndefined();
+      expect(capturedBodies[1].service_tier).toBe('flex');
     });
 
     it('throws ByokKeyInvalidException (422) when upstream rejects BYOK key with 401', async () => {

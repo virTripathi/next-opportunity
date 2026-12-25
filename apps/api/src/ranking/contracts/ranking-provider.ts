@@ -27,6 +27,8 @@ export interface RankingResult {
   breakdown?: RankingScoreBreakdown | null;
   /** Location & visa sponsorship feasibility assessment */
   feasibility?: JobFeasibilityAssessment | null;
+  /** SHA-256 hash of job + profile + preference inputs used for score reuse */
+  inputHash?: string | null;
   /** Identifier for the ranking strategy and version used. */
   rankingVersion: string;
 }

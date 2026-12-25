@@ -102,6 +102,7 @@ export interface RankedJobRecord<TDate = Date | string> {
   reportData?: JobReportData | null;
   breakdown?: RankingScoreBreakdown | null;
   feasibility?: JobFeasibilityAssessment | null;
+  cached?: boolean;
   scoredAt: TDate;
   job: JobRecord<TDate>;
 }
@@ -258,4 +259,7 @@ export interface TailoredPitchResponse {
   jobId: string;
   pitchMarkdown: string;
   keyStrengths: string[];
+  provider?: string;
+  model?: string;
+  cached?: boolean;
 }

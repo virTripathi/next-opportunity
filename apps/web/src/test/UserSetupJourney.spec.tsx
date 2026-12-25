@@ -87,7 +87,9 @@ describe('UserSetupJourney Component (Minimal Onboarding)', () => {
       'href',
       'https://aistudio.google.com/app/apikey',
     );
-    expect(screen.getByRole('option', { name: /Gemini 2\.5 Flash \(Recommended\)/i })).toBeTruthy();
+    expect(
+      screen.getByRole('option', { name: /Gemini 3\.5 Flash-Lite \(Recommended\)/i }),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Skip for now & find matching jobs/i }));
 

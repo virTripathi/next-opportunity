@@ -15,6 +15,7 @@ import { AutofillModule } from './autofill/autofill.module';
 import { OutreachModule } from './outreach/outreach.module';
 import { LocationsModule } from './locations/locations.module';
 import { SponsorsModule } from './sponsors/sponsors.module';
+import { EmbeddingsModule } from './embeddings/embeddings.module';
 import { HttpModule } from './common/http/http.module';
 import { TraceMiddleware } from './common/middleware/trace.middleware';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
@@ -57,6 +58,7 @@ import { ByokInterceptor } from './common/interceptors/byok.interceptor';
     MailModule,
     LocationsModule,
     SponsorsModule,
+    EmbeddingsModule,
   ],
   providers: [
     {

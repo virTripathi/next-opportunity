@@ -36,6 +36,9 @@ const CONFIRMATION_PATTERNS = [
   /application\s+submitted/i,
 ];
 
+const JOB_EMAIL_SIGNAL_PATTERN =
+  /\b(application|applied|candidat\w*|requisition|req[-\s#]*\d+|interview|hiring|recruiting|talent|careers?|greenhouse|lever\.co|ashbyhq|workday|smartrecruiters|icims|bamboohr)\b/i;
+
 @Injectable()
 export class ApplicationEmailParser {
   private readonly logger = new Logger(ApplicationEmailParser.name);
@@ -61,12 +64,24 @@ export class ApplicationEmailParser {
       };
     }
 
+    const deterministic = this.parseDeterministically(msg);
+    if (deterministic.category !== 'other' && deterministic.company && deterministic.roleTitle) {
+      return deterministic;
+    }
+
+    const hasJobSignal = JOB_EMAIL_SIGNAL_PATTERN.test(
+      `${msg.from}\n${msg.subject}\n${msg.snippet}`,
+    );
+    if (deterministic.category === 'other' && !hasJobSignal) {
+      return deterministic;
+    }
+
     const provider = resolveOutreachLlmProvider(this.configService, this.llmHarness);
     if (provider) {
       return this.parseWithLlm(msg, provider);
     }
 
-    return this.parseDeterministically(msg);
+    return deterministic;
   }
 
   private async parseWithLlm(

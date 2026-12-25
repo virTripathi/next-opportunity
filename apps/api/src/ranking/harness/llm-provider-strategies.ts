@@ -2,7 +2,16 @@ import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { ByokKeyInvalidException } from '../../common/errors';
 import type { ByokProvider } from '@nextop/shared-types';
 import { HttpClientError, HttpClientService } from '../../common/http/http-client.service';
+import { normalizeJsonSchema, toStrictJsonSchema } from './json-schema.util';
+import {
+  estimateOllamaNumCtx,
+  resolveDefaultThinkingLevel,
+  resolveModelCapabilities,
+} from './llm-capabilities';
 import { LlmCompletionRequest } from './llm-harness.interface';
+import { logLlmUsage } from './llm-telemetry.util';
+
+export { normalizeJsonSchema, toStrictJsonSchema };
 
 export interface ProviderInvokeParams<T> {
   request: LlmCompletionRequest<T>;
@@ -20,27 +29,14 @@ export interface LlmProviderStrategy {
   invoke<T>(httpClient: HttpClientService, params: ProviderInvokeParams<T>): Promise<string>;
 }
 
-export function normalizeJsonSchema(schema: Record<string, unknown>): Record<string, unknown> {
-  const clone = JSON.parse(JSON.stringify(schema));
-  const walk = (node: Record<string, unknown> | null | undefined) => {
-    if (!node || typeof node !== 'object') return;
-    if (typeof node.type === 'string') {
-      node.type = node.type.toLowerCase();
-    }
-    if (node.properties && typeof node.properties === 'object') {
-      for (const val of Object.values(node.properties as Record<string, Record<string, unknown>>)) {
-        walk(val);
-      }
-    }
-    if (node.items && typeof node.items === 'object') {
-      walk(node.items as Record<string, unknown>);
-    }
-  };
-  walk(clone);
-  return clone;
-}
-
 const GEMINI_ROOT = 'https://generativelanguage.googleapis.com';
+
+const GEMINI_THINKING_BUDGETS = {
+  minimal: 0,
+  low: 1024,
+  medium: 4096,
+  high: 8192,
+} as const;
 
 export async function verifyGeminiModel(
   http: HttpClientService,
@@ -73,6 +69,10 @@ export async function verifyGeminiModel(
   }
 }
 
+function buildCombinedUserText(userPrompt: string, cacheableContext?: string): string {
+  return cacheableContext ? `${cacheableContext}\n\n${userPrompt}` : userPrompt;
+}
+
 const GEMINI_STRATEGY: LlmProviderStrategy = {
   provider: 'gemini',
   displayName: 'Gemini',
@@ -82,38 +82,44 @@ const GEMINI_STRATEGY: LlmProviderStrategy = {
     }
     const root = (baseUrl || GEMINI_ROOT).replace(/\/+$/, '');
     const endpoint = `${root}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const caps = resolveModelCapabilities('gemini', model);
+    const thinkingLevel = resolveDefaultThinkingLevel(request.purpose, request.thinkingLevel);
+
+    const thinkingConfig =
+      thinkingLevel && caps.thinkingMode === 'level'
+        ? { thinkingLevel: thinkingLevel.toUpperCase() }
+        : thinkingLevel && caps.thinkingMode === 'budget'
+          ? { thinkingBudget: GEMINI_THINKING_BUDGETS[thinkingLevel] }
+          : undefined;
 
     const payload = {
       system_instruction: { parts: [{ text: request.systemPrompt }] },
-      contents: [{ role: 'user', parts: [{ text: request.userPrompt }] }],
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            ...(request.cacheableContext ? [{ text: request.cacheableContext }] : []),
+            { text: request.userPrompt },
+          ],
+        },
+      ],
       generationConfig: {
         temperature: request.temperature ?? 0.2,
         ...(request.maxTokens ? { maxOutputTokens: request.maxTokens } : {}),
+        ...(thinkingConfig ? { thinkingConfig } : {}),
         responseMimeType: 'application/json',
         ...(request.responseSchema
-          ? { responseSchema: request.responseSchema }
-          : request.userPrompt.includes('Candidate:') &&
-              request.userPrompt.includes('Job Description:')
-            ? {
-                responseSchema: {
-                  type: 'OBJECT',
-                  properties: {
-                    score: { type: 'NUMBER', description: 'Relevance score between 0.0 and 1.0' },
-                    explanation: { type: 'STRING', description: 'Brief explanation for the score' },
-                    matchedSkills: { type: 'ARRAY', items: { type: 'STRING' } },
-                    missingSkills: { type: 'ARRAY', items: { type: 'STRING' } },
-                  },
-                  required: ['score', 'explanation', 'matchedSkills', 'missingSkills'],
-                },
-              }
-            : {}),
+          ? { responseJsonSchema: normalizeJsonSchema(request.responseSchema) }
+          : {}),
       },
     };
 
+    const startMs = Date.now();
     const res = await httpClient.post<{
       promptFeedback?: { blockReason?: string };
       usageMetadata?: {
         promptTokenCount?: number;
+        cachedContentTokenCount?: number;
         candidatesTokenCount?: number;
         thoughtsTokenCount?: number;
         totalTokenCount?: number;
@@ -131,13 +137,25 @@ const GEMINI_STRATEGY: LlmProviderStrategy = {
       maxDelayMs: 10000,
     });
 
+    const usage = res.data.usageMetadata;
+    logLlmUsage({
+      provider: 'gemini',
+      model,
+      purpose: request.purpose,
+      latencyMs: Date.now() - startMs,
+      promptTokens: usage?.promptTokenCount,
+      cachedTokens: usage?.cachedContentTokenCount,
+      thinkingTokens: usage?.thoughtsTokenCount,
+      outputTokens: usage?.candidatesTokenCount,
+      totalTokens: usage?.totalTokenCount,
+    });
+
     const parts = res.data.candidates?.[0]?.content?.parts ?? [];
     const rawText = parts
       .filter((part) => part.thought !== true && typeof part.text === 'string' && part.text.trim())
       .map((part) => part.text as string)
       .join('');
     if (!rawText) {
-      const usage = res.data.usageMetadata;
       Logger.warn(
         JSON.stringify({
           finishReason: res.data.candidates?.[0]?.finishReason,
@@ -163,34 +181,61 @@ const OPENAI_STRATEGY: LlmProviderStrategy = {
       throw new Error('OpenAI API key is not configured');
     }
     const root = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
-    const endpoint = `${root}/chat/completions`;
-    const shape = request.responseSchema
-      ? '\nUse this JSON shape: ' + JSON.stringify(normalizeJsonSchema(request.responseSchema))
-      : '';
+    const endpoint = `${root}/responses`;
+    const caps = resolveModelCapabilities('openai', model);
+    const thinkingLevel = resolveDefaultThinkingLevel(request.purpose, request.thinkingLevel);
+    const schemaName = (request.schemaName || request.purpose || 'response').replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_',
+    );
+    const serviceTier =
+      request.serviceTier === 'flex' && caps.supportsServiceTierFlex ? 'flex' : undefined;
 
     const payload = {
       model,
-      ...(model === 'gpt-6-luna'
-        ? {
-            reasoning_effort: 'none',
-            ...(request.maxTokens ? { max_completion_tokens: request.maxTokens } : {}),
-          }
-        : {
-            temperature: request.temperature ?? 0.2,
-            ...(request.maxTokens ? { max_tokens: request.maxTokens } : {}),
-          }),
-      response_format: { type: 'json_object' },
-      messages: [
+      instructions: `${request.systemPrompt}\nRespond strictly with valid JSON.`,
+      input: [
         {
-          role: 'system',
-          content: `${request.systemPrompt}\nRespond strictly with valid JSON.${shape}`,
+          role: 'user',
+          content: buildCombinedUserText(request.userPrompt, request.cacheableContext),
         },
-        { role: 'user', content: request.userPrompt },
       ],
+      ...(caps.thinkingMode === 'level'
+        ? {
+            reasoning: {
+              effort: thinkingLevel === 'minimal' ? 'none' : (thinkingLevel ?? 'none'),
+            },
+          }
+        : {}),
+      ...(caps.supportsTemperature ? { temperature: request.temperature ?? 0.2 } : {}),
+      ...(request.maxTokens ? { max_output_tokens: request.maxTokens } : {}),
+      ...(serviceTier ? { service_tier: serviceTier } : {}),
+      text: {
+        format: request.responseSchema
+          ? {
+              type: 'json_schema',
+              name: schemaName,
+              strict: true,
+              schema: toStrictJsonSchema(request.responseSchema),
+            }
+          : { type: 'json_object' },
+      },
     };
 
+    const startMs = Date.now();
     const res = await httpClient.post<{
-      choices?: Array<{ message?: { content?: string } }>;
+      output_text?: string;
+      output?: Array<{
+        type?: string;
+        content?: Array<{ type?: string; text?: string }>;
+      }>;
+      usage?: {
+        input_tokens?: number;
+        input_tokens_details?: { cached_tokens?: number };
+        output_tokens?: number;
+        output_tokens_details?: { reasoning_tokens?: number };
+        total_tokens?: number;
+      };
     }>(endpoint, payload, {
       serviceName: 'OpenAI',
       headers: {
@@ -203,9 +248,28 @@ const OPENAI_STRATEGY: LlmProviderStrategy = {
       maxDelayMs: 10000,
     });
 
-    const rawText = res.data.choices?.[0]?.message?.content;
+    logLlmUsage({
+      provider: 'openai',
+      model,
+      purpose: request.purpose,
+      latencyMs: Date.now() - startMs,
+      promptTokens: res.data.usage?.input_tokens,
+      cachedTokens: res.data.usage?.input_tokens_details?.cached_tokens,
+      thinkingTokens: res.data.usage?.output_tokens_details?.reasoning_tokens,
+      outputTokens: res.data.usage?.output_tokens,
+      totalTokens: res.data.usage?.total_tokens,
+      serviceTier,
+    });
+
+    const rawText =
+      res.data.output_text ??
+      res.data.output
+        ?.flatMap((item) => item.content ?? [])
+        .filter((part) => part.type === 'output_text' && typeof part.text === 'string')
+        .map((part) => part.text as string)
+        .join('');
     if (!rawText) {
-      throw new Error('OpenAI API response did not contain message content');
+      throw new Error('OpenAI API response did not contain output text');
     }
     return rawText;
   },
@@ -220,17 +284,53 @@ const ANTHROPIC_STRATEGY: LlmProviderStrategy = {
     }
     const root = (baseUrl || 'https://api.anthropic.com/v1').replace(/\/+$/, '');
     const endpoint = `${root}/messages`;
+    const caps = resolveModelCapabilities('anthropic', model);
+
+    const userContent = request.cacheableContext
+      ? [
+          {
+            type: 'text',
+            text: request.cacheableContext,
+            cache_control: { type: 'ephemeral' },
+          },
+          { type: 'text', text: request.userPrompt },
+        ]
+      : request.userPrompt;
 
     const payload = {
       model,
       max_tokens: request.maxTokens ?? 4096,
       temperature: request.temperature ?? 0.2,
-      system: `${request.systemPrompt}\nRespond strictly with valid JSON matching the requested schema without markdown fences or prose.`,
-      messages: [{ role: 'user', content: request.userPrompt }],
+      system: [
+        {
+          type: 'text',
+          text: `${request.systemPrompt}\nRespond strictly with valid JSON matching the requested schema without markdown fences or prose.`,
+          cache_control: { type: 'ephemeral' },
+        },
+      ],
+      messages: [{ role: 'user', content: userContent }],
+      ...(request.responseSchema
+        ? {
+            output_config: {
+              format: {
+                type: 'json_schema',
+                schema: toStrictJsonSchema(request.responseSchema),
+              },
+            },
+          }
+        : {}),
     };
 
+    const startMs = Date.now();
     const res = await httpClient.post<{
+      stop_reason?: string;
       content?: Array<{ type?: string; text?: string }>;
+      usage?: {
+        input_tokens?: number;
+        cache_read_input_tokens?: number;
+        cache_creation_input_tokens?: number;
+        output_tokens?: number;
+      };
     }>(endpoint, payload, {
       serviceName: 'Anthropic',
       headers: {
@@ -243,6 +343,23 @@ const ANTHROPIC_STRATEGY: LlmProviderStrategy = {
       initialDelayMs: 1500,
       maxDelayMs: 10000,
     });
+
+    logLlmUsage({
+      provider: 'anthropic',
+      model,
+      purpose: request.purpose,
+      latencyMs: Date.now() - startMs,
+      promptTokens: res.data.usage?.input_tokens,
+      cachedTokens: res.data.usage?.cache_read_input_tokens,
+      outputTokens: res.data.usage?.output_tokens,
+    });
+
+    if (
+      caps.supportsStrictSchemaStopReason &&
+      res.data.stop_reason === 'schema_enforcement_failed'
+    ) {
+      throw new Error('Anthropic could not satisfy the requested JSON schema.');
+    }
 
     const rawText = res.data.content?.find((part) => part.type === 'text' && part.text)?.text;
     if (!rawText) {
@@ -261,82 +378,11 @@ const OLLAMA_STRATEGY: LlmProviderStrategy = {
   ) {
     const root = (baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '');
     const endpoint = `${root}/api/chat`;
-
-    const rankingSchema = {
-      type: 'object',
-      properties: {
-        score: { type: 'number', description: 'Relevance score between 0.0 and 1.0' },
-        verdict: { type: 'string', enum: ['APPLY', 'PRIORITIZE', 'SKIP'] },
-        explanation: { type: 'string' },
-        matchedSkills: { type: 'array', items: { type: 'string' } },
-        missingSkills: { type: 'array', items: { type: 'string' } },
-        reportData: {
-          type: 'object',
-          properties: {
-            headline: { type: 'string' },
-            blockers: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  label: { type: 'string' },
-                  detail: { type: 'string' },
-                  severity: { type: 'string', enum: ['high', 'medium'] },
-                },
-              },
-            },
-            roleOverview: {
-              type: 'object',
-              properties: {
-                summary: { type: 'string' },
-                location: { type: 'string' },
-                workArrangement: { type: 'string' },
-                compensation: { type: 'string' },
-              },
-            },
-            dimensions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  name: { type: 'string' },
-                  score: { type: 'number' },
-                  summary: { type: 'string' },
-                },
-              },
-            },
-            strongestMatches: { type: 'array', items: { type: 'string' } },
-            gapsAndRisks: { type: 'array', items: { type: 'string' } },
-            compensationTakeaway: { type: 'string' },
-            talkingPoints: { type: 'array', items: { type: 'string' } },
-            nextSteps: { type: 'array', items: { type: 'string' } },
-          },
-        },
-      },
-      required: ['score', 'verdict', 'explanation', 'matchedSkills', 'missingSkills'],
-    };
-
-    const pitchSchema = {
-      type: 'object',
-      properties: {
-        pitchMarkdown: { type: 'string' },
-        keyStrengths: { type: 'array', items: { type: 'string' } },
-      },
-      required: ['pitchMarkdown', 'keyStrengths'],
-    };
-
-    let format: string | Record<string, unknown> = 'json';
-    if (request.responseSchema) {
-      format = normalizeJsonSchema(request.responseSchema);
-    } else if (
-      request.systemPrompt.includes('evaluator') ||
-      request.systemPrompt.includes('ranking') ||
-      request.userPrompt.includes('candidatePreferences')
-    ) {
-      format = rankingSchema;
-    } else if (request.systemPrompt.includes('pitch') || request.userPrompt.includes('pitch')) {
-      format = pitchSchema;
-    }
+    const combinedUserPrompt = buildCombinedUserText(request.userPrompt, request.cacheableContext);
+    const maxTokens = request.maxTokens ?? 2048;
+    const format: string | Record<string, unknown> = request.responseSchema
+      ? normalizeJsonSchema(request.responseSchema)
+      : 'json';
 
     const payload = {
       model,
@@ -345,18 +391,21 @@ const OLLAMA_STRATEGY: LlmProviderStrategy = {
       format,
       options: {
         temperature: request.temperature ?? 0.1,
-        num_predict: request.maxTokens ?? 2048,
-        num_ctx: 8192,
+        num_predict: maxTokens,
+        num_ctx: estimateOllamaNumCtx(request.systemPrompt, combinedUserPrompt, maxTokens),
       },
       messages: [
         { role: 'system', content: request.systemPrompt },
-        { role: 'user', content: request.userPrompt },
+        { role: 'user', content: combinedUserPrompt },
       ],
     };
 
+    const startMs = Date.now();
     const res = await httpClient.post<{
       message?: { content?: string; thinking?: string };
       response?: string;
+      prompt_eval_count?: number;
+      eval_count?: number;
     }>(endpoint, payload, {
       serviceName: 'Ollama',
       headers: { 'Content-Type': 'application/json' },
@@ -375,7 +424,22 @@ const OLLAMA_STRATEGY: LlmProviderStrategy = {
         // Keep raw string
       }
     }
-    const obj = json as { message?: { content?: string; thinking?: string }; response?: string };
+    const obj = json as {
+      message?: { content?: string; thinking?: string };
+      response?: string;
+      prompt_eval_count?: number;
+      eval_count?: number;
+    };
+
+    logLlmUsage({
+      provider: 'ollama',
+      model,
+      purpose: request.purpose,
+      latencyMs: Date.now() - startMs,
+      promptTokens: obj?.prompt_eval_count,
+      outputTokens: obj?.eval_count,
+    });
+
     let rawText = obj?.message?.content ?? obj?.response;
     if (!rawText && obj?.message?.thinking) {
       const jsonMatch = obj.message.thinking.match(/\{[\s\S]*\}/);

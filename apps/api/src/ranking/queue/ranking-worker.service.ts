@@ -21,6 +21,10 @@ import { HardFilterService } from '../funnel/hard-filter.service';
 import { LocalCoarseMatcher } from '../funnel/local-coarse-matcher.service';
 import { PrismaService } from '../../storage/prisma.service';
 import { CandidateRankingContext } from '../contracts/ranking-provider';
+import { ModelRanker } from '../model.ranker';
+import { computeRankingInputHash, resolveTranslatedDescription } from '../ranking-cache.util';
+import { EmbeddingService } from '../../embeddings/embedding.service';
+import { HybridSearchRepository } from '../../embeddings/hybrid-search.repository';
 import { getNextUtcMidnight, LlmQuotaExceededError } from '../harness/llm-quota-exceeded.error';
 
 /**
@@ -50,6 +54,9 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
     private readonly coarseMatcher: LocalCoarseMatcher,
     private readonly prisma: PrismaService,
     @Optional() private readonly backgroundQuota?: BackgroundQuotaService,
+    @Optional() private readonly modelRanker?: ModelRanker,
+    @Optional() private readonly embeddingService?: EmbeddingService,
+    @Optional() private readonly hybridSearch?: HybridSearchRepository,
   ) {}
 
   onModuleInit(): void {
@@ -304,8 +311,18 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               ? await this.loadCandidateContext(targetUserId)
               : undefined;
 
+            const effectiveDescription = await resolveTranslatedDescription(
+              this.prisma,
+              job.id,
+              job.description,
+            );
+            const jobForRanking: NormalizedJob =
+              effectiveDescription !== job.description
+                ? { ...job, description: effectiveDescription }
+                : job;
+
             const rankingResult = await this.rankingService.rankJob(
-              job,
+              jobForRanking,
               preferences,
               candidateContext,
             );
@@ -315,6 +332,9 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               targetUserId ?? undefined,
               task.coarseScore,
             );
+            if (!isHttpTriggered) {
+              await this.embedJobIfChanged(jobForRanking, job.id);
+            }
             if (
               !isHttpTriggered &&
               targetUserId &&
@@ -377,7 +397,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
    * in storage if needed, re-runs fit ranking against latest profile/preferences,
    * and persists a refreshed JobScore.
    */
-  async rerankJob(jobId: string, userId: string): Promise<boolean> {
+  async rerankJob(jobId: string, userId: string, options?: { force?: boolean }): Promise<boolean> {
     const job = await this.jobRepository.findById(jobId, userId);
     if (!job) {
       return false;
@@ -412,6 +432,11 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       ? await this.preferencesRepository.findOrCreateForUser(userId)
       : await this.preferencesRepository.findOrCreateDefault();
     const candidateContext = await this.loadCandidateContext(userId);
+    const translatedDescription = await resolveTranslatedDescription(
+      this.prisma,
+      job.id,
+      cleanDescription,
+    );
 
     const normalizedJob: NormalizedJob = {
       sourceId: job.sourceId,
@@ -420,7 +445,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       applyUrl: job.applyUrl ?? undefined,
       company: job.company,
       title: job.title,
-      description: cleanDescription,
+      description: translatedDescription ?? cleanDescription,
       location: job.location ?? null,
       workMode: repairedWorkMode ?? null,
       employmentType: job.employmentType ?? null,
@@ -429,12 +454,138 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       postedAt: job.postedAt ?? null,
     };
 
-    const rankingResult = await this.rankingService.rankJob(
+    const allowBoardAi = RequestContext.getSource() === 'http';
+
+    if (!options?.force && typeof this.prisma.jobScore?.findFirst === 'function') {
+      const inputHash = computeRankingInputHash(normalizedJob, preferences, candidateContext);
+      const existing = await this.prisma.jobScore.findFirst({
+        where: {
+          jobId: job.id,
+          userId,
+          inputHash,
+          NOT: [
+            { rankingVersion: { contains: 'fallback' } },
+            { explanation: { startsWith: '[Fallback:' } },
+            ...(allowBoardAi && isBoardSource(job.sourceId)
+              ? [{ rankingVersion: { startsWith: 'baseline-' } }]
+              : []),
+          ],
+        },
+        orderBy: { scoredAt: 'desc' },
+      });
+      if (existing) {
+        this.logger.debug(`Skipping redundant rerank for job "${job.id}" (inputHash unchanged).`);
+        return true;
+      }
+    }
+
+    const rankingResult = allowBoardAi
+      ? await this.rankingService.rankJob(normalizedJob, preferences, candidateContext, {
+          allowBoardAi: true,
+        })
+      : await this.rankingService.rankJob(normalizedJob, preferences, candidateContext);
+    await this.jobRepository.saveScore(job.id, rankingResult, userId);
+    return true;
+  }
+
+  private async embedJobIfChanged(
+    job: Pick<NormalizedJob, 'title' | 'company' | 'description'>,
+    jobId: string,
+  ): Promise<void> {
+    if (!this.embeddingService || !this.hybridSearch) return;
+    const text = `${job.title}\n${job.company}\n${job.description ?? ''}`.trim();
+    if (!text) return;
+    const hash = EmbeddingService.hashText(text);
+    const existingHash = await this.hybridSearch.getJobEmbeddingHash(jobId).catch(() => null);
+    if (existingHash === hash) return;
+    const embedded = await this.embeddingService.embedText(text);
+    if (!embedded) return;
+    await this.hybridSearch
+      .storeJobEmbedding(jobId, embedded.values, embedded.model, hash)
+      .catch((err) =>
+        this.logger.warn(
+          `Failed to persist embedding for job ${jobId}: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+  }
+
+  /**
+   * Generates and persists the detailed Fit & Strategy reportData lazily on demand
+   * for an already-scored job so background/low-match rankings skip report token spend.
+   */
+  async generateJobReport(jobId: string, userId: string): Promise<boolean> {
+    const job = await this.jobRepository.findById(jobId, userId);
+    if (!job) {
+      return false;
+    }
+    if (!this.modelRanker) {
+      throw new Error('ModelRanker is not configured for on-demand report generation.');
+    }
+
+    const latestScore = await this.prisma.jobScore.findFirst({
+      where: {
+        jobId: job.id,
+        userId,
+        NOT: [
+          { rankingVersion: { contains: 'fallback' } },
+          { explanation: { startsWith: '[Fallback:' } },
+        ],
+      },
+      orderBy: { scoredAt: 'desc' },
+    });
+
+    if (!latestScore) {
+      throw new Error('Evaluate this job first before generating a fit report.');
+    }
+
+    if (latestScore.reportData) {
+      return true;
+    }
+
+    const preferences = this.preferencesRepository.findOrCreateForUser
+      ? await this.preferencesRepository.findOrCreateForUser(userId)
+      : await this.preferencesRepository.findOrCreateDefault();
+    const candidateContext = await this.loadCandidateContext(userId);
+    const cleanDescription = stripHtml(job.description);
+    const translatedDescription = await resolveTranslatedDescription(
+      this.prisma,
+      job.id,
+      cleanDescription,
+    );
+
+    const normalizedJob: NormalizedJob = {
+      sourceId: job.sourceId,
+      sourceJobId: job.sourceJobId,
+      canonicalUrl: job.canonicalUrl,
+      applyUrl: job.applyUrl ?? undefined,
+      company: job.company,
+      title: job.title,
+      description: translatedDescription ?? cleanDescription,
+      location: job.location ?? null,
+      workMode: job.workMode ?? null,
+      employmentType: job.employmentType ?? null,
+      seniority: job.seniority ?? null,
+      rawSalary: job.rawSalary ?? undefined,
+      postedAt: job.postedAt ?? null,
+    };
+
+    const reportData = await this.modelRanker.generateReport(
       normalizedJob,
       preferences,
+      {
+        score: latestScore.score,
+        verdict: latestScore.verdict,
+        explanation: latestScore.explanation,
+        matchedSkills: JSON.parse(latestScore.matchedSkills || '[]'),
+        missingSkills: JSON.parse(latestScore.missingSkills || '[]'),
+      },
       candidateContext,
     );
-    await this.jobRepository.saveScore(job.id, rankingResult, userId);
+
+    await this.prisma.jobScore.update({
+      where: { id: latestScore.id },
+      data: { reportData: JSON.stringify(reportData) },
+    });
     return true;
   }
 

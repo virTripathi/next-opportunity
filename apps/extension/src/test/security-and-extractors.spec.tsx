@@ -1023,7 +1023,7 @@ describe('Extension security, manifest hygiene & extractors', () => {
       'a[href="https://aistudio.google.com/app/apikey"]',
     ) as HTMLAnchorElement;
     expect(consoleLink).toBeTruthy();
-    expect(container.textContent).toContain('Gemini 2.5 Flash (Recommended)');
+    expect(container.textContent).toContain('Gemini 3.5 Flash-Lite (Recommended)');
 
     const keyInput = container.querySelector('input[type="password"]') as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;

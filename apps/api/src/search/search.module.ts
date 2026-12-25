@@ -13,6 +13,7 @@ import { PreferencesModule } from '../preferences/preferences.module';
 import { RankingModule } from '../ranking/ranking.module';
 import { StorageModule } from '../storage/storage.module';
 import { DocumentsModule } from '../documents/documents.module';
+import { EmbeddingsModule } from '../embeddings/embeddings.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { DocumentsModule } from '../documents/documents.module';
     RankingModule,
     StorageModule,
     DocumentsModule,
+    EmbeddingsModule,
   ],
   providers: [SearchService, JobTranslationService, JobTailoringService],
   controllers: [

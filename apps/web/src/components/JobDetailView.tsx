@@ -69,6 +69,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   const [translateError, setTranslateError] = useState<string | null>(null);
 
   const [isReranking, setIsReranking] = useState(false);
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [isDraftingPitch, setIsDraftingPitch] = useState(false);
   const [pitchData, setPitchData] = useState<TailoredPitchResponse | null>(null);
   const [pitchError, setPitchError] = useState<string | null>(null);
@@ -284,6 +285,22 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
     }
   };
 
+  const handleGenerateReport = async () => {
+    if (!detail) return;
+    setIsGeneratingReport(true);
+    setActionError(null);
+    try {
+      const refreshed = await api.generateJobReport(detail.job.id);
+      setDetail(refreshed);
+      setOpenSections((prev) => ({ ...prev, strategyReport: true }));
+      showTempNotice('Fit report generated.');
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to generate fit report.');
+    } finally {
+      setIsGeneratingReport(false);
+    }
+  };
+
   const handleDraftPitch = async () => {
     if (!detail) return;
     setIsDraftingPitch(true);
@@ -445,6 +462,14 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
   }
 
   const { job, ranking, application } = detail;
+  const isBaselineScore = Boolean(ranking?.rankingVersion?.startsWith('baseline-'));
+  const rerankButtonLabel = isReranking
+    ? 'Evaluating...'
+    : isBaselineScore
+      ? 'Run AI Evaluation'
+      : ranking
+        ? 'Re-evaluate Fit'
+        : 'Evaluate Fit';
   const applyHref = job.applyUrl || job.canonicalUrl;
   const hasSafeApplyUrl = isSafeHttpUrl(applyHref);
   const currentStatus = application?.status ?? null;
@@ -701,9 +726,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                 }}
               >
                 <RefreshCw size={13} className={isReranking ? 'animate-spin' : undefined} />
-                <span>
-                  {isReranking ? 'Evaluating...' : ranking ? 'Re-evaluate Fit' : 'Evaluate Fit'}
-                </span>
+                <span>{rerankButtonLabel}</span>
               </Button>
             }
           >
@@ -774,13 +797,42 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
             )}
           </CollapsibleSectionCard>
 
-          {/* Structured Fit & Strategy Report (when available) */}
-          {ranking?.reportData && (
+          {/* Structured Fit & Strategy Report (when available or eligible on demand) */}
+          {ranking?.reportData ? (
             <JobReportSection
               reportData={ranking.reportData}
               isOpen={openSections.strategyReport}
               onToggle={() => toggleSection('strategyReport')}
             />
+          ) : (
+            ranking &&
+            ranking.score >= 0.6 && (
+              <Card>
+                <CardContent
+                  style={{
+                    padding: '16px 20px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-dim)' }}>
+                    Detailed fit &amp; strategy breakdown is generated on demand.
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isGeneratingReport}
+                    onClick={() => void handleGenerateReport()}
+                  >
+                    {isGeneratingReport ? 'Generating...' : 'Generate Fit Report'}
+                  </Button>
+                </CardContent>
+              </Card>
+            )
           )}
 
           {/* Full Role Overview / Description */}

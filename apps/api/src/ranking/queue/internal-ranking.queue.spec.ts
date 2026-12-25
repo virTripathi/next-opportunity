@@ -178,6 +178,15 @@ describe('InternalRankingQueue', () => {
     expect(queue.isQueued('shared-job', 'user-a')).toBe(true);
   });
 
+  it('dequeues highest coarseScore tasks first and breaks ties by creation order', async () => {
+    await queue.enqueue('job-low', 'pref-1', 't-1', 'user-1', 0.42);
+    await queue.enqueue('job-high', 'pref-1', 't-2', 'user-1', 0.91);
+    await queue.enqueue('job-mid', 'pref-1', 't-3', 'user-1', 0.68);
+
+    const tasks = await queue.dequeue(3);
+    expect(tasks.map((t) => t.jobId)).toEqual(['job-high', 'job-mid', 'job-low']);
+  });
+
   it('prevents infinite re-enqueueing of permanently dead-lettered (jobId, userId) tasks', async () => {
     await queue.enqueue('job-perm-fail', 'pref-1', 'trace-1', 'user-1');
     type QueueInternal = { pendingTasks: RankingTask[] };

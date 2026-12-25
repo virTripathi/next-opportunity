@@ -1,30 +1,38 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { JobReportData, NormalizedJob, SearchPreferences } from '@nextop/shared-types';
 import { AppConfig } from '../config/configuration';
-import { NormalizedJob, SearchPreferences } from '@nextop/shared-types';
+import { RequestContext } from '../common/context/request-context';
 import {
   CandidateRankingContext,
   RankingProvider,
   RankingResult,
 } from './contracts/ranking-provider';
-import { ModelRankingPayloadSchema } from './contracts/ranking-result.schema';
+import { JobReportDataSchema, ModelRankingPayloadSchema } from './contracts/ranking-result.schema';
 import { LlmHarness } from './harness/llm-harness.interface';
 import { BaselineRanker } from './baseline.ranker';
-import { buildRankingSystemPrompt, buildRankingUserPrompt } from './prompts/ranking-prompt';
+import {
+  buildRankingCandidateCacheBlock,
+  buildRankingSystemPrompt,
+  buildRankingUserPrompt,
+  buildReportSystemPrompt,
+  buildReportUserPrompt,
+  JOB_REPORT_RESPONSE_SCHEMA,
+  RANKING_CORE_RESPONSE_SCHEMA,
+  RANKING_FULL_RESPONSE_SCHEMA,
+} from './prompts/ranking-prompt';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
-import { extractJobSkills, filterGroundedSkills } from './funnel/job-skill-extractor';
+import { filterGroundedSkills } from './funnel/job-skill-extractor';
 import { extractSalaryFromText, inferWorkMode, stripHtml } from '../common/text-utils';
 import { LlmQuotaExceededError } from './harness/llm-quota-exceeded.error';
 import { resolveRankingVerdict } from './verdict.util';
+import { computeRankingInputHash, extractCachedCvSkills } from './ranking-cache.util';
+
+const INLINE_REPORT_MIN_SCORE = 0.7;
 
 /**
  * ModelRanker — ranks job opportunities combining deterministic weight-based scoring
- * with LLM (Gemini or Ollama) qualitative synthesis and report generation.
- *
- * Guarantees:
- * - Deterministic score calibrated by user-configured weights
- * - Deep qualitative strategy report when score >= 0.60
- * - Graceful fallback to BaselineRanker when configured
+ * with LLM qualitative synthesis, prefix caching, and lazy fit-report generation.
  */
 @Injectable()
 export class ModelRanker implements RankingProvider {
@@ -55,23 +63,36 @@ export class ModelRanker implements RankingProvider {
     };
 
     const detResult = this.deterministicScorer.evaluate(cleanJob, preferences, candidateContext);
-    const systemPrompt = buildRankingSystemPrompt();
-    const userPrompt = buildRankingUserPrompt(cleanJob, preferences, candidateContext, detResult);
+    const isBackgroundWorker = RequestContext.getSource() === 'worker';
+    const includeReportData =
+      !isBackgroundWorker && detResult.finalScore >= INLINE_REPORT_MIN_SCORE;
+
+    const systemPrompt = buildRankingSystemPrompt({ includeReportData });
+    const cacheableContext = buildRankingCandidateCacheBlock(preferences, candidateContext);
+    const userPrompt = buildRankingUserPrompt(cleanJob, preferences, candidateContext, detResult, {
+      includeCandidateContext: false,
+    });
+    const inputHash = computeRankingInputHash(cleanJob, preferences, candidateContext);
 
     try {
       let rankingVersion = this.harness.providerName + '-' + this.harness.modelName;
       const payload = await this.harness.generateStructured({
         purpose: 'ranking',
+        schemaName: includeReportData ? 'job_ranking_full' : 'job_ranking_core',
         onProvider: (provider, model) => {
           rankingVersion = provider + '-' + model;
         },
         systemPrompt,
+        cacheableContext,
         userPrompt,
         schema: ModelRankingPayloadSchema,
+        responseSchema: includeReportData
+          ? RANKING_FULL_RESPONSE_SCHEMA
+          : RANKING_CORE_RESPONSE_SCHEMA,
         temperature: 0.2,
+        thinkingLevel: includeReportData ? 'low' : 'minimal',
       });
 
-      // Calibrate score using the stricter of deterministic scoring and semantic LLM evaluation
       const llmScore = Math.min(1.0, Math.max(0.0, payload.score));
       const finalScore =
         payload.verdict === 'SKIP'
@@ -81,7 +102,7 @@ export class ModelRanker implements RankingProvider {
       const candidateSkills = [
         ...(preferences.skills ?? []),
         ...(candidateContext?.skillsWithYears?.map((s) => s.name) ?? []),
-        ...extractJobSkills('', candidateContext?.cvText),
+        ...extractCachedCvSkills(candidateContext?.cvText),
       ];
 
       const grounded = filterGroundedSkills({
@@ -105,6 +126,7 @@ export class ModelRanker implements RankingProvider {
         breakdown: detResult.breakdown,
         feasibility: candidateContext?.feasibility ?? null,
         reportData: finalScore >= 0.6 ? (payload.reportData ?? null) : null,
+        inputHash,
         rankingVersion,
       };
     } catch (err: unknown) {
@@ -133,5 +155,38 @@ export class ModelRanker implements RankingProvider {
 
       throw err;
     }
+  }
+
+  /**
+   * Lazy on-demand generation of structured Fit & Strategy reportData for an
+   * already-ranked job (avoids generating reports for skipped/unopened roles).
+   */
+  async generateReport(
+    job: NormalizedJob,
+    preferences: SearchPreferences<Date>,
+    existingScore: {
+      score: number;
+      verdict?: string | null;
+      explanation: string;
+      matchedSkills: string[];
+      missingSkills: string[];
+    },
+    candidateContext?: CandidateRankingContext,
+  ): Promise<JobReportData> {
+    const cleanJob: NormalizedJob = {
+      ...job,
+      description: stripHtml(job.description),
+    };
+    return this.harness.generateStructured({
+      purpose: 'report',
+      schemaName: 'job_fit_report',
+      systemPrompt: buildReportSystemPrompt(),
+      cacheableContext: buildRankingCandidateCacheBlock(preferences, candidateContext),
+      userPrompt: buildReportUserPrompt(cleanJob, existingScore, candidateContext?.feasibility),
+      schema: JobReportDataSchema,
+      responseSchema: JOB_REPORT_RESPONSE_SCHEMA,
+      temperature: 0.2,
+      thinkingLevel: 'low',
+    });
   }
 }

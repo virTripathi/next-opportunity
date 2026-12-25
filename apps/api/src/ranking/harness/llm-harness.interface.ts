@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+export type LlmPurpose =
+  'ranking' | 'report' | 'cv' | 'outreach' | 'translation' | 'tailoring' | 'autofill' | 'verify';
+
+export type LlmThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
+
 /**
  * Parameters for a structured LLM completion request.
  */
@@ -7,17 +12,21 @@ export interface LlmCompletionRequest<T> {
   systemPrompt: string;
   userPrompt: string;
   schema: z.ZodType<T, z.ZodTypeDef, any>;
-  purpose?: 'ranking' | 'cv' | 'outreach' | 'translation' | 'tailoring' | 'autofill';
+  purpose?: LlmPurpose;
   onProvider?: (provider: string, model: string) => void;
   temperature?: number;
   maxTokens?: number;
   responseSchema?: Record<string, unknown>;
+  schemaName?: string;
+  thinkingLevel?: LlmThinkingLevel;
+  serviceTier?: 'default' | 'flex';
+  /** Optional static user context block placed before dynamic payload for prefix caching. */
+  cacheableContext?: string;
 }
 
 /**
  * Abstract interface for LLM harnesses.
- * Both the custom HTTP implementation and future harnesses (e.g. Vercel AI SDK)
- * implement this contract.
+ * Both the custom HTTP implementation and future harnesses implement this contract.
  */
 export abstract class LlmHarness {
   /**
@@ -28,7 +37,7 @@ export abstract class LlmHarness {
   /** Name of the active provider (e.g. 'gemini' | 'ollama') */
   abstract get providerName(): string;
 
-  /** Name of the active model (e.g. 'gemini-2.0-flash' | 'llama3.2') */
+  /** Name of the active model (e.g. 'gemini-3.5-flash-lite' | 'llama3.2') */
   abstract get modelName(): string;
 }
 

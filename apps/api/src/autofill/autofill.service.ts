@@ -1,5 +1,7 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EmbeddingService } from '../embeddings/embedding.service';
+import { HybridSearchRepository } from '../embeddings/hybrid-search.repository';
 import type {
   AutofillProfileBundle,
   AutofillResumeItem,
@@ -34,6 +36,8 @@ export class AutofillService {
   constructor(
     private readonly repository: AutofillRepository,
     private readonly configService: ConfigService<AppConfig, true>,
+    @Optional() private readonly embeddingService?: EmbeddingService,
+    @Optional() private readonly hybridSearch?: HybridSearchRepository,
   ) {}
 
   private get encryptionKey(): string {
@@ -303,6 +307,22 @@ export class AutofillService {
       userId,
       Array.from(deduped.values()),
     );
+    if (this.embeddingService && this.hybridSearch) {
+      for (const ans of saved) {
+        const text = ans.questionText.trim();
+        if (!text) continue;
+        const embedded = await this.embeddingService.embedText(text);
+        if (!embedded) continue;
+        await this.hybridSearch
+          .storeAnswerEmbedding(
+            ans.id,
+            embedded.values,
+            embedded.model,
+            EmbeddingService.hashText(text),
+          )
+          .catch(() => undefined);
+      }
+    }
     return {
       savedCount: saved.length,
       answers: saved,

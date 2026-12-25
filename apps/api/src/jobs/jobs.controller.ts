@@ -55,6 +55,9 @@ import { AppConfig } from '../config/configuration';
 import { BypassResponseEnvelope } from '../common/decorators/response.decorator';
 import { JobTranslationService } from './job-translation.service';
 import { JobTailoringService } from './job-tailoring.service';
+import { resolveTranslatedDescription } from '../ranking/ranking-cache.util';
+import { EmbeddingService } from '../embeddings/embedding.service';
+import { HybridSearchRepository } from '../embeddings/hybrid-search.repository';
 import { buildSafePdfFilename, JobPdfExportService } from './job-pdf-export.service';
 import {
   buildDeduplicationKey,
@@ -82,6 +85,8 @@ export class JobsController {
     @Optional() private readonly translationService?: JobTranslationService,
     @Optional() private readonly tailoringService?: JobTailoringService,
     @Optional() private readonly pdfExportService?: JobPdfExportService,
+    @Optional() private readonly embeddingService?: EmbeddingService,
+    @Optional() private readonly hybridSearch?: HybridSearchRepository,
   ) {}
 
   private getTranslationService(): JobTranslationService {
@@ -460,8 +465,27 @@ export class JobsController {
       }
     } else {
       const rankingPromise = (async () => {
-        const result = await this.rankingService.rankJob(normalizedJob, prefs, candidateContext);
+        const effectiveDescription = await resolveTranslatedDescription(
+          this.prisma,
+          record.id,
+          normalizedJob.description,
+        );
+        const jobForRanking: NormalizedJob =
+          effectiveDescription !== normalizedJob.description
+            ? { ...normalizedJob, description: effectiveDescription }
+            : normalizedJob;
+        const result = await this.rankingService.rankJob(jobForRanking, prefs, candidateContext);
         await this.jobRepository.saveScore(record.id, result, userId);
+        if (this.embeddingService && this.hybridSearch) {
+          const text = `${jobForRanking.title}\n${jobForRanking.company}\n${jobForRanking.description ?? ''}`.trim();
+          const hash = EmbeddingService.hashText(text);
+          const embedded = await this.embeddingService.embedText(text);
+          if (embedded) {
+            await this.hybridSearch
+              .storeJobEmbedding(record.id, embedded.values, embedded.model, hash)
+              .catch(() => undefined);
+          }
+        }
         return result;
       })();
 

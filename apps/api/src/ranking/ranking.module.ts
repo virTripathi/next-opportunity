@@ -17,6 +17,7 @@ import { RankingWorkerService } from './queue/ranking-worker.service';
 import { StorageModule } from '../storage/storage.module';
 import { LocationsModule } from '../locations/locations.module';
 import { SponsorsModule } from '../sponsors/sponsors.module';
+import { EmbeddingsModule } from '../embeddings/embeddings.module';
 import { HardFilterService } from './funnel/hard-filter.service';
 import { LocalCoarseMatcher } from './funnel/local-coarse-matcher.service';
 import { DeterministicScorerService } from './funnel/deterministic-scorer.service';
@@ -34,7 +35,14 @@ import { ByokController } from './byok.controller';
  * - RankingWorkerService: Background consumer processing unranked jobs with retries
  */
 @Module({
-  imports: [JobsModule, PreferencesModule, StorageModule, LocationsModule, SponsorsModule],
+  imports: [
+    JobsModule,
+    PreferencesModule,
+    StorageModule,
+    LocationsModule,
+    SponsorsModule,
+    EmbeddingsModule,
+  ],
   controllers: [ByokController],
   providers: [
     HardFilterService,

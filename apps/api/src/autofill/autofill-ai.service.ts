@@ -11,6 +11,8 @@ import {
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import { AutofillRepository } from './autofill.repository';
 import { sanitizeCvTextForLlm } from './autofill-normalizer.util';
+import { EmbeddingService } from '../embeddings/embedding.service';
+import { HybridSearchRepository } from '../embeddings/hybrid-search.repository';
 import type { AiSuggestInput } from './dto/autofill-profile.dto';
 
 const SENSITIVE_OR_LEGAL_GUARD =
@@ -38,6 +40,8 @@ export class AutofillAiService {
     private readonly repository: AutofillRepository,
     private readonly configService: ConfigService<AppConfig, true>,
     @Optional() private readonly harness?: LlmHarness,
+    @Optional() private readonly embeddingService?: EmbeddingService,
+    @Optional() private readonly hybridSearch?: HybridSearchRepository,
   ) {}
 
   async suggestFields(userId: string, input: AiSuggestInput): Promise<AiSuggestResponse> {
@@ -70,7 +74,12 @@ export class AutofillAiService {
       };
     }
 
-    const candidateContext = this.buildCandidateContext(user, input.resumeId);
+    const semanticExamples = await this.resolveRelevantQaExamples(
+      userId,
+      safeFields.map((f) => f.label),
+      user.applicationAnswers || [],
+    );
+    const candidateContext = this.buildCandidateContext(user, input.resumeId, semanticExamples);
     const formattedFields = safeFields.map((f) => {
       const optionsCount = f.options?.length ?? 0;
       return {
@@ -192,9 +201,54 @@ Return a JSON object with a "suggestions" array matching the requested fieldKeys
     };
   }
 
+  private async resolveRelevantQaExamples(
+    userId: string,
+    fieldLabels: string[],
+    recentAnswers: Array<{ questionText: string; answerText: string }>,
+  ): Promise<Array<{ question: string; answer: string }>> {
+    const fallback = recentAnswers.slice(0, 20).map((a) => ({
+      question: a.questionText,
+      answer: a.answerText,
+    }));
+    if (!this.embeddingService || !this.hybridSearch || recentAnswers.length <= 20) {
+      return fallback;
+    }
+
+    const queryText = fieldLabels.filter(Boolean).join('\n');
+    const embedded = await this.embeddingService.embedText(queryText);
+    if (!embedded) return fallback;
+
+    const matched = await this.hybridSearch
+      .findRelevantApplicationAnswers({
+        userId,
+        queryVector: embedded.values,
+        embeddingModel: embedded.model,
+        limit: 10,
+        minSimilarity: 0.5,
+      })
+      .catch(() => []);
+
+    if (matched.length === 0) return fallback;
+
+    const merged: Array<{ question: string; answer: string }> = [];
+    const seen = new Set<string>();
+    for (const item of [
+      ...matched.map((m) => ({ question: m.questionText, answer: m.answerText })),
+      ...fallback,
+    ]) {
+      const key = item.question.toLowerCase().trim();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+      if (merged.length >= 20) break;
+    }
+    return merged;
+  }
+
   private buildCandidateContext(
     user: NonNullable<Awaited<ReturnType<AutofillRepository['findUserAggregate']>>>,
     resumeId?: string,
+    qaExamples?: Array<{ question: string; answer: string }>,
   ) {
     const ap = user.autofillProfile;
     const pref = user.preferences?.[0];
@@ -279,10 +333,12 @@ Return a JSON object with a "suggestions" array matching the requested fieldKeys
         language: l.language,
         proficiency: l.proficiency,
       })),
-      savedQaExamples: (user.applicationAnswers || []).slice(0, 20).map((a) => ({
-        question: a.questionText,
-        answer: a.answerText,
-      })),
+      savedQaExamples:
+        qaExamples ??
+        (user.applicationAnswers || []).slice(0, 20).map((a) => ({
+          question: a.questionText,
+          answer: a.answerText,
+        })),
       primaryCvText: selectedCv?.extractedText
         ? sanitizeCvTextForLlm(selectedCv.extractedText)
         : undefined,

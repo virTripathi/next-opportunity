@@ -318,10 +318,10 @@ describe('OutreachJobsService', () => {
       .mockResolvedValueOnce({
         id: 'bad-msg',
         threadId: 't1',
-        from: 'corrupt@unknown.test',
+        from: 'recruiting@unknown.test',
         to: 'alex@gmail.com',
-        subject: 'Garbled payload',
-        snippet: '',
+        subject: 'Update on your application',
+        snippet: 'Application status',
         textBody: 'Corrupt MIME body',
         links: [],
         receivedAt: new Date('2026-12-01T10:00:00Z'),

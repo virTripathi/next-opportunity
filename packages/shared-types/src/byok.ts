@@ -24,10 +24,17 @@ export interface ByokProviderInfo {
 }
 
 export const DEFAULT_BYOK_MODELS: Record<ByokProvider, string> = {
-  gemini: 'gemini-2.5-flash',
-  openai: 'gpt-4o-mini',
-  anthropic: 'claude-3-5-haiku-latest',
+  gemini: 'gemini-3.5-flash-lite',
+  openai: 'gpt-6-luna',
+  anthropic: 'claude-haiku-5-5',
   ollama: 'llama3.2',
+};
+
+export const BYOK_TASK_TIER_MODELS: Record<ByokProvider, { fast: string; standard: string }> = {
+  gemini: { fast: 'gemini-3.5-flash-lite', standard: 'gemini-3.8-flash' },
+  openai: { fast: 'gpt-6-luna', standard: 'gpt-6.2-sol' },
+  anthropic: { fast: 'claude-haiku-5-5', standard: 'claude-sonnet-5-6' },
+  ollama: { fast: 'llama3.2', standard: 'llama3.2' },
 };
 
 export const BYOK_PROVIDER_CATALOG: Record<ByokProvider, ByokProviderInfo> = {
@@ -38,8 +45,8 @@ export const BYOK_PROVIDER_CATALOG: Record<ByokProvider, ByokProviderInfo> = {
     guideVideoUrl: undefined,
     requiresApiKey: true,
     models: [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', recommended: true },
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', recommended: true },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
     ],
   },
   openai: {
@@ -49,8 +56,8 @@ export const BYOK_PROVIDER_CATALOG: Record<ByokProvider, ByokProviderInfo> = {
     guideVideoUrl: undefined,
     requiresApiKey: true,
     models: [
-      { id: 'gpt-4o-mini', label: 'GPT-4o mini', recommended: true },
-      { id: 'gpt-4o', label: 'GPT-4o' },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', recommended: true },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
     ],
   },
   anthropic: {
@@ -60,8 +67,8 @@ export const BYOK_PROVIDER_CATALOG: Record<ByokProvider, ByokProviderInfo> = {
     guideVideoUrl: undefined,
     requiresApiKey: true,
     models: [
-      { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku', recommended: true },
-      { id: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet' },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', recommended: true },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6' },
     ],
   },
   ollama: {

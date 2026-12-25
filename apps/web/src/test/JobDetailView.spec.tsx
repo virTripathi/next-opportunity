@@ -20,6 +20,7 @@ vi.mock('../api/client', () => ({
     updateApplication: vi.fn(),
     deleteApplication: vi.fn(),
     rerankJob: vi.fn(),
+    generateJobReport: vi.fn(),
   },
 }));
 
@@ -218,6 +219,51 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
     expect(
       screen.getByText('Refreshed fit analysis with grounded Python requirements.'),
     ).toBeInTheDocument();
+  });
+
+  it('shows Generate Fit Report when score >= 0.60 and reportData is absent, calling api.generateJobReport', async () => {
+    vi.mocked(api.getJobDetail).mockResolvedValueOnce({
+      ...baseDetail,
+      ranking: { ...baseDetail.ranking, reportData: null },
+    });
+    vi.mocked(api.generateJobReport).mockResolvedValueOnce(baseDetail);
+
+    render(
+      <JobDetailView
+        jobId="job-1"
+        onBack={vi.fn()}
+        onApplyJob={vi.fn()}
+        onNavigateConnections={vi.fn()}
+      />,
+    );
+
+    const reportBtn = await screen.findByRole('button', { name: /Generate Fit Report/i });
+    fireEvent.click(reportBtn);
+
+    await waitFor(() => {
+      expect(api.generateJobReport).toHaveBeenCalledWith('job-1');
+    });
+    expect(
+      await screen.findByText(/Focus on backend throughput and distributed reliability\./i),
+    ).toBeInTheDocument();
+  });
+
+  it('shows Run AI Evaluation for baseline-scored jobs', async () => {
+    vi.mocked(api.getJobDetail).mockResolvedValueOnce({
+      ...baseDetail,
+      ranking: { ...baseDetail.ranking, rankingVersion: 'baseline-2.0', reportData: null },
+    });
+
+    render(
+      <JobDetailView
+        jobId="job-1"
+        onBack={vi.fn()}
+        onApplyJob={vi.fn()}
+        onNavigateConnections={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: /Run AI Evaluation/i })).toBeInTheDocument();
   });
 
   it('supports inline Translate toggle, Status label, Save Note multi-note feed, and Cover Letter / Resume PDF download', async () => {

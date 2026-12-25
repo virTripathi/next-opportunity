@@ -144,4 +144,54 @@ describe('Outreach Gmail Parsers', () => {
     expect(result.category).toBe('application_confirmation');
     expect(result.company).toBe('Stripe');
   });
+
+  it('skips LLM calls for clearly matched confirmations and unrelated newsletters, invoking LLM only for ambiguous job emails', async () => {
+    const geminiConfig = {
+      get: jest.fn((key: string) => (key === 'RANKING_PROVIDER' ? 'gemini' : undefined)),
+    } as unknown as ConfigService<any, true>;
+    const mockHarness = {
+      providerName: 'gemini',
+      modelName: 'gemini-3.5-flash-lite',
+      generateStructured: jest.fn().mockResolvedValue({
+        category: 'application_confirmation',
+        company: 'Linear',
+        roleTitle: 'Frontend Engineer',
+        externalJobId: null,
+        jobUrl: null,
+      }),
+    } as any;
+    const parser = new ApplicationEmailParser(geminiConfig, mockHarness);
+
+    // Newsletter -> 0 LLM calls
+    const newsletter = await parser.parse(
+      makeMsg({
+        from: 'newsletter@techweekly.dev',
+        subject: 'Top TypeScript releases this week',
+        textBody: 'Weekly digest.',
+      }),
+    );
+    expect(newsletter.category).toBe('other');
+
+    // Clear confirmation -> 0 LLM calls
+    const clear = await parser.parse(
+      makeMsg({
+        from: 'Stripe Recruiting <no-reply@stripe.com>',
+        subject: 'Thank you for applying to Backend Engineer at Stripe',
+        textBody: 'We received your application for Backend Engineer at Stripe.',
+      }),
+    );
+    expect(clear.category).toBe('application_confirmation');
+    expect(mockHarness.generateStructured).not.toHaveBeenCalled();
+
+    // Ambiguous job-related email -> invokes LLM
+    const ambiguous = await parser.parse(
+      makeMsg({
+        from: 'no-reply@ashbyhq.com',
+        subject: 'Thanks from Linear',
+        textBody: 'Your submission has been logged by our hiring team.',
+      }),
+    );
+    expect(ambiguous.company).toBe('Linear');
+    expect(mockHarness.generateStructured).toHaveBeenCalledTimes(1);
+  });
 });

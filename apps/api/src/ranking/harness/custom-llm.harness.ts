@@ -9,6 +9,7 @@ import { HttpClientService } from '../../common/http/http-client.service';
 import { DataRedactor } from '../../common/logger/data-redactor';
 import { BackgroundQuotaService } from '../../common/quota/background-quota.service';
 import { resolveRankingVerdict } from '../verdict.util';
+import { resolveModelForPurpose } from './llm-capabilities';
 import { LlmCompletionRequest, LlmHarness } from './llm-harness.interface';
 import { isAuthRejectionError, LLM_PROVIDER_STRATEGIES } from './llm-provider-strategies';
 import {
@@ -71,7 +72,26 @@ export class CustomLlmHarness implements LlmHarness {
   }
 
   async generateStructured<T>(request: LlmCompletionRequest<T>): Promise<T> {
-    const invocation = this.resolveInvocation();
+    const baseInvocation = this.resolveInvocation();
+    const routedModel = resolveModelForPurpose(
+      baseInvocation.provider,
+      baseInvocation.model,
+      request.purpose,
+    );
+    const serviceTier =
+      request.serviceTier ??
+      (baseInvocation.provider === 'openai' &&
+      RequestContext.getSource() === 'worker' &&
+      request.purpose === 'ranking'
+        ? 'flex'
+        : undefined);
+    const invocation: ResolvedInvocation = {
+      ...baseInvocation,
+      model: routedModel,
+    };
+    const effectiveRequest: LlmCompletionRequest<T> = serviceTier
+      ? { ...request, serviceTier }
+      : request;
     if (
       !invocation.isByok &&
       RequestContext.getSource() === 'worker' &&
@@ -102,24 +122,25 @@ export class CustomLlmHarness implements LlmHarness {
     const maxRetries = Number(this.configService.get('RANKING_MAX_RETRIES', { infer: true }) ?? 3);
 
     if (
-      request.purpose &&
+      effectiveRequest.purpose &&
       !invocation.isByok &&
       invocation.provider === 'gemini' &&
       this.configService.get('OPENAI_FALLBACK_ENABLED', { infer: true }) &&
-      ((request.purpose !== 'outreach' && RequestContext.getBackgroundDomain() !== 'outreach') ||
+      ((effectiveRequest.purpose !== 'outreach' &&
+        RequestContext.getBackgroundDomain() !== 'outreach') ||
         (await this.fallback?.canProcessOutreach(RequestContext.getUserId())))
     ) {
       if (!this.fallback) throw new ServiceUnavailableException('OpenAI fallback service missing');
       try {
         const result = await this.fallback.invoke(this.httpClient, {
-          request,
+          request: effectiveRequest,
           model: invocation.model,
           apiKey: invocation.apiKey,
           timeoutMs,
           maxRetries: 0,
         });
-        const parsed = this.parseAndValidate(result.text, request);
-        request.onProvider?.(result.provider, result.model);
+        const parsed = this.parseAndValidate(result.text, effectiveRequest);
+        effectiveRequest.onProvider?.(result.provider, result.model);
         return parsed;
       } catch (error) {
         if (error instanceof LlmQuotaExceededError) throw error;
@@ -135,7 +156,7 @@ export class CustomLlmHarness implements LlmHarness {
     let responseText: string;
     try {
       responseText = await strategy.invoke(this.httpClient, {
-        request,
+        request: effectiveRequest,
         model: invocation.model,
         apiKey: invocation.apiKey,
         baseUrl: invocation.baseUrl,
@@ -166,7 +187,9 @@ export class CustomLlmHarness implements LlmHarness {
       throw new Error(cleanError);
     }
 
-    return this.parseAndValidate(responseText, request);
+    const parsed = this.parseAndValidate(responseText, effectiveRequest);
+    effectiveRequest.onProvider?.(invocation.provider, invocation.model);
+    return parsed;
   }
 
   private resolveInvocation(): ResolvedInvocation {
@@ -258,7 +281,11 @@ export class CustomLlmHarness implements LlmHarness {
         obj.explanation = obj.justification ?? obj.reason ?? obj.summary;
       }
 
-      if (parsed && typeof parsed === 'object') {
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        (!request.purpose || request.purpose === 'ranking')
+      ) {
         const obj = parsed as Record<string, unknown>;
 
         if (obj.score === undefined) {
@@ -288,16 +315,21 @@ export class CustomLlmHarness implements LlmHarness {
         if (typeof obj.verdict === 'string') {
           obj.verdict = obj.verdict.toUpperCase().trim();
         }
-        if (!obj.verdict || !['APPLY', 'PRIORITIZE', 'SKIP'].includes(obj.verdict as string)) {
+        if (
+          'score' in obj &&
+          (!obj.verdict || !['APPLY', 'PRIORITIZE', 'SKIP'].includes(obj.verdict as string))
+        ) {
           const s = typeof obj.score === 'number' ? obj.score : 0;
           obj.verdict = resolveRankingVerdict(s);
         }
 
-        if (!Array.isArray(obj.matchedSkills)) {
-          obj.matchedSkills = Array.isArray(obj.skills) ? obj.skills : [];
-        }
-        if (!Array.isArray(obj.missingSkills)) {
-          obj.missingSkills = [];
+        if ('score' in obj) {
+          if (!Array.isArray(obj.matchedSkills)) {
+            obj.matchedSkills = Array.isArray(obj.skills) ? obj.skills : [];
+          }
+          if (!Array.isArray(obj.missingSkills)) {
+            obj.missingSkills = [];
+          }
         }
       }
     } catch (parseErr: unknown) {

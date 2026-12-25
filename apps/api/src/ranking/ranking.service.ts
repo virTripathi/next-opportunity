@@ -27,6 +27,7 @@ export class RankingService {
     job: NormalizedJob,
     preferences: SearchPreferences<Date>,
     candidateContext?: CandidateRankingContext,
+    options?: { allowBoardAi?: boolean },
   ): Promise<RankingResult> {
     let enrichedContext = candidateContext;
     if (this.feasibilityScorer && !candidateContext?.feasibility) {
@@ -34,11 +35,17 @@ export class RankingService {
       enrichedContext = { ...candidateContext, feasibility };
     }
 
-    const activeProvider = isBoardSource(job.sourceId)
-      ? this.baseline
-      : RequestContext.getByokCredentials() && this.modelRanker
-        ? this.modelRanker
-        : this.rankingProvider;
+    const isHttpInteractive = RequestContext.getSource() === 'http';
+    const allowBoardAi = Boolean(options?.allowBoardAi && isHttpInteractive);
+
+    const activeProvider =
+      isBoardSource(job.sourceId) && !allowBoardAi
+        ? this.baseline
+        : RequestContext.getByokCredentials() && this.modelRanker
+          ? this.modelRanker
+          : allowBoardAi && this.modelRanker
+            ? this.modelRanker
+            : this.rankingProvider;
     const result = await activeProvider.rank(job, preferences, enrichedContext);
     if (!result.feasibility && enrichedContext?.feasibility) {
       result.feasibility = enrichedContext.feasibility;

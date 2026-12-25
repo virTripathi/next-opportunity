@@ -274,4 +274,46 @@ describe('JobTailoringService', () => {
       ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
+
+  it('caches generated pitch in jobTailoredDocument and passes responseSchema', async () => {
+    prisma.job.findUnique.mockResolvedValue({
+      id: 'job-1',
+      title: 'Backend Engineer',
+      company: 'Acme',
+      description: 'TypeScript and Node.js',
+      ownerUserId: 'user-1',
+    });
+    prisma.jobTailoredDocument.findUnique.mockResolvedValueOnce(null);
+    prisma.userProfile.findUnique.mockResolvedValue({
+      id: 'user-1',
+      name: 'Ada',
+      skills: '["TypeScript"]',
+      targetTitles: '[]',
+      user: { documents: [], experiences: [] },
+    });
+    llmHarness.generateStructured.mockResolvedValueOnce({
+      pitchMarkdown: 'I bring strong TypeScript backend experience.',
+      keyStrengths: ['TypeScript'],
+    });
+    prisma.jobTailoredDocument.upsert.mockResolvedValueOnce({});
+
+    const first = await service.generatePitch('job-1', 'user-1');
+    expect(first.cached).toBe(false);
+    expect(llmHarness.generateStructured.mock.calls[0][0].responseSchema).toBeDefined();
+    expect(prisma.jobTailoredDocument.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ kind: 'pitch', language: 'en' }),
+      }),
+    );
+
+    prisma.jobTailoredDocument.findUnique.mockResolvedValueOnce({
+      contentJson: JSON.stringify({ keyStrengths: ['TypeScript'] }),
+      contentMarkdown: 'I bring strong TypeScript backend experience.',
+      provider: 'ollama',
+      model: 'llama3.2',
+    });
+    const second = await service.generatePitch('job-1', 'user-1');
+    expect(second.cached).toBe(true);
+    expect(llmHarness.generateStructured).toHaveBeenCalledTimes(1);
+  });
 });

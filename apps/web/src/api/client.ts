@@ -631,6 +631,12 @@ class ApiClient {
     });
   }
 
+  async generateJobReport(jobId: string): Promise<JobDetailResponse> {
+    return this.request<JobDetailResponse>(`/search/jobs/${encodeURIComponent(jobId)}/report`, {
+      method: 'POST',
+    });
+  }
+
   // Job Search & Ranking Endpoints
   async getRankedJobs(options?: {
     minScore?: number;

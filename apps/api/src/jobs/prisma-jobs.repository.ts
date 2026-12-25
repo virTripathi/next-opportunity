@@ -179,6 +179,7 @@ export class PrismaJobRepository implements JobRepository {
       missingSkills: JSON.stringify(result.missingSkills),
       reportData: result.reportData ? JSON.stringify(result.reportData) : null,
       feasibilityData: result.feasibility ? JSON.stringify(result.feasibility) : null,
+      ...(result.inputHash !== undefined ? { inputHash: result.inputHash } : {}),
       coarseScore: coarseScore ?? null,
       breakdown: result.breakdown ? JSON.stringify(result.breakdown) : null,
       scoredAt: new Date(),

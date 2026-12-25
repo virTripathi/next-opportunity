@@ -210,7 +210,13 @@ Extract the structured candidate data now in valid JSON format.`;
     if (raw.autofillContact && typeof raw.autofillContact === 'object') {
       raw.autofillContact = stripNulls(raw.autofillContact as Record<string, unknown>);
     }
-    for (const key of ['educations', 'certifications', 'languages'] as const) {
+    for (const key of [
+      'skills',
+      'experiences',
+      'educations',
+      'certifications',
+      'languages',
+    ] as const) {
       if (Array.isArray(raw[key])) {
         raw[key] = (raw[key] as Array<Record<string, unknown>>)
           .filter((item) => item && typeof item === 'object')

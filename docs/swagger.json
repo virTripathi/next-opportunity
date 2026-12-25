@@ -41,7 +41,6 @@
     },
     "/auth/register": {
       "post": {
-        "description": "Creates a new candidate account, sets HttpOnly session cookies, and returns the authentication payload.",
         "operationId": "AuthController_register",
         "parameters": [],
         "requestBody": {
@@ -56,7 +55,7 @@
         },
         "responses": {
           "201": {
-            "description": "Account registered and authenticated successfully",
+            "description": "Self-hosted account created",
             "content": {
               "application/json": {
                 "schema": {
@@ -80,76 +79,23 @@
               }
             }
           },
-          "400": {
-            "description": "Validation error (invalid email or weak password)",
+          "202": {
+            "description": "Verification email accepted",
             "content": {
               "application/json": {
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
                     },
                     {
                       "properties": {
                         "statusCode": {
                           "type": "number",
-                          "example": 400
+                          "example": 202
                         },
-                        "error": {
-                          "type": "string",
-                          "example": "BAD_REQUEST"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Email address already in use",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 409
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "CONFLICT"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit exceeded (5 requests/min)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
-                    },
-                    {
-                      "properties": {
-                        "statusCode": {
-                          "type": "number",
-                          "example": 429
-                        },
-                        "error": {
-                          "type": "string",
-                          "example": "TOO_MANY_REQUESTS"
+                        "data": {
+                          "$ref": "#/components/schemas/VerificationPendingDto"
                         }
                       }
                     }
@@ -159,7 +105,104 @@
             }
           }
         },
-        "summary": "Register a new user",
+        "summary": "Request verification for hosted Pro or create a self-hosted account",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "operationId": "AuthController_resend",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "binding"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "binding": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/auth/verify-email": {
+      "post": {
+        "operationId": "AuthController_verify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "binding": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Verified account created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 201
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AuthResponseDto"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
         "tags": [
           "Auth"
         ]
@@ -1222,6 +1265,175 @@
         ]
       }
     },
+    "/search/jobs/{id}/report": {
+      "post": {
+        "description": "Generates and stores the detailed Fit & Strategy reportData on demand for an already-scored job.",
+        "operationId": "SearchController_generateJobReport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Job UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate structured fit report",
+        "tags": [
+          "Search & Ranking"
+        ]
+      }
+    },
+    "/search/jobs/{id}/similar": {
+      "get": {
+        "description": "Combines PostgreSQL tsvector lexical ranking with pgvector halfvec cosine similarity using Reciprocal Rank Fusion (falls back to lexical-only when embeddings are unavailable).",
+        "operationId": "SearchController_getSimilarJobs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Source job UUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "NOT_FOUND"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Find similar jobs via hybrid search",
+        "tags": [
+          "Search & Ranking"
+        ]
+      }
+    },
     "/search/jobs/{id}": {
       "get": {
         "description": "Retrieves a single persisted job by its unique identifier.",
@@ -1690,6 +1902,34 @@
           }
         ],
         "summary": "Remove tracked application",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/jobs/applications/{id}/bookmark": {
+      "delete": {
+        "operationId": "JobApplicationsController_removeBookmark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "tags": [
           "Jobs"
         ]
@@ -2504,7 +2744,7 @@
     },
     "/ai/verify-key": {
       "post": {
-        "description": "Executes a minimal structured ping against the selected AI provider using per-request browser credentials without storing the key.",
+        "description": "Checks Gemini model metadata or runs a structured ping for other providers using per-request browser credentials without storing the key.",
         "operationId": "ByokController_verifyKey",
         "parameters": [
           {
@@ -5364,6 +5604,25 @@
         ]
       }
     },
+    "/outreach/openai-consent": {
+      "patch": {
+        "operationId": "OutreachController_setOpenAiConsent",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Outreach"
+        ]
+      }
+    },
     "/outreach/queue": {
       "get": {
         "operationId": "OutreachController_getQueue",
@@ -6451,6 +6710,9 @@
       "AuthStatusDto": {
         "type": "object",
         "properties": {
+          "hostedBeta": {
+            "type": "boolean"
+          },
           "edition": {
             "type": "string",
             "example": "community",
@@ -6481,6 +6743,113 @@
           "registrationAllowed",
           "hasAdmin",
           "userCount"
+        ]
+      },
+      "VerificationPendingDto": {
+        "type": "object",
+        "properties": {
+          "verificationRequired": {
+            "type": "boolean",
+            "example": true
+          },
+          "binding": {
+            "type": "string",
+            "description": "Short-lived browser binding. A link from the email is also required."
+          }
+        },
+        "required": [
+          "verificationRequired",
+          "binding"
+        ]
+      },
+      "UserSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "usr_8c22ab88-6677-44aa-99aa-123456789abc",
+            "description": "User unique identifier"
+          },
+          "email": {
+            "type": "string",
+            "example": "candidate@example.com",
+            "description": "User email"
+          },
+          "role": {
+            "type": "string",
+            "example": "user",
+            "enum": [
+              "user",
+              "admin"
+            ],
+            "description": "Role assigned to user"
+          },
+          "name": {
+            "type": "string",
+            "example": "Jane Doe",
+            "description": "Display name"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role"
+        ]
+      },
+      "AuthResponseDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+            "description": "Signed JWT access token (15-min expiry)"
+          },
+          "refreshToken": {
+            "type": "string",
+            "example": "4f9b8c0e2a3d4f5g6h7i8j9k...",
+            "description": "Opaque refresh token (also set in HttpOnly cookie)"
+          },
+          "user": {
+            "description": "Authenticated user profile",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserSummaryDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accessToken",
+          "user"
+        ]
+      },
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "candidate@example.com",
+            "description": "Unique email address of the user",
+            "maxLength": 255
+          },
+          "password": {
+            "type": "string",
+            "example": "long and unique passphrase",
+            "description": "Password (15–128 characters)",
+            "minLength": 15,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "example": "Jane Doe",
+            "description": "Full name of the candidate",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "name"
         ]
       },
       "ApiValidationIssueDto": {
@@ -6566,96 +6935,6 @@
           "message"
         ]
       },
-      "UserSummaryDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "usr_8c22ab88-6677-44aa-99aa-123456789abc",
-            "description": "User unique identifier"
-          },
-          "email": {
-            "type": "string",
-            "example": "candidate@example.com",
-            "description": "User email"
-          },
-          "role": {
-            "type": "string",
-            "example": "user",
-            "enum": [
-              "user",
-              "admin"
-            ],
-            "description": "Role assigned to user"
-          },
-          "name": {
-            "type": "string",
-            "example": "Jane Doe",
-            "description": "Display name"
-          }
-        },
-        "required": [
-          "id",
-          "email",
-          "role"
-        ]
-      },
-      "AuthResponseDto": {
-        "type": "object",
-        "properties": {
-          "accessToken": {
-            "type": "string",
-            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-            "description": "Signed JWT access token (15-min expiry)"
-          },
-          "refreshToken": {
-            "type": "string",
-            "example": "4f9b8c0e2a3d4f5g6h7i8j9k...",
-            "description": "Opaque refresh token (also set in HttpOnly cookie)"
-          },
-          "user": {
-            "description": "Authenticated user profile",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/UserSummaryDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "accessToken",
-          "user"
-        ]
-      },
-      "RegisterDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "example": "candidate@example.com",
-            "description": "Unique email address of the user",
-            "maxLength": 255
-          },
-          "password": {
-            "type": "string",
-            "example": "StrongPass123!",
-            "description": "Password (min 8 chars, at least 1 uppercase letter and 1 digit)",
-            "minLength": 8,
-            "maxLength": 128
-          },
-          "name": {
-            "type": "string",
-            "example": "Jane Doe",
-            "description": "Full name of the candidate",
-            "maxLength": 100
-          }
-        },
-        "required": [
-          "email",
-          "password",
-          "name"
-        ]
-      },
       "LoginDto": {
         "type": "object",
         "properties": {
@@ -6666,7 +6945,7 @@
           },
           "password": {
             "type": "string",
-            "example": "StrongPass123!",
+            "example": "long and unique passphrase",
             "description": "User password"
           }
         },
@@ -7788,7 +8067,7 @@
           },
           "model": {
             "type": "string",
-            "example": "gemini-2.5-flash"
+            "example": "gemini-3.5-flash-lite"
           }
         },
         "required": [

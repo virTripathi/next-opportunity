@@ -22,6 +22,7 @@ import {
   CandidateTailoringContext,
 } from '../ranking/prompts/tailoring-prompt';
 import { PrismaService } from '../storage/prisma.service';
+import { resolveTranslatedDescription } from '../ranking/ranking-cache.util';
 import { assertJobAccessible } from './job-access.util';
 import { invokeJobLlm, resolveActiveLlmProvider } from './job-llm.util';
 import {
@@ -39,6 +40,21 @@ const TailoredPitchSchema = z.object({
   pitchMarkdown: z.string().min(1),
   keyStrengths: z.array(z.string()).default([]),
 });
+
+const PITCH_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    pitchMarkdown: {
+      type: 'STRING',
+      description: 'Single paragraph under 600 characters',
+    },
+    keyStrengths: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+    },
+  },
+  required: ['pitchMarkdown', 'keyStrengths'],
+};
 
 const CoverLetterLlmSchema = z.object({
   subjectLine: z.string().trim().min(1).default('Application'),
@@ -151,8 +167,36 @@ export class JobTailoringService {
     @Optional() private readonly configService?: ConfigService<AppConfig, true>,
   ) {}
 
-  async generatePitch(jobId: string, userId: string): Promise<TailoredPitchResponse> {
+  async generatePitch(
+    jobId: string,
+    userId: string,
+    options?: { regenerate?: boolean },
+  ): Promise<TailoredPitchResponse> {
     const job = await this.loadAccessibleJob(jobId, userId);
+
+    if (!options?.regenerate && typeof this.prisma.jobTailoredDocument?.findUnique === 'function') {
+      const existing = await this.prisma.jobTailoredDocument.findUnique({
+        where: {
+          userId_jobId_kind_language: {
+            userId,
+            jobId,
+            kind: 'pitch',
+            language: 'en',
+          },
+        },
+      });
+      if (existing) {
+        const meta = this.safeJsonParse<{ keyStrengths?: string[] }>(existing.contentJson);
+        return {
+          jobId,
+          pitchMarkdown: existing.contentMarkdown,
+          keyStrengths: Array.isArray(meta?.keyStrengths) ? meta.keyStrengths : [],
+          provider: existing.provider,
+          model: existing.model,
+          cached: true,
+        };
+      }
+    }
 
     const profile = await this.prisma.userProfile.findUnique({
       where: { id: userId },
@@ -179,28 +223,72 @@ export class JobTailoringService {
         .filter((n): n is string => Boolean(n)),
     };
 
+    const effectiveDescription = await resolveTranslatedDescription(
+      this.prisma,
+      jobId,
+      job.description,
+    );
+
     const provider = resolveActiveLlmProvider(this.llmHarness, this.configService);
+    const { source, onProvider } = completionSource(this.llmHarness);
     const result = await invokeJobLlm(this.logger, provider, 'Pitch generation', () =>
       this.llmHarness.generateStructured({
         purpose: 'tailoring',
+        schemaName: 'tailored_pitch',
+        onProvider,
         systemPrompt: buildTailoringSystemPrompt(),
         userPrompt: buildTailoringUserPrompt(
           {
             title: job.title,
             company: job.company,
-            descriptionSnippet: job.description,
+            descriptionSnippet: effectiveDescription,
           },
           candidateContext,
         ),
         schema: TailoredPitchSchema,
+        responseSchema: PITCH_RESPONSE_SCHEMA,
         temperature: 0.3,
+        maxTokens: 1024,
       }),
     );
 
+    const pitchMarkdown = normalizeSingleParagraphPitch(result.pitchMarkdown);
+    if (typeof this.prisma.jobTailoredDocument?.upsert === 'function') {
+      await this.prisma.jobTailoredDocument.upsert({
+        where: {
+          userId_jobId_kind_language: {
+            userId,
+            jobId,
+            kind: 'pitch',
+            language: 'en',
+          },
+        },
+        create: {
+          userId,
+          jobId,
+          kind: 'pitch',
+          language: 'en',
+          contentJson: JSON.stringify({ keyStrengths: result.keyStrengths }),
+          contentMarkdown: pitchMarkdown,
+          provider: source.provider,
+          model: source.model,
+        },
+        update: {
+          contentJson: JSON.stringify({ keyStrengths: result.keyStrengths }),
+          contentMarkdown: pitchMarkdown,
+          provider: source.provider,
+          model: source.model,
+        },
+      });
+    }
+
     return {
       jobId,
-      pitchMarkdown: normalizeSingleParagraphPitch(result.pitchMarkdown),
+      pitchMarkdown,
       keyStrengths: result.keyStrengths,
+      provider: source.provider,
+      model: source.model,
+      cached: false,
     };
   }
 
@@ -231,13 +319,24 @@ export class JobTailoringService {
     const candidate = await this.loadFullCandidateGrounding(userId);
     this.assertCandidateHasMaterial(candidate);
 
+    const effectiveDescription = await resolveTranslatedDescription(
+      this.prisma,
+      jobId,
+      job.description,
+    );
+    const jobForCoverLetter =
+      effectiveDescription !== job.description
+        ? { ...job, description: effectiveDescription }
+        : job;
+
     const { source, onProvider } = completionSource(this.llmHarness);
     const parsed = await invokeJobLlm(this.logger, provider, 'Cover letter generation', () =>
       this.llmHarness.generateStructured({
         purpose: 'tailoring',
+        schemaName: 'tailored_cover_letter',
         onProvider,
         systemPrompt: buildCoverLetterSystemPrompt(),
-        userPrompt: buildTailoringContextPayload(job, candidate),
+        userPrompt: buildTailoringContextPayload(jobForCoverLetter, candidate),
         schema: CoverLetterLlmSchema,
         responseSchema: COVER_LETTER_RESPONSE_SCHEMA,
         temperature: 0.3,
@@ -316,13 +415,24 @@ export class JobTailoringService {
     const candidate = await this.loadFullCandidateGrounding(userId);
     this.assertCandidateHasMaterial(candidate);
 
+    const effectiveDescription = await resolveTranslatedDescription(
+      this.prisma,
+      jobId,
+      job.description,
+    );
+    const jobForResume =
+      effectiveDescription !== job.description
+        ? { ...job, description: effectiveDescription }
+        : job;
+
     const { source, onProvider } = completionSource(this.llmHarness);
     const parsed = await invokeJobLlm(this.logger, provider, 'Tailored resume generation', () =>
       this.llmHarness.generateStructured({
         purpose: 'tailoring',
+        schemaName: 'tailored_resume',
         onProvider,
         systemPrompt: buildTailoredResumeSystemPrompt(),
-        userPrompt: buildTailoringContextPayload(job, candidate),
+        userPrompt: buildTailoringContextPayload(jobForResume, candidate),
         schema: TailoredResumeLlmSchema,
         responseSchema: TAILORED_RESUME_RESPONSE_SCHEMA,
         temperature: 0.2,

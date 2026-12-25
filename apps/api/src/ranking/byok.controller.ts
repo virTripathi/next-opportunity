@@ -27,7 +27,7 @@ export class ByokVerifyResponseDto implements ByokVerifyResponse {
   @ApiProperty({ enum: ['gemini', 'openai', 'anthropic', 'ollama'], example: 'gemini' })
   provider!: ByokProvider;
 
-  @ApiProperty({ example: 'gemini-2.5-flash' })
+  @ApiProperty({ example: 'gemini-3.5-flash-lite' })
   model!: string;
 }
 
@@ -87,6 +87,8 @@ export class ByokController {
       if (byok.provider === 'gemini')
         return verifyGeminiModel(this.http, byok.apiKey, resolvedModel);
       await this.llmHarness.generateStructured({
+        purpose: 'verify',
+        schemaName: 'verify_key',
         systemPrompt: 'Output strictly one raw JSON object {"ok": true} with no prose or markdown.',
         userPrompt: 'Verify API key.',
         schema: VerifyPingSchema,

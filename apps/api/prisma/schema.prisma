@@ -341,6 +341,9 @@ model ApplicationAnswer {
   jobTitle           String?
   company            String?
   usageCount         Int      @default(1)
+  embedding          Unsupported("halfvec(768)")?
+  embeddingModel     String?
+  embeddingHash      String?
   lastUsedAt         DateTime @default(now())
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -401,6 +404,10 @@ model Job {
   employmentType   String? // "full_time" | "part_time" | "contract" | "internship" | null
   seniority        String? // "entry" | "mid" | "senior" | "lead" | null
   postedAt         DateTime? // Original posting date from source
+  embedding        Unsupported("halfvec(768)")?
+  embeddingModel   String?
+  embeddingHash    String?
+  searchVector     Unsupported("tsvector")?
   firstSeenAt      DateTime  @default(now())
   lastSeenAt       DateTime  @default(now())
   createdAt        DateTime  @default(now())
@@ -483,6 +490,7 @@ model JobScore {
   verdict         String? // "APPLY" | "PRIORITIZE" | "SKIP"
   reportData      String? // JSON: JobReportData (structured match report when score >= 0.60)
   feasibilityData String? // JSON: JobFeasibilityAssessment (sponsorship + location fit)
+  inputHash       String? // SHA-256 of normalized job + profile + preference inputs for score reuse
   rankingVersion  String // e.g. "baseline-1.0"
   scoredAt              DateTime     @default(now())
 
@@ -851,6 +859,12 @@ model GmailReminder {
 model OpenAiFallbackUsage {
   day String @id
   attempts Int @default(0)
+}
+
+model LlmProviderState {
+  provider      String   @id
+  cooldownUntil DateTime
+  updatedAt     DateTime @updatedAt
 }
 
 model MailSuppression {

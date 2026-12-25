@@ -264,4 +264,26 @@ describe('ModelRanker', () => {
     const lowResult = await modelRanker.rank(mockJob, mockPreferences);
     expect(lowResult.reportData).toBeNull();
   });
+
+  it('passes responseSchema, cacheableContext, and skips reportData schema during background worker runs', async () => {
+    const { RequestContext } = await import('../common/context/request-context');
+    mockHarness.generateStructured.mockResolvedValueOnce({
+      score: 0.88,
+      verdict: 'PRIORITIZE',
+      explanation: 'Strong match.',
+      matchedSkills: ['TypeScript'],
+      missingSkills: [],
+    });
+
+    await RequestContext.run({ traceId: 'worker-1', source: 'worker' }, () =>
+      modelRanker.rank(mockJob, mockPreferences, { name: 'Ada', cvText: 'TypeScript engineer' }),
+    );
+
+    const call = mockHarness.generateStructured.mock.calls[0][0];
+    expect(call.schemaName).toBe('job_ranking_core');
+    expect(call.responseSchema).toBeDefined();
+    expect((call.responseSchema as any).properties.reportData).toBeUndefined();
+    expect(call.cacheableContext).toContain('Ada');
+    expect(call.userPrompt).not.toContain('candidateProfile');
+  });
 });

@@ -131,17 +131,31 @@ export class InternalRankingQueue implements RankingQueue {
     const now = Date.now();
     const readyTasks: RankingTask[] = [];
 
-    // Filter tasks whose nextRunAt has passed (and match userId if scoped)
-    let i = 0;
-    while (i < this.pendingTasks.length && readyTasks.length < batchSize) {
-      const task = this.pendingTasks[i];
-      const matchesUser = userId === undefined || task.userId === userId;
-      if (matchesUser && task.nextRunAt.getTime() <= now) {
-        this.pendingTasks.splice(i, 1);
-        this.inFlightTasks.set(task.id, task);
-        readyTasks.push(task);
-      } else {
-        i++;
+    // Prioritize highest coarseScore candidates so daily quotas score the best matches first
+    const eligibleIndices = this.pendingTasks
+      .map((task, index) => ({ task, index }))
+      .filter(({ task }) => {
+        const matchesUser = userId === undefined || task.userId === userId;
+        return matchesUser && task.nextRunAt.getTime() <= now;
+      })
+      .sort((a, b) => {
+        const scoreDiff = (b.task.coarseScore ?? 0) - (a.task.coarseScore ?? 0);
+        if (scoreDiff !== 0) return scoreDiff;
+        return a.task.createdAt.getTime() - b.task.createdAt.getTime();
+      })
+      .slice(0, batchSize);
+
+    const indicesToRemove = new Set(eligibleIndices.map((e) => e.index));
+    for (const { task } of eligibleIndices) {
+      this.inFlightTasks.set(task.id, task);
+      readyTasks.push(task);
+    }
+
+    if (indicesToRemove.size > 0) {
+      for (let i = this.pendingTasks.length - 1; i >= 0; i--) {
+        if (indicesToRemove.has(i)) {
+          this.pendingTasks.splice(i, 1);
+        }
       }
     }
 

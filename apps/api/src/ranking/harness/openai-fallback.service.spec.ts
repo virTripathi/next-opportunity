@@ -25,7 +25,7 @@ describe('server-funded ranking fallback', () => {
   const settings: any = { get: (key: string) => config[key] };
   const db: any = { $executeRaw: jest.fn(), user: { findUnique: jest.fn() } };
   const http: any = { post: jest.fn() };
-  const success = { data: { choices: [{ message: { content: '{"score":0.8}' } }] } };
+  const success = { data: { output_text: '{"score":0.8}' } };
   const primary = { data: { candidates: [{ content: { parts: [{ text: '{"score":0.9}' }] } }] } };
   let harness: CustomLlmHarness;
   const run = () =>
@@ -53,8 +53,8 @@ describe('server-funded ranking fallback', () => {
     expect(await run()).toEqual({ score: 0.8 });
     expect(request.onProvider).toHaveBeenCalledWith('openai', 'gpt-6-luna');
     expect(http.post.mock.calls[1][1]).toMatchObject({
-      reasoning_effort: 'none',
-      max_completion_tokens: 4096,
+      reasoning: { effort: 'none' },
+      max_output_tokens: 4096,
     });
     expect(http.post.mock.calls[1][2]).toMatchObject({ maxRetries: 0, timeoutMs: 15000 });
     await run();
@@ -119,7 +119,16 @@ describe('server-funded ranking fallback', () => {
       .mockRejectedValueOnce(new HttpClientError('unavailable', 503, 'Unavailable'))
       .mockResolvedValueOnce(success);
     expect(await execute(true)).toEqual({ score: 0.8 });
-    expect(http.post.mock.calls[1][1].messages[0].content).toContain('"score":{"type":"number"}');
+    expect(http.post.mock.calls[1][1].text.format).toMatchObject({
+      type: 'json_schema',
+      strict: true,
+      schema: {
+        type: 'object',
+        properties: { score: { type: ['number', 'null'] } },
+        required: ['score'],
+        additionalProperties: false,
+      },
+    });
     expect(request.onProvider).toHaveBeenCalledWith('openai', 'gpt-6-luna');
   });
   it.each(['translation', 'tailoring', 'autofill'] as const)(

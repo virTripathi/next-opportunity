@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
   NotFoundException,
+  Optional,
   Param,
   Post,
   Query,
@@ -21,6 +22,8 @@ import {
 } from '../common/validation/query-params.util';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
+import { EmbeddingService } from '../embeddings/embedding.service';
+import { HybridSearchRepository } from '../embeddings/hybrid-search.repository';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireStrictJwt, Roles } from '../auth/decorators/auth.decorators';
 import {
@@ -55,6 +58,8 @@ export class SearchController {
     private readonly jobsService: JobsService,
     private readonly rankingQueue: RankingQueue,
     private readonly rankingWorkerService: RankingWorkerService,
+    @Optional() private readonly embeddingService?: EmbeddingService,
+    @Optional() private readonly hybridSearch?: HybridSearchRepository,
   ) {}
 
   /**
@@ -285,6 +290,81 @@ export class SearchController {
       throw new NotFoundException(`Job with ID ${id} not found`);
     }
     return this.jobsService.findDetailById(id, userId);
+  }
+
+  /**
+   * POST /search/jobs/:id/report
+   * Lazily generates and persists the structured Fit & Strategy reportData for a ranked job.
+   */
+  @Post('jobs/:id/report')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Generate structured fit report',
+    description:
+      'Generates and stores the detailed Fit & Strategy reportData on demand for an already-scored job.',
+  })
+  @ApiParam({ name: 'id', description: 'Job UUID' })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
+  async generateJobReport(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    const generated = await invokeLlmWithHttpErrors(
+      this.logger,
+      'ranking',
+      'Fit report generation',
+      () => this.rankingWorkerService.generateJobReport(id, userId),
+    );
+    if (!generated) {
+      throw new NotFoundException(`Job with ID ${id} not found`);
+    }
+    return this.jobsService.findDetailById(id, userId);
+  }
+
+  /**
+   * GET /search/jobs/:id/similar
+   * Hybrid BM25 (tsvector) + pgvector (halfvec HNSW) Reciprocal Rank Fusion similarity lookup.
+   */
+  @Get('jobs/:id/similar')
+  @ApiOperation({
+    summary: 'Find similar jobs via hybrid search',
+    description:
+      'Combines PostgreSQL tsvector lexical ranking with pgvector halfvec cosine similarity using Reciprocal Rank Fusion (falls back to lexical-only when embeddings are unavailable).',
+  })
+  @ApiParam({ name: 'id', description: 'Source job UUID' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  @ApiStandardErrorResponse(HttpStatus.NOT_FOUND, 'Job not found', 'NOT_FOUND')
+  async getSimilarJobs(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @Query('limit') limit?: string,
+  ) {
+    const job = await this.jobsService.findById(id, userId).catch((err) => {
+      if (err instanceof NotFoundError) {
+        throw new NotFoundException(err.message);
+      }
+      throw err;
+    });
+    if (!this.hybridSearch) {
+      return { mode: 'lexical' as const, items: [] };
+    }
+    const parsedLimit = parseBoundedIntParam(limit, {
+      name: 'limit',
+      defaultValue: 10,
+      min: 1,
+      max: 25,
+    });
+    const queryText = `${job.title} ${job.company} ${job.description ?? ''}`.trim().slice(0, 4000);
+    const embedded = this.embeddingService
+      ? await this.embeddingService.embedText(queryText)
+      : null;
+    return this.hybridSearch.findHybridSimilarJobs({
+      userId,
+      excludeJobId: job.id,
+      queryText: `${job.title} ${job.company}`.trim(),
+      queryVector: embedded?.values ?? null,
+      embeddingModel: embedded?.model ?? null,
+      limit: parsedLimit,
+    });
   }
 
   /**
