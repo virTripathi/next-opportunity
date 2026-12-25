@@ -25,6 +25,23 @@ export interface TabAutofillState {
   authRequired?: boolean;
 }
 
+export type TailoredMaterialStatus = 'idle' | 'loading' | 'generating' | 'ready' | 'error';
+
+export interface TailoredMaterialSlotState<TData = unknown> {
+  status: TailoredMaterialStatus;
+  data: TData | null;
+  error: string | null;
+  errorCode?: string;
+  startedAt?: number;
+}
+
+export interface TabTailoredMaterialsState {
+  jobId: string;
+  items: Record<string, TailoredMaterialSlotState<unknown>>;
+  cacheLoaded?: boolean;
+  cacheError?: string | null;
+}
+
 export interface TabSessionState {
   tabId: number;
   url?: string;
@@ -41,6 +58,7 @@ export interface TabSessionState {
   quotaResetAt?: string | null;
   byokRequired?: boolean;
   autofill?: TabAutofillState;
+  tailoredMaterials?: TabTailoredMaterialsState | null;
 }
 
 const BREADCRUMB_TTL_MS = 60 * 60 * 1000;
@@ -246,7 +264,10 @@ export async function getTabState(tabId: number): Promise<TabSessionState | null
   return res?.[key] || null;
 }
 
-export async function setTabState(tabId: number, state: Partial<TabSessionState>): Promise<void> {
+export async function mutateTabState(
+  tabId: number,
+  updater: (existing: TabSessionState) => Partial<TabSessionState> | null,
+): Promise<void> {
   const storage = getSessionStorage();
   if (!storage) return;
   trackedTabIds.add(tabId);
@@ -256,7 +277,7 @@ export async function setTabState(tabId: number, state: Partial<TabSessionState>
     .catch(() => undefined)
     .then(async () => {
       const key = `tab_state_${tabId}`;
-      const existing = (await getTabState(tabId)) || {
+      const existing: TabSessionState = (await getTabState(tabId)) || {
         tabId,
         status: 'idle',
         detection: null,
@@ -265,9 +286,12 @@ export async function setTabState(tabId: number, state: Partial<TabSessionState>
         updatedAt: Date.now(),
       };
 
+      const patch = updater(existing);
+      if (!patch) return;
+
       const updated: TabSessionState = {
         ...existing,
-        ...state,
+        ...patch,
         tabId,
         updatedAt: Date.now(),
       };
@@ -277,6 +301,10 @@ export async function setTabState(tabId: number, state: Partial<TabSessionState>
 
   tabStateWriteLocks.set(tabId, nextWrite);
   return nextWrite;
+}
+
+export async function setTabState(tabId: number, state: Partial<TabSessionState>): Promise<void> {
+  return mutateTabState(tabId, () => state);
 }
 
 export async function clearTabState(tabId: number): Promise<void> {

@@ -50,6 +50,11 @@ import {
   handleUpdateTarget,
 } from './outreach-relay.service';
 import {
+  handleDownloadTailoredPdf,
+  handleGenerateTailoredMaterial,
+  handleLoadTailoredMaterials,
+} from './tailoring-relay.service';
+import {
   clearFormFrames,
   clearTabNavigationArtifacts,
   clearTabState,
@@ -59,7 +64,14 @@ import {
   setTabState,
 } from './tab-state.store';
 
-export type { TabAutofillState, TabPipelineStatus, TabSessionState } from './tab-state.store';
+export type {
+  TabAutofillState,
+  TabPipelineStatus,
+  TabSessionState,
+  TabTailoredMaterialsState,
+  TailoredMaterialSlotState,
+  TailoredMaterialStatus,
+} from './tab-state.store';
 export { clearTabState, getTabState, setTabState } from './tab-state.store';
 
 if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -95,6 +107,9 @@ const UI_PRIVILEGED_MESSAGES = new Set([
   'REPORT_MISSED_JOB',
   'SUBMIT_JOB_FEEDBACK',
   'GET_FEEDBACK_CONFIG',
+  'LOAD_TAILORED_MATERIALS',
+  'GENERATE_TAILORED_MATERIAL',
+  'DOWNLOAD_TAILORED_PDF',
   'BYOK_GET_STATUS',
   'BYOK_SAVE_AND_UNLOCK',
   'BYOK_SAVE_DEVICE_AND_UNLOCK',
@@ -408,6 +423,7 @@ export function handleRuntimeMessage(
             : 'not_job',
           saveResult: keepSaveResult ? existing?.saveResult || null : null,
           isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
+          tailoredMaterials: keepSaveResult ? (existing?.tailoredMaterials ?? null) : null,
           error: null,
         });
         if (request.detection?.isJobPage && incomingJob) {
@@ -460,6 +476,7 @@ export function handleRuntimeMessage(
             : 'not_job',
           saveResult: keepSaveResult ? existing?.saveResult || null : null,
           isFromDb: keepSaveResult ? existing?.isFromDb || false : false,
+          tailoredMaterials: keepSaveResult ? (existing?.tailoredMaterials ?? null) : null,
           error: null,
         });
 
@@ -733,6 +750,48 @@ export function handleRuntimeMessage(
         sendResponse({
           success: false,
           error: formatErrorMessage(err, 'Failed to load feedback configuration'),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'LOAD_TAILORED_MATERIALS') {
+    handleLoadTailoredMaterials(request.tabId, request.jobId)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to load saved application materials'),
+          errorCode: getErrorCode(err),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'GENERATE_TAILORED_MATERIAL') {
+    handleGenerateTailoredMaterial(request.tabId, request.jobId, request.materialKey, {
+      regenerate: request.regenerate,
+      input: request.input,
+    })
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to generate application material'),
+          errorCode: getErrorCode(err),
+        }),
+      );
+    return true;
+  }
+
+  if (request.type === 'DOWNLOAD_TAILORED_PDF') {
+    handleDownloadTailoredPdf(request.jobId, request.materialKey)
+      .then((res) => sendResponse({ success: true, data: res }))
+      .catch((err) =>
+        sendResponse({
+          success: false,
+          error: formatErrorMessage(err, 'Failed to download PDF'),
+          errorCode: getErrorCode(err),
         }),
       );
     return true;

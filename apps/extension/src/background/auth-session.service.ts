@@ -282,12 +282,43 @@ export async function exchangeExtensionCode(
   return { id: payload.user.id, email: payload.user.email };
 }
 
-export async function authorizedExtensionFetch<T>(
+export interface ExtensionFetchOptions {
+  strictJwt?: boolean;
+  requireAuth?: boolean;
+  timeoutMs?: number;
+}
+
+export interface ExtensionBinaryResponse {
+  base64: string;
+  mimeType: string;
+  fileName: string;
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function extractSafeFilename(contentDisposition: string | null, fallback: string): string {
+  if (!contentDisposition) return fallback;
+  const match = contentDisposition.match(/filename="?([^";\r\n]+)"?/i);
+  const candidate = match?.[1]?.trim();
+  if (!candidate) return fallback;
+  const sanitized = candidate.replace(/[\\/]+/g, '-').replace(/["<>:|?*]+/g, '');
+  return sanitized || fallback;
+}
+
+async function fetchWithAuthRetry(
   path: string,
   init: RequestInit = {},
-  options: { strictJwt?: boolean; requireAuth?: boolean } = {},
-): Promise<T> {
+  options: ExtensionFetchOptions = {},
+): Promise<Response> {
   const apiUrl = getApiBaseUrl();
+  const timeoutMs = options.timeoutMs ?? API_FETCH_TIMEOUT_MS;
   const stored = await readLocalAuthStorage();
   let accessToken = stored.accessToken?.trim();
   const refreshToken = stored.refreshToken?.trim();
@@ -316,7 +347,7 @@ export async function authorizedExtensionFetch<T>(
           accessTokenOverride: token,
         }),
       },
-      API_FETCH_TIMEOUT_MS,
+      timeoutMs,
     );
 
   let res = await doFetch(accessToken);
@@ -344,18 +375,57 @@ export async function authorizedExtensionFetch<T>(
     }
   }
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 401 && options.requireAuth) {
-      await clearAuthSession();
-    }
-    const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
-    throw new ExtensionApiError(
-      typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg),
-      res.status,
-      typeof data?.error === 'string' ? data.error : undefined,
-    );
-  }
+  return res;
+}
 
+async function throwResponseError(res: Response, requireAuth?: boolean): Promise<never> {
+  if (res.status === 401 && requireAuth) {
+    await clearAuthSession();
+  }
+  const data = await res.json().catch(() => ({}));
+  const errorMsg = data?.message || data?.error || `Server returned HTTP ${res.status}`;
+  throw new ExtensionApiError(
+    typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg),
+    res.status,
+    typeof data?.error === 'string' ? data.error : undefined,
+  );
+}
+
+export async function authorizedExtensionFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  options: ExtensionFetchOptions = {},
+): Promise<T> {
+  const res = await fetchWithAuthRetry(path, init, options);
+  if (!res.ok) {
+    await throwResponseError(res, options.requireAuth);
+  }
+  const data = await res.json().catch(() => ({}));
   return (data.data ?? data) as T;
+}
+
+export async function authorizedExtensionBinaryFetch(
+  path: string,
+  defaultFileName: string,
+  options: ExtensionFetchOptions = {},
+): Promise<ExtensionBinaryResponse> {
+  const res = await fetchWithAuthRetry(
+    path,
+    {
+      method: 'GET',
+      headers: { Accept: 'application/pdf, application/json' },
+    },
+    options,
+  );
+  if (!res.ok) {
+    await throwResponseError(res, options.requireAuth);
+  }
+  const mimeType = (res.headers.get('content-type') || 'application/pdf').split(';')[0].trim();
+  const fileName = extractSafeFilename(res.headers.get('content-disposition'), defaultFileName);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  return {
+    base64: uint8ToBase64(bytes),
+    mimeType: mimeType || 'application/pdf',
+    fileName,
+  };
 }

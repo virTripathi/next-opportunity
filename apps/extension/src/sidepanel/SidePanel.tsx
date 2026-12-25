@@ -38,6 +38,7 @@ import { SidePanelAuthModal } from './SidePanelAuthModal';
 import { SidePanelByokModal } from './SidePanelByokModal';
 import { MissedJobFeedbackSection } from './MissedJobFeedbackSection';
 import { JobReportCard } from './JobReportCard';
+import { TailoredMaterialsCard, downloadBase64File } from './TailoredMaterialsCard';
 import { getApiBaseUrl, getWebBaseUrl } from '../utils/config';
 import { shareJobWithAi, type AiShareTarget } from '../utils/ai-share';
 
@@ -76,6 +77,21 @@ export const SidePanel: React.FC = () => {
   const [byokStatus, setByokStatus] = useState<ExtensionByokStatus | null>(null);
   const [readinessStatus, setReadinessStatus] = useState<ExtensionReadinessStatus | null>(null);
   const pendingRetryIngestRef = React.useRef<boolean | null>(null);
+  const pendingRetryMaterialRef = React.useRef<{
+    jobId: string;
+    materialKey: string;
+    regenerate: boolean;
+  } | null>(null);
+  const loadedMaterialsAttemptRef = React.useRef<string | null>(null);
+  const [downloadingMaterialState, setDownloadingMaterialState] = useState<{
+    jobId: string;
+    key: string;
+  } | null>(null);
+  const [materialDownloadErrorState, setMaterialDownloadErrorState] = useState<{
+    jobId: string;
+    key: string;
+    message: string;
+  } | null>(null);
 
   // Mode UI
   const [activeMode, setActiveMode] = useState<'match' | 'autofill'>('match');
@@ -662,6 +678,11 @@ export const SidePanel: React.FC = () => {
     setConnectedWebUrl(null);
     setByokStatus((prev) => (prev ? { ...prev, unlocked: false } : null));
     setReadinessStatus(null);
+    pendingRetryIngestRef.current = null;
+    pendingRetryMaterialRef.current = null;
+    loadedMaterialsAttemptRef.current = null;
+    setDownloadingMaterialState(null);
+    setMaterialDownloadErrorState(null);
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
       await new Promise<void>((resolve) => {
         chrome.runtime.sendMessage({ type: 'LOGOUT' }, () => resolve());
@@ -851,10 +872,148 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
   );
 
   const saveResult = isMatchingJob ? rawSaveResult : null;
+  const persistedJobId = saveResult?.job?.id ?? null;
   const ranking = saveResult?.ranking;
   const isRanking = tabState?.status === 'ranking';
   const errorMessage = tabState?.error;
   const isFromDb = isMatchingJob ? tabState?.isFromDb : false;
+  const downloadingMaterialKey =
+    downloadingMaterialState && downloadingMaterialState.jobId === persistedJobId
+      ? downloadingMaterialState.key
+      : null;
+  const materialDownloadError =
+    materialDownloadErrorState && materialDownloadErrorState.jobId === persistedJobId
+      ? { key: materialDownloadErrorState.key, message: materialDownloadErrorState.message }
+      : null;
+
+  const loadTailoredMaterials = useCallback(
+    (targetTabId: number, jobId: string) => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+      chrome.runtime.sendMessage(
+        { type: 'LOAD_TAILORED_MATERIALS', tabId: targetTabId, jobId },
+        () => {
+          void chrome.runtime?.lastError;
+          syncTabState(targetTabId);
+        },
+      );
+    },
+    [syncTabState],
+  );
+
+  useEffect(() => {
+    if (!user || !activeTabId || !persistedJobId) return;
+    const attemptKey = `${activeTabId}:${persistedJobId}`;
+    const alreadyLoaded =
+      tabState?.tailoredMaterials?.jobId === persistedJobId &&
+      Boolean(tabState.tailoredMaterials.cacheLoaded);
+    if (alreadyLoaded || loadedMaterialsAttemptRef.current === attemptKey) return;
+    loadedMaterialsAttemptRef.current = attemptKey;
+    loadTailoredMaterials(activeTabId, persistedJobId);
+  }, [
+    user,
+    activeTabId,
+    persistedJobId,
+    tabState?.tailoredMaterials?.jobId,
+    tabState?.tailoredMaterials?.cacheLoaded,
+    loadTailoredMaterials,
+  ]);
+
+  const handleGenerateMaterial = useCallback(
+    (materialKey: string, regenerate: boolean, authenticatedOverride = false) => {
+      if (!user && !authenticatedOverride) {
+        setShowAuthModal(true);
+        return;
+      }
+      if (!activeTabId || !persistedJobId) return;
+
+      setMaterialDownloadErrorState((curr) =>
+        curr && curr.jobId === persistedJobId && curr.key === materialKey ? null : curr,
+      );
+      chrome.runtime.sendMessage(
+        {
+          type: 'GENERATE_TAILORED_MATERIAL',
+          tabId: activeTabId,
+          jobId: persistedJobId,
+          materialKey,
+          regenerate,
+        },
+        (res) => {
+          const runtimeErr = chrome.runtime?.lastError?.message;
+          if (res?.success) {
+            showToast('Draft ready.');
+            syncTabState(activeTabId);
+            return;
+          }
+          if (res?.errorCode === BYOK_ERROR_CODE.KEY_REQUIRED) {
+            pendingRetryMaterialRef.current = { jobId: persistedJobId, materialKey, regenerate };
+            setShowByokModal(true);
+            syncTabState(activeTabId);
+            return;
+          }
+          if (runtimeErr) {
+            showToast(runtimeErr);
+          }
+          syncTabState(activeTabId);
+        },
+      );
+    },
+    [user, activeTabId, persistedJobId, showToast, syncTabState],
+  );
+
+  const handleDownloadMaterialPdf = useCallback(
+    (materialKey: string) => {
+      if (!user) {
+        setShowAuthModal(true);
+        return;
+      }
+      if (!persistedJobId || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+      const targetJobId = persistedJobId;
+      setDownloadingMaterialState({ jobId: targetJobId, key: materialKey });
+      setMaterialDownloadErrorState(null);
+      chrome.runtime.sendMessage(
+        {
+          type: 'DOWNLOAD_TAILORED_PDF',
+          jobId: targetJobId,
+          materialKey,
+        },
+        (res) => {
+          const runtimeErr = chrome.runtime?.lastError?.message;
+          setDownloadingMaterialState((curr) =>
+            curr && curr.jobId === targetJobId && curr.key === materialKey ? null : curr,
+          );
+          if (!runtimeErr && res?.success && res.data?.base64) {
+            try {
+              downloadBase64File(
+                res.data.base64,
+                res.data.mimeType || 'application/pdf',
+                res.data.fileName || 'document.pdf',
+              );
+              showToast('PDF downloaded.');
+            } catch (err) {
+              setMaterialDownloadErrorState({
+                jobId: targetJobId,
+                key: materialKey,
+                message: err instanceof Error ? err.message : 'Failed to prepare PDF download.',
+              });
+            }
+            return;
+          }
+          setMaterialDownloadErrorState({
+            jobId: targetJobId,
+            key: materialKey,
+            message: runtimeErr || res?.error || 'Failed to download PDF.',
+          });
+        },
+      );
+    },
+    [user, persistedJobId, showToast],
+  );
+
+  const handleRetryLoadMaterialsCache = useCallback(() => {
+    if (!activeTabId || !persistedJobId) return;
+    loadedMaterialsAttemptRef.current = `${activeTabId}:${persistedJobId}`;
+    loadTailoredMaterials(activeTabId, persistedJobId);
+  }, [activeTabId, persistedJobId, loadTailoredMaterials]);
 
   const quotaResetAt = tabState?.quotaResetAt || storedQuotaResetAt;
 
@@ -1020,12 +1179,17 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
               refreshReadinessAndByok();
               const retryForce = pendingRetryIngestRef.current;
               pendingRetryIngestRef.current = null;
+              const retryMaterial = pendingRetryMaterialRef.current;
+              pendingRetryMaterialRef.current = null;
               if (retryForce !== null) {
                 triggerIngest(retryForce);
+              } else if (retryMaterial && retryMaterial.jobId === persistedJobId) {
+                handleGenerateMaterial(retryMaterial.materialKey, retryMaterial.regenerate, true);
               }
             }}
             onCancel={() => {
               pendingRetryIngestRef.current = null;
+              pendingRetryMaterialRef.current = null;
               setShowByokModal(false);
             }}
           />
@@ -1033,14 +1197,20 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
           /* Main Companion Body */
           <>
             {(!isProfile || isJob) && (
-              <div className="mode-tabs-bar">
+              <div className="mode-tabs-bar" role="tablist" aria-label="Companion mode">
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMode === 'match'}
                   className={`mode-tab-btn ${activeMode === 'match' ? 'active' : ''}`}
                   onClick={() => setActiveMode('match')}
                 >
                   Job Match
                 </button>
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMode === 'autofill'}
                   className={`mode-tab-btn ${activeMode === 'autofill' ? 'active' : ''}`}
                   onClick={() => {
                     setActiveMode('autofill');
@@ -1267,7 +1437,7 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                           <div
                             style={{
                               marginTop: '14px',
-                              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                              borderTop: '1px solid var(--border-color)',
                               paddingTop: '12px',
                             }}
                           >
@@ -1369,6 +1539,23 @@ ${('description' in targetJob ? targetJob.description : '') || 'No description e
                           </p>
                         )}
                       </div>
+                    )}
+
+                    {user && persistedJobId && (
+                      <TailoredMaterialsCard
+                        key={persistedJobId}
+                        jobId={persistedJobId}
+                        materialsState={tabState?.tailoredMaterials}
+                        safeWebBaseUrl={safeWebBaseUrl}
+                        downloadingKey={downloadingMaterialKey}
+                        downloadError={materialDownloadError}
+                        onGenerate={(materialKey, regenerate) =>
+                          handleGenerateMaterial(materialKey, regenerate)
+                        }
+                        onDownloadPdf={handleDownloadMaterialPdf}
+                        onRetryLoadCache={handleRetryLoadMaterialsCache}
+                        onToast={showToast}
+                      />
                     )}
                   </>
                 ) : isProfile && profileDetection ? (
