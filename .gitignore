@@ -67,3 +67,5 @@ apps/web/public/downloads/*.zip
 apps/web/public/downloads/extension-meta-*.json
 
 /apps/api/scripts/clear-all-data.ts
+
+/eval-results/

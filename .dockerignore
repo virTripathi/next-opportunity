@@ -22,5 +22,8 @@ apps/extension/releases
 apps/web/public/downloads/*.zip
 apps/web/public/downloads/extension-meta-*.json
 docs/internal
+evals
 *.tsbuildinfo
 .DS_Store
+
+eval-results

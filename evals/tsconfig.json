@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "incremental": false,
+    "noEmit": true,
+    "types": ["jest", "node"]
+  },
+  "include": ["*.ts", "scorers/*.ts", "tests/**/*.ts"]
+}
