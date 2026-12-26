@@ -39,19 +39,20 @@ export interface RankingWeights {
 }
 
 export const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
-  experience: 0.4,
-  skills: 0.3,
-  title: 0.15,
+  experience: 0.25,
+  skills: 0.4,
+  title: 0.2,
   workMode: 0.1,
   compensation: 0.05,
 };
 
 export interface RankingScoreBreakdown {
-  experienceScore: number;
-  skillsScore: number;
-  titleScore: number;
-  workModeScore: number;
-  compensationScore: number;
+  experienceScore: number | null;
+  skillsScore: number | null;
+  titleScore: number | null;
+  workModeScore: number | null;
+  compensationScore: number | null;
+  unknownDimensions?: Array<keyof RankingWeights>;
   locationPenalty?: number;
   sponsorshipPenalty?: number;
   appliedWeights: RankingWeights;

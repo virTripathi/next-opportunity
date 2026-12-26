@@ -21,6 +21,7 @@ import {
   UpdateApplicationDto,
   UpdateApplicationSchema,
 } from './dto/job-application.dto';
+import { computeApplicationCalibration } from './application-calibration.util';
 import { assertJobAccessible } from './job-access.util';
 
 @ApiTags('Jobs')
@@ -78,6 +79,42 @@ export class JobApplicationsController {
         notesList: jobNotes,
       };
     });
+  }
+
+  @Get('calibration')
+  @ApiOperation({
+    summary: 'Get score-bucket outcome calibration',
+    description:
+      'Aggregates tracked application outcomes across score buckets and scoring engines to measure real callback calibration.',
+  })
+  async getCalibration(@CurrentUser('id') userId: string) {
+    const applications = await this.prisma.jobApplication.findMany({
+      where: { userId },
+      select: { jobId: true, status: true },
+    });
+
+    if (applications.length === 0) {
+      return computeApplicationCalibration([], new Map());
+    }
+
+    const jobIds = Array.from(new Set(applications.map((a) => a.jobId)));
+    const scores =
+      typeof this.prisma.jobScore?.findMany === 'function'
+        ? await this.prisma.jobScore.findMany({
+            where: { userId, jobId: { in: jobIds } },
+            orderBy: { scoredAt: 'desc' },
+            select: { jobId: true, score: true, rankingVersion: true },
+          })
+        : [];
+
+    const latestByJob = new Map<string, { score: number; rankingVersion: string }>();
+    for (const s of scores) {
+      if (!latestByJob.has(s.jobId)) {
+        latestByJob.set(s.jobId, { score: s.score, rankingVersion: s.rankingVersion });
+      }
+    }
+
+    return computeApplicationCalibration(applications, latestByJob);
   }
 
   @Post()

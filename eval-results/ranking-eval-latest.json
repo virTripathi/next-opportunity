@@ -1,0 +1,529 @@
+{
+  "generatedAt": "2026-12-26T13:13:15.841Z",
+  "benchmark": "nextop-ranking-benchmark-v1",
+  "metrics": {
+    "sampleSize": 24,
+    "ndcgAt10": 0.9752,
+    "precisionAt10": 1,
+    "stage2Recall": 1,
+    "spearmanRho": 0.8963,
+    "mae": 0.2754,
+    "falsePositiveRate": 0
+  },
+  "ranked": [
+    {
+      "id": "strong-2",
+      "label": 2,
+      "score": 1,
+      "coarseEligible": true,
+      "title": "Backend Engineer (Node.js / NestJS)",
+      "company": "PayFlow",
+      "note": "Exact Node.js/NestJS/AWS/Redis backend role",
+      "unknownDimensions": [],
+      "matchedSkills": [
+        "Node.js",
+        "NestJS",
+        "PostgreSQL",
+        "Redis",
+        "REST APIs",
+        "Idempotency",
+        "Microservices",
+        "AWS",
+        "AWS SQS",
+        "Docker"
+      ],
+      "missingSkills": [],
+      "coarseScore": 0.955
+    },
+    {
+      "id": "strong-5",
+      "label": 2,
+      "score": 1,
+      "coarseEligible": true,
+      "title": "Backend Engineer - Billing & Auth",
+      "company": "TenantCloud",
+      "note": "SaaS multi-tenant Stripe + SSO backend engineer",
+      "unknownDimensions": [],
+      "matchedSkills": [
+        "TypeScript",
+        "Node.js",
+        "PostgreSQL",
+        "Redis",
+        "OAuth2",
+        "SSO",
+        "Stripe",
+        "AWS"
+      ],
+      "missingSkills": [],
+      "coarseScore": 0.955
+    },
+    {
+      "id": "strong-6",
+      "label": 2,
+      "score": 1,
+      "coarseEligible": true,
+      "title": "Full Stack Software Engineer",
+      "company": "LegacyScale",
+      "note": "Company-age trap: 15-year-old company asking for 3+ yrs experience",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "TypeScript",
+        "Node.js",
+        "React",
+        "MySQL",
+        "Docker"
+      ],
+      "missingSkills": [],
+      "coarseScore": 0.955
+    },
+    {
+      "id": "maybe-3",
+      "label": 1,
+      "score": 1,
+      "coarseEligible": true,
+      "title": "Software Engineer",
+      "company": "StealthCo",
+      "note": "Sparse JD mentioning SQL and distributed systems only",
+      "unknownDimensions": [
+        "experience",
+        "compensation"
+      ],
+      "matchedSkills": [
+        "SQL",
+        "REST APIs",
+        "Distributed Systems"
+      ],
+      "missingSkills": [],
+      "coarseScore": 1
+    },
+    {
+      "id": "strong-3",
+      "label": 2,
+      "score": 0.9868,
+      "coarseEligible": true,
+      "title": "Senior Full Stack Engineer (Laravel & Node.js)",
+      "company": "PrintStack",
+      "note": "Laravel + NestJS migration role matching real Cimpress work",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "Node.js",
+        "Laravel",
+        "TypeScript",
+        "PHP",
+        "NestJS",
+        "React",
+        "MySQL",
+        "Redis",
+        "Microservices",
+        "AWS",
+        "CI/CD"
+      ],
+      "missingSkills": [],
+      "coarseScore": 0.955
+    },
+    {
+      "id": "maybe-5",
+      "label": 1,
+      "score": 0.98,
+      "coarseEligible": true,
+      "title": "Backend Engineer",
+      "company": "BudgetApps",
+      "note": "Below-target compensation INR 18 LPA even with strong stack match",
+      "unknownDimensions": [],
+      "matchedSkills": [
+        "TypeScript",
+        "Node.js",
+        "NestJS",
+        "PostgreSQL",
+        "REST APIs",
+        "Docker"
+      ],
+      "missingSkills": [],
+      "coarseScore": 1
+    },
+    {
+      "id": "strong-1",
+      "label": 2,
+      "score": 0.9617,
+      "coarseEligible": true,
+      "title": "Full Stack Engineer (AI-Native)",
+      "company": "Spark Eighteen",
+      "note": "Exact AI-native full-stack role matching core stack and LLM tooling",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "TypeScript",
+        "SQL",
+        "Node.js",
+        "NestJS",
+        "React",
+        "AWS",
+        "Distributed Systems",
+        "Automated Testing",
+        "LLMs",
+        "RAG"
+      ],
+      "missingSkills": [
+        "AI Coding Tools"
+      ],
+      "coarseScore": 0.9141
+    },
+    {
+      "id": "strong-4",
+      "label": 2,
+      "score": 0.9432,
+      "coarseEligible": true,
+      "title": "Software Engineer - AI Agents",
+      "company": "AgentForge",
+      "note": "AI agents/MCP role with nice-to-have Kubernetes/Terraform",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "AI Agents",
+        "TypeScript",
+        "Node.js",
+        "NestJS",
+        "React",
+        "PostgreSQL",
+        "LLMs",
+        "RAG",
+        "MCP"
+      ],
+      "missingSkills": [
+        "Rust",
+        "Kafka",
+        "Kubernetes",
+        "Terraform"
+      ],
+      "coarseScore": 0.8942
+    },
+    {
+      "id": "maybe-2",
+      "label": 1,
+      "score": 0.9402,
+      "coarseEligible": true,
+      "title": "PHP / Laravel Full Stack Developer",
+      "company": "ShopSuite",
+      "note": "PHP/Laravel backend with acceptable overlap, missing Vue.js",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "PHP",
+        "Laravel",
+        "MySQL",
+        "Redis",
+        "REST APIs",
+        "AWS",
+        "Docker",
+        "Automated Testing"
+      ],
+      "missingSkills": [
+        "Vue.js"
+      ],
+      "coarseScore": 0.8461
+    },
+    {
+      "id": "maybe-8",
+      "label": 1,
+      "score": 0.92,
+      "coarseEligible": true,
+      "title": "Software Engineer - Web",
+      "company": "GrowthLabs",
+      "note": "Monthly comp exceeding target INR 30 LPA normalized correctly",
+      "unknownDimensions": [],
+      "matchedSkills": [
+        "TypeScript",
+        "Node.js",
+        "React",
+        "PostgreSQL"
+      ],
+      "missingSkills": [
+        "Next.js"
+      ],
+      "coarseScore": 0.865
+    },
+    {
+      "id": "maybe-6",
+      "label": 1,
+      "score": 0.8947,
+      "coarseEligible": true,
+      "title": "Full Stack Engineer",
+      "company": "OnsiteBank",
+      "note": "Onsite mismatch despite solid Node/React stack",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "TypeScript",
+        "Node.js",
+        "React",
+        "PostgreSQL",
+        "AWS"
+      ],
+      "missingSkills": [],
+      "coarseScore": 0.9
+    },
+    {
+      "id": "maybe-4",
+      "label": 1,
+      "score": 0.8905,
+      "coarseEligible": true,
+      "title": "Full Stack Engineer (AI Platform)",
+      "company": "EvalLab",
+      "note": "Python + TypeScript hybrid AI role, missing Python/FastAPI",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "TypeScript",
+        "React",
+        "PostgreSQL",
+        "LLMs",
+        "RAG",
+        "AWS",
+        "Docker"
+      ],
+      "missingSkills": [
+        "Python",
+        "FastAPI"
+      ],
+      "coarseScore": 0.838
+    },
+    {
+      "id": "maybe-7",
+      "label": 1,
+      "score": 0.8598,
+      "coarseEligible": true,
+      "title": "Backend Engineer",
+      "company": "GraphHQ",
+      "note": "Node.js backend with GraphQL and MongoDB gaps",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "TypeScript",
+        "Node.js",
+        "Redis",
+        "Docker"
+      ],
+      "missingSkills": [
+        "MongoDB",
+        "GraphQL"
+      ],
+      "coarseScore": 0.8501
+    },
+    {
+      "id": "maybe-1",
+      "label": 1,
+      "score": 0.8434,
+      "coarseEligible": true,
+      "title": "Senior Backend Engineer",
+      "company": "CloudMesh",
+      "note": "Strong stack overlap but asks 5+ yrs and slightly heavier DevOps",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "TypeScript",
+        "Node.js",
+        "PostgreSQL",
+        "Redis",
+        "AWS",
+        "Docker",
+        "CI/CD"
+      ],
+      "missingSkills": [
+        "Kubernetes",
+        "Terraform"
+      ],
+      "coarseScore": 0.8551
+    },
+    {
+      "id": "skip-1",
+      "label": 0,
+      "score": 0.5579,
+      "coarseEligible": true,
+      "title": "Data Center Operations Engineer",
+      "company": "qSpark",
+      "note": "Data center hardware ops sharing only Linux and generic Engineer noun",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "Linux"
+      ],
+      "missingSkills": [],
+      "coarseScore": 0.4575
+    },
+    {
+      "id": "skip-2",
+      "label": 0,
+      "score": 0.4737,
+      "coarseEligible": true,
+      "title": "Mechanical Engineer",
+      "company": "RoboFab",
+      "note": "Mechanical Engineer sharing only generic Engineer token",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [],
+      "coarseScore": 0.355
+    },
+    {
+      "id": "skip-8",
+      "label": 0,
+      "score": 0.4105,
+      "coarseEligible": true,
+      "title": "Machine Learning Research Engineer",
+      "company": "DeepVision",
+      "note": "Data Science / PyTorch / TensorFlow role",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [
+        "Machine Learning",
+        "Python",
+        "PyTorch",
+        "TensorFlow"
+      ],
+      "coarseScore": 0.355
+    },
+    {
+      "id": "skip-6",
+      "label": 0,
+      "score": 0.3455,
+      "coarseEligible": false,
+      "title": "Staff Systems Engineer (Rust / C++)",
+      "company": "KernelCorp",
+      "note": "Staff Rust/C++ systems role with 10+ years requirement",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [
+        "Linux"
+      ],
+      "missingSkills": [
+        "Rust",
+        "C++"
+      ],
+      "coarseScore": 0.2549
+    },
+    {
+      "id": "skip-4",
+      "label": 0,
+      "score": 0.3053,
+      "coarseEligible": false,
+      "title": "IT-Berater DATEV (m/w/d)",
+      "company": "Kanzlei DE",
+      "note": "German tax consulting unrelated",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [],
+      "coarseScore": 0.25
+    },
+    {
+      "id": "skip-9",
+      "label": 0,
+      "score": 0.3053,
+      "coarseEligible": false,
+      "title": "Enterprise Account Executive",
+      "company": "SaaSify",
+      "note": "Account executive non-engineering role",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [],
+      "coarseScore": 0.25
+    },
+    {
+      "id": "skip-5",
+      "label": 0,
+      "score": 0.2718,
+      "coarseEligible": false,
+      "title": "Senior iOS Engineer",
+      "company": "AppCraft",
+      "note": "iOS Swift role with bare DOM node trap",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [
+        "Swift"
+      ],
+      "coarseScore": 0.255
+    },
+    {
+      "id": "skip-10",
+      "label": 0,
+      "score": 0.2718,
+      "coarseEligible": false,
+      "title": "Senior Ruby on Rails Engineer",
+      "company": "RailGrid",
+      "note": "Ruby on Rails / Go / GCP mismatch",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [
+        "Ruby",
+        "GCP",
+        "Kubernetes",
+        "Terraform"
+      ],
+      "coarseScore": 0.255
+    },
+    {
+      "id": "skip-7",
+      "label": 0,
+      "score": 0.2303,
+      "coarseEligible": false,
+      "title": "Principal Java Engineer",
+      "company": "MegaBank",
+      "note": "Enterprise Java/Spring/Kafka/Azure stack mismatch",
+      "unknownDimensions": [
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [
+        "Java",
+        "Spring Boot",
+        "Kafka",
+        "Azure",
+        "Kubernetes",
+        "Terraform"
+      ],
+      "coarseScore": 0.105
+    },
+    {
+      "id": "skip-3",
+      "label": 0,
+      "score": 0,
+      "coarseEligible": false,
+      "title": "Junior Graphic Designer",
+      "company": "PixelStudio",
+      "note": "Graphic designer unrelated stack",
+      "unknownDimensions": [
+        "experience",
+        "compensation"
+      ],
+      "matchedSkills": [],
+      "missingSkills": [
+        "Figma",
+        "Adobe Photoshop"
+      ],
+      "coarseScore": 0
+    }
+  ]
+}

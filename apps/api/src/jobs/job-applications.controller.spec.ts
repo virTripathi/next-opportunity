@@ -161,4 +161,35 @@ describe('JobApplicationsController', () => {
     expect(res[0].notes).toBe('Latest follow-up');
     expect((res[0] as any).notesList).toHaveLength(2);
   });
+
+  it('aggregates score-bucket calibration stats scoped to the current user', async () => {
+    prisma.jobApplication.findMany.mockResolvedValue([
+      { jobId: 'j1', status: 'INTERVIEWING' },
+      { jobId: 'j2', status: 'APPLIED' },
+      { jobId: 'j3', status: 'REJECTED' },
+      { jobId: 'j4', status: 'SAVED' },
+    ]);
+    prisma.jobScore = {
+      findMany: jest.fn().mockResolvedValue([
+        { jobId: 'j1', score: 0.86, rankingVersion: 'gemini-2.5-flash' },
+        { jobId: 'j2', score: 0.82, rankingVersion: 'gemini-2.5-flash' },
+        { jobId: 'j3', score: 0.55, rankingVersion: 'baseline-2.0' },
+      ]),
+    };
+
+    const report = await controller.getCalibration('user-abc');
+    expect(report.totalTracked).toBe(4);
+    expect(report.totalSubmitted).toBe(3);
+    expect(report.unscoredCount).toBe(1);
+    const highBucket = report.buckets.find((b) => b.bucket === '8.0 - 10.0');
+    expect(highBucket).toMatchObject({ total: 2, applied: 1, interviewing: 1, callbackRate: 0.5 });
+    const midLowBucket = report.buckets.find((b) => b.bucket === '5.0 - 6.4');
+    expect(midLowBucket).toMatchObject({ total: 1, rejected: 1, callbackRate: 0 });
+    expect(report.byEngine).toEqual(
+      expect.arrayContaining([
+        { engine: 'ai', total: 2, applied: 2, callbacks: 1 },
+        { engine: 'heuristic', total: 1, applied: 1, callbacks: 0 },
+      ]),
+    );
+  });
 });

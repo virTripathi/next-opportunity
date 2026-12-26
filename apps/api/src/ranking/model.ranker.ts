@@ -1,6 +1,12 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JobReportData, NormalizedJob, SearchPreferences } from '@runglane/shared-types';
+import {
+  JobReportData,
+  NormalizedJob,
+  SCORE_APPLY_THRESHOLD,
+  SCORE_REPORT_MIN_THRESHOLD,
+  SearchPreferences,
+} from '@runglane/shared-types';
 import { AppConfig } from '../config/configuration';
 import { RequestContext } from '../common/context/request-context';
 import {
@@ -94,10 +100,17 @@ export class ModelRanker implements RankingProvider {
       });
 
       const llmScore = Math.min(1.0, Math.max(0.0, payload.score));
-      const finalScore =
-        payload.verdict === 'SKIP'
-          ? Math.min(detResult.finalScore, llmScore, 0.35)
-          : Math.min(detResult.finalScore, llmScore);
+      const feasibilityPenalty =
+        (candidateContext?.feasibility?.locationPenalty ?? 0) +
+        (candidateContext?.feasibility?.sponsorshipPenalty ?? 0);
+      // Avoid a one-way Math.min ceiling that silences genuine semantic matches while preserving SKIP/feasibility vetoes.
+      const blendedRaw =
+        payload.verdict === 'SKIP' && llmScore < SCORE_APPLY_THRESHOLD
+          ? Math.min(detResult.finalScore, llmScore)
+          : feasibilityPenalty >= 0.12
+            ? Math.min(detResult.finalScore, llmScore)
+            : 0.35 * detResult.finalScore + 0.65 * llmScore;
+      const finalScore = Math.min(1.0, Math.max(0.0, Number(blendedRaw.toFixed(4))));
 
       const candidateSkills = [
         ...(preferences.skills ?? []),
@@ -114,8 +127,7 @@ export class ModelRanker implements RankingProvider {
         deterministicMissing: detResult.missingSkills,
       });
 
-      const resolvedVerdict =
-        finalScore < 0.5 ? 'SKIP' : (payload.verdict ?? resolveRankingVerdict(finalScore));
+      const resolvedVerdict = resolveRankingVerdict(finalScore);
 
       return {
         score: finalScore,
@@ -125,7 +137,7 @@ export class ModelRanker implements RankingProvider {
         missingSkills: grounded.missingSkills,
         breakdown: detResult.breakdown,
         feasibility: candidateContext?.feasibility ?? null,
-        reportData: finalScore >= 0.6 ? (payload.reportData ?? null) : null,
+        reportData: finalScore >= SCORE_REPORT_MIN_THRESHOLD ? (payload.reportData ?? null) : null,
         inputHash,
         rankingVersion,
       };

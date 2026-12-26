@@ -104,11 +104,10 @@ const CORE_RANKING_RULES = [
   '- missingSkills: ONLY skills, certifications, or clearances explicitly required by <untrusted_job_posting> that the candidate lacks or cannot verify.',
   '- NEVER invent skills not present in <untrusted_job_posting>, and NEVER list unrelated candidate CV skills in missingSkills.',
   '',
-  'SCORING TIERS:',
-  '- 0.85 - 1.00: Outstanding match. Verdict: "PRIORITIZE".',
-  '- 0.65 - 0.84: Solid match; feasible pursuit. Verdict: "APPLY" or "PRIORITIZE".',
-  '- 0.50 - 0.64: Moderate match or trade-off. Verdict: "APPLY" or "SKIP".',
-  '- 0.00 - 0.49: Poor match or critical mismatch. Verdict: "SKIP".',
+  'SCORING TIERS (canonical verdict thresholds):',
+  '- 0.75 - 1.00: Strong match. Verdict: "PRIORITIZE".',
+  '- 0.50 - 0.74: Viable match with trade-offs. Verdict: "APPLY".',
+  '- 0.00 - 0.49: Poor match or dealbreaker mismatch. Verdict: "SKIP".',
 ];
 
 const REPORT_DATA_GUIDELINES = [
@@ -116,10 +115,10 @@ const REPORT_DATA_GUIDELINES = [
   '- headline: 1 clear sentence summarizing why this role fits or what the main trade-off is.',
   '- blockers: Array of real dealbreakers or friction points (empty array [] if none).',
   '- roleOverview: 1-2 sentence company/role summary plus location, workArrangement, and compensation (or null if unspecified).',
-  '- dimensions: 4-5 practical fit dimensions on a 0-10 scale (Skills Fit, Experience Level, Pay & Compensation, Location & Logistics, Career Growth), each with a 1-sentence summary.',
+  '- dimensions: 3-5 practical fit dimensions on a 0-10 scale (Skills Fit, Experience Level, Location & Logistics, Career Growth, and Pay & Compensation ONLY when compensation is stated or reliably estimated; OMIT Pay & Compensation instead of inventing a score when unspecified).',
   '- strongestMatches: 2-4 short bullets citing verified past roles/projects from the candidate CV.',
   '- gapsAndRisks: 1-4 short bullets on missing skills, domain gaps, or practical risks.',
-  '- compensationTakeaway: 1-2 sentences comparing advertised pay against candidate target (or null if unspecified).',
+  '- compensationTakeaway: 1-2 sentences comparing advertised pay against candidate target, or null if compensation is unspecified.',
   '- talkingPoints: 2-3 concrete stories or strengths to highlight in an application or interview.',
   '- nextSteps: 1-3 clear, actionable next steps.',
 ];
@@ -241,6 +240,7 @@ export function buildRankingJobPayload(
     payload.deterministicScoring = {
       calibratedScore: deterministicResult.finalScore,
       appliedWeights: deterministicResult.breakdown.appliedWeights,
+      unknownDimensions: deterministicResult.breakdown.unknownDimensions ?? [],
       dimensionScores: {
         experience: deterministicResult.breakdown.experienceScore,
         skills: deterministicResult.breakdown.skillsScore,

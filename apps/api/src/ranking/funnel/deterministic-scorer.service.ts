@@ -19,6 +19,33 @@ export interface DeterministicEvaluationResult {
   missingSkills: string[];
 }
 
+const GENERIC_TITLE_TOKENS = new Set([
+  'engineer',
+  'engineering',
+  'developer',
+  'development',
+  'software',
+  'senior',
+  'junior',
+  'lead',
+  'staff',
+  'principal',
+  'mid',
+  'level',
+  'associate',
+  'remote',
+  'hybrid',
+  'onsite',
+  'full',
+  'time',
+  'specialist',
+  'consultant',
+]);
+
+const COMPANY_AGE_PREFIX = /\b(?:founded|established|over|more\s+than|nearly|last|past)\b/i;
+const COMPANY_AGE_SUFFIX =
+  /^\s*(?:-\s*)?(?:old|in\s+business|of\s+history|company|organization|organisation|history|track\s+record)\b/i;
+
 /**
  * DeterministicScorerService — evaluates candidate-job fit using pure mathematical scoring
  * based on user-configured ranking weights (Experience, Skills, Title, Work Mode, Compensation).
@@ -26,8 +53,8 @@ export interface DeterministicEvaluationResult {
  * Guarantees:
  * - 100% reproducible and deterministic output
  * - Zero external AI network calls
- * - Proportional experience scoring (e.g. 3 yrs vs 4 yrs required = 75% credit)
- * - Strict normalization of user weights summing to 1.0
+ * - Unknown dimensions (unstated salary, unstated years, unknown work mode) are excluded and
+ *   remaining weights are renormalized instead of inflating scores with neutral 1.0 defaults.
  */
 @Injectable()
 export class DeterministicScorerService {
@@ -38,7 +65,9 @@ export class DeterministicScorerService {
     preferences: SearchPreferences<Date>,
     candidateContext?: CandidateRankingContext,
   ): DeterministicEvaluationResult {
-    const weights = this.normalizeWeights(preferences.rankingWeights ?? DEFAULT_RANKING_WEIGHTS);
+    const baseWeights = this.normalizeAllWeights(
+      preferences.rankingWeights ?? DEFAULT_RANKING_WEIGHTS,
+    );
 
     // 1. Experience Dimension Score
     const requiredYears = this.extractRequiredYears(job);
@@ -83,17 +112,54 @@ export class DeterministicScorerService {
       candidateContext?.targetCompensation,
     );
 
-    // Weighted aggregation
-    const finalScoreRaw =
-      weights.experience * experienceScore +
-      weights.skills * skillsScore +
-      weights.title * titleScore +
-      weights.workMode * workModeScore +
-      weights.compensation * compensationScore;
+    const rawDimensions: Record<keyof RankingWeights, number | null> = {
+      experience: experienceScore,
+      skills: skillsScore,
+      title: titleScore,
+      workMode: workModeScore,
+      compensation: compensationScore,
+    };
 
-    // Prevent unrelated jobs with zero skill & title overlap from inheriting high neutral defaults
+    const unknownDimensions: Array<keyof RankingWeights> = [];
+    let knownWeightSum = 0;
+    for (const key of Object.keys(rawDimensions) as Array<keyof RankingWeights>) {
+      if (rawDimensions[key] === null) {
+        unknownDimensions.push(key);
+      } else {
+        knownWeightSum += baseWeights[key];
+      }
+    }
+
+    const appliedWeights: RankingWeights = {
+      experience: 0,
+      skills: 0,
+      title: 0,
+      workMode: 0,
+      compensation: 0,
+    };
+
+    let finalScoreRaw = 0;
+    if (knownWeightSum > 0) {
+      for (const key of Object.keys(rawDimensions) as Array<keyof RankingWeights>) {
+        const val = rawDimensions[key];
+        if (val !== null) {
+          const w = baseWeights[key] / knownWeightSum;
+          appliedWeights[key] = Number(w.toFixed(4));
+          finalScoreRaw += w * val;
+        }
+      }
+    }
+
+    // Prevent unrelated jobs with zero/generic-only overlap from inheriting high scores
+    const isUnrelatedMismatch =
+      (skillsScore === 0 && titleScore <= 0.15) ||
+      (titleScore <= 0.15 && workModeScore === 0 && (skillsScore ?? 0) < 0.6);
     const cappedScoreRaw =
-      skillsScore === 0 && titleScore === 0 ? Math.min(finalScoreRaw, 0.35) : finalScoreRaw;
+      skillsScore === 0 && titleScore === 0
+        ? Math.min(finalScoreRaw, 0.35)
+        : isUnrelatedMismatch
+          ? Math.min(finalScoreRaw, 0.45)
+          : finalScoreRaw;
 
     // Apply penalty-only feasibility deductions (never inflate scores for location/sponsor match)
     const locationPenalty = candidateContext?.feasibility?.locationPenalty ?? 0;
@@ -102,17 +168,19 @@ export class DeterministicScorerService {
 
     const finalScore = Math.min(1.0, Math.max(0.0, Number(adjustedScoreRaw.toFixed(4))));
 
+    const roundOrNull = (val: number | null) => (val === null ? null : Number(val.toFixed(3)));
     const breakdown: RankingScoreBreakdown = {
-      experienceScore: Number(experienceScore.toFixed(3)),
-      skillsScore: Number(skillsScore.toFixed(3)),
-      titleScore: Number(titleScore.toFixed(3)),
-      workModeScore: Number(workModeScore.toFixed(3)),
-      compensationScore: Number(compensationScore.toFixed(3)),
+      experienceScore: roundOrNull(experienceScore),
+      skillsScore: roundOrNull(skillsScore),
+      titleScore: roundOrNull(titleScore),
+      workModeScore: roundOrNull(workModeScore),
+      compensationScore: roundOrNull(compensationScore),
+      ...(unknownDimensions.length > 0 ? { unknownDimensions } : {}),
       ...(locationPenalty > 0 ? { locationPenalty: Number(locationPenalty.toFixed(3)) } : {}),
       ...(sponsorshipPenalty > 0
         ? { sponsorshipPenalty: Number(sponsorshipPenalty.toFixed(3)) }
         : {}),
-      appliedWeights: weights,
+      appliedWeights,
     };
 
     const totalSkillCount = matchedSkills.length + missingSkills.length;
@@ -122,11 +190,26 @@ export class DeterministicScorerService {
         : `${matchedSkills.length}/${effectiveSkills.length} found`;
 
     const explanationParts: string[] = [
-      `Experience: ${(experienceScore * 100).toFixed(0)}% (${experienceReason}) [weight: ${(weights.experience * 100).toFixed(0)}%]`,
-      `Skills: ${skillsSummary} (${(skillsScore * 100).toFixed(0)}%) [weight: ${(weights.skills * 100).toFixed(0)}%]`,
-      `Title: ${(titleScore * 100).toFixed(0)}% [weight: ${(weights.title * 100).toFixed(0)}%]`,
-      `Work Mode: ${(workModeScore * 100).toFixed(0)}% [weight: ${(weights.workMode * 100).toFixed(0)}%]`,
+      experienceScore === null
+        ? `Experience: not stated (${experienceReason})`
+        : `Experience: ${(experienceScore * 100).toFixed(0)}% (${experienceReason}) [weight: ${(appliedWeights.experience * 100).toFixed(0)}%]`,
+      `Skills: ${skillsSummary} (${((skillsScore ?? 0) * 100).toFixed(0)}%) [weight: ${(appliedWeights.skills * 100).toFixed(0)}%]`,
+      `Title: ${(titleScore * 100).toFixed(0)}% [weight: ${(appliedWeights.title * 100).toFixed(0)}%]`,
     ];
+
+    if (workModeScore !== null) {
+      explanationParts.push(
+        `Work Mode: ${(workModeScore * 100).toFixed(0)}% [weight: ${(appliedWeights.workMode * 100).toFixed(0)}%]`,
+      );
+    } else {
+      explanationParts.push('Work Mode: not stated');
+    }
+
+    if (compensationScore !== null) {
+      explanationParts.push(
+        `Compensation: ${(compensationScore * 100).toFixed(0)}% [weight: ${(appliedWeights.compensation * 100).toFixed(0)}%]`,
+      );
+    }
 
     if (locationPenalty > 0 && candidateContext?.feasibility?.location?.detail) {
       explanationParts.push(
@@ -149,33 +232,55 @@ export class DeterministicScorerService {
   }
 
   /**
-   * Extracts required years of experience from job posting text or seniority tag.
+   * Extracts required years of experience while ignoring company age or team tenure mentions.
    */
   extractRequiredYears(job: NormalizedJob): { minYears: number; maxYears?: number } | null {
     const text = `${job.title} ${job.description ?? ''}`;
 
-    // Pattern: "4 to 6 years", "4-6 years", "4 - 6+ years"
-    const rangeMatch = text.match(/(\d{1,2})\s*(?:to|-)\s*(\d{1,2})\s*\+?\s*years?/i);
-    if (rangeMatch) {
+    const isCompanyOrTeamAge = (matchIndex: number, matchText: string): boolean => {
+      if (/\bexperience\b/i.test(matchText)) return false;
+      const before = text.slice(Math.max(0, matchIndex - 32), matchIndex);
+      const after = text.slice(matchIndex + matchText.length, matchIndex + matchText.length + 32);
+      if (COMPANY_AGE_SUFFIX.test(after)) return true;
+      if (/\b(?:company|team|startup|firm|agency|business)\s+(?:with|of|has)\s*$/i.test(before)) {
+        return true;
+      }
+      if (
+        COMPANY_AGE_PREFIX.test(before) &&
+        !/\b(?:require|minimum|at\s+least|have)\b/i.test(before)
+      ) {
+        return true;
+      }
+      return false;
+    };
+
+    const rangeRegex = /(\d{1,2})\s*(?:to|-|–)\s*(\d{1,2})\s*\+?\s*years?/gi;
+    let rangeMatch: RegExpExecArray | null;
+    while ((rangeMatch = rangeRegex.exec(text)) !== null) {
+      if (isCompanyOrTeamAge(rangeMatch.index, rangeMatch[0])) continue;
       const minYears = parseInt(rangeMatch[1], 10);
       const maxYears = parseInt(rangeMatch[2], 10);
-      if (!isNaN(minYears) && !isNaN(maxYears) && minYears <= 25) {
+      if (!isNaN(minYears) && !isNaN(maxYears) && minYears <= 25 && maxYears >= minYears) {
         return { minYears, maxYears };
       }
     }
 
-    // Pattern: "5+ years", "minimum 5 years", "at least 5 years"
-    const minMatch =
-      text.match(/(?:at least|minimum of|min\.?|minimum)\s*(\d{1,2})\s*\+?\s*years?/i) ||
-      text.match(/(\d{1,2})\s*\+\s*years?/i) ||
-      text.match(
-        /(\d{1,2})\s*years?\s*(?:of\s*)?(?:relevant|commercial|professional|engineering|industry)?\s*experience/i,
-      );
+    const patterns = [
+      /(?:at least|minimum of|min\.?|minimum)\s*(\d{1,2})\s*\+?\s*years?(?:\s+of)?(?:\s+\w+){0,3}\s+experience/gi,
+      /(\d{1,2})\s*\+\s*years?(?:\s+of)?(?:\s+\w+){0,3}\s+experience/gi,
+      /(\d{1,2})\s*years?\s*(?:of\s*)?(?:relevant|commercial|professional|software|engineering|industry|hands-on|production|working)\s*experience/gi,
+      /(?:at least|minimum of|min\.?|minimum)\s*(\d{1,2})\s*\+?\s*years?/gi,
+      /(\d{1,2})\s*\+\s*years?/gi,
+    ];
 
-    if (minMatch) {
-      const minYears = parseInt(minMatch[1], 10);
-      if (!isNaN(minYears) && minYears <= 25) {
-        return { minYears, maxYears: minYears + 3 };
+    for (const pattern of patterns) {
+      let minMatch: RegExpExecArray | null;
+      while ((minMatch = pattern.exec(text)) !== null) {
+        if (isCompanyOrTeamAge(minMatch.index, minMatch[0])) continue;
+        const minYears = parseInt(minMatch[1], 10);
+        if (!isNaN(minYears) && minYears > 0 && minYears <= 25) {
+          return { minYears, maxYears: minYears + 3 };
+        }
       }
     }
 
@@ -194,7 +299,7 @@ export class DeterministicScorerService {
   /**
    * Resolves candidate verified total years from context, skills, or target seniority.
    */
-  resolveCandidateYears(context?: CandidateRankingContext): number {
+  resolveCandidateYears(context?: CandidateRankingContext): number | null {
     if (typeof context?.totalExperienceYears === 'number' && context.totalExperienceYears >= 0) {
       return context.totalExperienceYears;
     }
@@ -212,19 +317,21 @@ export class DeterministicScorerService {
       if (sen === 'lead') return 8;
     }
 
-    return 3; // Reasonable default if completely unspecified
+    return null;
   }
 
   /**
-   * Proportional experience score:
-   * S_exp = candidateYears >= requiredMin ? 1.0 : candidateYears / requiredMin
+   * Proportional experience score: returns null when unstated so weight renormalizes honestly.
    */
   scoreExperience(
-    candidateYears: number,
+    candidateYears: number | null,
     required: { minYears: number; maxYears?: number } | null,
-  ): { score: number; reason: string } {
+  ): { score: number | null; reason: string } {
     if (!required || required.minYears <= 0) {
-      return { score: 1.0, reason: 'No strict minimum years requirement specified' };
+      return { score: null, reason: 'No minimum years requirement specified' };
+    }
+    if (candidateYears === null) {
+      return { score: null, reason: 'Candidate years unspecified' };
     }
 
     if (candidateYears >= required.minYears) {
@@ -268,47 +375,69 @@ export class DeterministicScorerService {
       }
     }
 
-    // Token overlap check
-    const jobTokens = new Set(cleanJobTitle.split(/\W+/).filter((w) => w.length > 2));
+    const tokenize = (value: string) =>
+      value
+        .replace(/full[\s-]stack/g, 'fullstack')
+        .split(/\W+/)
+        .filter((w) => w.length > 2);
+
+    const jobTokens = new Set(tokenize(cleanJobTitle));
     let maxOverlap = 0;
 
     for (const target of cleanTargets) {
-      const targetTokens = target.split(/\W+/).filter((w) => w.length > 2);
+      const targetTokens = tokenize(target);
       if (targetTokens.length === 0) continue;
-      const matchingCount = targetTokens.filter((t) => jobTokens.has(t)).length;
-      const ratio = matchingCount / targetTokens.length;
-      if (ratio > maxOverlap) maxOverlap = ratio;
+      const domainTargetTokens = targetTokens.filter((t) => !GENERIC_TITLE_TOKENS.has(t));
+      if (domainTargetTokens.length > 0) {
+        const domainMatches = domainTargetTokens.filter((t) => jobTokens.has(t)).length;
+        if (domainMatches === 0) {
+          // Sharing only generic nouns like "Engineer" should not produce a 0.50 title score.
+          const genericMatches = targetTokens.filter((t) => jobTokens.has(t)).length;
+          if (genericMatches > 0) {
+            maxOverlap = Math.max(maxOverlap, 0.15);
+          }
+          continue;
+        }
+        const ratio = domainMatches / domainTargetTokens.length;
+        maxOverlap = Math.max(maxOverlap, ratio);
+      } else {
+        const matchingCount = targetTokens.filter((t) => jobTokens.has(t)).length;
+        maxOverlap = Math.max(maxOverlap, matchingCount / targetTokens.length);
+      }
     }
 
     return Number(maxOverlap.toFixed(3));
   }
 
-  scoreWorkMode(jobWorkMode: string | null | undefined, preferredModes: (string | null)[]): number {
+  scoreWorkMode(
+    jobWorkMode: string | null | undefined,
+    preferredModes: (string | null)[],
+  ): number | null {
     const cleanPreferred = preferredModes.filter(Boolean) as string[];
     if (cleanPreferred.length === 0 || cleanPreferred.includes('any')) {
-      return 1.0;
+      return null;
     }
 
     if (!jobWorkMode) {
-      return 0.5; // Unknown work mode
+      return null;
     }
 
     return cleanPreferred.includes(jobWorkMode.toLowerCase()) ? 1.0 : 0.0;
   }
 
-  scoreCompensation(rawSalary?: string | null, targetComp?: string | null): number {
+  scoreCompensation(rawSalary?: string | null, targetComp?: string | null): number | null {
     if (!rawSalary || !targetComp) {
-      return 1.0; // Neutral when compensation is not advertised or candidate hasn't set floor
+      return null;
     }
 
     const jobParsed = parseCompensationSummary(rawSalary);
     const targetParsed = parseCompensationSummary(targetComp);
 
-    const jobNum = jobParsed.max ?? jobParsed.min;
-    const targetNum = targetParsed.min ?? targetParsed.max;
+    const rawJobNum = jobParsed.max ?? jobParsed.min;
+    const rawTargetNum = targetParsed.min ?? targetParsed.max;
 
-    if (!jobNum || !targetNum) {
-      return 1.0;
+    if (!rawJobNum || !rawTargetNum) {
+      return null;
     }
 
     // Leave cross-currency PPP/FX conversion to the LLM evaluation stage
@@ -317,8 +446,17 @@ export class DeterministicScorerService {
       targetParsed.currency &&
       jobParsed.currency !== targetParsed.currency
     ) {
-      return 1.0;
+      return null;
     }
+
+    const annualize = (amount: number, period?: string): number => {
+      if (period === 'monthly') return amount * 12;
+      if (period === 'hourly') return amount * 2080;
+      return amount;
+    };
+
+    const jobNum = annualize(rawJobNum, jobParsed.period);
+    const targetNum = annualize(rawTargetNum, targetParsed.period);
 
     if (jobNum >= targetNum) {
       return 1.0;
@@ -327,7 +465,7 @@ export class DeterministicScorerService {
     return Number(Math.max(0.2, jobNum / targetNum).toFixed(3));
   }
 
-  private normalizeWeights(raw: RankingWeights): RankingWeights {
+  private normalizeAllWeights(raw: RankingWeights): RankingWeights {
     const sum = raw.experience + raw.skills + raw.title + raw.workMode + raw.compensation;
     const safeSum = sum > 0 ? sum : 1.0;
 

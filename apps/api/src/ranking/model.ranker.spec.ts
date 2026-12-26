@@ -80,9 +80,10 @@ describe('ModelRanker', () => {
     modelRanker = module.get<ModelRanker>(ModelRanker);
   });
 
-  it('should return model ranking result on successful completion', async () => {
+  it('blends deterministic and LLM scores without a one-way Math.min ceiling', async () => {
     mockHarness.generateStructured.mockResolvedValueOnce({
       score: 0.92,
+      verdict: 'PRIORITIZE',
       explanation: 'Exceptional match with candidate backend skills.',
       matchedSkills: ['TypeScript', 'Node.js', 'NestJS'],
       missingSkills: [],
@@ -90,7 +91,10 @@ describe('ModelRanker', () => {
 
     const result = await modelRanker.rank(mockJob, mockPreferences);
 
-    expect(result.score).toBe(0.84);
+    // Without candidate experience years, experience & compensation are excluded (renormalized det = 1.0).
+    // Blended: 0.35 * 1.0 + 0.65 * 0.92 = 0.948
+    expect(result.score).toBeGreaterThan(0.92);
+    expect(result.score).toBeCloseTo(0.948, 3);
     expect(result.explanation).toBe('Exceptional match with candidate backend skills.');
     expect(result.matchedSkills).toEqual(['TypeScript', 'Node.js', 'NestJS']);
     expect(result.rankingVersion).toBe('gemini-gemini-2.0-flash');

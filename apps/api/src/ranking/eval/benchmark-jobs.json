@@ -1,0 +1,455 @@
+{
+  "name": "nextop-ranking-benchmark-v1",
+  "description": "Curated 24-job labeled offline benchmark (0=skip, 1=maybe, 2=strong apply) covering backend/full-stack/AI roles, nice-to-have bloat, company-age traps, sparse JDs, and unrelated roles.",
+  "candidate": {
+    "targetTitles": ["Full Stack Engineer", "Backend Engineer", "Software Engineer"],
+    "skills": [
+      "TypeScript",
+      "JavaScript",
+      "Node.js",
+      "NestJS",
+      "PHP",
+      "Laravel",
+      "React",
+      "PostgreSQL",
+      "MySQL",
+      "Redis",
+      "AWS",
+      "AWS SQS",
+      "Docker",
+      "REST APIs",
+      "Microservices",
+      "CI/CD",
+      "AI Agents",
+      "LLMs",
+      "MCP",
+      "RAG",
+      "Automated Testing",
+      "Distributed Systems",
+      "Stripe",
+      "SSO",
+      "OAuth2",
+      "Idempotency",
+      "SQL",
+      "Linux"
+    ],
+    "workModes": ["remote", "hybrid"],
+    "seniority": ["mid", "senior"],
+    "totalExperienceYears": 3.8,
+    "targetCompensation": "3000000 INR"
+  },
+  "jobs": [
+    {
+      "id": "strong-1",
+      "label": 2,
+      "note": "Exact AI-native full-stack role matching core stack and LLM tooling",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "strong-1",
+        "canonicalUrl": "https://example.com/jobs/strong-1",
+        "company": "Spark Eighteen",
+        "title": "Full Stack Engineer (AI-Native)",
+        "location": "New Delhi, India",
+        "workMode": "hybrid",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "Build scalable full-stack apps with TypeScript, Node.js, NestJS, React, SQL, and AWS. Hands-on with AI coding agents, LLMs, RAG, automated tests, and distributed systems. 3+ years of software engineering experience."
+      }
+    },
+    {
+      "id": "strong-2",
+      "label": 2,
+      "note": "Exact Node.js/NestJS/AWS/Redis backend role",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "strong-2",
+        "canonicalUrl": "https://example.com/jobs/strong-2",
+        "company": "PayFlow",
+        "title": "Backend Engineer (Node.js / NestJS)",
+        "location": "Remote, India",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "rawSalary": "₹32 LPA",
+        "description": "We need 3-5 years of experience designing REST APIs, microservices, idempotency handling, AWS SQS queues, PostgreSQL, Redis, and Docker."
+      }
+    },
+    {
+      "id": "strong-3",
+      "label": 2,
+      "note": "Laravel + NestJS migration role matching real Cimpress work",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "strong-3",
+        "canonicalUrl": "https://example.com/jobs/strong-3",
+        "company": "PrintStack",
+        "title": "Senior Full Stack Engineer (Laravel & Node.js)",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "senior",
+        "description": "Migrate legacy PHP Laravel services to TypeScript and NestJS microservices with MySQL, Redis, AWS, React, and CI/CD. 4+ years of relevant experience."
+      }
+    },
+    {
+      "id": "strong-4",
+      "label": 2,
+      "note": "AI agents/MCP role with nice-to-have Kubernetes/Terraform",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "strong-4",
+        "canonicalUrl": "https://example.com/jobs/strong-4",
+        "company": "AgentForge",
+        "title": "Software Engineer - AI Agents",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "Required: TypeScript, Node.js, NestJS, React, PostgreSQL, LLMs, AI agents, MCP, and RAG. Nice to have: Rust, Kubernetes, Terraform, Kafka."
+      }
+    },
+    {
+      "id": "strong-5",
+      "label": 2,
+      "note": "SaaS multi-tenant Stripe + SSO backend engineer",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "strong-5",
+        "canonicalUrl": "https://example.com/jobs/strong-5",
+        "company": "TenantCloud",
+        "title": "Backend Engineer - Billing & Auth",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "rawSalary": "INR 35 LPA",
+        "description": "Build billing and auth using Node.js, TypeScript, Stripe Connect, OAuth2, SSO, PostgreSQL, Redis, and AWS. Minimum 3 years of backend experience."
+      }
+    },
+    {
+      "id": "strong-6",
+      "label": 2,
+      "note": "Company-age trap: 15-year-old company asking for 3+ yrs experience",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "strong-6",
+        "canonicalUrl": "https://example.com/jobs/strong-6",
+        "company": "LegacyScale",
+        "title": "Full Stack Software Engineer",
+        "location": "Hybrid, Delhi",
+        "workMode": "hybrid",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "We are a 15-year-old company with over 12 years of history in B2B commerce. Join us if you have 3+ years of software engineering experience with TypeScript, React, Node.js, MySQL, and Docker."
+      }
+    },
+    {
+      "id": "maybe-1",
+      "label": 1,
+      "note": "Strong stack overlap but asks 5+ yrs and slightly heavier DevOps",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-1",
+        "canonicalUrl": "https://example.com/jobs/maybe-1",
+        "company": "CloudMesh",
+        "title": "Senior Backend Engineer",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "senior",
+        "description": "Requirements: 5+ years of experience. TypeScript, Node.js, PostgreSQL, Redis, AWS, Docker, Kubernetes, Terraform, and CI/CD."
+      }
+    },
+    {
+      "id": "maybe-2",
+      "label": 1,
+      "note": "PHP/Laravel backend with acceptable overlap, missing Vue.js",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-2",
+        "canonicalUrl": "https://example.com/jobs/maybe-2",
+        "company": "ShopSuite",
+        "title": "PHP / Laravel Full Stack Developer",
+        "location": "Hybrid, Gurugram",
+        "workMode": "hybrid",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "Work with PHP, Laravel, MySQL, Redis, REST APIs, and Vue.js. Bonus: Docker, AWS, automated tests."
+      }
+    },
+    {
+      "id": "maybe-3",
+      "label": 1,
+      "note": "Sparse JD mentioning SQL and distributed systems only",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-3",
+        "canonicalUrl": "https://example.com/jobs/maybe-3",
+        "company": "StealthCo",
+        "title": "Software Engineer",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": null,
+        "description": "Build scalable web products with strong fundamentals in SQL, REST APIs, and distributed systems."
+      }
+    },
+    {
+      "id": "maybe-4",
+      "label": 1,
+      "note": "Python + TypeScript hybrid AI role, missing Python/FastAPI",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-4",
+        "canonicalUrl": "https://example.com/jobs/maybe-4",
+        "company": "EvalLab",
+        "title": "Full Stack Engineer (AI Platform)",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "Requirements: React, TypeScript, PostgreSQL, LLMs, RAG, Python, FastAPI. Nice to have: Docker, AWS."
+      }
+    },
+    {
+      "id": "maybe-5",
+      "label": 1,
+      "note": "Below-target compensation INR 18 LPA even with strong stack match",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-5",
+        "canonicalUrl": "https://example.com/jobs/maybe-5",
+        "company": "BudgetApps",
+        "title": "Backend Engineer",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "rawSalary": "₹1,50,000 per month",
+        "description": "Node.js, NestJS, TypeScript, PostgreSQL, Docker, REST APIs. 3+ years experience."
+      }
+    },
+    {
+      "id": "maybe-6",
+      "label": 1,
+      "note": "Onsite mismatch despite solid Node/React stack",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-6",
+        "canonicalUrl": "https://example.com/jobs/maybe-6",
+        "company": "OnsiteBank",
+        "title": "Full Stack Engineer",
+        "location": "Mumbai, India",
+        "workMode": "onsite",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "5 days onsite in Mumbai. React, TypeScript, Node.js, PostgreSQL, AWS. 3+ years of experience."
+      }
+    },
+    {
+      "id": "maybe-7",
+      "label": 1,
+      "note": "Node.js backend with GraphQL and MongoDB gaps",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-7",
+        "canonicalUrl": "https://example.com/jobs/maybe-7",
+        "company": "GraphHQ",
+        "title": "Backend Engineer",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "Node.js, TypeScript, GraphQL, MongoDB, Redis, Docker. 3+ years of experience."
+      }
+    },
+    {
+      "id": "maybe-8",
+      "label": 1,
+      "note": "Monthly comp exceeding target INR 30 LPA normalized correctly",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "maybe-8",
+        "canonicalUrl": "https://example.com/jobs/maybe-8",
+        "company": "GrowthLabs",
+        "title": "Software Engineer - Web",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "rawSalary": "₹2,80,000 monthly",
+        "description": "React, TypeScript, Next.js, Node.js, PostgreSQL."
+      }
+    },
+    {
+      "id": "skip-1",
+      "label": 0,
+      "note": "Data center hardware ops sharing only Linux and generic Engineer noun",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-1",
+        "canonicalUrl": "https://example.com/jobs/skip-1",
+        "company": "qSpark",
+        "title": "Data Center Operations Engineer",
+        "location": "New Jersey, US",
+        "workMode": "onsite",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "Racking and stacking servers, FPGAs, low-latency NICs, physical patching, solid Linux skills. 3+ years of data center experience."
+      }
+    },
+    {
+      "id": "skip-2",
+      "label": 0,
+      "note": "Mechanical Engineer sharing only generic Engineer token",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-2",
+        "canonicalUrl": "https://example.com/jobs/skip-2",
+        "company": "RoboFab",
+        "title": "Mechanical Engineer",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "mid",
+        "description": "CAD modeling, thermal analysis, sheet metal design, SolidWorks, manufacturing tolerances."
+      }
+    },
+    {
+      "id": "skip-3",
+      "label": 0,
+      "note": "Graphic designer unrelated stack",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-3",
+        "canonicalUrl": "https://example.com/jobs/skip-3",
+        "company": "PixelStudio",
+        "title": "Junior Graphic Designer",
+        "location": "Onsite",
+        "workMode": "onsite",
+        "employmentType": "full_time",
+        "seniority": "entry",
+        "description": "Figma, Adobe Photoshop, brand identity, typography, social media graphics."
+      }
+    },
+    {
+      "id": "skip-4",
+      "label": 0,
+      "note": "German tax consulting unrelated",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-4",
+        "canonicalUrl": "https://example.com/jobs/skip-4",
+        "company": "Kanzlei DE",
+        "title": "IT-Berater DATEV (m/w/d)",
+        "location": "Berlin, Germany",
+        "workMode": "hybrid",
+        "employmentType": "full_time",
+        "seniority": "senior",
+        "description": "Beratung von Steuerkanzleien zu DATEV, Lohnbuchhaltung und Prozessdigitalisierung."
+      }
+    },
+    {
+      "id": "skip-5",
+      "label": 0,
+      "note": "iOS Swift role with bare DOM node trap",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-5",
+        "canonicalUrl": "https://example.com/jobs/skip-5",
+        "company": "AppCraft",
+        "title": "Senior iOS Engineer",
+        "location": "Onsite",
+        "workMode": "onsite",
+        "employmentType": "full_time",
+        "seniority": "senior",
+        "description": "Build SwiftUI apps managing tree node rendering, scene node graphs, and CoreData with 6+ years of iOS Swift experience."
+      }
+    },
+    {
+      "id": "skip-6",
+      "label": 0,
+      "note": "Staff Rust/C++ systems role with 10+ years requirement",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-6",
+        "canonicalUrl": "https://example.com/jobs/skip-6",
+        "company": "KernelCorp",
+        "title": "Staff Systems Engineer (Rust / C++)",
+        "location": "Onsite, US",
+        "workMode": "onsite",
+        "employmentType": "full_time",
+        "seniority": "lead",
+        "description": "10+ years of systems programming experience in Rust, C++, Linux kernel internals, eBPF, and distributed consensus."
+      }
+    },
+    {
+      "id": "skip-7",
+      "label": 0,
+      "note": "Enterprise Java/Spring/Kafka/Azure stack mismatch",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-7",
+        "canonicalUrl": "https://example.com/jobs/skip-7",
+        "company": "MegaBank",
+        "title": "Principal Java Engineer",
+        "location": "Onsite, London",
+        "workMode": "onsite",
+        "employmentType": "full_time",
+        "seniority": "lead",
+        "description": "8+ years of Java, Spring Boot, Kafka, Azure, Kubernetes, Terraform, and Oracle DB."
+      }
+    },
+    {
+      "id": "skip-8",
+      "label": 0,
+      "note": "Data Science / PyTorch / TensorFlow role",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-8",
+        "canonicalUrl": "https://example.com/jobs/skip-8",
+        "company": "DeepVision",
+        "title": "Machine Learning Research Engineer",
+        "location": "Hybrid, London",
+        "workMode": "hybrid",
+        "employmentType": "full_time",
+        "seniority": "senior",
+        "description": "5+ years of Python, PyTorch, TensorFlow, computer vision, CUDA, and deep learning research."
+      }
+    },
+    {
+      "id": "skip-9",
+      "label": 0,
+      "note": "Account executive non-engineering role",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-9",
+        "canonicalUrl": "https://example.com/jobs/skip-9",
+        "company": "SaaSify",
+        "title": "Enterprise Account Executive",
+        "location": "Remote",
+        "workMode": "remote",
+        "employmentType": "full_time",
+        "seniority": "senior",
+        "description": "Close enterprise SaaS contracts, manage quota pipeline, CRM forecasting, and executive negotiations."
+      }
+    },
+    {
+      "id": "skip-10",
+      "label": 0,
+      "note": "Ruby on Rails / Go / GCP mismatch",
+      "job": {
+        "sourceId": "benchmark",
+        "sourceJobId": "skip-10",
+        "canonicalUrl": "https://example.com/jobs/skip-10",
+        "company": "RailGrid",
+        "title": "Senior Ruby on Rails Engineer",
+        "location": "Onsite, Austin",
+        "workMode": "onsite",
+        "employmentType": "full_time",
+        "seniority": "senior",
+        "description": "6+ years of Ruby, Ruby on Rails, Go, GCP, Kubernetes, and Terraform."
+      }
+    }
+  ]
+}

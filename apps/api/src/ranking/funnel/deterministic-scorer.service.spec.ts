@@ -176,10 +176,61 @@ describe('DeterministicScorerService', () => {
     expect(result.finalScore).toBeLessThanOrEqual(0.35);
   });
 
-  it('scores same-currency LPA and multi-comma salaries accurately without false cross-currency penalties', () => {
+  it('scores same-currency LPA, annualized monthly pay, and treats cross-currency as unknown (null)', () => {
     expect(scorer.scoreCompensation('₹35 LPA', '2,800,000 INR')).toBe(1.0);
     expect(scorer.scoreCompensation('2,800,000 INR', '4,000,000 INR')).toBe(0.7);
-    expect(scorer.scoreCompensation('$150,000', '2,800,000 INR')).toBe(1.0);
+    expect(scorer.scoreCompensation('₹2,80,000 per month', '3,000,000 INR')).toBe(1.0);
+    expect(scorer.scoreCompensation('₹1,50,000 per month', '3,000,000 INR')).toBe(0.6);
+    expect(scorer.scoreCompensation('$150,000', '2,800,000 INR')).toBeNull();
     expect(scorer.scoreCompensation('$145,000', '140000 - 180000 USD')).toBe(1.0);
+  });
+
+  it('ignores company age and team tenure when extracting required years', () => {
+    const companyAgeJob: NormalizedJob = {
+      ...baseJob,
+      seniority: null,
+      description:
+        'We are a 15-year-old company with over 12 years of history. Join our team with 3+ years of software engineering experience.',
+    };
+    expect(scorer.extractRequiredYears(companyAgeJob)).toEqual({ minYears: 3, maxYears: 6 });
+
+    const onlyAgeJob: NormalizedJob = {
+      ...baseJob,
+      seniority: null,
+      description: 'We are a 10-year-old company building SaaS products.',
+    };
+    expect(scorer.extractRequiredYears(onlyAgeJob)).toBeNull();
+  });
+
+  it('renormalizes weights over known dimensions instead of assigning fake 1.0 to missing fields', () => {
+    const vagueJob: NormalizedJob = {
+      ...baseJob,
+      description: 'Looking for TypeScript and PostgreSQL.',
+      location: null,
+      seniority: null,
+      workMode: null,
+      rawSalary: undefined,
+    };
+    const result = scorer.evaluate(vagueJob, basePreferences, { totalExperienceYears: 4 });
+    expect(result.breakdown.experienceScore).toBeNull();
+    expect(result.breakdown.workModeScore).toBeNull();
+    expect(result.breakdown.compensationScore).toBeNull();
+    expect(result.breakdown.unknownDimensions).toEqual(
+      expect.arrayContaining(['experience', 'workMode', 'compensation']),
+    );
+    expect(result.breakdown.appliedWeights.experience).toBe(0);
+    const weightSum =
+      result.breakdown.appliedWeights.skills + result.breakdown.appliedWeights.title;
+    expect(weightSum).toBeCloseTo(1.0, 3);
+  });
+
+  it('caps title overlap when unrelated roles share only generic nouns like Engineer', () => {
+    expect(scorer.scoreTitle('Mechanical Engineer', ['Backend Engineer'])).toBeLessThanOrEqual(
+      0.15,
+    );
+    expect(
+      scorer.scoreTitle('Data Center Operations Engineer', ['Full Stack Engineer']),
+    ).toBeLessThanOrEqual(0.15);
+    expect(scorer.scoreTitle('Full-Stack Software Engineer', ['Full Stack Engineer'])).toBe(1.0);
   });
 });

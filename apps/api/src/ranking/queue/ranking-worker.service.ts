@@ -28,6 +28,50 @@ import { HybridSearchRepository } from '../../embeddings/hybrid-search.repositor
 import { getNextUtcMidnight, LlmQuotaExceededError } from '../harness/llm-quota-exceeded.error';
 
 /**
+ * Computes non-overlapping employment years strictly from job/contract entries.
+ */
+export function computeMergedExperienceYears(
+  experiences: Array<{
+    type?: string | null;
+    startDate?: Date | string | null;
+    endDate?: Date | string | null;
+    isCurrent?: boolean | null;
+  }>,
+  nowMs = Date.now(),
+): number | undefined {
+  const intervals: Array<[number, number]> = [];
+  for (const exp of experiences) {
+    const type = (exp.type ?? 'job').toLowerCase();
+    if (type === 'project' || type === 'open_source') continue;
+    if (!exp.startDate) continue;
+    const start = new Date(exp.startDate).getTime();
+    const end = exp.isCurrent ? nowMs : exp.endDate ? new Date(exp.endDate).getTime() : nowMs;
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+      intervals.push([start, end]);
+    }
+  }
+  if (intervals.length === 0) return undefined;
+
+  intervals.sort((a, b) => a[0] - b[0]);
+  let totalMs = 0;
+  let [curStart, curEnd] = intervals[0];
+  for (let i = 1; i < intervals.length; i++) {
+    const [nextStart, nextEnd] = intervals[i];
+    if (nextStart <= curEnd) {
+      curEnd = Math.max(curEnd, nextEnd);
+    } else {
+      totalMs += curEnd - curStart;
+      curStart = nextStart;
+      curEnd = nextEnd;
+    }
+  }
+  totalMs += curEnd - curStart;
+
+  const years = totalMs / (1000 * 60 * 60 * 24 * 365.25);
+  return years > 0 ? Number(years.toFixed(1)) : undefined;
+}
+
+/**
  * RankingWorkerService — background queue worker that processes unranked jobs with 3-stage funnel.
  *
  * Responsibilities:
@@ -604,6 +648,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
               take: 10,
               orderBy: { displayOrder: 'asc' },
               select: {
+                type: true,
                 startDate: true,
                 endDate: true,
                 isCurrent: true,
@@ -619,15 +664,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       return undefined;
     }
 
-    let totalExperienceYears = 0;
-    for (const exp of profile.user?.experiences ?? []) {
-      if (exp.startDate) {
-        const start = new Date(exp.startDate).getTime();
-        const end = exp.endDate ? new Date(exp.endDate).getTime() : Date.now();
-        const diff = (end - start) / (1000 * 60 * 60 * 24 * 365.25);
-        if (diff > 0) totalExperienceYears += diff;
-      }
-    }
+    const totalExperienceYears = computeMergedExperienceYears(profile.user?.experiences ?? []);
 
     return {
       userId: profile.id,
@@ -649,8 +686,7 @@ export class RankingWorkerService implements OnModuleInit, OnModuleDestroy {
       experienceNotes: (profile.user?.experiences ?? [])
         .map((e) => e.notes)
         .filter((n): n is string => Boolean(n)),
-      totalExperienceYears:
-        totalExperienceYears > 0 ? Number(totalExperienceYears.toFixed(1)) : undefined,
+      totalExperienceYears,
       skillsWithYears: JSON.parse(profile.skills || '[]'),
     };
   }

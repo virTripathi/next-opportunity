@@ -19,7 +19,8 @@ const SKILL_TAXONOMY: readonly SkillDefinition[] = [
   { canonical: 'SQL', aliases: ['sql'] },
   { canonical: 'HTML5', aliases: ['html5', 'html'] },
   { canonical: 'CSS3', aliases: ['css3', 'css'] },
-  { canonical: 'Node.js', aliases: ['node.js', 'nodejs', 'node'] },
+  // Avoid bare "node" in JD text so phrases like "DOM node" or "worker node" do not false-positive.
+  { canonical: 'Node.js', aliases: ['node.js', 'nodejs', 'node js'] },
   { canonical: 'NestJS', aliases: ['nestjs'] },
   { canonical: 'Express', aliases: ['express.js', 'expressjs'] },
   { canonical: 'Django', aliases: ['django'] },
@@ -33,31 +34,72 @@ const SKILL_TAXONOMY: readonly SkillDefinition[] = [
   { canonical: 'Next.js', aliases: ['next.js', 'nextjs'] },
   { canonical: 'Angular', aliases: ['angular'] },
   { canonical: 'Vue.js', aliases: ['vue', 'vue.js', 'vuejs'] },
+  { canonical: 'Microfrontends', aliases: ['microfrontends', 'microfrontend', 'micro-frontend'] },
   { canonical: 'Tailwind CSS', aliases: ['tailwind', 'tailwindcss', 'tailwind css'] },
   { canonical: 'PostgreSQL', aliases: ['postgresql', 'postgres'] },
   { canonical: 'MySQL', aliases: ['mysql'] },
+  { canonical: 'SQLite', aliases: ['sqlite'] },
   { canonical: 'Redis', aliases: ['redis'] },
   { canonical: 'MongoDB', aliases: ['mongodb', 'mongo'] },
+  { canonical: 'DynamoDB', aliases: ['dynamodb'] },
   { canonical: 'Elasticsearch', aliases: ['elasticsearch'] },
+  { canonical: 'pgvector', aliases: ['pgvector', 'vector database', 'vector db'] },
   { canonical: 'Prisma', aliases: ['prisma'] },
   { canonical: 'GraphQL', aliases: ['graphql'] },
   { canonical: 'REST APIs', aliases: ['rest api', 'rest apis', 'restful'] },
+  { canonical: 'OpenAPI', aliases: ['openapi', 'swagger'] },
+  { canonical: 'WebSockets', aliases: ['websockets', 'websocket'] },
   { canonical: 'gRPC', aliases: ['grpc'] },
+  { canonical: 'OAuth2', aliases: ['oauth2', 'oauth 2', 'oauth'] },
+  { canonical: 'SSO', aliases: ['single sign-on', 'single sign on', 'sso', 'saml', 'oidc'] },
+  { canonical: 'Stripe', aliases: ['stripe', 'stripe connect'] },
+  { canonical: 'Idempotency', aliases: ['idempotency', 'idempotent'] },
   { canonical: 'Microservices', aliases: ['microservices', 'microservice'] },
+  {
+    canonical: 'Distributed Systems',
+    aliases: ['distributed systems', 'distributed architecture'],
+  },
   { canonical: 'Event-Driven Architecture', aliases: ['event-driven', 'event driven'] },
   { canonical: 'Kafka', aliases: ['kafka', 'apache kafka'] },
   { canonical: 'RabbitMQ', aliases: ['rabbitmq'] },
   { canonical: 'AWS', aliases: ['aws', 'amazon web services'] },
+  { canonical: 'AWS SQS', aliases: ['sqs', 'fifo sqs', 'aws sqs'] },
+  { canonical: 'AWS SNS', aliases: ['sns', 'aws sns'] },
+  { canonical: 'AWS S3', aliases: ['aws s3', 'amazon s3'] },
+  { canonical: 'AWS EC2', aliases: ['aws ec2', 'amazon ec2', 'ec2'] },
+  { canonical: 'CloudWatch', aliases: ['cloudwatch'] },
   { canonical: 'GCP', aliases: ['gcp', 'google cloud', 'google cloud platform'] },
   { canonical: 'Azure', aliases: ['azure', 'microsoft azure'] },
   { canonical: 'Docker', aliases: ['docker', 'containers', 'containerization'] },
   { canonical: 'Kubernetes', aliases: ['kubernetes', 'k8s'] },
   { canonical: 'Terraform', aliases: ['terraform'] },
   { canonical: 'Linux', aliases: ['linux', 'unix'] },
+  { canonical: 'Git', aliases: ['git'] },
   { canonical: 'CI/CD', aliases: ['ci/cd', 'cicd', 'github actions', 'gitlab ci', 'jenkins'] },
+  { canonical: 'Jest', aliases: ['jest'] },
+  { canonical: 'Vitest', aliases: ['vitest'] },
+  { canonical: 'Playwright', aliases: ['playwright'] },
+  { canonical: 'Cypress', aliases: ['cypress'] },
+  { canonical: 'PHPUnit', aliases: ['phpunit'] },
+  { canonical: 'TDD', aliases: ['tdd', 'test-driven development', 'test driven development'] },
+  {
+    canonical: 'Automated Testing',
+    aliases: ['automated tests', 'automated testing', 'unit tests', 'integration tests'],
+  },
   { canonical: 'PyTorch', aliases: ['pytorch'] },
   { canonical: 'TensorFlow', aliases: ['tensorflow'] },
   { canonical: 'LangChain', aliases: ['langchain'] },
+  { canonical: 'LLMs', aliases: ['llm', 'llms', 'large language model', 'large language models'] },
+  { canonical: 'RAG', aliases: ['rag', 'retrieval augmented generation', 'retrieval-augmented'] },
+  { canonical: 'MCP', aliases: ['model context protocol', 'mcp'] },
+  { canonical: 'Embeddings', aliases: ['embeddings', 'semantic search'] },
+  { canonical: 'OpenAI', aliases: ['openai'] },
+  { canonical: 'Gemini', aliases: ['gemini api', 'google gemini', 'gemini'] },
+  { canonical: 'Ollama', aliases: ['ollama'] },
+  {
+    canonical: 'AI Coding Tools',
+    aliases: ['claude code', 'cursor', 'github copilot', 'ai coding agents', 'ai coding tools'],
+  },
   {
     canonical: 'AI Agents',
     aliases: ['ai agents', 'ai agent', 'multi-agent', 'multi agent', 'agentic'],
@@ -76,6 +118,23 @@ const SKILL_TAXONOMY: readonly SkillDefinition[] = [
   { canonical: 'Adobe Photoshop', aliases: ['adobe photoshop', 'photoshop'] },
 ];
 
+// Aliases accepted only when canonicalizing candidate-declared skills (not when scanning raw JDs).
+const CANDIDATE_ONLY_ALIASES: Record<string, string> = {
+  node: 'Node.js',
+  s3: 'AWS S3',
+  sqs: 'AWS SQS',
+  sns: 'AWS SNS',
+  ec2: 'AWS EC2',
+};
+
+const NICE_TO_HAVE_SECTION_HEADER =
+  /^(?:#{1,4}\s*)?(?:nice[\s-]to[\s-]have|preferred(?:\s+qualifications|\s+skills)?|bonus(?:\s+points|\s+skills)?|good[\s-]to[\s-]have|desired(?:\s+skills)?|optional|would\s+be\s+a\s+plus)\b/i;
+const REQUIRED_SECTION_HEADER =
+  /^(?:#{1,4}\s*)?(?:requirements?|must[\s-]have|required(?:\s+qualifications|\s+skills)?|responsibilities|qualifications|what\s+you(?:'ll|\s+will)?\s+(?:bring|need|do)|who\s+you\s+are|about\s+the\s+role)\b/i;
+const NICE_TO_HAVE_INLINE =
+  /\b(nice[\s-]to[\s-]have|bonus|is\s+a\s+plus|a\s+plus|preferred|good[\s-]to[\s-]have|optional|familiarity\s+with|exposure\s+to)\b/i;
+const NICE_TO_HAVE_WEIGHT = 0.35;
+
 const ALIAS_TO_CANONICAL = new Map<string, string>();
 const CANONICAL_TO_ALIASES = new Map<string, string[]>();
 
@@ -91,7 +150,8 @@ for (const def of SKILL_TAXONOMY) {
 export function canonicalizeSkill(skill: string): string {
   const trimmed = skill.trim();
   if (!trimmed) return '';
-  return ALIAS_TO_CANONICAL.get(trimmed.toLowerCase()) ?? trimmed;
+  const lower = trimmed.toLowerCase();
+  return ALIAS_TO_CANONICAL.get(lower) ?? CANDIDATE_ONLY_ALIASES[lower] ?? trimmed;
 }
 
 export function normalizeSkillKey(skill: string): string {
@@ -126,23 +186,71 @@ export function isSkillEvidencedInText(text: string, skill: string): boolean {
   return parts.length >= 2 && parts.every((p) => isTokenInText(text, p));
 }
 
-export function extractJobSkills(title: string, description?: string | null): string[] {
-  const combinedText = `${title} ${description ?? ''}`;
-  const found: string[] = [];
-  const seen = new Set<string>();
+export interface JobSkillRequirement {
+  skill: string;
+  weight: number;
+  required: boolean;
+}
 
-  for (const def of SKILL_TAXONOMY) {
-    const isPresent = def.aliases.some((alias) => isTokenInText(combinedText, alias));
-    if (isPresent) {
-      const key = def.canonical.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        found.push(def.canonical);
+/**
+ * Classifies extracted JD skills into required (weight 1.0) vs nice-to-have/bonus (weight 0.35).
+ */
+export function extractWeightedJobSkills(
+  title: string,
+  description?: string | null,
+): JobSkillRequirement[] {
+  const mustHaveFound = new Set<string>();
+  const niceToHaveFound = new Set<string>();
+
+  const scanText = (segment: string, isNiceToHave: boolean) => {
+    for (const def of SKILL_TAXONOMY) {
+      if (def.aliases.some((alias) => isTokenInText(segment, alias))) {
+        if (isNiceToHave) {
+          niceToHaveFound.add(def.canonical);
+        } else {
+          mustHaveFound.add(def.canonical);
+        }
       }
     }
+  };
+
+  if (title) {
+    scanText(title, false);
   }
 
-  return found;
+  const lines = (description ?? '').split(/\r?\n|(?<=[.!?])\s+/);
+  let inNiceToHaveSection = false;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (NICE_TO_HAVE_SECTION_HEADER.test(line)) {
+      inNiceToHaveSection = true;
+      scanText(line, true);
+      continue;
+    }
+    if (REQUIRED_SECTION_HEADER.test(line)) {
+      inNiceToHaveSection = false;
+      scanText(line, false);
+      continue;
+    }
+    const lineIsNiceToHave = inNiceToHaveSection || NICE_TO_HAVE_INLINE.test(line);
+    scanText(line, lineIsNiceToHave);
+  }
+
+  const results: JobSkillRequirement[] = [];
+  for (const skill of mustHaveFound) {
+    results.push({ skill, weight: 1.0, required: true });
+  }
+  for (const skill of niceToHaveFound) {
+    if (!mustHaveFound.has(skill)) {
+      results.push({ skill, weight: NICE_TO_HAVE_WEIGHT, required: false });
+    }
+  }
+  return results;
+}
+
+export function extractJobSkills(title: string, description?: string | null): string[] {
+  return extractWeightedJobSkills(title, description).map((r) => r.skill);
 }
 
 export interface JobSkillFitResult {
@@ -158,20 +266,24 @@ export function evaluateJobSkillFit(
   candidateSkills: string[],
 ): JobSkillFitResult {
   const jobText = `${title} ${description ?? ''}`;
-  const jobSkills = extractJobSkills(title, description);
+  const weightedJobSkills = extractWeightedJobSkills(title, description);
 
   const candidateKeySet = new Set(candidateSkills.map((s) => normalizeSkillKey(s)).filter(Boolean));
   const cleanCandidateSkills = candidateSkills.map((s) => s.trim()).filter(Boolean);
 
-  if (jobSkills.length > 0) {
+  if (weightedJobSkills.length > 0) {
     const matchedSkills: string[] = [];
     const missingSkills: string[] = [];
+    let matchedWeight = 0;
+    let totalWeight = 0;
 
-    for (const reqSkill of jobSkills) {
-      if (candidateKeySet.has(reqSkill.toLowerCase())) {
-        matchedSkills.push(reqSkill);
+    for (const req of weightedJobSkills) {
+      totalWeight += req.weight;
+      if (candidateKeySet.has(req.skill.toLowerCase())) {
+        matchedSkills.push(req.skill);
+        matchedWeight += req.weight;
       } else {
-        missingSkills.push(reqSkill);
+        missingSkills.push(req.skill);
       }
     }
 
@@ -182,15 +294,21 @@ export function evaluateJobSkillFit(
       if (!matchedKeys.has(key) && isSkillEvidencedInText(jobText, cand)) {
         matchedKeys.add(key);
         matchedSkills.push(canonicalizeSkill(cand));
+        matchedWeight += 1.0;
+        totalWeight += 1.0;
       }
     }
 
-    const totalDenominator = matchedSkills.length + missingSkills.length;
-    const coverage = totalDenominator > 0 ? matchedSkills.length / totalDenominator : 0;
+    let coverage = totalWeight > 0 ? matchedWeight / totalWeight : 0;
+    // Prevent a single generic skill hit (e.g. only "Linux" in a hardware JD) from producing a 100% skills score.
+    const descLength = (description ?? '').trim().length;
+    if (totalWeight <= 1.0 && missingSkills.length === 0 && descLength >= 80) {
+      coverage = Math.min(coverage, 0.45);
+    }
 
     return {
       score: Number(Math.min(1.0, Math.max(0.0, coverage)).toFixed(3)),
-      jobRequiredCount: totalDenominator,
+      jobRequiredCount: matchedSkills.length + missingSkills.length,
       matchedSkills,
       missingSkills,
     };

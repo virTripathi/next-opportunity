@@ -1839,6 +1839,27 @@
         ]
       }
     },
+    "/jobs/applications/calibration": {
+      "get": {
+        "description": "Aggregates tracked application outcomes across score buckets and scoring engines to measure real callback calibration.",
+        "operationId": "JobApplicationsController_getCalibration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get score-bucket outcome calibration",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
     "/jobs/applications/{id}": {
       "patch": {
         "description": "Updates application tracking metadata such as status, notes, or appliedAt date.",

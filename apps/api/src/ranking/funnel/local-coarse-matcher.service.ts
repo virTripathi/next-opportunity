@@ -68,36 +68,38 @@ export class LocalCoarseMatcher {
       .filter(Boolean);
     const titleScore = this.computeTitleScore(job.title.toLowerCase(), targetTitles);
 
-    // 3. Seniority Match Score (0.0 to 1.0)
+    // 3. Seniority Match Score (excluded when unspecified so unknown fields never inflate scores)
     const preferredSeniority = preferences.seniority ?? [];
-    let seniorityScore = 0.5; // Neutral default if unknown
-    if (preferredSeniority.length === 0 || preferredSeniority.includes('any')) {
-      seniorityScore = 1.0;
-    } else if (job.seniority && preferredSeniority.includes(job.seniority)) {
-      seniorityScore = 1.0;
-    } else if (job.seniority) {
-      seniorityScore = 0.0;
+    let seniorityScore: number | null = null;
+    if (preferredSeniority.length > 0 && !preferredSeniority.includes('any') && job.seniority) {
+      seniorityScore = preferredSeniority.includes(job.seniority) ? 1.0 : 0.0;
     }
 
-    // 4. Work Mode Match Score (0.0 to 1.0)
+    // 4. Work Mode Match Score (excluded when unspecified)
     const effectiveJobWorkMode =
       job.workMode ?? inferWorkMode(job.location, job.title, undefined, job.description);
     const preferredWorkModes = preferences.workModes ?? [];
-    let workModeScore = 0.5; // Neutral default if unknown
-    if (preferredWorkModes.length === 0 || preferredWorkModes.includes('any')) {
-      workModeScore = 1.0;
-    } else if (effectiveJobWorkMode && preferredWorkModes.includes(effectiveJobWorkMode)) {
-      workModeScore = 1.0;
-    } else if (effectiveJobWorkMode) {
-      workModeScore = 0.0;
+    let workModeScore: number | null = null;
+    if (
+      preferredWorkModes.length > 0 &&
+      !preferredWorkModes.includes('any') &&
+      effectiveJobWorkMode
+    ) {
+      workModeScore = preferredWorkModes.includes(effectiveJobWorkMode) ? 1.0 : 0.0;
     }
 
-    // Combined weighted sum
-    const rawScore =
-      this.weightSkills * skillScore +
-      this.weightTitle * titleScore +
-      this.weightSeniority * seniorityScore +
-      this.weightWorkMode * workModeScore;
+    // Combined weighted sum across known dimensions only
+    let weightedSum = this.weightSkills * skillScore + this.weightTitle * titleScore;
+    let totalWeight = this.weightSkills + this.weightTitle;
+    if (seniorityScore !== null) {
+      weightedSum += this.weightSeniority * seniorityScore;
+      totalWeight += this.weightSeniority;
+    }
+    if (workModeScore !== null) {
+      weightedSum += this.weightWorkMode * workModeScore;
+      totalWeight += this.weightWorkMode;
+    }
+    const rawScore = totalWeight > 0 ? weightedSum / totalWeight : 0;
 
     const coarseScore = Math.min(1.0, Math.max(0.0, Number(rawScore.toFixed(4))));
     const isEligibleForLlm = coarseScore >= this.coarseThreshold;
@@ -114,7 +116,29 @@ export class LocalCoarseMatcher {
   private computeTitleScore(jobTitle: string, targetTitles: string[]): number {
     if (targetTitles.length === 0) return 0.0;
 
+    const genericTokens = new Set([
+      'engineer',
+      'engineering',
+      'developer',
+      'development',
+      'software',
+      'senior',
+      'junior',
+      'lead',
+      'staff',
+      'principal',
+      'mid',
+      'level',
+      'associate',
+    ]);
+    const tokenize = (value: string) =>
+      value
+        .replace(/full[\s-]stack/g, 'fullstack')
+        .split(/\W+/)
+        .filter((w) => w.length > 2);
+
     let bestScore = 0.0;
+    const jobWords = new Set(tokenize(jobTitle));
 
     for (const target of targetTitles) {
       if (jobTitle === target) {
@@ -125,19 +149,22 @@ export class LocalCoarseMatcher {
         continue;
       }
 
-      // Word-level Jaccard overlap
-      const jobWords = new Set(jobTitle.split(/\W+/).filter((w) => w.length > 2));
-      const targetWords = new Set(target.split(/\W+/).filter((w) => w.length > 2));
+      const targetWords = tokenize(target);
+      if (targetWords.length === 0) continue;
 
-      if (targetWords.size === 0) continue;
-
-      let intersection = 0;
-      for (const tw of targetWords) {
-        if (jobWords.has(tw)) intersection++;
+      const domainWords = targetWords.filter((w) => !genericTokens.has(w));
+      if (domainWords.length > 0) {
+        const domainMatches = domainWords.filter((w) => jobWords.has(w)).length;
+        if (domainMatches === 0) {
+          const genericMatches = targetWords.filter((w) => jobWords.has(w)).length;
+          if (genericMatches > 0) bestScore = Math.max(bestScore, 0.12);
+          continue;
+        }
+        bestScore = Math.max(bestScore, (domainMatches / domainWords.length) * 0.7);
+      } else {
+        const intersection = targetWords.filter((w) => jobWords.has(w)).length;
+        bestScore = Math.max(bestScore, (intersection / targetWords.length) * 0.7);
       }
-
-      const overlap = intersection / targetWords.size;
-      bestScore = Math.max(bestScore, overlap * 0.7);
     }
 
     return bestScore;
