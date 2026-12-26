@@ -14,6 +14,8 @@ import {
   JobTranslationResponse,
   TailoredCoverLetterResponse,
   TailoredResumeResponse,
+  CONFIRMED_SPONSORSHIP_STATUSES,
+  PostedWithinWindow,
 } from '@runglane/shared-types';
 import { hashJobDescription } from './job-translation.service';
 import { buildDeduplicationKey, toJobRecord } from './job-deduplication';
@@ -204,17 +206,56 @@ export class PrismaJobRepository implements JobRepository {
     }
   }
 
+  private static readonly POSTED_WITHIN_MS: Record<PostedWithinWindow, number> = {
+    '24h': 24 * 60 * 60 * 1000,
+    '7d': 7 * 24 * 60 * 60 * 1000,
+    '30d': 30 * 24 * 60 * 60 * 1000,
+  };
+
   async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobsPage> {
-    const { userId, minScore, limit = 50, offset = 0 } = options;
+    const {
+      userId,
+      minScore,
+      workModes,
+      seniority,
+      postedWithin,
+      confirmedSponsorOnly,
+      limit = 50,
+      offset = 0,
+    } = options;
     const cappedLimit = Math.max(1, Math.min(limit, 100));
     const safeOffset = Math.max(0, offset);
 
     const userFilter = userId
       ? Prisma.sql`js."userId" = ${userId} AND (j."ownerUserId" IS NULL OR j."ownerUserId" = ${userId})`
       : Prisma.sql`j."ownerUserId" IS NULL`;
-    const minScoreFilter =
-      minScore !== undefined
-        ? Prisma.sql`WHERE "score" >= ${minScore}::double precision`
+
+    const filterConditions: Prisma.Sql[] = [];
+    if (minScore !== undefined) {
+      filterConditions.push(Prisma.sql`"score" >= ${minScore}::double precision`);
+    }
+    if (workModes && workModes.length > 0) {
+      filterConditions.push(Prisma.sql`"workMode" IN (${Prisma.join(workModes)})`);
+    }
+    if (seniority && seniority.length > 0) {
+      filterConditions.push(Prisma.sql`"seniority" IN (${Prisma.join(seniority)})`);
+    }
+    if (postedWithin) {
+      const cutoff = new Date(Date.now() - PrismaJobRepository.POSTED_WITHIN_MS[postedWithin]);
+      filterConditions.push(Prisma.sql`"postedAt" >= ${cutoff}`);
+    }
+    if (confirmedSponsorOnly) {
+      filterConditions.push(Prisma.sql`
+        CASE
+          WHEN "feasibilityData" IS NOT NULL AND left("feasibilityData", 1) = '{'
+          THEN ("feasibilityData"::jsonb -> 'sponsorship' ->> 'status') IN (${Prisma.join([...CONFIRMED_SPONSORSHIP_STATUSES])})
+          ELSE false
+        END
+      `);
+    }
+    const whereFiltered =
+      filterConditions.length > 0
+        ? Prisma.sql`WHERE ${Prisma.join(filterConditions, ' AND ')}`
         : Prisma.empty;
 
     const [summary] = await this.prisma.$queryRaw<Array<{ total: number; ids: string[] }>>`
@@ -223,7 +264,10 @@ export class PrismaJobRepository implements JobRepository {
           js."id",
           js."score",
           js."scoredAt",
-          j."postedAt"
+          js."feasibilityData",
+          j."postedAt",
+          j."workMode",
+          j."seniority"
         FROM "JobScore" js
         INNER JOIN "Job" j ON j."id" = js."jobId"
         WHERE ${userFilter}
@@ -231,7 +275,7 @@ export class PrismaJobRepository implements JobRepository {
       ),
       filtered AS (
         SELECT * FROM latest
-        ${minScoreFilter}
+        ${whereFiltered}
       )
       SELECT
         (SELECT COUNT(*)::int FROM filtered) AS "total",

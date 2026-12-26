@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
-import type { SponsorshipAssessment } from '@runglane/shared-types';
+import { CONFIRMED_SPONSORSHIP_STATUSES, type SponsorshipAssessment } from '@runglane/shared-types';
 import { Badge } from '../ui/badge';
 
 interface FeasibilityBadgeProps {
@@ -8,11 +8,7 @@ interface FeasibilityBadgeProps {
   style?: React.CSSProperties;
 }
 
-const ELIGIBLE_SPONSORSHIP_STATUSES = new Set<SponsorshipAssessment['status']>([
-  'verified_active',
-  'verified_historical',
-  'jd_confirmed',
-]);
+const ELIGIBLE_SPONSORSHIP_STATUSES = new Set<string>(CONFIRMED_SPONSORSHIP_STATUSES);
 
 /**
  * Renders a visa sponsorship badge only when sponsorship eligibility is confirmed.

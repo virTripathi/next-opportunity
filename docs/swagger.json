@@ -943,6 +943,50 @@
               "example": 0,
               "type": "number"
             }
+          },
+          {
+            "name": "postedWithin",
+            "required": false,
+            "in": "query",
+            "description": "Filter to jobs posted within the specified window",
+            "schema": {
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmedSponsorOnly",
+            "required": false,
+            "in": "query",
+            "description": "When true, include only jobs with confirmed visa sponsorship status",
+            "schema": {
+              "example": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "seniority",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated seniority levels filter (entry, mid, senior, lead)",
+            "schema": {
+              "example": "senior,lead",
+              "type": "string"
+            }
+          },
+          {
+            "name": "workModes",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated work modes filter (remote, hybrid, onsite)",
+            "schema": {
+              "example": "remote,hybrid",
+              "type": "string"
+            }
           }
         ],
         "responses": {

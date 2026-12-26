@@ -1,6 +1,7 @@
 import {
   NormalizedJob,
   JobRecord,
+  RankedJobsFilters,
   RankedJobsPage,
   JobDetailResponse,
 } from '@runglane/shared-types';
@@ -45,9 +46,8 @@ export interface FindJobsOptions {
   userId?: string;
 }
 
-export interface FindRankedJobsOptions {
+export interface FindRankedJobsOptions extends RankedJobsFilters {
   userId?: string;
-  minScore?: number;
   limit?: number;
   offset?: number;
 }

@@ -116,6 +116,29 @@ export interface RankedJobsPage<TDate = Date | string> {
   hasMore: boolean;
 }
 
+export const RANKED_WORK_MODES = ['remote', 'hybrid', 'onsite'] as const;
+export type RankedWorkMode = (typeof RANKED_WORK_MODES)[number];
+
+export const RANKED_SENIORITY_LEVELS = ['entry', 'mid', 'senior', 'lead'] as const;
+export type RankedSeniorityLevel = (typeof RANKED_SENIORITY_LEVELS)[number];
+
+export const POSTED_WITHIN_WINDOWS = ['24h', '7d', '30d'] as const;
+export type PostedWithinWindow = (typeof POSTED_WITHIN_WINDOWS)[number];
+
+export const CONFIRMED_SPONSORSHIP_STATUSES = [
+  'verified_active',
+  'verified_historical',
+  'jd_confirmed',
+] as const;
+
+export interface RankedJobsFilters {
+  minScore?: number;
+  workModes?: RankedWorkMode[];
+  seniority?: RankedSeniorityLevel[];
+  postedWithin?: PostedWithinWindow;
+  confirmedSponsorOnly?: boolean;
+}
+
 export interface SearchRunSummary {
   searchRunId: string;
   status: RunStatus | string;

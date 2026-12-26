@@ -327,6 +327,45 @@ describe('PrismaJobRepository tenant isolation', () => {
     expect(prismaMock.jobScore.findMany).not.toHaveBeenCalled();
   });
 
+  it('findRanked applies workModes, seniority, postedWithin, and confirmedSponsorOnly filters in SQL', async () => {
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ total: 3, ids: [] }]);
+
+    await repo.findRanked({
+      userId: 'user-1',
+      minScore: 0.8,
+      workModes: ['remote', 'hybrid'],
+      seniority: ['senior', 'lead'],
+      postedWithin: '7d',
+      confirmedSponsorOnly: true,
+      limit: 20,
+      offset: 0,
+    });
+
+    const { text, values } = flattenQueryRawCall(prismaMock.$queryRaw.mock.calls[0]);
+    expect(text).toContain('"score" >= ?::double precision');
+    expect(text).toContain('"workMode" IN (?,?)');
+    expect(text).toContain('"seniority" IN (?,?)');
+    expect(text).toContain('"postedAt" >= ?');
+    expect(text).toContain("(\"feasibilityData\"::jsonb -> 'sponsorship' ->> 'status') IN (?,?,?)");
+    expect(values).toEqual(
+      expect.arrayContaining([
+        'user-1',
+        0.8,
+        'remote',
+        'hybrid',
+        'senior',
+        'lead',
+        'verified_active',
+        'verified_historical',
+        'jd_confirmed',
+        20,
+        0,
+      ]),
+    );
+    const dateArg = values.find((v) => v instanceof Date) as Date | undefined;
+    expect(dateArg).toBeInstanceOf(Date);
+  });
+
   it('findUnranked scopes scores: { none: { userId } } when userId is specified so one user scoring does not hide shared jobs', async () => {
     prismaMock.job.findMany.mockResolvedValueOnce([]);
 

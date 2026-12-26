@@ -152,8 +152,61 @@ describe('SearchController', () => {
     await expect(controller.getRankedJobs('user-1', '1.5', '20', '0')).rejects.toThrow(
       BadRequestException,
     );
+    await expect(
+      controller.getRankedJobs('user-1', undefined, '20', '0', 'remote,invalid'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      controller.getRankedJobs('user-1', undefined, '20', '0', undefined, 'principal'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      controller.getRankedJobs('user-1', undefined, '20', '0', undefined, undefined, '90d'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      controller.getRankedJobs(
+        'user-1',
+        undefined,
+        '20',
+        '0',
+        undefined,
+        undefined,
+        undefined,
+        'yes',
+      ),
+    ).rejects.toThrow(BadRequestException);
     await expect(controller.getJobs('user-1', '0', '0')).rejects.toThrow(BadRequestException);
     await expect(controller.getJobs('user-1', '20', '-1')).rejects.toThrow(BadRequestException);
+  });
+
+  it('parses and forwards combinable ranked job filters to jobsService.findRanked', async () => {
+    mockJobsService.findRanked.mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      limit: 20,
+      offset: 0,
+      hasMore: false,
+    });
+
+    await controller.getRankedJobs(
+      'user-1',
+      '0.8',
+      '20',
+      '0',
+      'remote,hybrid,remote',
+      ['senior', 'lead'],
+      '7d',
+      'true',
+    );
+
+    expect(mockJobsService.findRanked).toHaveBeenCalledWith({
+      userId: 'user-1',
+      minScore: 0.8,
+      workModes: ['remote', 'hybrid'],
+      seniority: ['senior', 'lead'],
+      postedWithin: '7d',
+      confirmedSponsorOnly: true,
+      limit: 20,
+      offset: 0,
+    });
   });
 
   it('maps LlmQuotaExceededError to 429 and upstream provider errors to 503 in rerankJob', async () => {

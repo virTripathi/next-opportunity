@@ -27,6 +27,7 @@ import type {
   OnboardingReadiness,
   UserDocument,
   RankedJobRecord,
+  RankedJobsFilters,
   RankedJobsPage,
   SearchPreferences,
   RankingWeights,
@@ -674,13 +675,22 @@ class ApiClient {
   }
 
   // Job Search & Ranking Endpoints
-  async getRankedJobs(options?: {
-    minScore?: number;
-    limit?: number;
-    offset?: number;
-  }): Promise<RankedJobsPage> {
+  async getRankedJobs(
+    options?: RankedJobsFilters & {
+      limit?: number;
+      offset?: number;
+    },
+  ): Promise<RankedJobsPage> {
     const params = new URLSearchParams();
     if (options?.minScore !== undefined) params.append('minScore', options.minScore.toString());
+    if (options?.workModes && options.workModes.length > 0) {
+      params.append('workModes', options.workModes.join(','));
+    }
+    if (options?.seniority && options.seniority.length > 0) {
+      params.append('seniority', options.seniority.join(','));
+    }
+    if (options?.postedWithin) params.append('postedWithin', options.postedWithin);
+    if (options?.confirmedSponsorOnly) params.append('confirmedSponsorOnly', 'true');
     if (options?.limit !== undefined) params.append('limit', options.limit.toString());
     if (options?.offset !== undefined) params.append('offset', options.offset.toString());
     const query = params.toString() ? `?${params.toString()}` : '';

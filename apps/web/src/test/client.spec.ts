@@ -159,6 +159,35 @@ describe('ApiClient security & single-flight session refresh', () => {
     );
   });
 
+  it('serializes combinable ranked job filters in query string', async () => {
+    api.setToken('jwt-1');
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      Response.json({
+        success: true,
+        data: [],
+        meta: { total: 0, limit: 20, offset: 0, hasMore: false },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api.getRankedJobs({
+      minScore: 0.8,
+      workModes: ['remote', 'hybrid'],
+      seniority: ['senior', 'lead'],
+      postedWithin: '7d',
+      confirmedSponsorOnly: true,
+      limit: 20,
+      offset: 0,
+    });
+
+    const requestedUrl = String(fetchMock.mock.calls[0][0]);
+    expect(requestedUrl).toContain('minScore=0.8');
+    expect(requestedUrl).toContain('workModes=remote%2Chybrid');
+    expect(requestedUrl).toContain('seniority=senior%2Clead');
+    expect(requestedUrl).toContain('postedWithin=7d');
+    expect(requestedUrl).toContain('confirmedSponsorOnly=true');
+  });
+
   it('supports unwrapped GET /health responses in checkHealth()', async () => {
     const fetchMock = vi.fn(
       async () =>

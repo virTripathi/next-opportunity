@@ -17,9 +17,17 @@ import { JobsService } from '../jobs/jobs.service';
 import { NotFoundError } from '../common/errors';
 import { invokeLlmWithHttpErrors } from '../common/llm/llm-error.util';
 import {
+  parseBooleanParam,
   parseBoundedFloatParam,
   parseBoundedIntParam,
+  parseEnumListParam,
+  parseEnumParam,
 } from '../common/validation/query-params.util';
+import {
+  POSTED_WITHIN_WINDOWS,
+  RANKED_SENIORITY_LEVELS,
+  RANKED_WORK_MODES,
+} from '@runglane/shared-types';
 import { RankingQueue } from '../ranking/queue/ranking-queue.interface';
 import { RankingWorkerService } from '../ranking/queue/ranking-worker.service';
 import { EmbeddingService } from '../embeddings/embedding.service';
@@ -151,6 +159,33 @@ export class SearchController {
     example: 0,
     description: 'Pagination offset (default: 0)',
   })
+  @ApiQuery({
+    name: 'workModes',
+    required: false,
+    type: String,
+    example: 'remote,hybrid',
+    description: 'Comma-separated work modes filter (remote, hybrid, onsite)',
+  })
+  @ApiQuery({
+    name: 'seniority',
+    required: false,
+    type: String,
+    example: 'senior,lead',
+    description: 'Comma-separated seniority levels filter (entry, mid, senior, lead)',
+  })
+  @ApiQuery({
+    name: 'postedWithin',
+    required: false,
+    enum: ['24h', '7d', '30d'],
+    description: 'Filter to jobs posted within the specified window',
+  })
+  @ApiQuery({
+    name: 'confirmedSponsorOnly',
+    required: false,
+    type: Boolean,
+    example: false,
+    description: 'When true, include only jobs with confirmed visa sponsorship status',
+  })
   @ApiStandardResponse({
     status: HttpStatus.OK,
     description: 'List of ranked jobs',
@@ -163,6 +198,10 @@ export class SearchController {
     @Query('minScore') minScore?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('workModes') workModes?: string | string[],
+    @Query('seniority') seniority?: string | string[],
+    @Query('postedWithin') postedWithin?: string,
+    @Query('confirmedSponsorOnly') confirmedSponsorOnly?: string,
   ) {
     const parsedMinScore = parseBoundedFloatParam(minScore, {
       name: 'minScore',
@@ -181,10 +220,30 @@ export class SearchController {
       min: 0,
       max: 100_000,
     });
+    const parsedWorkModes = parseEnumListParam(workModes, {
+      name: 'workModes',
+      allowed: RANKED_WORK_MODES,
+    });
+    const parsedSeniority = parseEnumListParam(seniority, {
+      name: 'seniority',
+      allowed: RANKED_SENIORITY_LEVELS,
+    });
+    const parsedPostedWithin = parseEnumParam(postedWithin, {
+      name: 'postedWithin',
+      allowed: POSTED_WITHIN_WINDOWS,
+    });
+    const parsedConfirmedSponsorOnly = parseBooleanParam(
+      confirmedSponsorOnly,
+      'confirmedSponsorOnly',
+    );
 
     const page = await this.jobsService.findRanked({
       userId,
       minScore: parsedMinScore,
+      ...(parsedWorkModes ? { workModes: parsedWorkModes } : {}),
+      ...(parsedSeniority ? { seniority: parsedSeniority } : {}),
+      ...(parsedPostedWithin ? { postedWithin: parsedPostedWithin } : {}),
+      ...(parsedConfirmedSponsorOnly ? { confirmedSponsorOnly: true } : {}),
       limit: parsedLimit,
       offset: parsedOffset,
     });
