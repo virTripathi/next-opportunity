@@ -122,13 +122,13 @@ export class SearchController {
 
   /**
    * GET /search/ranked
-   * Returns scored jobs ordered by AI match score descending.
+   * Returns scored jobs ordered by AI match score descending, newest postedAt (nulls last), then scoredAt descending.
    */
   @Get('ranked')
   @ApiOperation({
     summary: 'List ranked jobs',
     description:
-      'Retrieves scored jobs ordered by AI match score descending. Filterable by minimum score threshold and candidate.',
+      'Retrieves scored jobs ordered by AI match score descending, newest postedAt (nulls last), then scoredAt descending, with total count metadata.',
   })
   @ApiQuery({
     name: 'minScore',
@@ -182,12 +182,22 @@ export class SearchController {
       max: 100_000,
     });
 
-    return this.jobsService.findRanked({
+    const page = await this.jobsService.findRanked({
       userId,
       minScore: parsedMinScore,
       limit: parsedLimit,
       offset: parsedOffset,
     });
+
+    return {
+      data: page.items,
+      meta: {
+        total: page.total,
+        limit: page.limit,
+        offset: page.offset,
+        hasMore: page.hasMore,
+      },
+    };
   }
 
   /**

@@ -129,8 +129,8 @@ describe('Location Pickers, Onboarding Locations, and Sponsorship Badges', () =>
     });
   });
 
-  it('renders verified, neutral unconfirmed, and warning sponsorship badges accurately', () => {
-    const { rerender } = render(
+  it('renders sponsorship badges only when sponsorship eligibility is confirmed', () => {
+    const { rerender, container } = render(
       <FeasibilityBadge
         sponsorship={{
           status: 'verified_active',
@@ -149,50 +149,56 @@ describe('Location Pickers, Onboarding Locations, and Sponsorship Badges', () =>
     rerender(
       <FeasibilityBadge
         sponsorship={{
-          status: 'unconfirmed',
-          badgeLabel: 'Not in United Kingdom Register',
-          detail: 'Trading name may differ.',
-          jobCountryIso2: 'GB',
-          registerCoverage: 'active_register',
+          status: 'verified_historical',
+          badgeLabel: 'Historical Sponsor · USCIS H-1B',
+          detail: 'Matched historical sponsor record.',
+          jobCountryIso2: 'US',
+          registerCoverage: 'historical_dataset',
           requiresSponsorshipForUser: true,
         }}
       />,
     );
-    expect(screen.getByText('Not in United Kingdom Register').closest('.ui-badge')).toHaveClass(
-      'ui-badge-subtle',
+    expect(screen.getByText('Historical Sponsor · USCIS H-1B').closest('.ui-badge')).toHaveClass(
+      'ui-badge-green',
     );
 
     rerender(
       <FeasibilityBadge
         sponsorship={{
-          status: 'no_public_register',
-          badgeLabel: 'No Public Register (Germany)',
-          detail: 'Germany has no public whitelist.',
+          status: 'jd_confirmed',
+          badgeLabel: 'Sponsorship Mentioned in JD',
+          detail: 'JD confirms sponsorship.',
           jobCountryIso2: 'DE',
           registerCoverage: 'no_public_register',
           requiresSponsorshipForUser: true,
         }}
       />,
     );
-    expect(screen.getByText('No Public Register (Germany)').closest('.ui-badge')).toHaveClass(
-      'ui-badge-subtle',
+    expect(screen.getByText('Sponsorship Mentioned in JD').closest('.ui-badge')).toHaveClass(
+      'ui-badge-green',
     );
 
-    rerender(
-      <FeasibilityBadge
-        sponsorship={{
-          status: 'explicit_no_sponsorship',
-          badgeLabel: 'No Visa Sponsorship Stated',
-          detail: 'JD rejects sponsorship.',
-          jobCountryIso2: 'GB',
-          registerCoverage: 'active_register',
-          requiresSponsorshipForUser: true,
-        }}
-      />,
-    );
-    expect(screen.getByText('No Visa Sponsorship Stated').closest('.ui-badge')).toHaveClass(
-      'ui-badge-red',
-    );
+    for (const status of [
+      'unconfirmed',
+      'no_public_register',
+      'not_required',
+      'explicit_no_sponsorship',
+      'sanctioned',
+    ] as const) {
+      rerender(
+        <FeasibilityBadge
+          sponsorship={{
+            status,
+            badgeLabel: `Hidden label for ${status}`,
+            detail: 'Non-eligible status.',
+            jobCountryIso2: 'GB',
+            registerCoverage: 'unknown',
+            requiresSponsorshipForUser: true,
+          }}
+        />,
+      );
+      expect(container).toBeEmptyDOMElement();
+    }
   });
 
   it('supports keyboard ArrowDown, ArrowUp, Enter, Escape, and ARIA combobox attributes in both pickers', async () => {

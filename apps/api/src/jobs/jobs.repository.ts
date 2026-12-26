@@ -1,7 +1,7 @@
 import {
   NormalizedJob,
   JobRecord,
-  RankedJobRecord,
+  RankedJobsPage,
   JobDetailResponse,
 } from '@runglane/shared-types';
 import { RankingResult } from '../ranking/contracts/ranking-provider';
@@ -33,7 +33,7 @@ export abstract class JobRepository {
 
   abstract findScoredJobIdsForUser?(jobIds: string[], userId?: string): Promise<Set<string>>;
 
-  abstract findRanked(options?: FindRankedJobsOptions): Promise<RankedJobRecord[]>;
+  abstract findRanked(options?: FindRankedJobsOptions): Promise<RankedJobsPage>;
 
   abstract count(): Promise<number>;
 }

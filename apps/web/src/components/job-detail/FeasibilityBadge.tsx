@@ -1,38 +1,30 @@
 import React from 'react';
-import { ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import type { SponsorshipAssessment } from '@runglane/shared-types';
-import { Badge, type BadgeProps } from '../ui/badge';
+import { Badge } from '../ui/badge';
 
 interface FeasibilityBadgeProps {
   sponsorship: SponsorshipAssessment;
   style?: React.CSSProperties;
 }
 
+const ELIGIBLE_SPONSORSHIP_STATUSES = new Set<SponsorshipAssessment['status']>([
+  'verified_active',
+  'verified_historical',
+  'jd_confirmed',
+]);
+
 /**
- * Renders neutral or verified visa sponsorship provenance badge for a job analysis.
+ * Renders a visa sponsorship badge only when sponsorship eligibility is confirmed.
  */
 export const FeasibilityBadge: React.FC<FeasibilityBadgeProps> = ({ sponsorship, style }) => {
-  let variant: BadgeProps['variant'] = 'subtle';
-  let Icon = ShieldQuestion;
-
-  if (
-    sponsorship.status === 'verified_active' ||
-    sponsorship.status === 'verified_historical' ||
-    sponsorship.status === 'jd_confirmed'
-  ) {
-    variant = 'green';
-    Icon = ShieldCheck;
-  } else if (
-    sponsorship.status === 'explicit_no_sponsorship' ||
-    sponsorship.status === 'sanctioned'
-  ) {
-    variant = 'red';
-    Icon = ShieldAlert;
+  if (!ELIGIBLE_SPONSORSHIP_STATUSES.has(sponsorship.status)) {
+    return null;
   }
 
   return (
-    <Badge variant={variant} title={sponsorship.detail} style={{ fontSize: '0.72rem', ...style }}>
-      <Icon size={12} />
+    <Badge variant="green" title={sponsorship.detail} style={{ fontSize: '0.72rem', ...style }}>
+      <ShieldCheck size={12} />
       <span>{sponsorship.badgeLabel}</span>
     </Badge>
   );

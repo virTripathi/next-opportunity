@@ -55,6 +55,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [jobs, setJobs] = useState<RankedJobRecord[]>([]);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -73,11 +74,10 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const data = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
-      if (data && Array.isArray(data)) {
-        setJobs(data);
-        setHasMore(data.length === PAGE_SIZE);
-      }
+      const page = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
+      setJobs(page.items);
+      setTotalCount(page.total);
+      setHasMore(page.hasMore);
     } catch (err: any) {
       setErrorMessage(err?.message || 'Failed to load ranked opportunities.');
     } finally {
@@ -89,17 +89,14 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     if (isLoadingMore) return;
     setIsLoadingMore(true);
     try {
-      const nextBatch = await api.getRankedJobs({ limit: PAGE_SIZE, offset: jobs.length });
-      if (nextBatch && Array.isArray(nextBatch)) {
-        setJobs((prev) => {
-          const seenIds = new Set(prev.map((item) => item.id));
-          const uniqueNext = nextBatch.filter((item) => !seenIds.has(item.id));
-          return [...prev, ...uniqueNext];
-        });
-        setHasMore(nextBatch.length === PAGE_SIZE);
-      } else {
-        setHasMore(false);
-      }
+      const nextPage = await api.getRankedJobs({ limit: PAGE_SIZE, offset: jobs.length });
+      setJobs((prev) => {
+        const seenIds = new Set(prev.map((item) => item.id));
+        const uniqueNext = nextPage.items.filter((item) => !seenIds.has(item.id));
+        return [...prev, ...uniqueNext];
+      });
+      setTotalCount(nextPage.total);
+      setHasMore(nextPage.hasMore);
     } catch (err: any) {
       setErrorMessage(err?.message || 'Failed to load more opportunities.');
     } finally {
@@ -152,11 +149,10 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
         }
 
         setStatusMessage('Loading ranked opportunities...');
-        const freshRanked = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
-        if (freshRanked && Array.isArray(freshRanked)) {
-          setJobs(freshRanked);
-          setHasMore(freshRanked.length === PAGE_SIZE);
-        }
+        const freshPage = await api.getRankedJobs({ limit: PAGE_SIZE, offset: 0 });
+        setJobs(freshPage.items);
+        setTotalCount(freshPage.total);
+        setHasMore(freshPage.hasMore);
 
         setStatusMessage(null);
       } catch (err: any) {
@@ -552,7 +548,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              All Ranked ({jobs.length})
+              All Ranked{totalCount !== null ? ` (${totalCount})` : ''}
             </button>
 
             <button
@@ -961,16 +957,19 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
                           <span
                             key={sIdx}
                             style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
                               fontSize: '0.74rem',
                               fontWeight: 500,
                               padding: '3px 8px',
                               borderRadius: 6,
-                              backgroundColor: 'transparent',
+                              backgroundColor: 'var(--bg-card-subtle)',
                               color: 'var(--text-dim)',
-                              border: '1px dashed var(--border-subtle)',
+                              border: '1px solid var(--border-subtle)',
                             }}
                           >
-                            + {skill}
+                            <AlertCircle size={12} /> {skill}
                           </span>
                         ))}
                     </div>

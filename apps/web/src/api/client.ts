@@ -7,6 +7,7 @@ import {
 import type {
   ApiErrorResponse,
   ApiResponse,
+  ApiSuccessResponse,
   ApiValidationIssue,
   ApplicationAnswerItem,
   AuthStatusResponse,
@@ -26,6 +27,7 @@ import type {
   OnboardingReadiness,
   UserDocument,
   RankedJobRecord,
+  RankedJobsPage,
   SearchPreferences,
   RankingWeights,
   SearchRunSummary,
@@ -233,12 +235,12 @@ class ApiClient {
     return { blob, fileName };
   }
 
-  private async request<T>(
+  private async requestEnvelope<T>(
     endpoint: string,
     options: RequestInit = {},
     allowRefreshRetry = true,
     allowByokRetry = true,
-  ): Promise<T> {
+  ): Promise<ApiSuccessResponse<T>> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       ...(options.headers as Record<string, string>),
@@ -263,7 +265,13 @@ class ApiClient {
     });
 
     if (res.status === 204 || res.status === 205) {
-      return undefined as T;
+      return {
+        success: true,
+        statusCode: res.status,
+        traceId: null,
+        timestamp: new Date().toISOString(),
+        data: undefined as T,
+      };
     }
 
     const rawText = await res.text().catch(() => '');
@@ -292,7 +300,7 @@ class ApiClient {
     if (res.status === 401) {
       const refreshed = await this.handleUnauthorizedResponse(endpoint, allowRefreshRetry);
       if (refreshed) {
-        return this.request<T>(endpoint, options, false, allowByokRetry);
+        return this.requestEnvelope<T>(endpoint, options, false, allowByokRetry);
       }
 
       const errorMsg =
@@ -308,7 +316,7 @@ class ApiClient {
       ) {
         const unlocked = await this.promptForByokUnlock();
         if (unlocked) {
-          return this.request<T>(endpoint, options, allowRefreshRetry, false);
+          return this.requestEnvelope<T>(endpoint, options, allowRefreshRetry, false);
         }
       }
       throw new ApiClientError(
@@ -319,7 +327,22 @@ class ApiClient {
       );
     }
 
-    return data.data as T;
+    return data;
+  }
+
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    allowRefreshRetry = true,
+    allowByokRetry = true,
+  ): Promise<T> {
+    const envelope = await this.requestEnvelope<T>(
+      endpoint,
+      options,
+      allowRefreshRetry,
+      allowByokRetry,
+    );
+    return envelope.data as T;
   }
 
   async refreshTokens(): Promise<{ accessToken: string; refreshToken?: string; user?: AuthUser }> {
@@ -655,13 +678,29 @@ class ApiClient {
     minScore?: number;
     limit?: number;
     offset?: number;
-  }): Promise<RankedJobRecord[]> {
+  }): Promise<RankedJobsPage> {
     const params = new URLSearchParams();
     if (options?.minScore !== undefined) params.append('minScore', options.minScore.toString());
     if (options?.limit !== undefined) params.append('limit', options.limit.toString());
     if (options?.offset !== undefined) params.append('offset', options.offset.toString());
     const query = params.toString() ? `?${params.toString()}` : '';
-    return this.request<RankedJobRecord[]>(`/search/ranked${query}`);
+    const envelope = await this.requestEnvelope<RankedJobRecord[]>(`/search/ranked${query}`);
+    const items = envelope.data;
+    const meta = envelope.meta;
+    if (!Array.isArray(items) || typeof meta?.total !== 'number' || !Number.isFinite(meta.total)) {
+      throw new Error('Server returned an invalid ranked jobs response without total metadata.');
+    }
+    const limit = typeof meta.limit === 'number' ? meta.limit : (options?.limit ?? items.length);
+    const offset = typeof meta.offset === 'number' ? meta.offset : (options?.offset ?? 0);
+    const hasMore =
+      typeof meta.hasMore === 'boolean' ? meta.hasMore : offset + items.length < meta.total;
+    return {
+      items,
+      total: meta.total,
+      limit,
+      offset,
+      hasMore,
+    };
   }
 
   async triggerSearchRun(preferencesId?: string): Promise<SearchRunSummary> {

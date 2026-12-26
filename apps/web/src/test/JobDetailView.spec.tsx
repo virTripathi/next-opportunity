@@ -470,12 +470,12 @@ describe('JobDetailView (Full-Screen Job Detail Page)', () => {
 
     render(<JobDetailView jobId="job-1" onBack={vi.fn()} onApplyJob={vi.fn()} />);
 
-    expect(await screen.findByText('Not in United Kingdom Register')).toBeInTheDocument();
     expect(
-      screen.getByText(
+      await screen.findByText(
         /Location "London, United Kingdom" is outside your preferred locations\. \(-12%\)/,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText('Not in United Kingdom Register')).not.toBeInTheDocument();
     expect(
       screen.getByText(/Company was not matched in the United Kingdom register\. \(-8%\)/),
     ).toBeInTheDocument();

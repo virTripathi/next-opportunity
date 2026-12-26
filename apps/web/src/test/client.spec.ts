@@ -124,6 +124,41 @@ describe('ApiClient security & single-flight session refresh', () => {
     expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 
+  it('unwraps ranked jobs page metadata and rejects responses missing meta.total', async () => {
+    api.setToken('jwt-1');
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({
+            success: true,
+            data: [{ id: 's1', jobId: 'j1' }],
+            meta: { total: 42, limit: 20, offset: 0, hasMore: true },
+          }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            success: true,
+            data: [{ id: 's1', jobId: 'j1' }],
+          }),
+        ),
+    );
+
+    const page = await api.getRankedJobs({ limit: 20, offset: 0 });
+    expect(page).toEqual({
+      items: [{ id: 's1', jobId: 'j1' }],
+      total: 42,
+      limit: 20,
+      offset: 0,
+      hasMore: true,
+    });
+
+    await expect(api.getRankedJobs({ limit: 20, offset: 0 })).rejects.toThrow(
+      /without total metadata/i,
+    );
+  });
+
   it('supports unwrapped GET /health responses in checkHealth()', async () => {
     const fetchMock = vi.fn(
       async () =>

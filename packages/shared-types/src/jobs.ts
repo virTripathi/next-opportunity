@@ -108,6 +108,14 @@ export interface RankedJobRecord<TDate = Date | string> {
   job: JobRecord<TDate>;
 }
 
+export interface RankedJobsPage<TDate = Date | string> {
+  items: RankedJobRecord<TDate>[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
 export interface SearchRunSummary {
   searchRunId: string;
   status: RunStatus | string;

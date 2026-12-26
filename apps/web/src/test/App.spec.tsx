@@ -30,7 +30,13 @@ vi.mock('../api/client', () => ({
       appliedAt: null,
       notes: null,
     }),
-    getRankedJobs: vi.fn().mockResolvedValue([]),
+    getRankedJobs: vi.fn().mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 20,
+      offset: 0,
+      hasMore: false,
+    }),
     getJobDetail: vi.fn(),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
     getOutreachQueue: vi.fn().mockResolvedValue({
@@ -365,34 +371,43 @@ describe('App Component & Centralized Navigation', () => {
       skills: [{ name: 'TypeScript', years: 5 }],
       targetTitles: ['Backend Engineer'],
     } as any);
-    vi.mocked(api.getRankedJobs).mockResolvedValue([
-      {
-        id: 'score-1',
-        jobId: 'job-1',
-        score: 0.91,
-        verdict: 'PRIORITIZE',
-        explanation: 'Strong backend match.',
-        matchedSkills: ['TypeScript'],
-        missingSkills: [],
-        scoredAt: new Date().toISOString(),
-        job: {
-          id: 'job-1',
-          company: 'Acme',
-          title: 'Staff Backend Engineer',
-          canonicalUrl: 'https://acme.com/jobs/1',
-          location: 'Remote',
-          workMode: 'remote',
-        },
-      } as any,
-    ]);
+    vi.mocked(api.getRankedJobs).mockResolvedValue({
+      items: [
+        {
+          id: 'score-1',
+          jobId: 'job-1',
+          score: 0.91,
+          verdict: 'PRIORITIZE',
+          explanation: 'Strong backend match.',
+          matchedSkills: ['TypeScript'],
+          missingSkills: [],
+          scoredAt: new Date().toISOString(),
+          job: {
+            id: 'job-1',
+            company: 'Acme',
+            title: 'Staff Backend Engineer',
+            canonicalUrl: 'https://acme.com/jobs/1',
+            location: 'Remote',
+            workMode: 'remote',
+          },
+        } as any,
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      hasMore: false,
+    });
   }
 
   it('does not arm an application prompt for an invalid destination', async () => {
     prepareApplyJob();
-    const rows = await api.getRankedJobs({ limit: 20, offset: 0 });
-    vi.mocked(api.getRankedJobs).mockResolvedValue([
-      { ...rows[0], job: { ...rows[0].job!, canonicalUrl: 'javascript:void(0)' } },
-    ]);
+    const page = await api.getRankedJobs({ limit: 20, offset: 0 });
+    vi.mocked(api.getRankedJobs).mockResolvedValue({
+      ...page,
+      items: [
+        { ...page.items[0], job: { ...page.items[0].job!, canonicalUrl: 'javascript:void(0)' } },
+      ],
+    });
     render(<App />);
     await screen.findByText('Staff Backend Engineer');
     const apply = screen.queryByRole('button', { name: /^Apply/i });

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { JobRepository, FindJobsOptions, FindRankedJobsOptions } from './jobs.repository';
-import { JobRecord, RankedJobRecord, JobDetailResponse } from '@runglane/shared-types';
+import { JobRecord, RankedJobsPage, JobDetailResponse } from '@runglane/shared-types';
 import { NotFoundError } from '../common/errors';
 
 @Injectable()
@@ -11,7 +11,7 @@ export class JobsService {
     return this.jobRepository.findAll(options);
   }
 
-  async findRanked(options?: FindRankedJobsOptions): Promise<RankedJobRecord[]> {
+  async findRanked(options?: FindRankedJobsOptions): Promise<RankedJobsPage> {
     return this.jobRepository.findRanked(options);
   }
 

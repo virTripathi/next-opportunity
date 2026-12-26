@@ -911,7 +911,7 @@
     },
     "/search/ranked": {
       "get": {
-        "description": "Retrieves scored jobs ordered by AI match score descending. Filterable by minimum score threshold and candidate.",
+        "description": "Retrieves scored jobs ordered by AI match score descending, newest postedAt (nulls last), then scoredAt descending, with total count metadata.",
         "operationId": "SearchController_getRankedJobs",
         "parameters": [
           {

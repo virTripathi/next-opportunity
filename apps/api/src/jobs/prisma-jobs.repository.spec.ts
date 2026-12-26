@@ -3,6 +3,7 @@ import { hashJobDescription } from './job-translation.service';
 
 describe('PrismaJobRepository tenant isolation', () => {
   const prismaMock = {
+    $queryRaw: jest.fn(),
     job: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
@@ -146,17 +147,51 @@ describe('PrismaJobRepository tenant isolation', () => {
     expect(scored).toEqual(new Set(['job-2']));
   });
 
-  it('findRanked and findDetailById never fall back to shared userId: null scores when userId is specified', async () => {
-    prismaMock.jobScore.findMany.mockResolvedValueOnce([]);
-    await repo.findRanked({ userId: 'user-1', limit: 20, offset: 0 });
+  const flattenQueryRawCall = (args: unknown[]) => {
+    const texts: string[] = [];
+    const values: unknown[] = [];
+    const visit = (item: unknown) => {
+      if (
+        item &&
+        typeof item === 'object' &&
+        'strings' in item &&
+        Array.isArray((item as { strings?: unknown }).strings)
+      ) {
+        const sqlObj = item as { strings: string[]; values?: unknown[] };
+        texts.push(sqlObj.strings.join('?'));
+        for (const v of sqlObj.values ?? []) visit(v);
+      } else {
+        values.push(item);
+      }
+    };
+    const [head, ...rest] = args;
+    if (Array.isArray(head)) {
+      texts.push(head.join('?'));
+    }
+    for (const arg of rest) visit(arg);
+    return { text: texts.join(' '), values };
+  };
 
-    expect(prismaMock.jobScore.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          userId: 'user-1',
-        }),
-      }),
+  it('findRanked and findDetailById never fall back to shared userId: null scores when userId is specified', async () => {
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ total: 0, ids: [] }]);
+    const page = await repo.findRanked({ userId: 'user-1', limit: 20, offset: 0 });
+
+    expect(page).toEqual({
+      items: [],
+      total: 0,
+      limit: 20,
+      offset: 0,
+      hasMore: false,
+    });
+    expect(prismaMock.$queryRaw).toHaveBeenCalledTimes(1);
+    const { text: queryText, values: queryValues } = flattenQueryRawCall(
+      prismaMock.$queryRaw.mock.calls[0],
     );
+    expect(queryText).toContain('DISTINCT ON (js."jobId")');
+    expect(queryText).toContain('"score" DESC, "postedAt" DESC NULLS LAST, "scoredAt" DESC');
+    expect(queryText).toContain('js."userId" = ?');
+    expect(queryValues).toEqual(['user-1', 'user-1', 20, 0]);
+    expect(prismaMock.jobScore.findMany).not.toHaveBeenCalled();
 
     prismaMock.job.findFirst.mockResolvedValueOnce({
       id: 'job-shared',
@@ -193,7 +228,7 @@ describe('PrismaJobRepository tenant isolation', () => {
     });
   });
 
-  it('findRanked deduplicates multiple JobScore versions per jobId keeping the latest scored row', async () => {
+  it('findRanked preserves SQL tie-break order (score, postedAt nulls last, scoredAt) and returns accurate total/hasMore', async () => {
     const baseJob = {
       id: 'job-1',
       sourceId: 'remotive',
@@ -210,45 +245,37 @@ describe('PrismaJobRepository tenant isolation', () => {
       workMode: 'remote',
       employmentType: 'full_time',
       seniority: 'senior',
-      postedAt: null,
+      postedAt: new Date('2026-10-05T00:00:00Z'),
       firstSeenAt: new Date('2026-10-01T00:00:00Z'),
       lastSeenAt: new Date('2026-10-01T00:00:00Z'),
       createdAt: new Date('2026-10-01T00:00:00Z'),
       updatedAt: new Date('2026-10-01T00:00:00Z'),
     };
-    const job2 = { ...baseJob, id: 'job-2', sourceJobId: 'ext-2', deduplicationKey: 'k2' };
+    const job2 = {
+      ...baseJob,
+      id: 'job-2',
+      sourceJobId: 'ext-2',
+      deduplicationKey: 'k2',
+      postedAt: new Date('2026-10-06T00:00:00Z'),
+    };
 
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ total: 45, ids: ['score-job2', 'score-job1'] }]);
+    // Intentionally return rows out of order to verify ordering follows ids returned by SQL
     prismaMock.jobScore.findMany.mockResolvedValueOnce([
       {
-        id: 'score-old-high',
+        id: 'score-job1',
         jobId: 'job-1',
         userId: 'user-1',
-        score: 0.92,
+        score: 0.85,
         coarseScore: 0.8,
         verdict: 'PRIORITIZE',
-        explanation: 'Old baseline',
+        explanation: 'Older postedAt',
         matchedSkills: '[]',
         missingSkills: '[]',
         reportData: null,
         breakdown: null,
-        rankingVersion: 'baseline-v1',
-        scoredAt: new Date('2026-10-01T01:00:00Z'),
-        job: baseJob,
-      },
-      {
-        id: 'score-new-rerank',
-        jobId: 'job-1',
-        userId: 'user-1',
-        score: 0.65,
-        coarseScore: 0.8,
-        verdict: 'APPLY',
-        explanation: 'Updated Gemini rerank',
-        matchedSkills: '["TypeScript"]',
-        missingSkills: '[]',
-        reportData: null,
-        breakdown: null,
         rankingVersion: 'gemini-v2',
-        scoredAt: new Date('2026-10-02T01:00:00Z'),
+        scoredAt: new Date('2026-10-02T02:00:00Z'),
         job: baseJob,
       },
       {
@@ -258,7 +285,7 @@ describe('PrismaJobRepository tenant isolation', () => {
         score: 0.85,
         coarseScore: 0.85,
         verdict: 'PRIORITIZE',
-        explanation: 'Job 2 score',
+        explanation: 'Newer postedAt',
         matchedSkills: '[]',
         missingSkills: '[]',
         reportData: null,
@@ -269,9 +296,35 @@ describe('PrismaJobRepository tenant isolation', () => {
       },
     ]);
 
-    const ranked = await repo.findRanked({ userId: 'user-1', minScore: 0.7, limit: 20, offset: 0 });
-    expect(ranked).toHaveLength(1);
-    expect(ranked[0].jobId).toBe('job-2');
+    const ranked = await repo.findRanked({ userId: 'user-1', minScore: 0.7, limit: 2, offset: 0 });
+    expect(ranked.total).toBe(45);
+    expect(ranked.limit).toBe(2);
+    expect(ranked.offset).toBe(0);
+    expect(ranked.hasMore).toBe(true);
+    expect(ranked.items.map((item) => item.jobId)).toEqual(['job-2', 'job-1']);
+    expect(prismaMock.jobScore.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['score-job2', 'score-job1'] } },
+      include: { job: true },
+    });
+    const { text: rankedText, values: rankedValues } = flattenQueryRawCall(
+      prismaMock.$queryRaw.mock.calls[0],
+    );
+    expect(rankedText).toContain('WHERE "score" >= ?::double precision');
+    expect(rankedValues).toEqual(['user-1', 'user-1', 0.7, 2, 0]);
+  });
+
+  it('findRanked preserves total count when offset exceeds available rows', async () => {
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ total: 12, ids: [] }]);
+
+    const ranked = await repo.findRanked({ userId: 'user-1', limit: 20, offset: 40 });
+    expect(ranked).toEqual({
+      items: [],
+      total: 12,
+      limit: 20,
+      offset: 40,
+      hasMore: false,
+    });
+    expect(prismaMock.jobScore.findMany).not.toHaveBeenCalled();
   });
 
   it('findUnranked scopes scores: { none: { userId } } when userId is specified so one user scoring does not hide shared jobs', async () => {

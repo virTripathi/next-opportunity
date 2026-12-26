@@ -20,35 +20,45 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
   });
 
+  const pageOf = (items: any[], total = items.length, offset = 0, limit = 20) => ({
+    items,
+    total,
+    limit,
+    offset,
+    hasMore: offset + items.length < total,
+  });
+
   it('navigates to full-page JobDetailView on View Details and omits Drive Workspace/Local Dossier clutter when Drive is disconnected', async () => {
     const onOpenJobDetail = vi.fn();
     const onApplyJob = vi.fn();
 
-    vi.mocked(api.getRankedJobs).mockResolvedValue([
-      {
-        id: 'score-1',
-        jobId: 'job-1',
-        score: 0.25,
-        verdict: 'SKIP',
-        explanation: 'Complete role and domain mismatch.',
-        matchedSkills: [],
-        missingSkills: ['DATEV'],
-        rankedAt: new Date().toISOString(),
-        job: {
-          id: 'job-1',
-          sourceId: 'arbeitnow',
-          sourceJobId: 'datev-1',
-          canonicalUrl: 'https://example.com/datev-1',
-          company: 'KanzleiWerk GmbH',
-          title: 'IT-Berater DATEV',
-          description: 'Tax consulting software role in Berlin.',
-          location: 'Berlin',
-          workMode: 'remote',
-          seniority: null,
-          rawSalary: null,
+    vi.mocked(api.getRankedJobs).mockResolvedValue(
+      pageOf([
+        {
+          id: 'score-1',
+          jobId: 'job-1',
+          score: 0.25,
+          verdict: 'SKIP',
+          explanation: 'Complete role and domain mismatch.',
+          matchedSkills: [],
+          missingSkills: ['DATEV'],
+          rankedAt: new Date().toISOString(),
+          job: {
+            id: 'job-1',
+            sourceId: 'arbeitnow',
+            sourceJobId: 'datev-1',
+            canonicalUrl: 'https://example.com/datev-1',
+            company: 'KanzleiWerk GmbH',
+            title: 'IT-Berater DATEV',
+            description: 'Tax consulting software role in Berlin.',
+            location: 'Berlin',
+            workMode: 'remote',
+            seniority: null,
+            rawSalary: null,
+          },
         },
-      } as any,
-    ]);
+      ]) as any,
+    );
 
     const { container } = render(
       <GoogleJobRadarView
@@ -60,6 +70,10 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     );
 
     expect(await screen.findByText('IT-Berater DATEV')).toBeInTheDocument();
+    const missingChip = screen.getByText('DATEV');
+    expect(missingChip).toBeInTheDocument();
+    expect(missingChip).not.toHaveTextContent(/^\+/);
+    expect(missingChip.style.borderStyle).not.toBe('dashed');
     expect(screen.queryByText(/zero data leakage/i)).not.toBeInTheDocument();
     expect(screen.queryByText('AI Match')).not.toBeInTheDocument();
     expect(screen.queryByText('MATCH ANALYSIS')).not.toBeInTheDocument();
@@ -76,7 +90,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
   });
 
   it('auto-triggers initial job search when autoTriggerSearch is enabled and surfaces real search errors', async () => {
-    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.getRankedJobs).mockResolvedValue(pageOf([]));
     vi.mocked(api.triggerSearchRun).mockRejectedValue(new Error('Connector timeout'));
     const onAutoTriggerConsumed = vi.fn();
 
@@ -121,7 +135,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
   });
 
   it('prevents applying a bookmark to an application already in progress', async () => {
-    vi.mocked(api.getRankedJobs).mockResolvedValue([makeJob(1)] as any);
+    vi.mocked(api.getRankedJobs).mockResolvedValue(pageOf([makeJob(1)]) as any);
     const toggle = vi.fn();
     render(
       <GoogleJobRadarView appliedJobIds={['job-1']} savedJobs={[]} onToggleSaveJob={toggle} />,
@@ -133,7 +147,10 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
   });
   it('shows bookmarks outside the loaded rankings and updates after removal', async () => {
     vi.mocked(api.getRankedJobs).mockResolvedValue(
-      Array.from({ length: 20 }, (_, i) => makeJob(i)) as any,
+      pageOf(
+        Array.from({ length: 20 }, (_, i) => makeJob(i)),
+        45,
+      ) as any,
     );
     const saved = [makeJob(21).job, makeJob(22).job] as any;
     const toggle = vi.fn();
@@ -148,19 +165,19 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     rerender(<GoogleJobRadarView savedJobs={saved.slice(1)} onToggleSaveJob={toggle} />);
     expect(screen.getByText('Bookmarked (1)')).toBeInTheDocument();
     expect(screen.queryByText('Backend Engineer 21')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('All Ranked (20)'));
+    fireEvent.click(screen.getByText('All Ranked (45)'));
     expect(screen.getByText('Load more')).toBeInTheDocument();
     expect(api.getRankedJobs).toHaveBeenCalledTimes(1);
   });
 
-  it('uses processUserQueue instead of admin processQueue, separates local filter Enter from remote search, reports accurate summary, and paginates', async () => {
+  it('uses processUserQueue instead of admin processQueue, separates local filter Enter from remote search, reports accurate summary, and paginates with fixed total count', async () => {
     const firstPage = Array.from({ length: 20 }, (_, i) => makeJob(i + 1));
     const secondPage = [makeJob(21)];
 
     vi.mocked(api.getRankedJobs)
-      .mockResolvedValueOnce(firstPage as any)
-      .mockResolvedValueOnce(firstPage as any)
-      .mockResolvedValueOnce(secondPage as any);
+      .mockResolvedValueOnce(pageOf(firstPage, 21, 0) as any)
+      .mockResolvedValueOnce(pageOf(firstPage, 21, 0) as any)
+      .mockResolvedValueOnce(pageOf(secondPage, 21, 20) as any);
     vi.mocked(api.triggerSearchRun).mockResolvedValue({
       searchRunId: 'run-1',
       status: 'completed',
@@ -185,6 +202,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     );
 
     expect(await screen.findByText('Backend Engineer 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All Ranked (21)' })).toBeInTheDocument();
 
     // 1. Pressing Enter in filter input filters locally without triggering remote search
     const filterInput = screen.getByRole('textbox', { name: /search/i });
@@ -204,58 +222,98 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     expect((filterInput as HTMLInputElement).value).toBe('');
     expect(await screen.findByText(/42 discovered/i)).toBeInTheDocument();
 
-    // 3. Load more pagination fetches offset=20 and appends page 2
+    // 3. Load more pagination fetches offset=20, appends page 2, and keeps All Ranked (21)
     const loadMoreBtn = screen.getByRole('button', { name: /load more/i });
     fireEvent.click(loadMoreBtn);
     await waitFor(() => {
       expect(api.getRankedJobs).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
     });
     expect(await screen.findByText('Backend Engineer 21')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All Ranked (21)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
   });
 
-  it('renders sponsorship feasibility badge on radar cards without hiding unconfirmed jobs', async () => {
-    vi.mocked(api.getRankedJobs).mockResolvedValue([
-      {
-        id: 'score-s1',
-        jobId: 'job-s1',
-        score: 0.72,
-        verdict: 'APPLY',
-        explanation: 'Strong backend skills.',
-        matchedSkills: ['TypeScript'],
-        missingSkills: [],
-        feasibility: {
-          location: { status: 'matched', detail: 'Matches United Kingdom.' },
-          sponsorship: {
-            status: 'unconfirmed',
-            badgeLabel: 'Not in United Kingdom Register',
-            detail: 'Trading name may differ.',
-            jobCountryIso2: 'GB',
-            registerCoverage: 'active_register',
-            requiresSponsorshipForUser: true,
+  it('hides non-eligible sponsorship labels and shows verified eligible badges on radar cards', async () => {
+    vi.mocked(api.getRankedJobs).mockResolvedValue(
+      pageOf([
+        {
+          id: 'score-s1',
+          jobId: 'job-s1',
+          score: 0.72,
+          verdict: 'APPLY',
+          explanation: 'Strong backend skills.',
+          matchedSkills: ['TypeScript'],
+          missingSkills: [],
+          feasibility: {
+            location: { status: 'matched', detail: 'Matches United Kingdom.' },
+            sponsorship: {
+              status: 'unconfirmed',
+              badgeLabel: 'Register Not Synced (United Kingdom)',
+              detail: 'Register not synced yet.',
+              jobCountryIso2: 'GB',
+              registerCoverage: 'unknown',
+              requiresSponsorshipForUser: true,
+            },
+            locationPenalty: 0,
+            sponsorshipPenalty: 0,
           },
-          locationPenalty: 0,
-          sponsorshipPenalty: 0.08,
+          scoredAt: new Date().toISOString(),
+          job: {
+            id: 'job-s1',
+            sourceId: 'arbeitnow',
+            sourceJobId: 'uk-1',
+            canonicalUrl: 'https://example.com/uk-1',
+            company: 'Tiny UK Startup',
+            title: 'Backend Engineer',
+            description: 'Node.js role',
+            location: 'London, UK',
+            workMode: 'hybrid',
+            seniority: 'senior',
+          },
         },
-        scoredAt: new Date().toISOString(),
-        job: {
-          id: 'job-s1',
-          sourceId: 'arbeitnow',
-          sourceJobId: 'uk-1',
-          canonicalUrl: 'https://example.com/uk-1',
-          company: 'Tiny UK Startup',
-          title: 'Backend Engineer',
-          description: 'Node.js role',
-          location: 'London, UK',
-          workMode: 'hybrid',
-          seniority: 'senior',
+        {
+          id: 'score-s2',
+          jobId: 'job-s2',
+          score: 0.82,
+          verdict: 'PRIORITIZE',
+          explanation: 'Strong platform skills.',
+          matchedSkills: ['TypeScript'],
+          missingSkills: [],
+          feasibility: {
+            location: { status: 'matched', detail: 'Matches United Kingdom.' },
+            sponsorship: {
+              status: 'verified_active',
+              badgeLabel: 'Verified Sponsor · UK Home Office',
+              detail: 'Matched in UK Home Office.',
+              jobCountryIso2: 'GB',
+              registerCoverage: 'active_register',
+              requiresSponsorshipForUser: true,
+            },
+            locationPenalty: 0,
+            sponsorshipPenalty: 0,
+          },
+          scoredAt: new Date().toISOString(),
+          job: {
+            id: 'job-s2',
+            sourceId: 'arbeitnow',
+            sourceJobId: 'uk-2',
+            canonicalUrl: 'https://example.com/uk-2',
+            company: 'Sponsored Co',
+            title: 'Platform Engineer',
+            description: 'Node.js role',
+            location: 'London, UK',
+            workMode: 'hybrid',
+            seniority: 'senior',
+          },
         },
-      } as any,
-    ]);
+      ]) as any,
+    );
 
     render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
 
     expect(await screen.findByText('Backend Engineer')).toBeInTheDocument();
-    expect(screen.getByText('Not in United Kingdom Register')).toBeInTheDocument();
+    expect(screen.queryByText('Register Not Synced (United Kingdom)')).not.toBeInTheDocument();
+    expect(screen.getByText('Verified Sponsor · UK Home Office')).toBeInTheDocument();
     expect(screen.getByText('7.2 / 10')).toBeInTheDocument();
     expect(screen.queryByText('72%')).not.toBeInTheDocument();
   });
@@ -269,24 +327,26 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
             rejectFirst = reject;
           }),
       )
-      .mockResolvedValueOnce([
-        {
-          id: 'score-null-meta',
-          jobId: 'job-null-meta',
-          score: 0.85,
-          verdict: 'PRIORITIZE',
-          explanation: 'Strong match.',
-          matchedSkills: ['TypeScript'],
-          missingSkills: [],
-          scoredAt: new Date().toISOString(),
-          job: {
-            id: 'job-null-meta',
-            canonicalUrl: 'https://example.com/1',
-            company: '',
-            title: '',
+      .mockResolvedValueOnce(
+        pageOf([
+          {
+            id: 'score-null-meta',
+            jobId: 'job-null-meta',
+            score: 0.85,
+            verdict: 'PRIORITIZE',
+            explanation: 'Strong match.',
+            matchedSkills: ['TypeScript'],
+            missingSkills: [],
+            scoredAt: new Date().toISOString(),
+            job: {
+              id: 'job-null-meta',
+              canonicalUrl: 'https://example.com/1',
+              company: '',
+              title: '',
+            },
           },
-        } as any,
-      ]);
+        ]) as any,
+      );
 
     render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
 
@@ -328,7 +388,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
         });
       }
       sessionStorage.setItem('no_byok_skipped_onboarding', 'true');
-      vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+      vi.mocked(api.getRankedJobs).mockResolvedValue(pageOf([]));
       vi.mocked(api.triggerSearchRun).mockResolvedValue({
         searchRunId: 'run-skip',
         status: 'completed',
@@ -365,7 +425,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
   );
 
   it('shows provider errors alongside partial search results', async () => {
-    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.getRankedJobs).mockResolvedValue(pageOf([]));
     vi.mocked(api.triggerSearchRun).mockResolvedValue({
       searchRunId: 'partial',
       status: 'partial',
@@ -392,7 +452,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
   });
 
   it('surfaces processUserQueue failures in role="alert" instead of swallowing them', async () => {
-    vi.mocked(api.getRankedJobs).mockResolvedValue([]);
+    vi.mocked(api.getRankedJobs).mockResolvedValue(pageOf([]));
     vi.mocked(api.triggerSearchRun).mockResolvedValue({
       searchRunId: 'run-qfail',
       status: 'completed',

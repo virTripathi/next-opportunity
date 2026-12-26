@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../storage/prisma.service';
 import { JobRepository, FindJobsOptions, FindRankedJobsOptions } from './jobs.repository';
 import {
   NormalizedJob,
   JobRecord,
   RankedJobRecord,
+  RankedJobsPage,
   JobDetailResponse,
   JobFeasibilityAssessment,
   JobReportData,
@@ -202,42 +204,84 @@ export class PrismaJobRepository implements JobRepository {
     }
   }
 
-  async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobRecord[]> {
+  async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobsPage> {
     const { userId, minScore, limit = 50, offset = 0 } = options;
     const cappedLimit = Math.max(1, Math.min(limit, 100));
     const safeOffset = Math.max(0, offset);
 
+    const userFilter = userId
+      ? Prisma.sql`js."userId" = ${userId} AND (j."ownerUserId" IS NULL OR j."ownerUserId" = ${userId})`
+      : Prisma.sql`j."ownerUserId" IS NULL`;
+    const minScoreFilter =
+      minScore !== undefined
+        ? Prisma.sql`WHERE "score" >= ${minScore}::double precision`
+        : Prisma.empty;
+
+    const [summary] = await this.prisma.$queryRaw<Array<{ total: number; ids: string[] }>>`
+      WITH latest AS (
+        SELECT DISTINCT ON (js."jobId")
+          js."id",
+          js."score",
+          js."scoredAt",
+          j."postedAt"
+        FROM "JobScore" js
+        INNER JOIN "Job" j ON j."id" = js."jobId"
+        WHERE ${userFilter}
+        ORDER BY js."jobId", js."scoredAt" DESC, js."id" DESC
+      ),
+      filtered AS (
+        SELECT * FROM latest
+        ${minScoreFilter}
+      )
+      SELECT
+        (SELECT COUNT(*)::int FROM filtered) AS "total",
+        COALESCE(
+          (
+            SELECT json_agg(
+              sub."id"
+              ORDER BY sub."score" DESC, sub."postedAt" DESC NULLS LAST, sub."scoredAt" DESC, sub."id" DESC
+            )
+            FROM (
+              SELECT "id", "score", "postedAt", "scoredAt"
+              FROM filtered
+              ORDER BY "score" DESC, "postedAt" DESC NULLS LAST, "scoredAt" DESC, "id" DESC
+              LIMIT ${cappedLimit}
+              OFFSET ${safeOffset}
+            ) sub
+          ),
+          '[]'::json
+        ) AS "ids"
+    `;
+
+    const total = Number(summary?.total ?? 0);
+    const ids = Array.isArray(summary?.ids) ? summary.ids : [];
+    if (ids.length === 0) {
+      return {
+        items: [],
+        total,
+        limit: cappedLimit,
+        offset: safeOffset,
+        hasMore: false,
+      };
+    }
+
     const rows = await this.prisma.jobScore.findMany({
-      where: {
-        ...(userId ? { userId } : {}),
-        job: {
-          OR: [{ ownerUserId: null }, ...(userId ? [{ ownerUserId: userId }] : [])],
-        },
-      },
-      include: {
-        job: true,
-      },
-      orderBy: [{ scoredAt: 'desc' }, { score: 'desc' }],
-      take: Math.min(Math.max((safeOffset + cappedLimit) * 3, 200), 1000),
+      where: { id: { in: ids } },
+      include: { job: true },
     });
-
-    const latestByJob = new Map<string, (typeof rows)[number]>();
-    for (const row of rows) {
-      const prev = latestByJob.get(row.jobId);
-      if (!prev || new Date(row.scoredAt).getTime() > new Date(prev.scoredAt).getTime()) {
-        latestByJob.set(row.jobId, row);
-      }
-    }
-
-    let deduped = Array.from(latestByJob.values());
-    if (minScore !== undefined) {
-      deduped = deduped.filter((row) => row.score >= minScore);
-    }
-    deduped.sort((a, b) => b.score - a.score || b.scoredAt.getTime() - a.scoredAt.getTime());
-
-    return deduped
-      .slice(safeOffset, safeOffset + cappedLimit)
+    const rowsById = new Map(rows.map((row) => [row.id, row]));
+    const items = ids
+      .map((id) => rowsById.get(id))
+      .filter((row): row is (typeof rows)[number] => Boolean(row))
       .map((row) => this.mapScoreRowToRankedRecord(row, toJobRecord(row.job)));
+
+    return {
+      items,
+      total,
+      limit: cappedLimit,
+      offset: safeOffset,
+      hasMore: safeOffset + ids.length < total,
+    };
   }
 
   async findDetailById(id: string, userId: string): Promise<JobDetailResponse | null> {

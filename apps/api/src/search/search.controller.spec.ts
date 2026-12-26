@@ -51,12 +51,28 @@ describe('SearchController', () => {
     await controller.getRecentRuns('user-1', '5');
     expect(mockSearchService.getRecentRuns).toHaveBeenCalledWith(5, 'user-1');
 
-    await controller.getRankedJobs('user-1', '0.7', '15', '5');
+    mockJobsService.findRanked.mockResolvedValueOnce({
+      items: [{ id: 'score-1' }],
+      total: 42,
+      limit: 15,
+      offset: 5,
+      hasMore: true,
+    });
+    const rankedRes = await controller.getRankedJobs('user-1', '0.7', '15', '5');
     expect(mockJobsService.findRanked).toHaveBeenCalledWith({
       userId: 'user-1',
       minScore: 0.7,
       limit: 15,
       offset: 5,
+    });
+    expect(rankedRes).toEqual({
+      data: [{ id: 'score-1' }],
+      meta: {
+        total: 42,
+        limit: 15,
+        offset: 5,
+        hasMore: true,
+      },
     });
 
     await controller.getJobs('user-1', '25', '10');
