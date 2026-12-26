@@ -6,6 +6,7 @@ import { api } from '../api/client';
 vi.mock('../api/client', () => ({
   api: {
     getRankedJobs: vi.fn(),
+    getRankedJobFacets: vi.fn(),
     triggerSearchRun: vi.fn(),
     processQueue: vi.fn(),
     getOnboardingReadiness: vi.fn(),
@@ -14,10 +15,20 @@ vi.mock('../api/client', () => ({
   },
 }));
 
+const emptyFacets = {
+  total: 0,
+  minScore: { '0.6': 0, '0.7': 0, '0.8': 0, '0.9': 0 },
+  workModes: { remote: 0, hybrid: 0, onsite: 0 },
+  seniority: { entry: 0, mid: 0, senior: 0, lead: 0 },
+  postedWithin: { '24h': 0, '7d': 0, '30d': 0 },
+  confirmedSponsor: 0,
+};
+
 describe('GoogleJobRadarView full-page navigation and clean card actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.getStorageAccounts).mockResolvedValue([]);
+    vi.mocked(api.getRankedJobFacets).mockResolvedValue(emptyFacets);
   });
 
   const pageOf = (items: any[], total = items.length, offset = 0, limit = 20) => ({
@@ -351,7 +362,7 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
 
     expect(screen.getByRole('status')).toHaveTextContent(/Loading ranked jobs/i);
-    expect(screen.getByRole('combobox', { name: 'Minimum score' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Filters/i })).not.toBeInTheDocument();
 
     rejectFirst(new Error('Network timeout'));
 
@@ -470,16 +481,28 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     expect(alert).toHaveTextContent(/Gemini quota exceeded/i);
   });
 
-  it('combines inline server-side filters, passes them on Load more, shows filtered empty state, and clears filters', async () => {
+  it('opens Filters drawer, hides globally zero-count options, combines server-side filters, and clears chips', async () => {
+    vi.mocked(api.getRankedJobFacets).mockResolvedValue({
+      total: 50,
+      minScore: { '0.6': 30, '0.7': 20, '0.8': 10, '0.9': 0 },
+      workModes: { remote: 22, hybrid: 8, onsite: 0 },
+      seniority: { entry: 0, mid: 0, senior: 18, lead: 5 },
+      postedWithin: { '24h': 0, '7d': 12, '30d': 40 },
+      confirmedSponsor: 0,
+    });
     vi.mocked(api.getRankedJobs).mockImplementation(async (opts) => {
-      if (opts?.confirmedSponsorOnly) {
-        return pageOf([], 0, opts?.offset ?? 0);
-      }
       if (opts?.minScore === 0.8 && opts?.workModes?.includes('remote')) {
         const items = Array.from({ length: opts.offset ? 1 : 20 }, (_, i) =>
           makeJob((opts.offset ?? 0) + i + 1),
         );
         return pageOf(items, 21, opts.offset ?? 0);
+      }
+      if (
+        opts?.minScore === 0.8 &&
+        opts?.workModes?.length === 1 &&
+        opts.workModes[0] === 'hybrid'
+      ) {
+        return pageOf([], 0, opts.offset ?? 0);
       }
       return pageOf([makeJob(1)], 50, opts?.offset ?? 0);
     });
@@ -487,15 +510,27 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     render(<GoogleJobRadarView savedJobs={[]} onToggleSaveJob={vi.fn()} />);
     expect(await screen.findByRole('button', { name: 'All Ranked (50)' })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Minimum score' }), {
-      target: { value: '0.8' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Remote' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Hybrid' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Senior' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Posted within' }), {
-      target: { value: '7d' },
-    });
+    const filtersBtn = await screen.findByRole('button', { name: 'Filters' });
+    fireEvent.click(filtersBtn);
+
+    const dialog = screen.getByRole('dialog', { name: 'Filters' });
+    expect(dialog).toBeInTheDocument();
+
+    // Globally empty options & sections are hidden
+    expect(screen.queryByText(/Confirmed sponsor only/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sponsorship/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/9\+ \/ 10/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Onsite/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mid/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Entry/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last 24 hours/)).not.toBeInTheDocument();
+
+    // Non-empty global options render with counts
+    fireEvent.click(screen.getByRole('radio', { name: /8\+ \/ 10/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Remote/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Hybrid/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Senior/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Last 7 days/ }));
 
     await waitFor(() => {
       expect(api.getRankedJobs).toHaveBeenLastCalledWith({
@@ -507,8 +542,14 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
         offset: 0,
       });
     });
-    expect(await screen.findByRole('button', { name: 'All Ranked (21)' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Show 21 jobs' })).toBeInTheDocument();
 
+    // Close via Escape
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Filters' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters (5)' })).toBeInTheDocument();
+
+    // Load more keeps active filters
     fireEvent.click(screen.getByRole('button', { name: /load more/i }));
     await waitFor(() => {
       expect(api.getRankedJobs).toHaveBeenLastCalledWith({
@@ -521,13 +562,17 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
       });
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmed sponsor' }));
+    // Removing Remote leaves combination with 0 results -> Hybrid stays enabled and empty state shows
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Remote filter' }));
     expect(await screen.findByText('No jobs match your filters')).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Filters (4)' }));
+    expect(screen.getByRole('checkbox', { name: /Hybrid/ })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+
     await waitFor(() => {
       expect(api.getRankedJobs).toHaveBeenLastCalledWith({ limit: 20, offset: 0 });
     });
-    expect(await screen.findByRole('button', { name: 'All Ranked (50)' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Show 50 jobs' })).toBeInTheDocument();
   });
 });

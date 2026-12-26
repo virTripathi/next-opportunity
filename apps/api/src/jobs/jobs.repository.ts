@@ -1,6 +1,7 @@
 import {
   NormalizedJob,
   JobRecord,
+  RankedJobsFacets,
   RankedJobsFilters,
   RankedJobsPage,
   JobDetailResponse,
@@ -35,6 +36,8 @@ export abstract class JobRepository {
   abstract findScoredJobIdsForUser?(jobIds: string[], userId?: string): Promise<Set<string>>;
 
   abstract findRanked(options?: FindRankedJobsOptions): Promise<RankedJobsPage>;
+
+  abstract getRankedFacets(userId?: string): Promise<RankedJobsFacets>;
 
   abstract count(): Promise<number>;
 }

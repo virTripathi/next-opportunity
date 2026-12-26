@@ -17,6 +17,7 @@ describe('SearchController', () => {
 
   const mockJobsService: any = {
     findRanked: jest.fn(),
+    getRankedFacets: jest.fn(),
     findAll: jest.fn(),
     findById: jest.fn(),
     findDetailById: jest.fn(),
@@ -207,6 +208,18 @@ describe('SearchController', () => {
       limit: 20,
       offset: 0,
     });
+
+    const sampleFacets = {
+      total: 50,
+      minScore: { '0.6': 20, '0.7': 10, '0.8': 4, '0.9': 0 },
+      workModes: { remote: 12, hybrid: 5, onsite: 3 },
+      seniority: { entry: 2, mid: 0, senior: 15, lead: 4 },
+      postedWithin: { '24h': 0, '7d': 8, '30d': 35 },
+      confirmedSponsor: 0,
+    };
+    mockJobsService.getRankedFacets.mockResolvedValueOnce(sampleFacets);
+    expect(await controller.getRankedJobFacets('user-1')).toEqual(sampleFacets);
+    expect(mockJobsService.getRankedFacets).toHaveBeenCalledWith('user-1');
   });
 
   it('maps LlmQuotaExceededError to 429 and upstream provider errors to 503 in rerankJob', async () => {

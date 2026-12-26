@@ -139,6 +139,15 @@ export interface RankedJobsFilters {
   confirmedSponsorOnly?: boolean;
 }
 
+export interface RankedJobsFacets {
+  total: number;
+  minScore: Record<'0.6' | '0.7' | '0.8' | '0.9', number>;
+  workModes: Record<RankedWorkMode, number>;
+  seniority: Record<RankedSeniorityLevel, number>;
+  postedWithin: Record<PostedWithinWindow, number>;
+  confirmedSponsor: number;
+}
+
 export interface SearchRunSummary {
   searchRunId: string;
   status: RunStatus | string;

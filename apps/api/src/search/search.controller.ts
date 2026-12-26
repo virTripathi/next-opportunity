@@ -260,6 +260,25 @@ export class SearchController {
   }
 
   /**
+   * GET /search/ranked/facets
+   * Returns unfiltered global facet counts across the user's latest ranked jobs.
+   */
+  @Get('ranked/facets')
+  @ApiOperation({
+    summary: 'Get ranked job filter facet counts',
+    description:
+      'Returns global counts across the authenticated user latest ranked jobs so empty filters can be hidden.',
+  })
+  @ApiStandardResponse({
+    status: HttpStatus.OK,
+    description: 'Facet counts for ranked job filters',
+  })
+  @ApiStandardErrorResponse(HttpStatus.UNAUTHORIZED, 'Authentication required', 'UNAUTHORIZED')
+  async getRankedJobFacets(@CurrentUser('id') userId: string) {
+    return this.jobsService.getRankedFacets(userId);
+  }
+
+  /**
    * GET /search/jobs
    * Returns persisted jobs (newest first, max 50 per page).
    */

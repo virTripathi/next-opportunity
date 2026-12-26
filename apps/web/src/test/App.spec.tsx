@@ -37,6 +37,14 @@ vi.mock('../api/client', () => ({
       offset: 0,
       hasMore: false,
     }),
+    getRankedJobFacets: vi.fn().mockResolvedValue({
+      total: 0,
+      minScore: { '0.6': 0, '0.7': 0, '0.8': 0, '0.9': 0 },
+      workModes: { remote: 0, hybrid: 0, onsite: 0 },
+      seniority: { entry: 0, mid: 0, senior: 0, lead: 0 },
+      postedWithin: { '24h': 0, '7d': 0, '30d': 0 },
+      confirmedSponsor: 0,
+    }),
     getJobDetail: vi.fn(),
     getStorageAccounts: vi.fn().mockResolvedValue([]),
     getOutreachQueue: vi.fn().mockResolvedValue({

@@ -6,6 +6,7 @@ import {
   NormalizedJob,
   JobRecord,
   RankedJobRecord,
+  RankedJobsFacets,
   RankedJobsPage,
   JobDetailResponse,
   JobFeasibilityAssessment,
@@ -212,6 +213,22 @@ export class PrismaJobRepository implements JobRepository {
     '30d': 30 * 24 * 60 * 60 * 1000,
   };
 
+  private buildRankedUserFilter(userId?: string): Prisma.Sql {
+    return userId
+      ? Prisma.sql`js."userId" = ${userId} AND (j."ownerUserId" IS NULL OR j."ownerUserId" = ${userId})`
+      : Prisma.sql`j."ownerUserId" IS NULL`;
+  }
+
+  private buildConfirmedSponsorPredicate(): Prisma.Sql {
+    return Prisma.sql`
+      CASE
+        WHEN "feasibilityData" IS NOT NULL AND left("feasibilityData", 1) = '{'
+        THEN ("feasibilityData"::jsonb -> 'sponsorship' ->> 'status') IN (${Prisma.join([...CONFIRMED_SPONSORSHIP_STATUSES])})
+        ELSE false
+      END
+    `;
+  }
+
   async findRanked(options: FindRankedJobsOptions = {}): Promise<RankedJobsPage> {
     const {
       userId,
@@ -226,9 +243,7 @@ export class PrismaJobRepository implements JobRepository {
     const cappedLimit = Math.max(1, Math.min(limit, 100));
     const safeOffset = Math.max(0, offset);
 
-    const userFilter = userId
-      ? Prisma.sql`js."userId" = ${userId} AND (j."ownerUserId" IS NULL OR j."ownerUserId" = ${userId})`
-      : Prisma.sql`j."ownerUserId" IS NULL`;
+    const userFilter = this.buildRankedUserFilter(userId);
 
     const filterConditions: Prisma.Sql[] = [];
     if (minScore !== undefined) {
@@ -245,13 +260,7 @@ export class PrismaJobRepository implements JobRepository {
       filterConditions.push(Prisma.sql`"postedAt" >= ${cutoff}`);
     }
     if (confirmedSponsorOnly) {
-      filterConditions.push(Prisma.sql`
-        CASE
-          WHEN "feasibilityData" IS NOT NULL AND left("feasibilityData", 1) = '{'
-          THEN ("feasibilityData"::jsonb -> 'sponsorship' ->> 'status') IN (${Prisma.join([...CONFIRMED_SPONSORSHIP_STATUSES])})
-          ELSE false
-        END
-      `);
+      filterConditions.push(this.buildConfirmedSponsorPredicate());
     }
     const whereFiltered =
       filterConditions.length > 0
@@ -325,6 +334,95 @@ export class PrismaJobRepository implements JobRepository {
       limit: cappedLimit,
       offset: safeOffset,
       hasMore: safeOffset + ids.length < total,
+    };
+  }
+
+  async getRankedFacets(userId?: string): Promise<RankedJobsFacets> {
+    const now = Date.now();
+    const userFilter = this.buildRankedUserFilter(userId);
+    const confirmedSponsorSql = this.buildConfirmedSponsorPredicate();
+    const cutoff24h = new Date(now - PrismaJobRepository.POSTED_WITHIN_MS['24h']);
+    const cutoff7d = new Date(now - PrismaJobRepository.POSTED_WITHIN_MS['7d']);
+    const cutoff30d = new Date(now - PrismaJobRepository.POSTED_WITHIN_MS['30d']);
+
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        total: number;
+        score6: number;
+        score7: number;
+        score8: number;
+        score9: number;
+        wmRemote: number;
+        wmHybrid: number;
+        wmOnsite: number;
+        senEntry: number;
+        senMid: number;
+        senSenior: number;
+        senLead: number;
+        posted24h: number;
+        posted7d: number;
+        posted30d: number;
+        confirmedSponsor: number;
+      }>
+    >`
+      WITH latest AS (
+        SELECT DISTINCT ON (js."jobId")
+          js."id",
+          js."score",
+          js."feasibilityData",
+          j."postedAt",
+          j."workMode",
+          j."seniority"
+        FROM "JobScore" js
+        INNER JOIN "Job" j ON j."id" = js."jobId"
+        WHERE ${userFilter}
+        ORDER BY js."jobId", js."scoredAt" DESC, js."id" DESC
+      )
+      SELECT
+        COUNT(*)::int AS "total",
+        COUNT(*) FILTER (WHERE "score" >= 0.6)::int AS "score6",
+        COUNT(*) FILTER (WHERE "score" >= 0.7)::int AS "score7",
+        COUNT(*) FILTER (WHERE "score" >= 0.8)::int AS "score8",
+        COUNT(*) FILTER (WHERE "score" >= 0.9)::int AS "score9",
+        COUNT(*) FILTER (WHERE "workMode" = 'remote')::int AS "wmRemote",
+        COUNT(*) FILTER (WHERE "workMode" = 'hybrid')::int AS "wmHybrid",
+        COUNT(*) FILTER (WHERE "workMode" = 'onsite')::int AS "wmOnsite",
+        COUNT(*) FILTER (WHERE "seniority" = 'entry')::int AS "senEntry",
+        COUNT(*) FILTER (WHERE "seniority" = 'mid')::int AS "senMid",
+        COUNT(*) FILTER (WHERE "seniority" = 'senior')::int AS "senSenior",
+        COUNT(*) FILTER (WHERE "seniority" = 'lead')::int AS "senLead",
+        COUNT(*) FILTER (WHERE "postedAt" >= ${cutoff24h})::int AS "posted24h",
+        COUNT(*) FILTER (WHERE "postedAt" >= ${cutoff7d})::int AS "posted7d",
+        COUNT(*) FILTER (WHERE "postedAt" >= ${cutoff30d})::int AS "posted30d",
+        COUNT(*) FILTER (WHERE ${confirmedSponsorSql})::int AS "confirmedSponsor"
+      FROM latest
+    `;
+
+    return {
+      total: Number(row?.total ?? 0),
+      minScore: {
+        '0.6': Number(row?.score6 ?? 0),
+        '0.7': Number(row?.score7 ?? 0),
+        '0.8': Number(row?.score8 ?? 0),
+        '0.9': Number(row?.score9 ?? 0),
+      },
+      workModes: {
+        remote: Number(row?.wmRemote ?? 0),
+        hybrid: Number(row?.wmHybrid ?? 0),
+        onsite: Number(row?.wmOnsite ?? 0),
+      },
+      seniority: {
+        entry: Number(row?.senEntry ?? 0),
+        mid: Number(row?.senMid ?? 0),
+        senior: Number(row?.senSenior ?? 0),
+        lead: Number(row?.senLead ?? 0),
+      },
+      postedWithin: {
+        '24h': Number(row?.posted24h ?? 0),
+        '7d': Number(row?.posted7d ?? 0),
+        '30d': Number(row?.posted30d ?? 0),
+      },
+      confirmedSponsor: Number(row?.confirmedSponsor ?? 0),
     };
   }
 

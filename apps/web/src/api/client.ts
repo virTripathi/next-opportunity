@@ -27,6 +27,7 @@ import type {
   OnboardingReadiness,
   UserDocument,
   RankedJobRecord,
+  RankedJobsFacets,
   RankedJobsFilters,
   RankedJobsPage,
   SearchPreferences,
@@ -711,6 +712,10 @@ class ApiClient {
       offset,
       hasMore,
     };
+  }
+
+  async getRankedJobFacets(): Promise<RankedJobsFacets> {
+    return this.request<RankedJobsFacets>('/search/ranked/facets');
   }
 
   async triggerSearchRun(preferencesId?: string): Promise<SearchRunSummary> {

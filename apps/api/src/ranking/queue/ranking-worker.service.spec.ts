@@ -90,6 +90,7 @@ describe('RankingWorkerService', () => {
       findDetailById: jest.fn().mockResolvedValue(null),
       saveScore: jest.fn().mockResolvedValue(undefined),
       findRanked: jest.fn().mockResolvedValue([]),
+      getRankedFacets: jest.fn(),
       upsertJob: jest.fn(),
       findAll: jest.fn(),
       count: jest.fn(),

@@ -9,14 +9,14 @@ import {
   X,
   Compass,
   AlertCircle,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { api } from '../api/client';
 import {
   isSafeHttpUrl,
-  RANKED_SENIORITY_LEVELS,
-  RANKED_WORK_MODES,
   type PostedWithinWindow,
   type RankedJobRecord,
+  type RankedJobsFacets,
   type RankedJobsFilters,
   type RankedSeniorityLevel,
   type RankedWorkMode,
@@ -27,6 +27,15 @@ import {
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { FeasibilityBadge } from './job-detail/FeasibilityBadge';
+import {
+  getVisibleFilterOptions,
+  MIN_SCORE_LABELS,
+  POSTED_WITHIN_LABELS,
+  RankedJobsFilterDrawer,
+  SENIORITY_LABELS,
+  WORK_MODE_LABELS,
+  type MinScoreKey,
+} from './RankedJobsFilterDrawer';
 import { cleanTypography } from '../utils/typography';
 import { formatScoreLabel, getScoreTier } from '../utils/score';
 import { byokVaultStore } from '../crypto/byok-vault.store';
@@ -47,56 +56,6 @@ interface GoogleJobRadarViewProps {
 
 const PAGE_SIZE = 20;
 
-const MIN_SCORE_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: '', label: 'Score: Any' },
-  { value: '0.6', label: 'Score: 6+' },
-  { value: '0.7', label: 'Score: 7+' },
-  { value: '0.8', label: 'Score: 8+' },
-  { value: '0.9', label: 'Score: 9+' },
-];
-
-const POSTED_WITHIN_OPTIONS: Array<{ value: '' | PostedWithinWindow; label: string }> = [
-  { value: '', label: 'Posted: Any' },
-  { value: '24h', label: 'Last 24h' },
-  { value: '7d', label: 'Last 7d' },
-  { value: '30d', label: 'Last 30d' },
-];
-
-const WORK_MODE_LABELS: Record<RankedWorkMode, string> = {
-  remote: 'Remote',
-  hybrid: 'Hybrid',
-  onsite: 'Onsite',
-};
-
-const SENIORITY_LABELS: Record<RankedSeniorityLevel, string> = {
-  entry: 'Entry',
-  mid: 'Mid',
-  senior: 'Senior',
-  lead: 'Lead',
-};
-
-const COMPACT_SELECT_STYLE: React.CSSProperties = {
-  padding: '5px 10px',
-  borderRadius: 9999,
-  border: '1px solid var(--border-subtle)',
-  backgroundColor: 'var(--bg-card)',
-  color: 'var(--text-main)',
-  fontSize: '0.78rem',
-  fontWeight: 600,
-  cursor: 'pointer',
-};
-
-const getFilterPillStyle = (active: boolean): React.CSSProperties => ({
-  padding: '5px 11px',
-  borderRadius: 9999,
-  border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
-  backgroundColor: active ? 'rgba(99, 102, 241, 0.12)' : 'transparent',
-  color: active ? 'var(--accent-text)' : 'var(--text-dim)',
-  fontSize: '0.78rem',
-  fontWeight: 600,
-  cursor: 'pointer',
-});
-
 export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   savedJobs,
   onRefreshSaved,
@@ -112,6 +71,8 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [jobs, setJobs] = useState<RankedJobRecord[]>([]);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [facets, setFacets] = useState<RankedJobsFacets | null>(null);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -128,6 +89,7 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
   const [byokNotice, setByokNotice] = useState<string | null>(null);
   const didAutoTriggerRef = useRef(false);
   const rankedRequestIdRef = useRef(0);
+  const facetsRequestIdRef = useRef(0);
 
   const activeQueryFilters = useMemo<RankedJobsFilters>(
     () => ({
@@ -140,12 +102,74 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     [minScoreFilter, workModeFilter, seniorityFilter, postedWithinFilter, confirmedSponsorOnly],
   );
 
-  const hasActiveFilters =
-    minScoreFilter !== undefined ||
-    workModeFilter.length > 0 ||
-    seniorityFilter.length > 0 ||
-    postedWithinFilter !== '' ||
-    confirmedSponsorOnly;
+  const activeFilterCount =
+    (minScoreFilter !== undefined ? 1 : 0) +
+    workModeFilter.length +
+    seniorityFilter.length +
+    (postedWithinFilter ? 1 : 0) +
+    (confirmedSponsorOnly ? 1 : 0);
+
+  const hasActiveFilters = activeFilterCount > 0;
+
+  const visibleFilterOptions = useMemo(
+    () =>
+      getVisibleFilterOptions(facets, {
+        minScore: minScoreFilter,
+        workModes: workModeFilter,
+        seniority: seniorityFilter,
+        postedWithin: postedWithinFilter,
+        confirmedSponsorOnly,
+      }),
+    [
+      facets,
+      minScoreFilter,
+      workModeFilter,
+      seniorityFilter,
+      postedWithinFilter,
+      confirmedSponsorOnly,
+    ],
+  );
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onRemove: () => void }> = [];
+    if (minScoreFilter !== undefined) {
+      const scoreKey = String(minScoreFilter) as MinScoreKey;
+      chips.push({
+        key: `score-${scoreKey}`,
+        label: `Score: ${MIN_SCORE_LABELS[scoreKey] ?? `${minScoreFilter * 10}+`}`,
+        onRemove: () => setMinScoreFilter(undefined),
+      });
+    }
+    for (const mode of workModeFilter) {
+      chips.push({
+        key: `wm-${mode}`,
+        label: WORK_MODE_LABELS[mode],
+        onRemove: () => setWorkModeFilter((prev) => prev.filter((item) => item !== mode)),
+      });
+    }
+    for (const level of seniorityFilter) {
+      chips.push({
+        key: `sen-${level}`,
+        label: SENIORITY_LABELS[level],
+        onRemove: () => setSeniorityFilter((prev) => prev.filter((item) => item !== level)),
+      });
+    }
+    if (postedWithinFilter) {
+      chips.push({
+        key: `posted-${postedWithinFilter}`,
+        label: POSTED_WITHIN_LABELS[postedWithinFilter],
+        onRemove: () => setPostedWithinFilter(''),
+      });
+    }
+    if (confirmedSponsorOnly) {
+      chips.push({
+        key: 'sponsor-confirmed',
+        label: 'Confirmed sponsor',
+        onRemove: () => setConfirmedSponsorOnly(false),
+      });
+    }
+    return chips;
+  }, [minScoreFilter, workModeFilter, seniorityFilter, postedWithinFilter, confirmedSponsorOnly]);
 
   const toggleWorkMode = (mode: RankedWorkMode) => {
     setWorkModeFilter((prev) =>
@@ -166,6 +190,18 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
     setPostedWithinFilter('');
     setConfirmedSponsorOnly(false);
   };
+
+  const fetchRankedFacets = useCallback(async () => {
+    const requestId = ++facetsRequestIdRef.current;
+    try {
+      const nextFacets = await api.getRankedJobFacets();
+      if (requestId !== facetsRequestIdRef.current) return;
+      setFacets(nextFacets);
+    } catch (err: any) {
+      if (requestId !== facetsRequestIdRef.current) return;
+      setErrorMessage((prev) => prev || err?.message || 'Failed to load filter counts.');
+    }
+  }, []);
 
   // Fetch ranked jobs for the active server-side filter set
   const fetchRankedJobs = useCallback(async () => {
@@ -264,11 +300,14 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
 
         setStatusMessage('Loading ranked opportunities...');
         const requestId = ++rankedRequestIdRef.current;
-        const freshPage = await api.getRankedJobs({
-          ...activeQueryFilters,
-          limit: PAGE_SIZE,
-          offset: 0,
-        });
+        const [freshPage] = await Promise.all([
+          api.getRankedJobs({
+            ...activeQueryFilters,
+            limit: PAGE_SIZE,
+            offset: 0,
+          }),
+          fetchRankedFacets(),
+        ]);
         if (requestId === rankedRequestIdRef.current) {
           setJobs(freshPage.items);
           setTotalCount(freshPage.total);
@@ -284,8 +323,12 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
         setIsSearching(false);
       }
     },
-    [activeQueryFilters],
+    [activeQueryFilters, fetchRankedFacets],
   );
+
+  useEffect(() => {
+    void fetchRankedFacets();
+  }, [fetchRankedFacets]);
 
   useEffect(() => {
     fetchRankedJobs();
@@ -688,17 +731,52 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
               </button>
             </div>
 
-            {/* Right Action: Refresh / Count */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {/* Right Action: Filters Button, Refresh / Count */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span style={{ fontSize: '0.82rem', color: 'var(--text-dim)', fontWeight: 500 }}>
                 {activeTab === 'all' && totalCount !== null && !searchQuery.trim()
                   ? `Showing ${filteredJobs.length} of ${totalCount} opportunities`
                   : `Showing ${filteredJobs.length} opportunities`}
               </span>
+              {activeTab === 'all' && (visibleFilterOptions.hasAny || hasActiveFilters) && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={isFiltersOpen}
+                  onClick={() => setIsFiltersOpen(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 12px',
+                    borderRadius: 9999,
+                    border: hasActiveFilters
+                      ? '1px solid var(--accent-primary)'
+                      : '1px solid var(--border-subtle)',
+                    backgroundColor: hasActiveFilters
+                      ? 'rgba(99, 102, 241, 0.12)'
+                      : 'var(--bg-card)',
+                    color: hasActiveFilters ? 'var(--accent-text)' : 'var(--text-main)',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <SlidersHorizontal size={14} />
+                  <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+                </button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={activeTab === 'saved' ? onRefreshSaved : fetchRankedJobs}
+                onClick={() => {
+                  if (activeTab === 'saved') {
+                    void onRefreshSaved?.();
+                  } else {
+                    void fetchRankedJobs();
+                    void fetchRankedFacets();
+                  }
+                }}
                 disabled={isLoading}
                 style={{ fontSize: '0.8rem', gap: 6 }}
               >
@@ -708,114 +786,68 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
             </div>
           </div>
 
-          {activeTab === 'all' && (
+          {activeTab === 'all' && activeFilterChips.length > 0 && (
             <div
               role="region"
-              aria-label="Ranked job filters"
+              aria-label="Active filters"
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 6,
                 flexWrap: 'wrap',
               }}
             >
-              <select
-                aria-label="Minimum score"
-                value={minScoreFilter === undefined ? '' : String(minScoreFilter)}
-                onChange={(e) =>
-                  setMinScoreFilter(e.target.value === '' ? undefined : Number(e.target.value))
-                }
-                style={COMPACT_SELECT_STYLE}
-              >
-                {MIN_SCORE_OPTIONS.map((opt) => (
-                  <option key={opt.value || 'any'} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <div
-                role="group"
-                aria-label="Work mode filters"
-                style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}
-              >
-                {RANKED_WORK_MODES.map((mode) => {
-                  const active = workModeFilter.includes(mode);
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleWorkMode(mode)}
-                      style={getFilterPillStyle(active)}
-                    >
-                      {WORK_MODE_LABELS[mode]}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                role="group"
-                aria-label="Seniority filters"
-                style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}
-              >
-                {RANKED_SENIORITY_LEVELS.map((level) => {
-                  const active = seniorityFilter.includes(level);
-                  return (
-                    <button
-                      key={level}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleSeniority(level)}
-                      style={getFilterPillStyle(active)}
-                    >
-                      {SENIORITY_LABELS[level]}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <select
-                aria-label="Posted within"
-                value={postedWithinFilter}
-                onChange={(e) => setPostedWithinFilter(e.target.value as '' | PostedWithinWindow)}
-                style={COMPACT_SELECT_STYLE}
-              >
-                {POSTED_WITHIN_OPTIONS.map((opt) => (
-                  <option key={opt.value || 'any'} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                aria-pressed={confirmedSponsorOnly}
-                onClick={() => setConfirmedSponsorOnly((prev) => !prev)}
-                style={getFilterPillStyle(confirmedSponsorOnly)}
-              >
-                Confirmed sponsor
-              </button>
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={handleClearFilters}
+              {activeFilterChips.map((chip) => (
+                <span
+                  key={chip.key}
                   style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-dim)',
-                    fontSize: '0.78rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '4px 10px',
+                    borderRadius: 9999,
+                    border: '1px solid var(--accent-primary)',
+                    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                    color: 'var(--accent-text)',
+                    fontSize: '0.76rem',
                     fontWeight: 600,
-                    cursor: 'pointer',
-                    padding: '5px 8px',
-                    textDecoration: 'underline',
                   }}
                 >
-                  Clear filters
-                </button>
-              )}
+                  <span>{chip.label}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${chip.label} filter`}
+                    onClick={chip.onRemove}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      color: 'inherit',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-dim)',
+                  fontSize: '0.76rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  padding: '4px 6px',
+                  textDecoration: 'underline',
+                }}
+              >
+                Clear all
+              </button>
             </div>
           )}
         </div>
@@ -1304,6 +1336,25 @@ export const GoogleJobRadarView: React.FC<GoogleJobRadarViewProps> = ({
           </div>
         )}
       </div>
+
+      <RankedJobsFilterDrawer
+        isOpen={isFiltersOpen}
+        onClose={() => setIsFiltersOpen(false)}
+        facets={facets}
+        totalCount={totalCount}
+        minScore={minScoreFilter}
+        workModes={workModeFilter}
+        seniority={seniorityFilter}
+        postedWithin={postedWithinFilter}
+        confirmedSponsorOnly={confirmedSponsorOnly}
+        hasActiveFilters={hasActiveFilters}
+        onChangeMinScore={setMinScoreFilter}
+        onToggleWorkMode={toggleWorkMode}
+        onToggleSeniority={toggleSeniority}
+        onChangePostedWithin={setPostedWithinFilter}
+        onToggleConfirmedSponsor={() => setConfirmedSponsorOnly((prev) => !prev)}
+        onClearAll={handleClearFilters}
+      />
     </div>
   );
 };

@@ -366,6 +366,46 @@ describe('PrismaJobRepository tenant isolation', () => {
     expect(dateArg).toBeInstanceOf(Date);
   });
 
+  it('getRankedFacets aggregates latest-per-job facet counts scoped to userId', async () => {
+    prismaMock.$queryRaw.mockResolvedValueOnce([
+      {
+        total: 100,
+        score6: 40,
+        score7: 25,
+        score8: 10,
+        score9: 2,
+        wmRemote: 30,
+        wmHybrid: 15,
+        wmOnsite: 5,
+        senEntry: 8,
+        senMid: 0,
+        senSenior: 40,
+        senLead: 12,
+        posted24h: 3,
+        posted7d: 20,
+        posted30d: 80,
+        confirmedSponsor: 0,
+      },
+    ]);
+
+    const facets = await repo.getRankedFacets('user-1');
+
+    const { text, values } = flattenQueryRawCall(prismaMock.$queryRaw.mock.calls[0]);
+    expect(text).toContain('DISTINCT ON (js."jobId")');
+    expect(text).toContain('FILTER (WHERE "workMode" = \'remote\')');
+    expect(values).toEqual(
+      expect.arrayContaining(['user-1', 'verified_active', 'verified_historical', 'jd_confirmed']),
+    );
+    expect(facets).toEqual({
+      total: 100,
+      minScore: { '0.6': 40, '0.7': 25, '0.8': 10, '0.9': 2 },
+      workModes: { remote: 30, hybrid: 15, onsite: 5 },
+      seniority: { entry: 8, mid: 0, senior: 40, lead: 12 },
+      postedWithin: { '24h': 3, '7d': 20, '30d': 80 },
+      confirmedSponsor: 0,
+    });
+  });
+
   it('findUnranked scopes scores: { none: { userId } } when userId is specified so one user scoring does not hide shared jobs', async () => {
     prismaMock.job.findMany.mockResolvedValueOnce([]);
 
