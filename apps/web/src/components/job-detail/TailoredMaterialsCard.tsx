@@ -462,6 +462,98 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
                     </div>
                   )}
 
+                  {(resumeData.openSource?.length ?? 0) > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div
+                        style={{
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-dim)',
+                        }}
+                      >
+                        Open-Source Contributions
+                      </div>
+                      {resumeData.openSource!.map((item, idx) => (
+                        <div key={`${item.name}-${idx}`}>
+                          <div
+                            style={{
+                              fontSize: '0.88rem',
+                              fontWeight: 700,
+                              color: 'var(--text-main)',
+                            }}
+                          >
+                            {item.name}
+                          </div>
+                          {item.techStack && (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                              {item.techStack}
+                            </div>
+                          )}
+                          <ul
+                            style={{
+                              margin: '6px 0 0',
+                              paddingLeft: 18,
+                              fontSize: '0.86rem',
+                              lineHeight: 1.55,
+                              color: 'var(--text-main)',
+                            }}
+                          >
+                            {item.bullets.map((b, bIdx) => (
+                              <li key={bIdx}>{b}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {(resumeData.projects?.length ?? 0) > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div
+                        style={{
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-dim)',
+                        }}
+                      >
+                        Projects
+                      </div>
+                      {resumeData.projects!.map((item, idx) => (
+                        <div key={`${item.name}-${idx}`}>
+                          <div
+                            style={{
+                              fontSize: '0.88rem',
+                              fontWeight: 700,
+                              color: 'var(--text-main)',
+                            }}
+                          >
+                            {item.name}
+                          </div>
+                          {item.techStack && (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                              {item.techStack}
+                            </div>
+                          )}
+                          <ul
+                            style={{
+                              margin: '6px 0 0',
+                              paddingLeft: 18,
+                              fontSize: '0.86rem',
+                              lineHeight: 1.55,
+                              color: 'var(--text-main)',
+                            }}
+                          >
+                            {item.bullets.map((b, bIdx) => (
+                              <li key={bIdx}>{b}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {resumeData.education.length > 0 && (
                     <div>
                       <div
@@ -515,6 +607,25 @@ export const TailoredMaterialsCard: React.FC<TailoredMaterialsCardProps> = ({
                           <li key={idx}>{cert}</li>
                         ))}
                       </ul>
+                    </div>
+                  )}
+
+                  {(resumeData.languages?.length ?? 0) > 0 && (
+                    <div>
+                      <div
+                        style={{
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-dim)',
+                          marginBottom: 4,
+                        }}
+                      >
+                        Languages
+                      </div>
+                      <div style={{ fontSize: '0.85rem', color: 'var(--text-main)' }}>
+                        {resumeData.languages!.join(' | ')}
+                      </div>
                     </div>
                   )}
                 </div>

@@ -14,6 +14,7 @@ import {
   TailoredResumeResponse,
 } from '@runglane/shared-types';
 import { z } from 'zod';
+import { isPlausibleCityName } from '../autofill/autofill-normalizer.util';
 import { AppConfig } from '../config/configuration';
 import { LlmHarness } from '../ranking/harness/llm-harness.interface';
 import {
@@ -63,6 +64,13 @@ const CoverLetterLlmSchema = z.object({
   groundedHighlights: z.array(z.string().trim().min(1)).default([]),
 });
 
+const TailoredResumeProjectItemSchema = z.object({
+  name: z.string().trim().min(1),
+  techStack: z.string().trim().nullable().optional(),
+  url: z.string().trim().nullable().optional(),
+  bullets: z.array(z.string().trim().min(1)).default([]),
+});
+
 const TailoredResumeLlmSchema = z.object({
   targetTitle: z.string().trim().min(1),
   professionalSummary: z.string().trim().min(1),
@@ -78,10 +86,49 @@ const TailoredResumeLlmSchema = z.object({
       }),
     )
     .default([]),
+  openSource: z.array(TailoredResumeProjectItemSchema).default([]),
+  projects: z.array(TailoredResumeProjectItemSchema).default([]),
   education: z.array(z.string().trim().min(1)).default([]),
   certifications: z.array(z.string().trim().min(1)).default([]),
+  languages: z.array(z.string().trim().min(1)).default([]),
   gapsNotClaimed: z.array(z.string().trim().min(1)).default([]),
 });
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Normalizes a cover letter subject line without duplicating candidate name, job title, or company.
+ */
+export function normalizeCoverLetterSubject(
+  rawSubject: string | null | undefined,
+  job: { title: string; company: string },
+  candidateName?: string | null,
+): string {
+  let subject = (rawSubject || '').trim().replace(/^re:\s*/i, '');
+  if (candidateName?.trim()) {
+    const escapedName = escapeRegExp(candidateName.trim());
+    subject = subject
+      .replace(new RegExp(`\\s*[-|–—]\\s*${escapedName}\\s*$`, 'i'), '')
+      .replace(new RegExp(`\\s*\\(${escapedName}\\)\\s*$`, 'i'), '')
+      .trim();
+  }
+  if (!subject) {
+    subject = `Application for ${job.title}`;
+  }
+
+  const lowerSubject = subject.toLowerCase();
+  const cleanTitle = job.title.trim();
+  const cleanCompany = job.company.trim();
+  if (cleanTitle && !lowerSubject.includes(cleanTitle.toLowerCase())) {
+    subject = `${subject} - ${cleanTitle}`;
+  }
+  if (cleanCompany && !subject.toLowerCase().includes(cleanCompany.toLowerCase())) {
+    subject = `${subject} (${cleanCompany})`;
+  }
+  return subject;
+}
 
 /**
  * Collapses whitespace/line breaks to ensure a strict single-paragraph pitch <= 600 chars.
@@ -351,8 +398,14 @@ export class JobTailoringService {
       parsed.closingLine,
     );
 
+    const normalizedSubject = normalizeCoverLetterSubject(
+      parsed.subjectLine,
+      { title: job.title, company: job.company },
+      candidate.name,
+    );
+
     const payloadJson = JSON.stringify({
-      subjectLine: parsed.subjectLine,
+      subjectLine: normalizedSubject,
       groundedHighlights: parsed.groundedHighlights,
       candidateName: candidate.name,
       contactLine: candidate.contactLine,
@@ -579,12 +632,24 @@ export class JobTailoringService {
       [autofill?.firstName, autofill?.lastName].filter(Boolean).join(' ').trim() ||
       'Candidate';
 
+    const cvText = profile?.user?.documents?.[0]?.extractedText ?? null;
+    const safeCity = isPlausibleCityName(autofill?.city) ? autofill!.city!.trim() : null;
+    const locationPart = [safeCity, autofill?.countryCode?.trim()].filter(Boolean).join(', ');
+    const fallbackLinkedin =
+      !autofill?.linkedinUrl && cvText
+        ? /https?:\/\/(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_-]+/i.exec(cvText)?.[0]
+        : null;
+    const fallbackGithub =
+      !autofill?.githubUrl && cvText
+        ? /https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9_-]+/i.exec(cvText)?.[0]
+        : null;
+
     const contactParts = [
       profile?.user?.email,
       autofill?.mobilePhone,
-      [autofill?.city, autofill?.countryCode].filter(Boolean).join(', '),
-      autofill?.linkedinUrl,
-      autofill?.githubUrl,
+      locationPart,
+      autofill?.linkedinUrl || fallbackLinkedin,
+      autofill?.githubUrl || fallbackGithub,
       autofill?.portfolioUrl,
     ]
       .map((p) => p?.trim())
@@ -624,7 +689,7 @@ export class JobTailoringService {
       bio: profile?.bio,
       targetTitles: safeParseStringArray(profile?.targetTitles),
       skills: safeParseStringArray(profile?.skills),
-      cvText: profile?.user?.documents?.[0]?.extractedText ?? null,
+      cvText,
       experiences,
       educations,
       certifications,
@@ -702,6 +767,32 @@ export class JobTailoringService {
       }
     }
 
+    const openSourceItems = parsed.openSource ?? [];
+    if (openSourceItems.length > 0) {
+      lines.push('## Open-Source Contributions');
+      for (const item of openSourceItems) {
+        const header = [item.name, item.techStack, item.url].filter(Boolean).join(' | ');
+        lines.push(`### ${header}`);
+        for (const bullet of item.bullets) {
+          lines.push(`- ${bullet}`);
+        }
+        lines.push('');
+      }
+    }
+
+    const projectItems = parsed.projects ?? [];
+    if (projectItems.length > 0) {
+      lines.push('## Projects');
+      for (const item of projectItems) {
+        const header = [item.name, item.techStack, item.url].filter(Boolean).join(' | ');
+        lines.push(`### ${header}`);
+        for (const bullet of item.bullets) {
+          lines.push(`- ${bullet}`);
+        }
+        lines.push('');
+      }
+    }
+
     if (parsed.education.length > 0) {
       lines.push('## Education');
       for (const edu of parsed.education) {
@@ -715,6 +806,13 @@ export class JobTailoringService {
       for (const cert of parsed.certifications) {
         lines.push(`- ${cert}`);
       }
+      lines.push('');
+    }
+
+    const spokenLanguages = parsed.languages ?? [];
+    if (spokenLanguages.length > 0) {
+      lines.push('## Languages');
+      lines.push(spokenLanguages.join(' • '));
     }
 
     return lines.join('\n').trim();
@@ -778,8 +876,11 @@ export class JobTailoringService {
       professionalSummary?: string;
       highlightedSkills?: string[];
       tailoredExperiences?: TailoredResumeResponse['tailoredExperiences'];
+      openSource?: TailoredResumeResponse['openSource'];
+      projects?: TailoredResumeResponse['projects'];
       education?: string[];
       certifications?: string[];
+      languages?: string[];
       gapsNotClaimed?: string[];
     }>(row.contentJson);
 
@@ -793,8 +894,11 @@ export class JobTailoringService {
       professionalSummary: data?.professionalSummary ?? '',
       highlightedSkills: Array.isArray(data?.highlightedSkills) ? data.highlightedSkills : [],
       tailoredExperiences: Array.isArray(data?.tailoredExperiences) ? data.tailoredExperiences : [],
+      openSource: Array.isArray(data?.openSource) ? data.openSource : [],
+      projects: Array.isArray(data?.projects) ? data.projects : [],
       education: Array.isArray(data?.education) ? data.education : [],
       certifications: Array.isArray(data?.certifications) ? data.certifications : [],
+      languages: Array.isArray(data?.languages) ? data.languages : [],
       gapsNotClaimed: Array.isArray(data?.gapsNotClaimed) ? data.gapsNotClaimed : [],
       contentMarkdown: row.contentMarkdown,
       provider: row.provider,

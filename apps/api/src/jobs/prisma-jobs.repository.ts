@@ -312,8 +312,11 @@ export class PrismaJobRepository implements JobRepository {
           professionalSummary?: string;
           highlightedSkills?: string[];
           tailoredExperiences?: TailoredResumeResponse['tailoredExperiences'];
+          openSource?: TailoredResumeResponse['openSource'];
+          projects?: TailoredResumeResponse['projects'];
           education?: string[];
           certifications?: string[];
+          languages?: string[];
           gapsNotClaimed?: string[];
         }>(resumeRow.contentJson)
       : null;
@@ -350,10 +353,13 @@ export class PrismaJobRepository implements JobRepository {
           tailoredExperiences: Array.isArray(resumeMeta?.tailoredExperiences)
             ? resumeMeta.tailoredExperiences
             : [],
+          openSource: Array.isArray(resumeMeta?.openSource) ? resumeMeta.openSource : [],
+          projects: Array.isArray(resumeMeta?.projects) ? resumeMeta.projects : [],
           education: Array.isArray(resumeMeta?.education) ? resumeMeta.education : [],
           certifications: Array.isArray(resumeMeta?.certifications)
             ? resumeMeta.certifications
             : [],
+          languages: Array.isArray(resumeMeta?.languages) ? resumeMeta.languages : [],
           gapsNotClaimed: Array.isArray(resumeMeta?.gapsNotClaimed)
             ? resumeMeta.gapsNotClaimed
             : [],

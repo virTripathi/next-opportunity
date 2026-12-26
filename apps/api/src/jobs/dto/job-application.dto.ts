@@ -179,6 +179,20 @@ export class TailoredResumeExperienceItemDto {
   bullets!: string[];
 }
 
+export class TailoredResumeProjectItemDto {
+  @ApiProperty()
+  name!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  techStack?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  url?: string | null;
+
+  @ApiProperty({ type: [String] })
+  bullets!: string[];
+}
+
 export class TailoredResumeResponseDto {
   @ApiPropertyOptional()
   id?: string;
@@ -207,11 +221,20 @@ export class TailoredResumeResponseDto {
   @ApiProperty({ type: [TailoredResumeExperienceItemDto] })
   tailoredExperiences!: TailoredResumeExperienceItemDto[];
 
+  @ApiPropertyOptional({ type: [TailoredResumeProjectItemDto] })
+  openSource?: TailoredResumeProjectItemDto[];
+
+  @ApiPropertyOptional({ type: [TailoredResumeProjectItemDto] })
+  projects?: TailoredResumeProjectItemDto[];
+
   @ApiProperty({ type: [String] })
   education!: string[];
 
   @ApiProperty({ type: [String] })
   certifications!: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  languages?: string[];
 
   @ApiProperty({ type: [String] })
   gapsNotClaimed!: string[];

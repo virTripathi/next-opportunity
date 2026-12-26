@@ -7962,6 +7962,32 @@
           "bullets"
         ]
       },
+      "TailoredResumeProjectItemDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "techStack": {
+            "type": "object",
+            "nullable": true
+          },
+          "url": {
+            "type": "object",
+            "nullable": true
+          },
+          "bullets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "bullets"
+        ]
+      },
       "TailoredResumeResponseDto": {
         "type": "object",
         "properties": {
@@ -8000,6 +8026,18 @@
               "$ref": "#/components/schemas/TailoredResumeExperienceItemDto"
             }
           },
+          "openSource": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TailoredResumeProjectItemDto"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TailoredResumeProjectItemDto"
+            }
+          },
           "education": {
             "type": "array",
             "items": {
@@ -8007,6 +8045,12 @@
             }
           },
           "certifications": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "languages": {
             "type": "array",
             "items": {
               "type": "string"

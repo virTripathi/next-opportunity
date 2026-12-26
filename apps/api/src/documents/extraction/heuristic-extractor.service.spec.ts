@@ -141,4 +141,43 @@ Notice Period: 30 days | Expected CTC: 2800000 INR
     expect(result.certifications?.[0].name).toBe('AWS Certified Solutions Architect');
     expect(result.languages?.map((l) => l.language)).toEqual(['English', 'Hindi']);
   });
+
+  it('ignores comma-separated summary prose in location extraction and inline technical Languages sub-labels', () => {
+    const trickyCv = `
+VIRAT TRIPATHI
+Software Engineer | Full-Stack Engineer
+Backend-focused Full Stack Engineer with nearly 4 years of experience building and operating multi-tenant
+platforms and distributed web systems. Experienced in Node.js/NestJS and PHP/Laravel, event-driven AWS workflows.
+viratofficial07@gmail.com | +91 9695397301
+TECHNICAL SKILLS
+Languages: TypeScript, JavaScript (ES6+), PHP, SQL, HTML5, CSS3
+Backend & APIs: Node.js, NestJS, Laravel, CakePHP, REST APIs, Microservices, WebSockets
+EXPERIENCE
+Software Engineer | Cimpress - Remote / India Dec 2024 - Present
+- Built microservices.
+EDUCATION
+M.Sc. in Bioinformatics - Jamia Millia Islamia, New Delhi, India Oct 2021 - May 2023
+`;
+    const result = service.extract(trickyCv);
+    expect(result.autofillContact?.city).toBeUndefined();
+    expect(result.languages).toEqual([]);
+  });
+
+  it('skips inline programming Languages line and still extracts real spoken Languages section', () => {
+    const cvWithBoth = `
+# Jane Doe
+Munich, Germany | jane@example.com
+TECHNICAL SKILLS
+Languages: TypeScript, Go, SQL
+EXPERIENCE
+Engineer - Acme Jan 2022 - Present
+- Built APIs.
+LANGUAGES
+English (Fluent), German (Intermediate)
+`;
+    const result = service.extract(cvWithBoth);
+    expect(result.autofillContact?.city).toBe('Munich');
+    expect(result.autofillContact?.countryCode).toBe('DE');
+    expect(result.languages?.map((l) => l.language)).toEqual(['English', 'German']);
+  });
 });

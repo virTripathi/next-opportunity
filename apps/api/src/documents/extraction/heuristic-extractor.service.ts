@@ -446,6 +446,25 @@ export class HeuristicExtractorService {
 
     const matches: { name: string; index: number }[] = [];
     for (const header of sectionHeaders) {
+      if (header.name === 'languages') {
+        // Ignore inline "Languages: TypeScript, PHP, SQL..." sub-labels inside Technical Skills.
+        const globalPattern = new RegExp(header.pattern.source, 'gi');
+        let langMatch: RegExpExecArray | null;
+        while ((langMatch = globalPattern.exec(text)) !== null) {
+          const lineEnd = text.indexOf('\n', langMatch.index + langMatch[0].length);
+          const inlineTail = text
+            .slice(langMatch.index + langMatch[0].length, lineEnd === -1 ? text.length : lineEnd)
+            .trim();
+          const isInlineTechList =
+            inlineTail.length > 0 && this.containsTechLanguageToken(inlineTail);
+          if (!isInlineTechList) {
+            matches.push({ name: header.name, index: langMatch.index });
+            break;
+          }
+        }
+        continue;
+      }
+
       const match = header.pattern.exec(text);
       if (match) {
         matches.push({ name: header.name, index: match.index });
@@ -837,11 +856,20 @@ export class HeuristicExtractorService {
       if (line.startsWith('#')) continue;
       for (const rawSeg of line.split(/[|•;]/)) {
         const seg = rawSeg.trim();
-        if (!seg || seg.toLowerCase() === extractedFullName) continue;
+        if (
+          !seg ||
+          seg.length > 60 ||
+          /\.\s/.test(seg) ||
+          seg.toLowerCase() === extractedFullName
+        ) {
+          continue;
+        }
         const hasExplicitLabel = /^(?:location|address|based\s+in|city)\s*:/i.test(seg);
         const parsedLoc = parseLocationCityAndCountry(seg);
         const isStructuredLocation =
-          hasExplicitLabel || seg.includes(',') || Boolean(parsedLoc.countryCode);
+          hasExplicitLabel ||
+          Boolean(parsedLoc.countryCode) ||
+          (seg.includes(',') && Boolean(parsedLoc.city && parsedLoc.countryCode));
         if (!isStructuredLocation) continue;
         if (parsedLoc.city || parsedLoc.countryCode) {
           if (parsedLoc.city && !contact.city) contact.city = parsedLoc.city;
@@ -957,6 +985,68 @@ export class HeuristicExtractorService {
     });
   }
 
+  private containsTechLanguageToken(text: string): boolean {
+    return SEED_SKILLS.some((def) => def.patterns.some((p) => p.test(text)));
+  }
+
+  private isTechTerm(token: string): boolean {
+    const normalized = token.trim().toLowerCase();
+    if (!normalized) return true;
+    const extraNonHumanTerms = new Set([
+      'apis',
+      'rest apis',
+      'workflows',
+      'websockets',
+      'microservices',
+      'frontend',
+      'backend',
+      'databases',
+      'html',
+      'html5',
+      'css',
+      'css3',
+      'es6',
+      'cakephp',
+      'laravel',
+      'nestjs',
+      'nodejs',
+      'node',
+      'typescript',
+      'javascript',
+      'php',
+      'sql',
+      'nosql',
+      'graphql',
+      'grpc',
+      'python',
+      'java',
+      'golang',
+      'rust',
+      'ruby',
+      'kotlin',
+      'swift',
+      'bash',
+      'shell',
+      'react',
+      'nextjs',
+      'angular',
+      'vue',
+      'svelte',
+      'docker',
+      'kubernetes',
+      'aws',
+      'gcp',
+      'azure',
+      'redis',
+      'mysql',
+      'postgres',
+      'postgresql',
+      'mongodb',
+    ]);
+    if (extraNonHumanTerms.has(normalized)) return true;
+    return SEED_SKILLS.some((def) => def.name.toLowerCase() === normalized);
+  }
+
   private extractLanguages(langSection: string): ExtractedLanguage[] {
     if (!langSection) return [];
     const cleaned = langSection
@@ -973,6 +1063,7 @@ export class HeuristicExtractorService {
         );
       if (!match) continue;
       const lang = match[1].trim();
+      if (this.isTechTerm(lang)) continue;
       const rawProf = (match[2] || '').toLowerCase();
       let proficiency: ExtractedLanguage['proficiency'] = 'fluent';
       if (rawProf === 'native' || rawProf === 'bilingual') proficiency = 'native';

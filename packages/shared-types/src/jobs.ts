@@ -197,6 +197,13 @@ export interface TailoredResumeExperienceItem {
   bullets: string[];
 }
 
+export interface TailoredResumeProjectItem {
+  name: string;
+  techStack?: string | null;
+  url?: string | null;
+  bullets: string[];
+}
+
 export interface TailoredResumeResponse<TDate = Date | string> {
   id?: string;
   jobId: string;
@@ -207,8 +214,11 @@ export interface TailoredResumeResponse<TDate = Date | string> {
   professionalSummary: string;
   highlightedSkills: string[];
   tailoredExperiences: TailoredResumeExperienceItem[];
+  openSource?: TailoredResumeProjectItem[];
+  projects?: TailoredResumeProjectItem[];
   education: string[];
   certifications: string[];
+  languages?: string[];
   gapsNotClaimed: string[];
   contentMarkdown: string;
   provider: string;

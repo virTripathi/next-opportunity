@@ -10,6 +10,7 @@ import { ByokKeyRequiredException } from '../common/errors';
 import { LlmQuotaExceededError } from '../ranking/harness/llm-quota-exceeded.error';
 import {
   JobTailoringService,
+  normalizeCoverLetterSubject,
   normalizeSingleParagraphPitch,
   PITCH_MAX_CHARS,
 } from './job-tailoring.service';
@@ -315,5 +316,104 @@ describe('JobTailoringService', () => {
     const second = await service.generatePitch('job-1', 'user-1');
     expect(second.cached).toBe(true);
     expect(llmHarness.generateStructured).toHaveBeenCalledTimes(1);
+  });
+
+  it('normalizes cover letter subject lines without duplicating candidate name, role, or company', () => {
+    expect(
+      normalizeCoverLetterSubject(
+        'Application for Full Stack Engineer (AI-Native) - Virat Tripathi',
+        { title: 'Full Stack Engineer (AI-Native)', company: 'Spark Eighteen' },
+        'Virat Tripathi',
+      ),
+    ).toBe('Application for Full Stack Engineer (AI-Native) (Spark Eighteen)');
+
+    expect(
+      normalizeCoverLetterSubject(
+        'Re: Application',
+        { title: 'Backend Engineer', company: 'Acme' },
+        'Ada Lovelace',
+      ),
+    ).toBe('Application - Backend Engineer (Acme)');
+  });
+
+  it('drops corrupted prose city from contactLine, recovers CV hyperlinks, and renders openSource/projects/languages', async () => {
+    prisma.job.findUnique.mockResolvedValue({
+      id: 'job-1',
+      title: 'Full Stack Engineer (AI-Native)',
+      company: 'Spark Eighteen',
+      description: 'TypeScript, NestJS, AI agents.',
+      ownerUserId: 'user-1',
+    });
+    prisma.jobTailoredDocument.findUnique.mockResolvedValue(null);
+    prisma.userProfile.findUnique.mockResolvedValue({
+      id: 'user-1',
+      name: 'Virat Tripathi',
+      skills: JSON.stringify(['TypeScript', 'NestJS']),
+      targetTitles: '[]',
+      user: {
+        email: 'virat@example.com',
+        documents: [
+          {
+            extractedText:
+              'Backend engineer.\n--- EMBEDDED LINKS ---\nLinkedIn: https://linkedin.com/in/virat-test\nGitHub: https://github.com/virat-test',
+          },
+        ],
+        experiences: [],
+        educations: [{ institution: 'JMI', degree: 'M.Sc.', fieldOfStudy: 'Bioinformatics' }],
+        certifications: [],
+        languages: [],
+        autofillProfile: {
+          mobilePhone: '+91 9695397301',
+          city: 'platforms and distributed web systems. Experienced in Node.js/NestJS and PHP/Laravel',
+          countryCode: 'IN',
+          linkedinUrl: null,
+          githubUrl: null,
+          portfolioUrl: null,
+        },
+      },
+    });
+    llmHarness.generateStructured.mockResolvedValue({
+      targetTitle: 'Full Stack Engineer (AI-Native)',
+      professionalSummary: 'Backend-focused engineer.',
+      highlightedSkills: ['TypeScript', 'NestJS'],
+      tailoredExperiences: [],
+      openSource: [
+        {
+          name: 'TabularisDB',
+          techStack: 'TypeScript',
+          url: 'https://github.com/virat-test/tabularisdb',
+          bullets: ['Added execution indicators (PR #1520).'],
+        },
+      ],
+      projects: [
+        {
+          name: 'OpenSourced',
+          techStack: 'NestJS, GitHub MCP',
+          url: 'https://github.com/virat-test/opensourced',
+          bullets: ['Built agentic PR onboarding workflow.'],
+        },
+      ],
+      education: ['M.Sc. in Bioinformatics | JMI'],
+      certifications: [],
+      languages: ['English (Fluent)'],
+      gapsNotClaimed: [],
+    });
+    prisma.jobTailoredDocument.upsert.mockImplementation(async ({ create }: any) => ({
+      id: 'doc-res-2',
+      ...create,
+      updatedAt: new Date(),
+    }));
+
+    const res = await service.generateTailoredResume('job-1', 'user-1');
+    expect(res.contactLine).not.toContain('platforms and distributed');
+    expect(res.contactLine).toContain('IN');
+    expect(res.contactLine).toContain('https://linkedin.com/in/virat-test');
+    expect(res.contactLine).toContain('https://github.com/virat-test');
+    expect(res.openSource).toHaveLength(1);
+    expect(res.projects).toHaveLength(1);
+    expect(res.languages).toEqual(['English (Fluent)']);
+    expect(res.contentMarkdown).toContain('## Open-Source Contributions');
+    expect(res.contentMarkdown).toContain('## Projects');
+    expect(res.contentMarkdown).toContain('## Languages');
   });
 });

@@ -86,6 +86,18 @@ export function normalizeCountryToIso(raw?: string | null): string | undefined {
   return undefined;
 }
 
+const PROSE_LOCATION_PATTERN =
+  /\b(experienced|systems?|platforms?|developer|engineer|building|operating|proficient|years?|stack|backend|frontend|fullstack|full-stack|scalable|distributed|architect|microservices?|workflows?|apis?|node\.?js|nestjs|laravel|php|react|typescript|javascript|python|mysql|postgres(?:ql)?|redis|aws|docker|kubernetes)\b/i;
+
+export function isPlausibleCityName(raw?: string | null): boolean {
+  const value = (raw || '').trim();
+  if (!value || value.length > 40) return false;
+  if (/[\d/@#;!?:\n]|\.\s/.test(value)) return false;
+  if (value.split(/\s+/).length > 4) return false;
+  if (PROSE_LOCATION_PATTERN.test(value)) return false;
+  return true;
+}
+
 export function parseLocationCityAndCountry(rawLocation?: string | null): {
   city?: string;
   countryCode?: string;
@@ -96,8 +108,9 @@ export function parseLocationCityAndCountry(rawLocation?: string | null): {
     .trim();
   if (
     !cleaned ||
+    cleaned.length > 80 ||
     /^(remote|anywhere|global|worldwide|hybrid|onsite)$/i.test(cleaned) ||
-    /[#@]|https?:\/\//i.test(cleaned)
+    /[#@!?;:\n]|https?:\/\/|\.\s/i.test(cleaned)
   ) {
     return {};
   }
@@ -115,16 +128,26 @@ export function parseLocationCityAndCountry(rawLocation?: string | null): {
   if (segments.length >= 2) {
     const first = segments[0];
     const last = segments[segments.length - 1];
-    city = /\d/.test(first) ? undefined : first;
+    const candidateCity = isPlausibleCityName(first) ? first : undefined;
     const explicitCountry = COUNTRY_NAME_TO_ISO[last.toLowerCase()];
-    const knownCityCountry = city ? KNOWN_CITY_COUNTRY[city.toLowerCase()] : undefined;
-    countryCode = explicitCountry || knownCityCountry || normalizeCountryToIso(last);
+    const knownCityCountry = candidateCity
+      ? KNOWN_CITY_COUNTRY[candidateCity.toLowerCase()]
+      : undefined;
+    const hasRegionCode = /^[A-Z]{2}$/.test(last);
+    countryCode =
+      explicitCountry ||
+      knownCityCountry ||
+      (hasRegionCode ? normalizeCountryToIso(last) : undefined);
+    // Require a recognized country/city or 2-letter region code so arbitrary comma-separated prose is never saved as city.
+    if (candidateCity && (countryCode || hasRegionCode)) {
+      city = candidateCity;
+    }
   } else {
     const single = segments[0];
     const singleCountry = normalizeCountryToIso(single);
     if (singleCountry) {
       countryCode = singleCountry;
-    } else if (!/\d/.test(single) && single.split(/\s+/).length <= 3) {
+    } else if (isPlausibleCityName(single) && single.split(/\s+/).length <= 3) {
       city = single;
       countryCode = KNOWN_CITY_COUNTRY[single.toLowerCase()];
     }
