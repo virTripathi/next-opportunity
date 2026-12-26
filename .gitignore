@@ -54,6 +54,7 @@ test-db/
 
 # Internal planning and discussions
 docs/internal/
+/docs/research/
 
 # User uploaded documents and local data storage
 **/data/documents/*

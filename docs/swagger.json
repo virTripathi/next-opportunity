@@ -1056,6 +1056,76 @@
         ]
       }
     },
+    "/search/ranked/facets": {
+      "get": {
+        "description": "Returns global counts across the authenticated user latest ranked jobs so empty filters can be hidden.",
+        "operationId": "SearchController_getRankedJobFacets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Facet counts for ranked job filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccessEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 200
+                        },
+                        "data": {
+                          "type": "object",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                    },
+                    {
+                      "properties": {
+                        "statusCode": {
+                          "type": "number",
+                          "example": 401
+                        },
+                        "error": {
+                          "type": "string",
+                          "example": "UNAUTHORIZED"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get ranked job filter facet counts",
+        "tags": [
+          "Search & Ranking"
+        ]
+      }
+    },
     "/search/jobs": {
       "get": {
         "description": "Returns canonical deduplicated jobs with optional pagination.",

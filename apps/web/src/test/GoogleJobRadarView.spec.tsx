@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { GoogleJobRadarView } from '../components/GoogleJobRadarView';
 import { api } from '../api/client';
 
@@ -567,8 +567,9 @@ describe('GoogleJobRadarView full-page navigation and clean card actions', () =>
     expect(await screen.findByText('No jobs match your filters')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Filters (4)' }));
-    expect(screen.getByRole('checkbox', { name: /Hybrid/ })).not.toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    const reopenedDialog = screen.getByRole('dialog', { name: 'Filters' });
+    expect(within(reopenedDialog).getByRole('checkbox', { name: /Hybrid/ })).not.toBeDisabled();
+    fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Clear all' }));
 
     await waitFor(() => {
       expect(api.getRankedJobs).toHaveBeenLastCalledWith({ limit: 20, offset: 0 });
